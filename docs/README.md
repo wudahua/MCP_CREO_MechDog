@@ -12,6 +12,7 @@
 | [SEED_LIBRARY.md](SEED_LIBRARY.md) | 种子库模板与使用说明 |
 | [development/RELEASING.md](development/RELEASING.md) | 分支、版本与 GitHub Release 发布流程 |
 | [development/GOVERNANCE_HISTORY.md](development/GOVERNANCE_HISTORY.md) | 治理规则演进与历史例外记录 |
+| [development/OPTIMIZATION_PLAN.md](development/OPTIMIZATION_PLAN.md) | 后续工程优化路线图与阶段进度追踪表 |
 
 ## 2. 专题与门禁相关目录（受发布/单测门禁约束，勿随意改名或移动）
 

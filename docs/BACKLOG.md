@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **361**（BUG **192**、FEAT **122**、DEV **47**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **362**（BUG **192**、FEAT **122**、DEV **48**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 6 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 157 |
+| 已有修复但待验收 | 158 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -77,6 +77,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [DEV-117](work-items/DEV-117.md) | P2 | 已有修复但待验收 | 未排期 | 完成优化计划 Phase 1：整合 `BUG-243` 并清理本地旧分支、执行 `git gc` 回收 30.17 MiB 碎片、新增 `tools/cleanup_local_artifacts.py`（默认 `--dry-run` + 用户模型硬保护）及单测、清理 `build/` 13 项历史测试产物（15.99 MB）、盘点 `models/`（保护 900 具名模型 / 标出 562 测试模型），并落盘 `docs/development/OPTIMIZATION_PLAN.md`；待随下次版本合入 `main` 发版。 |
 | [BUG-246](work-items/BUG-246.md) | P1 | 已有修复但待验收 | 0.61.0 | 2026-12-06 0.59.0 实建反馈修复已实现并通过单测与离线门禁：近共线 `three_points` 圆弧退化告警与 `fallback_to_line`、开放轮廓端点差值与 `arc.dir` 诊断、未知 op 精简推荐、`rotation_matrix` `orthonormalize` 提示、`creo_new_sheetmetal` 模板↔首壁对照、`creo_capabilities` 会话已验证族计数与 `-36` 提示强化；待 WorkBuddy 黑盒验收。 |
 | [FEAT-125](work-items/FEAT-125.md) | P1 | 已有修复但待验收 | 0.61.0 | 2026-12-06 0.59.0 实建能力补齐已实现并通过 Creo 10 实机 `tools/test_bug246_feat125_live.py` 4/4 保存重载验收（`sheetmetal_flange(bend_position="bend_outside")` 41 mm 毛坯直出 `X=-24.405`、`sheetmetal_bend(dry_run=True)` 零污染输出 `bend_effect`/`bend_allowance_mm`、`sheetmetal_attached_wall(profile=...)` 梯形增重 1000.0 mm³、`round` `edge_filter` 圆边批量选边）；待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [BUG-245](work-items/BUG-245.md) | P1 | 已有修复但待验收 | 0.60.1 | `adapt_feature_mirrors` 支持链式引用多特征镜像标签、同计划 `geometry_selector` 圆角/倒角镜像（先拉伸后修饰）及不可展开实体特征提交前报错；`geometry_selectors.cpp` 过滤圆孔接缝顶点处的内部圆柱接缝边并补充 `full_circle` 提示；`model_queries.py` 开放 `component_bounds`/`component_cylindrical_axes` 分页 section；Creo 10 实机 `tools/test_bug245_hexapod_fixes.py` 与全量 `dev_check` 通过，待 WorkBuddy 黑盒验收。 |
