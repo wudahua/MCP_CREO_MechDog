@@ -213,6 +213,32 @@ class ReleaseRecordGateTest(unittest.TestCase):
             problems = validate_release_records(VERSION, root=root)
             self.assertTrue(any("broken local link" in problem for problem in problems))
 
+    def test_broken_nested_release_note_link_is_rejected(self):
+        files = _fixture_files()
+        files[NOTES] += "\n- [[MCP-P10-01]](../missing.md)\n"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_tree(root, files)
+            problems = validate_release_records(VERSION, root=root)
+            self.assertTrue(any("broken local link" in problem for problem in problems))
+
+    def test_nested_link_escaping_the_package_is_rejected(self):
+        files = _fixture_files()
+        files[NOTES] += "\n- [[MCP-P10-01]](../../outside.md)\n"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_tree(root, files)
+            problems = validate_release_records(VERSION, root=root)
+            self.assertTrue(any("escapes the package" in problem for problem in problems))
+
+    def test_existing_nested_release_note_link_passes(self):
+        files = _fixture_files()
+        files[NOTES] += "\n- [[MCP-P10-01]](work-items/BUG-119.md)\n"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_tree(root, files)
+            self.assertEqual(validate_release_records(VERSION, root=root), [])
+
     def test_broken_link_inside_source_zip_is_rejected(self):
         files = _fixture_files()
         files[NOTES] += "\n- [错误](../work-items/BUG-119.md)\n"

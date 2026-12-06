@@ -76,7 +76,7 @@ SEED_FILE_PATTERN = r"[A-Za-z0-9_]{1,31}\.prt\.\d+"
 SEED_TEXT_SUFFIXES = {".md", ".json", ".py"}
 _DIGEST_PATTERN = re.compile(r"[a-f0-9]{64}")
 _SIDECAR_GUIDANCE_PATTERN = re.compile(r"摘要[^\n]{0,24}sidecar|sidecar[^\n]{0,24}摘要")
-_LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
+_LINK_PATTERN = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(([^)\s]+)\)")
 _README_TITLE_PATTERN = re.compile(r"^#\s+MCP_CREO_MechDog\s+(\S+)", re.MULTILINE)
 _README_CURRENT_PATTERN = re.compile(r"当前正式版\s*\*\*([^*]+)\*\*")
 
