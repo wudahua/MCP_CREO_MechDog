@@ -103,6 +103,13 @@ class SessionStatusTests(unittest.TestCase):
             value = bridge.session_status(2, deadline=deadline)
         return value, run, desktop_run
 
+    def test_refused_connection_surfaces_restart_guidance(self):
+        value, _run, _desktop = self.run_status("direct", probe(-11), Exception("unused"))
+        self.assertFalse(value["connected"])
+        self.assertEqual(value["toolkit_code"], -11)
+        self.assertIn("PRO_TK_COMM_ERROR", value["toolkit_hint"])
+        self.assertIn("Restart Creo", value["toolkit_hint"])
+
     def test_direct_mode_never_uses_the_desktop(self):
         value, run, desktop_run = self.run_status(
             "direct", probe(-4), probe(0, True, "connected", 0)
