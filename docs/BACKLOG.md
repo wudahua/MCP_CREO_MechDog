@@ -14,8 +14,8 @@
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 160 |
-| 观察中 | 4 |
+| 已有修复但待验收 | 159 |
+| 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 2 |
 | 部分交付，剩余待验收 | 64 |
@@ -234,7 +234,6 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-104](work-items/FEAT-104.md) | P2 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | 组件移除接受显式 label，按同一组件引用执行。剩发布与 WorkBuddy 验收。 |
 | [FEAT-097](work-items/FEAT-097.md) | P1 | 已有修复但待验收 | 0.52.0 | 0.52.0 交付 `geometry_selector` 的 `on_faces`/`length_range_mm`/`expected_count`（`f0c3b610`）与 `expected_count` 拒绝文案修正（`0d3ca7b3`）；Creo 10 实机 4/4（唯一交线 round 成功、长度筛选与旧面 ID 拒绝）、相交曲面样件 3/3（通孔顶/底圆边唯一命中并 round，体积 5214.6018→5185.2247 mm³×2）、四场景 12/12（一对面共享 10/16 mm 两段：默认与 expected_count=2 拒绝、长度筛选唯一命中并 round；孔壁缝分两半各命中一弧；两个同半径孔互不影响；Ø10→Ø16 改型后旧壁/旧圆边失效被拒、新 ids 重新解析成功）。剩：Creo 9/12.4、WorkBuddy 黑盒与单次选择多段（需多条 reference 或长度筛选）。 |
 
-| [BUG-220](work-items/BUG-220.md) | P1 | 已有修复但待验收 | 未排期 | 2026-12-07 修复：`generic_sketch.cpp` 的 `GEOMETRY_DEVIATION_REJECTED` 等失败路径现在无论特征是否已 `redefine` 提交，都会删除本次尝试创建的草图特征（`delete_feature_quiet`），避免拒收后残留特征拖住 worker；新增原生源码守卫单测。剩：按 A44 12 段圆弧轮廓实机复现拒收并确认秒级回滚。 |
 | [DEV-120](work-items/DEV-120.md) | P2 | 已有修复但待验收 | 未排期 | Phase 2 目录瘦身完成：127 个未被单测/门禁引用的历史实机脚本迁入 `tools/live_tests/`（68 个门禁/契约驱动留在 `tools/`），已关闭的 12 份工作卡经 `archive/pre-workitems-cleanup-v0.61.0` 归档，删除零引用 `docs/validation_install_fix.json`。全量 `dev_check`（5,161 项单测、风格、离线验收）与文档链接检查通过；剩随下次发版收口。 |
 
 ## 观察中
@@ -242,6 +241,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
 | [BUG-214](work-items/BUG-214.md) | P1 | 观察中 | 未排期 | 2026-12-07 已验收：配置注入自动加载面板回调后，`resident_panel` 三连三轮 5 作业全 succeeded、23/23 断言、`saved_file_reloaded_and_verified=true`（800/400/400 mm²、加厚 1600 mm³），未再现 -11；本地作业需 `creo_worker_launch=direct`（测试环境差异）。剩：自然故障会话出现 -11 时确认重启指引。 |
+| [BUG-220](work-items/BUG-220.md) | P1 | 观察中 | 未排期 | 2026-12-07 同型拒收实机复现并修复：槽形 `r=5.025` + `geometry_tolerance_mm=0.001` 触发 `GEOMETRY_DEVIATION_REJECTED` 后 worker 曾挂起 600 s；根因是正常路径释放选择句柄后未置空、catch 二次 `ProSelectionFree`。修复后拒收 job `50918d46…` 28.58 s failed，同标签重建 job `b25d7e8d…` 9.19 s 成功 revision 2。剩：A44 原始 82 mm 轮廓未复现，自然现场再观察。 |
 | [BUG-005](work-items/BUG-005.md) | P1 | 观察中 | 未排期 | 新现场再查；依赖：新现场。 |
 | [BUG-021](work-items/BUG-021.md) | P1 | 观察中 | 未排期 | 朋友新反馈再查；依赖：新现场。 |
 | [BUG-088](work-items/BUG-088.md) | P2 | 观察中 | 未排期 | Creo 10 原案再查；依赖：原始日志。 |

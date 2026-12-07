@@ -1595,7 +1595,9 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         CK(ProFeatureElemtreeFree(&f, root));
         root = nullptr;
         ProSelectionFree(&plane_ref);
+        plane_ref = nullptr;
         ProSelectionFree(&orient);
+        orient = nullptr;
         ProSection saved = nullptr;
         ProError copy_code = ProFeatureSectionCopy(&f, 0, &saved);
         J native_section = {{"available", false}, {"query_code", copy_code}};
@@ -1794,6 +1796,7 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
             sketch_result["b_spline_approximations"] = std::move(approximations);
         return sketch_result;
     } catch (const std::exception &ex) {
+        log("BUG220_TRACE catch_std id=%d message=%s\n", (int)f.id, ex.what());
         if (root) {
             if (root_extracted)
                 ProFeatureElemtreeFree(&f, root);
@@ -1801,10 +1804,16 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 ProElementFree(&root);
             root = nullptr;
         }
-        ProSelectionFree(&plane_ref);
-        ProSelectionFree(&orient);
+        // BUG-220: the normal path frees these before the deviation check runs;
+        // freeing an already-freed selection hangs the Toolkit, so the catch
+        // only releases handles that are still owned.
+        if (plane_ref)
+            ProSelectionFree(&plane_ref);
+        if (orient)
+            ProSelectionFree(&orient);
         if (f.id > 0) // BUG-220: roll back the feature this attempt created, committed or not
             delete_feature_quiet(f.id);
+        log("BUG220_TRACE catch_std cleanup done id=%d\n", (int)f.id);
         if (in_solve && fallback_eligible)
             throw SketchAutodimSolveFailed(ex.what());
         throw;
@@ -1820,8 +1829,13 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 ProElementFree(&root);
             root = nullptr;
         }
-        ProSelectionFree(&plane_ref);
-        ProSelectionFree(&orient);
+        // BUG-220: the normal path frees these before the deviation check runs;
+        // freeing an already-freed selection hangs the Toolkit, so the catch
+        // only releases handles that are still owned.
+        if (plane_ref)
+            ProSelectionFree(&plane_ref);
+        if (orient)
+            ProSelectionFree(&orient);
         if (f.id > 0) // BUG-220: roll back the feature this attempt created, committed or not
             delete_feature_quiet(f.id);
         if (in_solve && fallback_eligible)
@@ -1836,8 +1850,13 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 ProElementFree(&root);
             root = nullptr;
         }
-        ProSelectionFree(&plane_ref);
-        ProSelectionFree(&orient);
+        // BUG-220: the normal path frees these before the deviation check runs;
+        // freeing an already-freed selection hangs the Toolkit, so the catch
+        // only releases handles that are still owned.
+        if (plane_ref)
+            ProSelectionFree(&plane_ref);
+        if (orient)
+            ProSelectionFree(&orient);
         if (f.id > 0) // BUG-220: roll back the feature this attempt created, committed or not
             delete_feature_quiet(f.id);
         if (in_solve && fallback_eligible)

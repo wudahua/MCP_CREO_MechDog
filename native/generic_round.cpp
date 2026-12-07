@@ -114,6 +114,7 @@ static void reject_duplicate_round_circles(const J &op, bool chamfer) {
 void delete_feature_quiet(int feat_id) {
     if (feat_id <= 0)
         return;
+    log("BUG220_TRACE delete start id=%d\n", feat_id);
     int *list = nullptr;
     ProFeatureDeleteOptions *options = nullptr;
     if (ProArrayAlloc(1, sizeof(int), 1, (ProArray *)&list) == PRO_TK_NO_ERROR) {
@@ -121,12 +122,15 @@ void delete_feature_quiet(int feat_id) {
         if (ProArrayAlloc(1, sizeof(ProFeatureDeleteOptions), 1, (ProArray *)&options) ==
             PRO_TK_NO_ERROR) {
             options[0] = PRO_FEAT_DELETE_NO_OPTS;
-            ProFeatureWithoptionsDelete((ProSolid)board, list, options, PRO_REGEN_NO_FLAGS);
+            ProError deleted =
+                ProFeatureWithoptionsDelete((ProSolid)board, list, options, PRO_REGEN_NO_FLAGS);
+            log("BUG220_TRACE delete code=%d id=%d\n", (int)deleted, feat_id);
             ProArrayFree((ProArray *)&options);
         }
         ProArrayFree((ProArray *)&list);
     }
-    ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
+    ProError regenerated = ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
+    log("BUG220_TRACE regen code=%d\n", (int)regenerated);
 }
 
 bool feature_is_healthy_active(ProFeature *f) {

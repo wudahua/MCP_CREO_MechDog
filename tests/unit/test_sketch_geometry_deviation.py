@@ -391,6 +391,16 @@ class GeometryDeviationNormalization(unittest.TestCase):
         self.assertNotIn("!feature_committed", source)
         self.assertIn("BUG-220", source)
         self.assertEqual(source.count("delete_feature_quiet(f.id)"), 3)
+        # BUG-220 (2026-12-07): the deviation gate runs after the normal path
+        # already freed the support selections. The catch must not free them
+        # again: a double ProSelectionFree hung the worker after a real
+        # GEOMETRY_DEVIATION_REJECTED and only the 600 s watchdog killed it.
+        self.assertEqual(source.count("plane_ref = nullptr;"), 1)
+        self.assertEqual(source.count("orient = nullptr;"), 1)
+        self.assertEqual(
+            source.count("if (plane_ref)\n            ProSelectionFree(&plane_ref);"), 3
+        )
+        self.assertEqual(source.count("if (orient)\n            ProSelectionFree(&orient);"), 3)
 
     def test_native_sources_wire_the_two_stage_contract(self):
         coordinates = (ROOT / "native" / "sketch_coordinates.cpp").read_text(encoding="utf-8")
