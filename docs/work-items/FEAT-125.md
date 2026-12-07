@@ -35,3 +35,16 @@
   3. `sheetmetal_attached_wall(profile=...)` 异形多边形补料并保存重载；
   4. `round` 使用 `edge_filter(curve_type="arc", ...)` 批量选中圆弧边倒圆角并保存重载。
 - `python tools/dev_check.py` 全量通过。
+
+## WorkBuddy 黑盒提示词（可直接粘贴）
+
+```text
+请只通过已连接的 MCP_CREO_MechDog 工具做黑盒验收，不读源码、不运行本地脚本；每一步把工具的原始 JSON 回执贴回，不要概括。参数不确定时先调用 creo_capabilities 查该工具必填项。
+
+1. 新建钣金件（41×151×2 mm，按 creo_new_sheetmetal 的回执指引选模板与首壁），用 sheetmetal_flange 在任一侧边以 bend_position="bend_outside" 建法兰。回传 bend_position、flange_depth_semantics、bend_allowance_mm、envelope 与保存重载结果。
+2. 对同一法兰执行 sheetmetal_bend(dry_run=true)。回传 bend_effect、bend_allowance_mm，并对比 dry-run 前后模型特征数与体积是否不变。
+3. 用 sheetmetal_attached_wall 以闭合多边形 profile 在钣金体上补建异形壁板。回传回执与保存重载结果。
+4. 对含圆弧边的模型执行 round，使用 edge_filter（curve_type="arc"）批量选边。回传命中边数、圆角体积变化与保存重载结果。
+
+若某一步被拒绝，直接贴回原始错误与当前工具参数，不要连续改写超过一次。
+```

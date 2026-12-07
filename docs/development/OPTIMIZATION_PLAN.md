@@ -106,6 +106,7 @@
   - **执行结果（2026-12-07）**：用 `git archive HEAD` 导出无 `.git` 的独立源码树，在独立 venv 中 `pip install -e .` 后运行 `tools/test_unit.py`：**5,154 项、0 失败、0 错误、24 跳过、`success=true`**（Git 不可用导致的跳过与 DEV-075 口径一致）。该轮同时暴露并修复原生布局门禁把生成的 `native/constants.inc` 当作缺失头文件的问题（提交 `f9bf39c1`）。
   - **真实发布包复验（2026-12-07）**：从 GitHub Release `v0.61.0` 下载 `MCP_CREO_MechDog-0.61.0-source.zip`（6,428,549 B），SHA256 `fc88f2a718305d8e503d4c6f3f049019c8a7bb382c2f6ad0727bef9f7513a1c4` 与随附 `.sha256` 一致；包内 1,346 项、单顶层目录，未含 `config.json`、`client-config.json`、`native/constants.inc`、`seed_registry.json`、`toolkit.lock`、`.venv`、`build`、`jobs`、`models`、`.git`。解压到 `build/release0610_tree` 后在独立 venv（Python 3.12.10）中 `pip install --no-deps --no-build-isolation -e .` 并运行 `tools/test_unit.py`：**5,134 项、0 失败、0 错误、24 跳过、exit 0**（321 s，日志 `build/release0610_unit.log`）。
   - **仍受阻**：Creo 9 / 12.4 未安装（本机仅 `D:\Program Files\PTC\Creo 10.0.0.0`），WorkBuddy 黑盒须用户侧执行 [BUG-246](../work-items/BUG-246.md) / [FEAT-125](../work-items/FEAT-125.md)。
+  - **移交准备（2026-12-07）**：两张验收卡已各附一段可直接粘贴的 WorkBuddy 黑盒提示词，覆盖近共线圆弧降级/开放端点/`dir` 诊断/会话统计，以及钣金法兰 `bend_outside`、折弯 `dry_run`、异形壁板与圆弧边批量倒圆；提示词只给 MCP 场景、输入、预期回执与报告要求，不读源码、不跑本地脚本。
 
 ---
 
