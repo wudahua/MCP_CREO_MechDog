@@ -51,6 +51,16 @@ class ViolationDetectionTest(unittest.TestCase):
             write(native / "a.cpp", '#include "missing.h"\n')
             problems = include_problems(native, ["a.cpp"])
         self.assertEqual([problem["check"] for problem in problems], ["unresolvable_include"])
+        self.assertEqual(problems[0]["includes"], ["missing.h"])
+
+    def test_missing_generated_constants_include_is_clean(self):
+        # DEV-092 keeps native/constants.inc out of the repository and the release
+        # archive; tools/generate_constants.py creates it before the first build.
+        with tempfile.TemporaryDirectory() as tmp:
+            native = Path(tmp)
+            write(native / "a.cpp", '#include "constants.inc"\n')
+            problems = include_problems(native, ["a.cpp"])
+        self.assertEqual(problems, [])
 
     def test_header_only_closure_is_clean(self):
         with tempfile.TemporaryDirectory() as tmp:
