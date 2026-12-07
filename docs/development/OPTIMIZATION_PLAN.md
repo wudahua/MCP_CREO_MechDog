@@ -101,7 +101,9 @@
 
 - [ ] **T4.4 补齐 `v0.61.0` 未测范围验收**
   - **清单**：独立解压 `MCP_CREO_MechDog-0.61.0-source.zip` 跑全量单测；Creo 9 / Creo 12.4 实机回归；WorkBuddy 黑盒验收 [BUG-246](../work-items/BUG-246.md) / [FEAT-125](../work-items/FEAT-125.md)。
-  - **执行结果（2026-12-07）**：用 `git archive HEAD` 导出无 `.git` 的独立源码树，在独立 venv 中 `pip install -e .` 后运行 `tools/test_unit.py`：**5,154 项、0 失败、0 错误、24 跳过、`success=true`**（Git 不可用导致的跳过与 DEV-075 口径一致）。该轮同时暴露并修复原生布局门禁把生成的 `native/constants.inc` 当作缺失头文件的问题（提交 `f9bf39c1`）。仍受阻：Creo 9 / 12.4 未安装，WorkBuddy 黑盒须用户侧执行，`0.61.0` 发布 ZIP 已在 Phase 1 本地清理中移除。
+  - **执行结果（2026-12-07）**：用 `git archive HEAD` 导出无 `.git` 的独立源码树，在独立 venv 中 `pip install -e .` 后运行 `tools/test_unit.py`：**5,154 项、0 失败、0 错误、24 跳过、`success=true`**（Git 不可用导致的跳过与 DEV-075 口径一致）。该轮同时暴露并修复原生布局门禁把生成的 `native/constants.inc` 当作缺失头文件的问题（提交 `f9bf39c1`）。
+  - **真实发布包复验（2026-12-07）**：从 GitHub Release `v0.61.0` 下载 `MCP_CREO_MechDog-0.61.0-source.zip`（6,428,549 B），SHA256 `fc88f2a718305d8e503d4c6f3f049019c8a7bb382c2f6ad0727bef9f7513a1c4` 与随附 `.sha256` 一致；包内 1,346 项、单顶层目录，未含 `config.json`、`client-config.json`、`native/constants.inc`、`seed_registry.json`、`toolkit.lock`、`.venv`、`build`、`jobs`、`models`、`.git`。解压到 `build/release0610_tree` 后在独立 venv（Python 3.12.10）中 `pip install --no-deps --no-build-isolation -e .` 并运行 `tools/test_unit.py`：**5,134 项、0 失败、0 错误、24 跳过、exit 0**（321 s，日志 `build/release0610_unit.log`）。
+  - **仍受阻**：Creo 9 / 12.4 未安装（本机仅 `D:\Program Files\PTC\Creo 10.0.0.0`），WorkBuddy 黑盒须用户侧执行 [BUG-246](../work-items/BUG-246.md) / [FEAT-125](../work-items/FEAT-125.md)。
 
 ---
 
@@ -120,5 +122,6 @@
 | 2026-12-07 | T4.1 复测 | 用户授权破坏会话：结束 `nmsd`、启动期打断、冻结 `xtop`、`WM_CLOSE`、无效 license/无 PSF、强杀 `xtop` 等均只得到 `-4`/`probe_timeout`，未产生 `-11`；重启后 `connected=true / 0 / release 42` | `BUG-214` 实机破坏表 | 未复现 |
 | 2026-12-07 | T4.1 验收 | 配置注入自动加载面板回调后，`resident_panel` 三连连续三轮 5 作业全 succeeded、23/23 断言、保存重载 true，未再现 -11 | `BUG-214`；run `20261207-202445-c150c4`、`20261207-202731-2886c0`、`20261207-203015-5e22cc` | 已验收（-11 现场除外） |
 | 2026-12-07 | T4.2 | 草图拒收后无论是否已提交都删除本次创建的草图特征并再生 | `BUG-220`；原生源码守卫单测 + 增量编译通过 | 已修复待验收 |
+| 2026-12-07 | T4.4 复验 | 从 GitHub `v0.61.0` 下载真实 source ZIP，SHA256 与 sidecar 一致、无禁止入库文件；独立解压树全量单测 5,134 项 0 失败 0 错误 24 跳过 | `build/release0610_unit.log`；包 SHA256 `fc88f2a7…` | 发布包已验收；Creo 9/12.4 与 WorkBuddy 仍受阻 |
 | 2026-12-07 | T4.3 | 两份夹具全新副本远切均成功；仅先近后远时因材料耗尽报 0，补失败建议并转入待复现 | `BUG-217`；job `91f1253e…`、`fa872d46…` 成功 | 待反馈方复现 |
 | 2026-12-07 | T4.4 | 无 `.git` 独立源码树 + 独立 venv 全量单测 5,154 项通过；修复生成文件 `constants.inc` 被门禁误判 | `f9bf39c1`；Creo 9/12.4 与 WorkBuddy 仍受阻 | 部分完成 |
