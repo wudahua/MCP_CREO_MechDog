@@ -32,11 +32,11 @@
 
 ## 2026-10-23 0.5.0 反馈补录：外部单层检查复核
 
-0.5.0 验收报告 §3.1（外部 Creo 10 / 0.5.0）：`creo_inspect_session_assembly(ASM_MX, limit=5)` 8 组件树序、occurrence/parent 路径齐备、双份 4×4 行向量变换（平移末行）、逐约束快照（align/mate/orient/align_offset + 双侧 item_id/item_type/occurrence_path/offset）、分页 `complete/truncated/incomplete` 三态与 600s 过期——**外部 Creo 10 单层装配复核子项通过关闭**。嵌套子装配/重复实例/抑制/缺件四场景实机触发与 WorkBuddy 黑盒仍按卡保留；变换数值单位疑点归 [BUG-080](BUG-080.md)，矩阵直入参建议归 FEAT-012/BUG-045。
+0.5.0 验收报告 §3.1（外部 Creo 10 / 0.5.0）：`creo_inspect_session_assembly(ASM_MX, limit=5)` 8 组件树序、occurrence/parent 路径齐备、双份 4×4 行向量变换（平移末行）、逐约束快照（align/mate/orient/align_offset + 双侧 item_id/item_type/occurrence_path/offset）、分页 `complete/truncated/incomplete` 三态与 600s 过期——**外部 Creo 10 单层装配复核子项通过关闭**。嵌套子装配/重复实例/抑制/缺件四场景实机触发与 WorkBuddy 黑盒仍按卡保留；变换数值单位疑点归 BUG-080，矩阵直入参建议归 FEAT-012/BUG-045。
 
 ## 2026-10-23 BUG-080 联动：变换单位契约修正
 
-变换字段口径随 [BUG-080](BUG-080.md) 修正：`transform_to_parent`/`transform_to_root` 为规范化毫米完整坐标映射，`transform_to_parent_raw`/`transform_to_root_raw` 保留原始矩阵；每节点 `units.component`/`units.parent` 与装配 `length_unit` 携带真实单位名称、查询码与毫米比例；未知单位/变换时规范化矩阵为 null（`transform_unknown_reason`）并使完整性标志如实反映（新增 `depth_limited`/`root_visit_code`/缺件 `subtree_not_visited`）。同单位场景下规范化结果与旧毫米输出一致。实机混合单位验证与四受限场景按 BUG-080/本卡保留，不随本次关闭。
+变换字段口径随 BUG-080 修正：`transform_to_parent`/`transform_to_root` 为规范化毫米完整坐标映射，`transform_to_parent_raw`/`transform_to_root_raw` 保留原始矩阵；每节点 `units.component`/`units.parent` 与装配 `length_unit` 携带真实单位名称、查询码与毫米比例；未知单位/变换时规范化矩阵为 null（`transform_unknown_reason`）并使完整性标志如实反映（新增 `depth_limited`/`root_visit_code`/缺件 `subtree_not_visited`）。同单位场景下规范化结果与旧毫米输出一致。实机混合单位验证与四受限场景按 BUG-080/本卡保留，不随本次关闭。
 
 ## 2026-10-23 BUG-080 开发验证修正（待独立审查）
 
@@ -51,12 +51,12 @@ walk 状态/判定/节点写入逻辑提取至共享 `native/assembly_walk.h`（
 - 环境：外部 Windows 10 / Creo 9.0.0.0（release 41）/ 服务 0.5.0；单组件装配（报告者称"本版质量标杆"）。
 - 通过子项：组件清单含 occurrence 路径、depth、类型、origin/has_saved_origin/modified/is_current/session_model_id、resolved/suppressed/packaged 与逐项 query_codes；约束快照（mate+align+align 全部解析 code 0，含双侧引用与 comppath、offset、orientation）；`transform_to_parent`/`transform_to_root` 完整 4×4 与行向量约定说明；冻结快照（10 分钟）+ 游标 + readonly_note（只读五不）；重复实例分别记录声明。
 - **单组件装配检查正例补录**；多组件分页（limit=1 + next_cursor）未实测，嵌套/抑制/缺件场景未覆盖。
-- 数值的毫米声明须结合 [BUG-080](BUG-080.md) 单位契约核对（该报告数值呈 x/25.4 特征，BUG-080 已随 0.5.2 交付修复并黑盒复验）。
+- 数值的毫米声明须结合 BUG-080 单位契约核对（该报告数值呈 x/25.4 特征，BUG-080 已随 0.5.2 交付修复并黑盒复验）。
 - 后续小修（0.5.3）：`capabilities.support_status.assembly_checks` 仍写 planned/not available(FEAT-045)，与已交付且外部实测可用的 `creo_inspect_session_assembly` 矛盾，须同步为只读及受限场景的准确状态。归档见 feedback-0.5.0-0.5.1-2026-10-23。
 
 ## 2026-10-25 0.5.3 阶段三小修：support_status 状态对齐
 
-分支 `codex/chores053-wording`。`server.py` 的 `support_status.assembly_checks` 由 planned/not available 修正为 `supported_limited`，`tool` 指向已发布的 `creo_inspect_session_assembly`：summary 明确只读范围（树序组件、逐约束快照、毫米规范化+原始 4×4 变换、未知单位为 null）、嵌套子装配/重复实例/抑制/缺件四类受限场景按节点报告但参考机未实机触发，以及无写路径（不加载/激活/保存/收养/受管 revision，装配收养与 reconcile 仍拒绝）。整体装配收养未宣称支持；变换单位口径只在描述本工具返回时陈述，毫米契约以 [BUG-080](BUG-080.md) 卡为限。
+分支 `codex/chores053-wording`。`server.py` 的 `support_status.assembly_checks` 由 planned/not available 修正为 `supported_limited`，`tool` 指向已发布的 `creo_inspect_session_assembly`：summary 明确只读范围（树序组件、逐约束快照、毫米规范化+原始 4×4 变换、未知单位为 null）、嵌套子装配/重复实例/抑制/缺件四类受限场景按节点报告但参考机未实机触发，以及无写路径（不加载/激活/保存/收养/受管 revision，装配收养与 reconcile 仍拒绝）。整体装配收养未宣称支持；变换单位口径只在描述本工具返回时陈述，毫米契约以 BUG-080 卡为限。
 
 核对结果：`capabilities.py` 的 `session_assembly` 家族登记与 `creo_inspect_session_assembly` 工具描述本已准确，未改动；compact 与分节返回经 capability_pages 携带同一 `support_status` 载荷，随本次修正自动一致；工具清单由注册驱动，无需变更。新增 `tests/unit/test_support_status.py` 3 项单测锁定状态、工具名与 capabilities 登记一致及不得回退为"not available"。本项为状态字段/文案修正，无行为改动，未重复实机与 WorkBuddy；dev_check 通过（本机 `build/development_check.json`，生成物不入库）。
 

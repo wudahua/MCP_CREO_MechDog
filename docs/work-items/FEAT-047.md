@@ -37,7 +37,7 @@
 
 ## 实现与证据
 
-2026-10-21 实施于分支 `codex/bug077-registry-split`，与 [BUG-077](BUG-077.md) 同批（共用 `model_registry` 拆分语义与迁移口径）。
+2026-10-21 实施于分支 `codex/bug077-registry-split`，与 BUG-077 同批（共用 `model_registry` 拆分语义与迁移口径）。
 
 - `src/creo_mechdog/registry_ops.py::health`：逐条目 model_id/model_name/status/revision/model_json 字节数与预算比、详情三族形态（inline/reference/absent）、状态五分（ok / warning ≥80% / over_budget / corrupt / legacy_inline）；汇总计数 + 超限/预警/损坏单列；迁移段给出待迁移数量与 `creo_migrate_registry` 用法；单条目读取异常标记 corrupt 后继续；不写文件、不连接 Toolkit。
 - `server.py` 注册 `creo_registry_health`（READ），`capabilities.py` 新增 `registry_maintenance` family（含 guarantees 与 limits）。

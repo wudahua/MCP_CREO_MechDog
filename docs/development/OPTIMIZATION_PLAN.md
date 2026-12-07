@@ -10,7 +10,7 @@
 | 阶段 | 主题 | 进度 | 风险等级 | 预计收益 | 当前状态 |
 | :--- | :--- | :---: | :---: | :--- | :---: |
 | **Phase 1** | 仓库与本地环境快清理 | 4 / 4 | 低 | 回收碎片 & 本地空间、清除遗留分支、建安全清理工具 | **已完成（开发分支）** |
-| **Phase 2** | 目录结构与发布包再瘦身 | 0 / 3 | 中低 | `tools/` 清爽化、`docs/` & 源码包进一步瘦身 | 待开始 |
+| **Phase 2** | 目录结构与发布包再瘦身 | 3 / 3 | 中低 | `tools/` 清爽化、`docs/` & 源码包进一步瘦身 | **已完成（开发分支）** |
 | **Phase 3** | 核心超长文件拆分与编译提速 | 0 / 4 | 中 | 降低 AI/人工上下文负担、加速 C++ 增量编译 | 待开始 |
 | **Phase 4** | 高优 P1 稳定性修复与补测 | 0 / 4 | 中 | 解决会话 `-11` / 草图挂起 / 切除误报等核心痛点 | 待开始 |
 
@@ -34,20 +34,23 @@
 
 ## Phase 2：目录结构与发布包再瘦身
 
-- [ ] **T2.1 整理 `tools/` 下 195 个 `test_*.py` 实机脚本**
+- [x] **T2.1 整理 `tools/` 下 195 个 `test_*.py` 实机脚本**
   - **现状**：`tools/` 根目录有 241 个 `.py`（其中 195 个为 `test_*.py`），在 `0.61.0` 源码包中占 4.10 MB（超过 `src/` 的 2.81 MB）。
   - **动作**：将历史实机脚本归拢到 `tools/live_tests/`（或按版本归档早期一次性脚本），让 `tools/` 根目录只保留构建、检查、打包与发版工具。
   - **验收**：所有文档/脚本引用同步更新，`dev_check.py` 与 `check_doc_links.py` 零报错。
+  - **执行结果（2026-12-07，DEV-120）**：以「被 `tests/`、`src/`、门禁脚本或留守脚本引用」为保留判据做引用闭包，195 个脚本中 127 个迁入 `tools/live_tests/`，68 个门禁/契约驱动留在 `tools/` 根目录。同步把迁移脚本的 `ROOT` 从 `parents[1]` 修正为 `parents[2]`，改写仓内模块导入、路径字符串与文档引用；`pyproject.toml` 增加 `tools/live_tests/*.py` 的 E402 豁免。全量单测 5,158 项通过，`ruff check`/`format --check` 与 `check_doc_links.py` 均通过。
 
-- [ ] **T2.2 归档 `0.60.0` 之前已完结的 `docs/work-items/`**
+- [x] **T2.2 归档 `0.60.0` 之前已完结的 `docs/work-items/`**
   - **现状**：`docs/work-items/` 共 353 个文件 / 2.55 MB，占整个 `docs/` 体积的 74%。
   - **动作**：沿用 [DEV-116](../work-items/DEV-116.md) 的 Git tag 归档方案，将早于 `0.60.0` 且已关闭的历史工作卡迁出主干，仅保留当前活跃与 `0.60.x+` 工作卡。
   - **验收**：`check_backlog_counts.py`、`check_doc_links.py`、`check_release_records.py` 全部通过。
+  - **执行结果（2026-12-07，DEV-120）**：核对后实际有 357 个文件，其中 345 个仍被 `BACKLOG.md` 活跃表引用，不是「已关闭」。仅 12 个真正已关闭或无引用（BUG-077/BUG-080/BUG-111/BUG-133/BUG-175/DEV-052/DEV-065/DEV-075/DEV-079/FEAT-056 与两份 DEV-053 交接稿）。已在 `a63094a7` 打标签 `archive/pre-workitems-cleanup-v0.61.0` 后迁出这 12 个文件，活跃文档中的链接转为纯文本；其余活跃卡保留不改。
 
-- [ ] **T2.3 清理无引用旧 `docs/validation_*.json`**
+- [x] **T2.3 清理无引用旧 `docs/validation_*.json`**
   - **现状**：`docs/validation_install_fix.json` 已零引用；另有 9 个 `0.2.x` 时期的 `validation_*.json` 仅被旧摘要脚本或 `server.py` 部分引用。
   - **动作**：删除零引用的 `validation_install_fix.json`，核查其余 9 个文件是否可并入历史归档并同步清理冗余引用。
   - **验收**：全量单元测试与文档链接检查通过。
+  - **执行结果（2026-12-07，DEV-120）**：复核查证只有 `validation_install_fix.json` 零引用并已删除；其余 9 个仍被 `capabilities.py` 或活跃文档（`COMPATIBILITY.md`、`LOFT_SEED.md`、`SEED_LIBRARY.md` 等）引用，保留不动。
 
 ---
 
@@ -104,3 +107,6 @@
 | 2026-12-06 | T1.1 | cherry-pick `BUG-243`（嵌套链接门禁）并清理本地旧分支 | `df08afff`（`test_release_records` 44/44） | 已完成 |
 | 2026-12-06 | T1.2 | `git gc --prune=now` 回收 2,393 松散对象 + 1 垃圾对象，`.git` 对象压至 25.74 MiB | 本地验证 `count: 0, garbage: 0` | 已完成 |
 | 2026-12-06 | T1.3–T1.4 | 新增 `tools/cleanup_local_artifacts.py` + 单测，清理 `build/` 13 项（15.99 MB），盘点 `models/` 保护 900 具名模型 | `DEV-117`（`codex/dev-117-phase1-cleanup`） | 已完成 |
+| 2026-12-07 | T2.1 | 127 个未被单测/门禁引用的历史实机脚本迁入 `tools/live_tests/`，68 个门禁/契约驱动留在 `tools/`；同步修正 `ROOT` 与全部仓内引用 | `DEV-120`；单测 5,158 项 0 失败 0 错误 14 跳过 | 已完成 |
+| 2026-12-07 | T2.2 | 复核 357 个工作卡仅 12 个真正已关闭，打标签 `archive/pre-workitems-cleanup-v0.61.0` 后迁出并转链接为纯文本 | `DEV-120`；`check_doc_links` 1,661 链接 0 断链 | 已完成 |
+| 2026-12-07 | T2.3 | 删除零引用 `docs/validation_install_fix.json`；其余 9 个仍被 `capabilities.py`/活跃文档引用，保留 | `DEV-120`；全量单测通过 | 已完成 |

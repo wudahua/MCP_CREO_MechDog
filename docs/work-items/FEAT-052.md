@@ -150,5 +150,5 @@ creo_recolor_assembly(
 来源：0.11.0 反馈 F01（核心问题 1、次要问题 1）。
 
 - **升级摩擦**：0.10.x 检查点组件快照无 `appearance`，`creo_recolor_assembly` 只报“先 save 一次”；本批新增显式 `refresh_baseline`（BUG-104），在准入阶段以实读外观填基线并把 `baseline_source` 回显，dry-run 回执给 `next_action`。
-- **取色**：自动分族的 palette 键原为 `source_model_id` UUID；本批新增唯一零件名键与 `random:true` 一键随机上色（[FEAT-056](FEAT-056.md)），计划操作仍只接受显式调色板。
+- **取色**：自动分族的 palette 键原为 `source_model_id` UUID；本批新增唯一零件名键与 `random:true` 一键随机上色（FEAT-056），计划操作仍只接受显式调色板。
 - 公开工具仍 95，无新增工具；两项目标版本候选 0.11.3 PATCH，实机未执行。
