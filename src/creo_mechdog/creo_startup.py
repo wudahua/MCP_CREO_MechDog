@@ -1120,12 +1120,23 @@ class CreoStartup:
         except (ValueError, OSError):
             probe_timeout = DEFAULT_PROBE_TIMEOUT_SECONDS
         toolkit_code = native.get("toolkit_code")
+        if toolkit_code == -11:
+            recovery = (
+                "Recovery: the Creo session refused the Toolkit connection "
+                "(PRO_TK_COMM_ERROR, -11). Restart Creo, then call "
+                "creo_startup_status(retry=true) and resubmit; retries against the same "
+                "process keep returning -11. No modeling job was queued."
+            )
+        else:
+            recovery = (
+                "Recovery: call creo_startup_status(retry=true) to re-verify the channel "
+                "(add force_new_session=true only when the session must be relaunched), "
+                "then resubmit. No modeling job was queued."
+            )
         raise RuntimeError(
             f"Creo is not ready ({value['state']}): {value['message']}; "
             f"last toolkit_code={toolkit_code!r}, connect_timeout_seconds={probe_timeout}. "
-            "Recovery: call creo_startup_status(retry=true) to re-verify the channel (add "
-            "force_new_session=true only when the session must be relaunched), then resubmit. "
-            "No modeling job was queued."
+            f"{recovery}"
         )
 
     def session_report(self, snapshot: dict | None = None) -> dict:

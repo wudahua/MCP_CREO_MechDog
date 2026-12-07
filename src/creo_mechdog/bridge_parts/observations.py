@@ -429,9 +429,20 @@ def note_native_outcome(runtime: BridgeRuntime, manifest: dict) -> None:
     if (
         manifest["status"] == "unknown_outcome"
         or result.get("connected") is False
-        or result.get("toolkit_code") == -38
+        or result.get("toolkit_code") in (-11, -38)
         or result.get("disconnect_code") not in (None, 0)
     ):
+        toolkit_code = result.get("toolkit_code")
+        # BUG-214: -11 means Creo refused the connection and only a restart clears
+        # it; reporting the generic recheck state would send callers into retries
+        # that cannot succeed against the same process.
+        refused = toolkit_code == -11
+        message = manifest.get("message")
+        if refused:
+            message = (
+                "Creo refused the Toolkit connection (PRO_TK_COMM_ERROR, -11); restart "
+                "the Creo session before retrying. " + (message or "")
+            ).strip()
         module.record_channel_health(
             False,
             # The failure was observed when the job finished, not when this
@@ -440,6 +451,7 @@ def note_native_outcome(runtime: BridgeRuntime, manifest: dict) -> None:
             observed_at=manifest.get("finished_at") or module.now(),
             job_id=manifest["job_id"],
             model_id=manifest.get("model_id"),
-            connection_state="recheck_required",
-            message=manifest.get("message"),
+            connection_state="session_refused_connection" if refused else "recheck_required",
+            toolkit_code=toolkit_code,
+            message=message,
         )

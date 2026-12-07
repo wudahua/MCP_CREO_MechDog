@@ -300,6 +300,10 @@ def _suggestions(entry: dict[str, Any]) -> list[str]:
             "the sketch frame was not recorded, so the material side cannot be derived from this "
             "receipt; re-read the sketch plane and normal before retrying"
         )
+    suggestions.append(
+        "a zero-material result can also mean an earlier cut already removed the reported "
+        "interval; inspect the solid before resubmitting"
+    )
     return suggestions
 
 

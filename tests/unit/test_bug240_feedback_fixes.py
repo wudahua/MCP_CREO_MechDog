@@ -226,6 +226,10 @@ class CutSuggestionTests(unittest.TestCase):
         self.assertTrue(any("-1.000000" in item for item in suggestions))
         self.assertIn("no material removed", entry["summary"])
         self.assertIn("negative", entry["summary"])
+        self.assertTrue(
+            any("earlier cut already removed" in item for item in suggestions),
+            suggestions,
+        )
 
     def test_unrecorded_frame_is_named_instead_of_guessed(self):
         receipt = cut_receipt()

@@ -519,6 +519,8 @@ static std::string cut_no_material_failure(bool revolve, const J &context) {
     } else
         message += " Effective depth interval is unavailable (" +
                    interval["reason"].get<std::string>() + ").";
+    message += " Confirm the reported interval still contains material: an earlier cut on the "
+               "same band leaves nothing for a later cut to remove.";
     message += " See cut_geometry_context in the operation result for the structured receipt.";
     return message;
 }

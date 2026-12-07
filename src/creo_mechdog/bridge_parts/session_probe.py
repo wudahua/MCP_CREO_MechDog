@@ -22,6 +22,11 @@ TOOLKIT_HINTS = {
         "its registration. Check startup readiness and the configured session selection"
     ),
     -8: "PRO_TK_BAD_CONTEXT: this Toolkit call has no valid context",
+    -11: (
+        "PRO_TK_COMM_ERROR: the Creo session refused the Toolkit connection because its "
+        "application initialization failed. Restart Creo before retrying; retries against "
+        "the same process keep returning -11"
+    ),
     -36: "Multiple Creo sessions match; configure creo_session_id before retrying",
     -38: (
         "PRO_TK_E_BUSY: Creo's message loop is blocked, typically by a modal dialog "

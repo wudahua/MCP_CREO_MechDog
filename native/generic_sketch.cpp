@@ -1134,7 +1134,6 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
     ref(setup, PRO_E_STD_SEC_PLANE_ORIENT_REF, orient);
     ProFeature f = {};
     bool root_extracted = false;
-    bool feature_committed = false;
     bool in_solve = false;
     bool fallback_eligible = false;
     try {
@@ -1593,7 +1592,6 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                                        coordinate_plan["origin_id"], deviation_policy);
         CK(ProElementSpecialvalueSet(sk, (ProAppData)section));
         redefine(&f, root);
-        feature_committed = true;
         CK(ProFeatureElemtreeFree(&f, root));
         root = nullptr;
         ProSelectionFree(&plane_ref);
@@ -1805,7 +1803,7 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         }
         ProSelectionFree(&plane_ref);
         ProSelectionFree(&orient);
-        if (!feature_committed && f.id > 0)
+        if (f.id > 0) // BUG-220: roll back the feature this attempt created, committed or not
             delete_feature_quiet(f.id);
         if (in_solve && fallback_eligible)
             throw SketchAutodimSolveFailed(ex.what());
@@ -1824,7 +1822,7 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         }
         ProSelectionFree(&plane_ref);
         ProSelectionFree(&orient);
-        if (!feature_committed && f.id > 0)
+        if (f.id > 0) // BUG-220: roll back the feature this attempt created, committed or not
             delete_feature_quiet(f.id);
         if (in_solve && fallback_eligible)
             throw SketchAutodimSolveFailed("Toolkit call " + last_toolkit_error + "=" +
@@ -1840,7 +1838,7 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         }
         ProSelectionFree(&plane_ref);
         ProSelectionFree(&orient);
-        if (!feature_committed && f.id > 0)
+        if (f.id > 0) // BUG-220: roll back the feature this attempt created, committed or not
             delete_feature_quiet(f.id);
         if (in_solve && fallback_eligible)
             throw SketchAutodimSolveFailed("non-Toolkit exception during sketch solve");

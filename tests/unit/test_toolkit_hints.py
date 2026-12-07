@@ -35,6 +35,31 @@ class HintTests(unittest.TestCase):
         self.assertIn("-77", bridge.toolkit_hint({"toolkit_code": -77}))
 
 
+class RefusedConnectionTests(unittest.TestCase):
+    def test_minus_11_names_restart_instead_of_a_blind_retry(self):
+        hint = bridge.toolkit_hint({"toolkit_code": -11, "worker_exit_code": 20})
+        self.assertIn("PRO_TK_COMM_ERROR", hint)
+        self.assertIn("Restart Creo", hint)
+        self.assertIn("exit 20", hint)
+
+    def test_job_outcome_records_a_refused_connection(self):
+        with patch.object(bridge, "record_channel_health") as record:
+            bridge.note_native_outcome(
+                {
+                    "status": "unknown_outcome",
+                    "job_id": "a" * 32,
+                    "finished_at": bridge.now(),
+                    "result": {"connected": False, "toolkit_code": -11},
+                    "message": "connect_creo failed with code -11 during connect",
+                }
+            )
+        kwargs = record.call_args.kwargs
+        self.assertEqual(kwargs["connection_state"], "session_refused_connection")
+        self.assertEqual(kwargs["toolkit_code"], -11)
+        self.assertIn("restart", kwargs["message"].lower())
+        self.assertIn("PRO_TK_COMM_ERROR", kwargs["message"])
+
+
 class LaunchModeTests(unittest.TestCase):
     def mode(self, value):
         config = {"creo_root": "C:/Creo"}

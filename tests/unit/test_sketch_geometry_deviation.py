@@ -384,6 +384,14 @@ class GeometryDeviationNormalization(unittest.TestCase):
             ["fillet_0", "fillet_1"],
         )
 
+    def test_rejected_sketch_rolls_back_even_after_commit(self):
+        # BUG-220: a committed sketch that fails the enforced tolerance gate must
+        # still delete the feature this attempt created before returning.
+        source = (ROOT / "native" / "generic_sketch.cpp").read_text(encoding="utf-8")
+        self.assertNotIn("!feature_committed", source)
+        self.assertIn("BUG-220", source)
+        self.assertEqual(source.count("delete_feature_quiet(f.id)"), 3)
+
     def test_native_sources_wire_the_two_stage_contract(self):
         coordinates = (ROOT / "native" / "sketch_coordinates.cpp").read_text(encoding="utf-8")
         self.assertIn("geometry_deviation_report", coordinates)

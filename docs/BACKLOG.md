@@ -12,12 +12,12 @@
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 仍需修复 | 6 |
+| 仍需修复 | 4 |
 | 待复现/待核实 | 31 |
-| 已有修复但待验收 | 158 |
+| 已有修复但待验收 | 161 |
 | 观察中 | 3 |
 | 其它 agent 处理范围 | 20 |
-| 开发中 | 3 |
+| 开发中 | 2 |
 | 部分交付，剩余待验收 | 64 |
 | 部分交付，剩余待规划 | 22 |
 | 待规划 | 58 |
@@ -31,9 +31,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [BUG-017](work-items/BUG-017.md) | P1 | 仍需修复 | 未排期 | 取得 Creo 9 同环境最小输入，对照界面 Profile Rib 与 MCP 的材料侧、特征状态和失败阶段，定位修复点或明确支持边界。 |
 | [BUG-034](work-items/BUG-034.md) | P1 | 仍需修复 | 未排期 | 随附种子明确标记 10.0.0.0，release 42 自动选种及成型重载 9/9；截断副本实测 -16。2026-12-01 当前构建重跑实体种子路线通过（V=16000，重载 true）；曲面放样经主检出常驻回调（panel 代际，`ready`）在 Creo 10 实测通过：800 mm² 开放面组、重载 true，并修复面板放样标签未登记导致下游修剪/加厚 `Unknown feature label` 的缺陷（开发分支；2026-12-01 第四轮工作树 MCP 全链路两轮：第一轮主放样 job `29415366…` 800 mm²、修剪 `dc5bac86…` 400 mm² 通过后加厚连接 -11（见 BUG-214）`passed=false`；重启 Creo 后复跑 run `20261201-173950-f1f568` **`passed=true`**，22 项断言全过——800 mm² / 修剪 400 / 加厚 1600 mm³ / 再剪 400、重载稳定；Creo 9 与 WorkBuddy 黑盒待验）。路线：Creo 9 现场先注册回调用 `creo_loft` 制种或直接建模。待 release 41 原生对照及同版种子。 |
 | [BUG-131](work-items/BUG-131.md) | P1 | 仍需修复 | 未排期 | `revision==0` 新装配出口已在 Creo 10 实机验收（2026-11-27）；仍缺 Creo 10 原 23 组件装配与 `hom_1` 步骤以获取选择器阶段原生栈/轨迹并定位挂死根因。 |
-| [BUG-214](work-items/BUG-214.md) | P1 | 仍需修复 | 未排期 | Creo 10 会话在面板放样→修剪两次正常作业并正常断开后，所有 `ProEngineerConnect` 约 12 s 返回 -11（SDK：会话拒绝连接/应用初始化失败），trail 无连接记录；已排除对话框、最小化、许可席位、残留进程、面板守卫。重启 Creo 后首探即 `toolkit_code=0`，同一全流程 `passed=true`，确认属旧会话内部状态故障；根因不可在不重启前提下观察，项目侧仍缺"会话拒绝连接，需重启 Creo"的明确指引而非盲目 `recheck_required`。 |
-| [BUG-217](work-items/BUG-217.md) | P1 | 仍需修复 | 未排期 | 远距起切 `extrude(mode="cut")` 误报 `no_material_removed`：2026-12-02 在 `qd_p01_body` 复现 `offset=-254, depth=236.22` 报 `removed=0.0`，而独立圆柱 `bug217_repro` 同参数切除成功；待针对特定多轮廓/放样体抽特征树排查根因。 |
-| [BUG-220](work-items/BUG-220.md) | P1 | 仍需修复 | 未排期 | 多圆弧+直线外轮廓草绘（`mast_v2` `wing_sk` 12 段 A44 轮廓 + `snap_endpoints=true`）触发 `GEOMETRY_DEVIATION_REJECTED (81.999 mm)` 后在 `sketch:wing_sk` 挂起 175+ s 未干净退出（job `9d5eadcc…`）；需排查拒收后的清理/返回链与非正交圆弧 `snap_endpoints` 偏移。 |
+| [BUG-217](work-items/BUG-217.md) | P1 | 仍需修复 | 未排期 | 2026-12-07 复测：`test_bug216_218` 副本全新起切 `offset=-200, depth=182.22` 成功（job `91f1253e…`，revision 2）；先近切（`7c11403e…` 成功）再远切时远切报 `removed=0`（`b8501c5f…`）——两区间共享 `x∈[-38.2,-17.78]`，该材料已被前一次切空，说明原“误报”更可能是顺序/材料耗尽而非方向或作用域缺陷。已补充“前序切割可能已移除该区间”的失败建议（`cut_geometry_context`）。剩：反馈方用全新模型单切复现原 `qd_p01_body` 现场。 |
 
 <a id="输入或规则待核实"></a>
 
@@ -235,6 +233,9 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-103](work-items/FEAT-103.md) | P2 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | 模型列表按状态过滤，游标与状态绑定。失败记录清理沿现有 reconcile 安全流程，剩发布与 WorkBuddy 验收。 |
 | [FEAT-104](work-items/FEAT-104.md) | P2 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | 组件移除接受显式 label，按同一组件引用执行。剩发布与 WorkBuddy 验收。 |
 | [FEAT-097](work-items/FEAT-097.md) | P1 | 已有修复但待验收 | 0.52.0 | 0.52.0 交付 `geometry_selector` 的 `on_faces`/`length_range_mm`/`expected_count`（`f0c3b610`）与 `expected_count` 拒绝文案修正（`0d3ca7b3`）；Creo 10 实机 4/4（唯一交线 round 成功、长度筛选与旧面 ID 拒绝）、相交曲面样件 3/3（通孔顶/底圆边唯一命中并 round，体积 5214.6018→5185.2247 mm³×2）、四场景 12/12（一对面共享 10/16 mm 两段：默认与 expected_count=2 拒绝、长度筛选唯一命中并 round；孔壁缝分两半各命中一弧；两个同半径孔互不影响；Ø10→Ø16 改型后旧壁/旧圆边失效被拒、新 ids 重新解析成功）。剩：Creo 9/12.4、WorkBuddy 黑盒与单次选择多段（需多条 reference 或长度筛选）。 |
+| [BUG-214](work-items/BUG-214.md) | P1 | 已有修复但待验收 | 未排期 | 2026-12-07 交付 -11（`PRO_TK_COMM_ERROR`）显式恢复指引：`TOOLKIT_HINTS[-11]` 说明会话拒绝连接需重启 Creo；`note_native_outcome` 对 -11 记录 `connection_state="session_refused_connection"` 并附重启文案，`creo_startup.require_ready` 的 -11 分支不再建议原会话盲目重试；新增 2 项单测。剩：Creo 10 新会话复现 -11 现场并确认重启恢复。 |
+| [BUG-220](work-items/BUG-220.md) | P1 | 已有修复但待验收 | 未排期 | 2026-12-07 修复：`generic_sketch.cpp` 的 `GEOMETRY_DEVIATION_REJECTED` 等失败路径现在无论特征是否已 `redefine` 提交，都会删除本次尝试创建的草图特征（`delete_feature_quiet`），避免拒收后残留特征拖住 worker；新增原生源码守卫单测。剩：按 A44 12 段圆弧轮廓实机复现拒收并确认秒级回滚。 |
+| [DEV-120](work-items/DEV-120.md) | P2 | 已有修复但待验收 | 未排期 | Phase 2 目录瘦身完成：127 个未被单测/门禁引用的历史实机脚本迁入 `tools/live_tests/`（68 个门禁/契约驱动留在 `tools/`），已关闭的 12 份工作卡经 `archive/pre-workitems-cleanup-v0.61.0` 归档，删除零引用 `docs/validation_install_fix.json`。全量 `dev_check`（5,161 项单测、风格、离线验收）与文档链接检查通过；剩随下次发版收口。 |
 
 ## 观察中
 
@@ -275,7 +276,6 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | --- | --- | --- | --- | --- |
 | [DEV-118](work-items/DEV-118.md) | P2 | 开发中（未发版；`schema.py` 已薄化为 805 行 facade，`operation_results`/`reconciliation`/`generic_bridge` 已按域拆分） | 未排期 | Phase 3 T3.2/T3.3/T3.4 Python 拆分：`schema.py` 5,357→805 行（16 个域模块）；`operation_results.py` 2,583→149 行（`results/` limits/status/errors/annotations）；`reconciliation.py` 2,581→94 行（`reconciliation_parts/` model/state/actions/recovery/apply）；`generic_bridge.py` 3,171→2,485 行（`generic_parts/` batch/panel/preflight）。`pyproject` packages 与 `_SOURCE_NAMES` 已同步；MCP 契约快照（120 个工具）逐字节一致。`server.py` 与 `bridge.py` 拆到 [DEV-119](work-items/DEV-119.md)。剩余：解压源码包独立安装验证。 |
 | [DEV-119](work-items/DEV-119.md) | P2 | 开发中（未发版；server 两批拆分完成，待 bridge DI 与解压安装验证） | 未排期 | server 工具注册表与 bridge 依赖注入改造：`server.py` 5,039 行有 23 个 `patch` 目标、`bridge.py` 3,318 行有 419 个，函数体按模块全局名解析状态，直接搬迁会让补丁静默失效。第一批迁出能力快照 helper；第二批把 121 个工具处理函数按域迁入 `server_parts/tools_*.py`，`server.py` 5,039→392 行，`mcp.list_tools()` 快照（120 个工具的名称/顺序/描述/入参 schema）逐字节一致；`bridge.py` 依赖注入仍未开始。 |
-| [DEV-120](work-items/DEV-120.md) | P2 | 开发中（未发版；Phase 2 T2.1–T2.3） | 未排期 | Phase 2 目录瘦身：`tools/live_tests/` 已迁入 127 个未被单测/门禁引用的历史实机脚本，68 个被引用的契约驱动与门禁脚本留在 `tools/`；已关闭的 12 份工作卡按 Git 标签归档；删除零引用 `docs/validation_install_fix.json`。剩余：全量门禁复验并回填证据。 |
 
 ## 部分交付，剩余待验收
 
