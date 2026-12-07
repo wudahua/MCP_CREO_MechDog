@@ -1,0 +1,136 @@
+"""Datum and shell operation models (DEV-118 / T3.2).
+
+Moved verbatim out of :mod:`creo_mechdog.schema` so the public module stays a
+facade. This module holds the datum plane/axis/csys/point entries and the shell
+entry.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from pydantic import Field, field_validator, model_validator
+
+from creo_mechdog.references import (
+    validate_datum_plane_axis,
+    validate_datum_plane_reference_kind,
+)
+from creo_mechdog.schema_base import Label, Point3, Positive, StrictModel
+
+
+class PlaneOp(StrictModel):
+    op: Literal["datum_plane"]
+    label: Label
+    reference: dict[str, Any]
+    offset: float = 0
+    angle: float | None = Field(default=None, ge=-360, le=360)
+    axis: dict[str, Any] | None = None
+    flip: bool = Field(
+        default=False,
+        strict=True,
+        description=(
+            "Reverse the created plane's normal without moving it. Applies to offset, "
+            "angled and through_points forms; sketches attached later follow the "
+            "published normal and v_axis."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def datum_plane_contract(self):
+        # BUG-094: a kindless reference reached the native executor as a JSON
+        # missing-key error, and an angled plane silently dropped a nonzero offset.
+        validate_datum_plane_reference_kind(self.reference, "reference")
+        if self.reference.get("kind") == "through_points":
+            # FEAT-053: three points fully determine the plane; the angle/axis
+            # and offset modes are separate constraint forms and cannot mix in.
+            if self.angle is not None:
+                raise ValueError(
+                    "datum_plane reference {kind:'through_points'} is fully determined by its "
+                    "three points and cannot be combined with angle"
+                )
+            if self.axis is not None:
+                raise ValueError(
+                    "datum_plane reference {kind:'through_points'} is fully determined by its "
+                    "three points and cannot be combined with axis"
+                )
+            if self.offset != 0:
+                raise ValueError(
+                    "datum_plane reference {kind:'through_points'} is fully determined by its "
+                    "three points and cannot be combined with a nonzero offset"
+                )
+            return self
+        if self.angle is not None:
+            if self.offset != 0:
+                raise ValueError(
+                    "datum_plane cannot combine angle with a nonzero offset: the angled "
+                    "constraint silently drops the offset. Submit two explicit datum_plane "
+                    "operations - first the angled plane (angle with axis, offset 0), then "
+                    "an offset plane measured from it"
+                )
+            # angle=0 is still the explicit angle mode, so the axis stays required.
+            validate_datum_plane_axis(self.axis, "axis")
+        return self
+
+
+class AxisOp(StrictModel):
+    op: Literal["datum_axis"]
+    label: Label
+    references: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=2)]
+
+
+class ShellOp(StrictModel):
+    op: Literal["shell"]
+    label: Label
+    thickness: Positive
+    remove_surfaces: list[dict[str, Any]] = []
+    outward: bool = False
+    body_id: Annotated[
+        int | None,
+        Field(
+            default=None,
+            description=(
+                "Optional exact solid body ID from creo_inspect_model bodies[] "
+                "(including negative initial body IDs such as -5778). "
+                "When omitted, shells Creo's current default body."
+            ),
+        ),
+    ]
+
+    @field_validator("body_id", mode="before")
+    @classmethod
+    def valid_body_id(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, bool) or type(value) is not int or value == 0:
+            raise ValueError(
+                "shell body_id must be a non-zero integer from creo_inspect_model bodies[]"
+            )
+        if not -2147483648 <= value <= 2147483647:
+            raise ValueError("shell body_id must be a 32-bit integer")
+        return value
+
+
+class CsysOp(StrictModel):
+    op: Literal["datum_csys"]
+    label: Label
+    reference: dict[str, Any] = {"kind": "default_csys"}
+    translation: Point3 = [0, 0, 0]
+    rotation: Point3 = [0, 0, 0]
+
+
+class DatumPoint(StrictModel):
+    name: Label
+    position: Point3
+
+
+class PointsOp(StrictModel):
+    op: Literal["datum_points"]
+    label: Label
+    reference: dict[str, Any] = {"kind": "default_csys"}
+    points: Annotated[list[DatumPoint], Field(min_length=1, max_length=200)]
+
+    @model_validator(mode="after")
+    def unique_names(self):
+        if len({p.name for p in self.points}) != len(self.points):
+            raise ValueError("Datum point names must be unique")
+        return self

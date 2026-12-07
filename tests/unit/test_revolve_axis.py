@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """BUG-083 revolve.axis input precheck, three-state semantics and dispatch rejection."""
 
 import asyncio
@@ -265,7 +267,7 @@ class RevolveAxisPlaneRelationSourceTests(unittest.TestCase):
 
     @staticmethod
     def source():
-        return (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        return read_native("generic.cpp")
 
     def test_relation_reports_the_measured_numbers(self):
         source = self.source()
@@ -310,7 +312,7 @@ class RevolveAxisPlaneRelationSourceTests(unittest.TestCase):
         self.assertIn("not an error by itself", source)
         self.assertIn("never admit or refuse a feature", source)
         relation = source[source.find("static J revolve_axis_plane_relation") :]
-        relation = relation[: relation.find("static std::string revolve_axis_plane_relation_text")]
+        relation = relation[: relation.find("std::string revolve_axis_plane_relation_text")]
         self.assertNotIn("throw", relation)
 
 

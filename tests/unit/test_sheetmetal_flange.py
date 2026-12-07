@@ -27,6 +27,7 @@ from pathlib import Path
 
 from creo_mechdog.capabilities import families
 from creo_mechdog.schema import SheetmetalFlangeOp, validate_operations
+from tools.native_code import read_native
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -1313,8 +1314,8 @@ class FlangeWordingTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.source = (REPO_ROOT / "native" / "advanced.cpp").read_text(encoding="utf-8")
-        cls.flange = cls.source[cls.source.index("static void generic_sheetmetal_flange(") :]
+        cls.source = read_native("advanced.cpp")
+        cls.flange = cls.source[cls.source.index("void generic_sheetmetal_flange(") :]
         cls.guide = cls.source[
             cls.source.index("static std::string flange_first_wall_guide()") : cls.source.index(
                 "static std::string flange_edge_reference_contract()"
@@ -1537,11 +1538,11 @@ class EdgeGeometryNativeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.source = (REPO_ROOT / "native" / "advanced.cpp").read_text(encoding="utf-8")
-        cls.start = cls.source.index("static int flange_geometry_edge_id(")
+        cls.source = read_native("advanced.cpp")
+        cls.start = cls.source.index("int flange_geometry_edge_id(")
         cls.scan = cls.source[
             cls.source.index("static bool flange_point_within(") : cls.source.index(
-                "static void generic_sheetmetal_flange("
+                "void generic_sheetmetal_flange("
             )
         ]
 

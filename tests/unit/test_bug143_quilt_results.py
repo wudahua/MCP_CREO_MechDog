@@ -5,6 +5,7 @@ from pathlib import Path
 
 from creo_mechdog.job_projection import compact_operation
 from creo_mechdog.operation_results import annotate_native_result, enforce_compact_budget
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 SURFACES = ROOT / "native" / "surfaces.cpp"
@@ -138,9 +139,7 @@ class QuiltNativeSourceTests(unittest.TestCase):
             )
         ]
         fill = source[
-            source.index("static void generic_fill") : source.index(
-                "static void generic_surface_solid"
-            )
+            source.index("void generic_fill") : source.index("void generic_surface_solid")
         ]
         self.assertIn("ids.size() != 1", helper)
         self.assertIn("ProQuiltInit", helper)
@@ -152,7 +151,7 @@ class QuiltNativeSourceTests(unittest.TestCase):
         source = SURFACES.read_text(encoding="utf-8")
         helper = source[
             source.index("static ProSelection solidify_quilt_selection") : source.index(
-                "static void generic_fill"
+                "void generic_fill"
             )
         ]
         for marker in (
@@ -181,9 +180,9 @@ class QuiltNativeSourceTests(unittest.TestCase):
         # EXCEPTION_NONCONTINUABLE_EXCEPTION. ProMirror.h lists no PRO_FEATURE
         # item, so both branches refuse before create() and name a route that is
         # a real mirror item.
-        source = (ROOT / "native" / "advanced.cpp").read_text(encoding="utf-8")
+        source = read_native("advanced.cpp")
         mirror = source[
-            source.index("static J generic_mirror") : source.index("static J draft_reference_json")
+            source.index("J generic_mirror") : source.index("static J draft_reference_json")
         ]
         guard = mirror[
             mirror.index('if (kind == "feature" || kind == "quilt_feature")') : mirror.index(

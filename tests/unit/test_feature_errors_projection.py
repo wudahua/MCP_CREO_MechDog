@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 from creo_mechdog import operation_results
+from tools.native_code import read_native
 
 NATIVE = Path(__file__).resolve().parents[2] / "native"
 PYTHON_ROOT = Path(__file__).resolve().parents[2]
@@ -20,7 +21,7 @@ SAMPLE_LIMIT = 20
 
 
 def native_source(name: str) -> str:
-    return (NATIVE / name).read_text(encoding="utf-8")
+    return read_native(name)
 
 
 def region(source: str, start: str, stop: str) -> str:
@@ -191,7 +192,7 @@ class NativeWiringTests(unittest.TestCase):
 
     def test_redefine_captures_the_report_before_checking_the_code(self):
         generic = native_source("generic.cpp")
-        body = region(generic, "static void redefine(ProFeature *f, ProElement root)", "#include")
+        body = region(generic, "void redefine(ProFeature *f, ProElement root)", "#include")
         self.assertIn("ProFeatureWithoptionsRedefine", body)
         self.assertIn("errors(es);", body)
         self.assertIn(
@@ -206,7 +207,7 @@ class NativeWiringTests(unittest.TestCase):
 
     def test_report_carries_api_code_stage_and_bounded_sections(self):
         generic = native_source("generic.cpp")
-        body = region(generic, "static J feature_error_report(", "static void redefine(")
+        body = region(generic, "J feature_error_report(", "void redefine(")
         for expected in (
             '"api", api',
             '"code", code',
@@ -220,16 +221,14 @@ class NativeWiringTests(unittest.TestCase):
     def test_geometry_caps_the_element_sample_and_keeps_the_total(self):
         geometry = native_source("geometry.cpp")
         body = region(
-            geometry, "static void errors(const ProErrorlist &es)", "static ProFeature create"
+            geometry, "void errors(const ProErrorlist &es)", "ProFeature create(ProElement root"
         )
         self.assertIn("FEATURE_ERROR_SAMPLE_LIMIT", body)
         self.assertIn("feature_error_total = es.error_number;", body)
-        limit = region(
-            geometry,
-            "static const int FEATURE_ERROR_SAMPLE_LIMIT",
-            "static void reset_section_error_capture",
-        )
-        self.assertIn("= 20;", limit)
+        # DEV-004 moved the sampled bound beside the shared declarations so the
+        # included feature modules and geometry.cpp cannot drift apart.
+        shared = native_source("worker_core.h")
+        self.assertIn("FEATURE_ERROR_SAMPLE_LIMIT = 20", shared)
         # The historical log line and unbounded string stay (log dig remains).
         self.assertIn('log("feature_error element=%d type=%d error=%d\\n"', body)
         self.assertIn("last_feature_errors +=", body)
@@ -248,8 +247,8 @@ class NativeWiringTests(unittest.TestCase):
         generic = native_source("generic.cpp")
         body = region(
             generic,
-            "static void execute_operation(const J &op)",
-            "static void finalize_operation_results",
+            "void execute_operation(const J &op)",
+            "void finalize_operation_results",
         )
         self.assertLess(body.index("last_feature_error_report = nullptr;"), body.index("try {"))
         self.assertIn('failure["feature_errors"] = last_feature_error_report;', body)
@@ -269,12 +268,15 @@ class NativeWiringTests(unittest.TestCase):
 
     def test_run_generic_resets_the_receipt_per_job(self):
         generic = native_source("generic.cpp")
-        body = region(generic, "static int run_generic(const std::wstring &job)", "J report = ")
+        body = region(generic, "int run_generic(const std::wstring &job)", "J report = ")
         self.assertIn("last_feature_error_report = nullptr;", body)
 
     def test_python_projection_keeps_the_same_bound(self):
-        source = (PYTHON_ROOT / "src" / "creo_mechdog" / "operation_results.py").read_text(
-            encoding="utf-8"
+        # DEV-118: the bound lives in results/limits.py and the projection call in
+        # results/annotations.py; operation_results.py re-exports both.
+        source = "".join(
+            (PYTHON_ROOT / "src" / "creo_mechdog" / "results" / name).read_text(encoding="utf-8")
+            for name in ("limits.py", "annotations.py")
         )
         self.assertIn("FEATURE_ERROR_SAMPLE_LIMIT = 20", source)
         self.assertIn("SECTION_ERROR_SAMPLE_LIMIT = 20", source)

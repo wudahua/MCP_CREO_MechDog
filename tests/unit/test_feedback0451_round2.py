@@ -9,6 +9,7 @@ import unittest
 from pydantic import ValidationError
 
 from creo_mechdog import schema, server, sketch_regions
+from tools.native_code import read_native
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -114,7 +115,7 @@ class TestFeedback0451Round2(unittest.TestCase):
         self.assertIn('"method_error_bound_mm"', bounds_h)
         self.assertIn('"inward"', bounds_h)
 
-        generic_cpp = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        generic_cpp = read_native("generic.cpp")
         self.assertIn("0 solid surfaces yet", generic_cpp)
         self.assertIn("round expectation failed", generic_cpp)
 

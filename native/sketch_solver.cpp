@@ -1,8 +1,12 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
 // Automatic solve diagnostics. Failed experimental conditioning/rigid paths are not exposed.
 // DEV-071: reset for every operation; preserve only actual attempted call codes
 // when a throw prevents the ordinary sketch result from being returned.
-static J last_sketch_solver_info = nullptr;
-static J sketch_solver_receipt(const J &info) {
+J last_sketch_solver_info = nullptr;
+J sketch_solver_receipt(const J &info) {
     J stages = info.value("stages", J::object());
     J out = {{"requested", info.value("requested", J(nullptr))},
              {"used", info.value("used", J(nullptr))},
@@ -35,7 +39,7 @@ static void section_errors(ProWSecerror error, const char *phase) {
         capture_section_error(phase, utf8);
     }
 }
-static J solve_profile(ProSection section, const J &op) {
+J solve_profile(ProSection section, const J &op) {
     if (op.contains("solver") || op.contains("normalize"))
         throw std::runtime_error(
             "Experimental sketch solver requests are disabled pending native acceptance");

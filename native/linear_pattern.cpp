@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include <ProGroup.h>
+#include <ProUdf.h>
 // DEV-089 T6b: native direction (linear) pattern.
 //
 // Tree basis: ProPattern.h "Dir Pattern" (PRO_E_GENPAT_DIR with
@@ -186,7 +192,7 @@ static LinearPatternDirection bind_linear_pattern_direction(const V &requested) 
     return result;
 }
 
-static void generic_linear_pattern(const J &op) {
+void generic_linear_pattern(const J &op) {
     ProFeature leader = feature(op["leader"]);
     ProFeattype leader_type;
     CK(ProFeatureTypeGet(&leader, &leader_type));

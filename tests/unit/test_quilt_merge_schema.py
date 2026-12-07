@@ -1,3 +1,5 @@
+from tools.native_code import read_native, read_server
+
 """S03 quilt_merge contract tests (FEAT-039).
 
 Offline only. The schema, the published state and the native wiring are locked
@@ -91,7 +93,7 @@ class QuiltMergeSchemaTests(unittest.TestCase):
 
         self.assertIn("quilt_merge", REGISTERED_OPERATIONS)
         self.assertNotIn("quilt_merge", UNAVAILABLE_OPERATIONS)
-        server = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
+        server = read_server()
         self.assertIn("async def creo_quilt_merge(", server)
 
 
@@ -173,7 +175,7 @@ class QuiltMergeIntersectSchemaTests(unittest.TestCase):
         self.assertIn("retrimmed_target_quilt", source)
 
     def test_server_exposes_the_mode_and_both_points(self):
-        server = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
+        server = read_server()
         self.assertIn('mode: Literal["join", "intersect"] = "join"', server)
         self.assertIn("target_keep_near_point: list[float] | None = None", server)
         self.assertIn("tool_keep_near_point: list[float] | None = None", server)
@@ -182,10 +184,14 @@ class QuiltMergeIntersectSchemaTests(unittest.TestCase):
 class QuiltMergeNativeSourceTests(unittest.TestCase):
     def test_native_entry_point_is_wired_once(self):
         source = QUILT_MERGE.read_text(encoding="utf-8")
-        self.assertIn("static void generic_quilt_merge(const J &op)", source)
-        generic = GENERIC.read_text(encoding="utf-8")
+        self.assertIn("void generic_quilt_merge(const J &op)", source)
+        generic = read_native("generic.cpp")
         self.assertEqual(generic.count("generic_quilt_merge(op)"), 1)
-        self.assertIn('#include "quilt_merge.cpp"', generic)
+        self.assertNotIn('#include "quilt_merge.cpp"', generic)
+        self.assertIn(
+            "void generic_quilt_merge(const J &op);",
+            read_native("generic_api.h"),
+        )
 
     def test_native_uses_the_documented_merge_tree(self):
         source = QUILT_MERGE.read_text(encoding="utf-8")

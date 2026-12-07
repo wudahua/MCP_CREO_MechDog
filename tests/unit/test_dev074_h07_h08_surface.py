@@ -14,6 +14,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tools.native_code import read_native
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -120,7 +122,7 @@ class SurfaceRoundContractTests(unittest.TestCase):
 
     def test_the_native_surface_round_reuses_the_documented_face_pair_tree(self):
         native = (ROOT / "native" / "surface_round.cpp").read_text(encoding="utf-8")
-        generic = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        generic = read_native("generic.cpp")
         for lock in (
             "PRO_FEAT_ROUND",
             "PRO_ROUND_REF_SURF_SURF",
@@ -129,11 +131,22 @@ class SurfaceRoundContractTests(unittest.TestCase):
             "PRO_E_RNDCH_ATTACH_TYPE, PRO_ROUND_ATTACHED",
         ):
             self.assertIn(lock, native)
-        self.assertIn('#include "surface_round.cpp"', generic)
-        self.assertIn('kind == "surface_round"', generic)
+        self.assertNotIn('#include "surface_round.cpp"', generic)
+        self.assertIn(
+            "generic_surface_round(op)",
+            (ROOT / "native" / "generic_dispatch.cpp").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            'kind == "surface_round"',
+            (ROOT / "native" / "generic_dispatch.cpp").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "void generic_surface_round(const J &op);",
+            (ROOT / "native" / "generic_api.h").read_text(encoding="utf-8"),
+        )
 
     def test_the_native_round_uses_the_documented_face_pair_reference(self):
-        native = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        native = (ROOT / "native" / "surface_round.cpp").read_text(encoding="utf-8")
         for lock in (
             "PRO_FEAT_ROUND",
             "PRO_ROUND_REF_SURF_SURF",

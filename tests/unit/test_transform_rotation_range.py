@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """BUG-111: rotation is bounded before the kernel sees it, and says why.
 
 The 0.11.5 Creo 10 report showed ``225 deg`` and ``-135 deg`` failing at the same
@@ -80,14 +82,14 @@ class NativeRotationNormalization(unittest.TestCase):
 
     def setUp(self):
         self.placement = (NATIVE / "placement.cpp").read_text(encoding="utf-8")
-        self.generic = (NATIVE / "generic.cpp").read_text(encoding="utf-8")
+        self.generic = read_native("generic.cpp")
 
     def test_negative_angles_are_no_longer_shifted_by_360(self):
         for stale in ("value += 360", "number += 360", "if (flex && i < 3 && number < 0)"):
             self.assertNotIn(stale, self.placement)
 
     def test_both_backends_normalize_into_the_same_interval(self):
-        self.assertIn("static double normalized_rotation_deg(", self.placement)
+        self.assertIn("double normalized_rotation_deg(", self.placement)
         self.assertIn("value = normalized_rotation_deg(value);", self.placement)
         self.assertIn("number = normalized_rotation_deg(number);", self.placement)
         self.assertIn(

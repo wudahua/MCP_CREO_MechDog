@@ -1,3 +1,5 @@
+from tools.native_code import read_native, read_server
+
 """C1/F08: executable contract for selective extrusion cut scope.
 
 This is the design-stage gate. B4 implementation must import
@@ -246,11 +248,8 @@ class F08NativeWiring(unittest.TestCase):
     that fail if the cut branch silently drops the scope or the readback."""
 
     def setUp(self):
-        from pathlib import Path
 
-        self.source = (Path(__file__).resolve().parents[2] / "native" / "generic.cpp").read_text(
-            encoding="utf-8", errors="replace"
-        )
+        self.source = read_native("generic.cpp")
 
     def test_unscoped_cut_keeps_the_global_body(self):
         self.assertIn("integer(b, PRO_E_BODY_USE, PRO_BODY_USE_ALL);", self.source)
@@ -303,11 +302,8 @@ class F08NativeWiring(unittest.TestCase):
         self.assertIn("!before.contains(it.key())", self.source)
 
     def test_creo_extrude_forwards_the_scope_into_the_operation(self):
-        from pathlib import Path
 
-        source = (Path(__file__).resolve().parents[2] / "src/creo_mechdog/server.py").read_text(
-            encoding="utf-8", errors="replace"
-        )
+        source = read_server()
         self.assertIn('op["scope"] = scope', source)
 
     def test_compact_and_capabilities_publish_the_scope_evidence(self):

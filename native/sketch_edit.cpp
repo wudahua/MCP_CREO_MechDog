@@ -1,3 +1,8 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "endpoint_weld.h"
 // In-place geometry replacement; the native sketch and downstream Blend IDs survive.
 // BUG-082 read-only diagnostics: bounded section-state traces per edit phase.
 // Queries only; a failed query records its raw code and never masks a
@@ -89,7 +94,7 @@ static J expanded_geometry(const J &input) {
     return result;
 }
 
-static void generic_sketch_edit(const J &op) {
+void generic_sketch_edit(const J &op) {
     std::string label = op.at("sketch");
     if (!aliases.contains(label))
         throw std::runtime_error("Sketch alias is missing");

@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
+from tools.native_code import read_server
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
@@ -549,7 +551,7 @@ class NativeFeedbackContractsTest(unittest.TestCase):
         self.assertIn("inspection_summary", get_job_sections_desc)
         self.assertIn("tessellated_solid_union", server.creo_inspect_model.__doc__ or "")
         self.assertIn("write_back_snapshot", server.creo_refresh_model.__doc__ or "")
-        server_src = (ROOT / "src" / "creo_mechdog" / "server.py").read_text(encoding="utf-8")
+        server_src = read_server()
         self.assertIn("'tolerance_mm':0.5", server_src)
         self.assertIn("'full_circle':true", server_src)
 

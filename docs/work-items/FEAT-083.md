@@ -16,7 +16,7 @@
 
 ## 验收证据（2026-11-24）
 
-- 实机 `tools/test_feedback0430_live.py`（报告 `build/feedback0430_live_report.json`，Creo 10.0.0.0 / release 42）：
+- 实机 `tools/live_tests/test_feedback0430_live.py`（报告 `build/feedback0430_live_report.json`，Creo 10.0.0.0 / release 42）：
   - `S3_region_interior_point_live`：含三次 B 样条分割的多区域 YZ 草图仅传 `interior_point_yz_mm=[15.0, 15.0]`（无 `signature_yz_mm`）切除上子区域（作业 `83001e94e636476eafc15d87133ca6fb`），体积 `3000.0 → 2199.997625 mm³`（去料 `800.002375 mm³` vs 解析 `800.0 mm³`），`saved_file_reloaded_and_verified=true`。
 - 单元测试：`tests/unit/test_feedback0400_bspline_view.py::Feat083RegionInteriorPointTests` 全部通过（含共端点双圆弧月牙选区与 B 样条子区域）。
 - 未验范围：Creo 9/12、原 Arm7 完整工程与 WorkBuddy 黑盒。

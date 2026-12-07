@@ -8,6 +8,7 @@ from creo_mechdog.geometry_selectors import (
     validate_geometry_selector,
 )
 from creo_mechdog.schema import ChamferOp, RoundOp, SheetmetalFlangeOp, validate_operations
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -394,7 +395,7 @@ class BUG132NativeDiagnosisSourceTests(unittest.TestCase):
         self.assertIn("coaxial_any", source)
 
     def test_constraint_type_message_separates_radius_from_type(self):
-        source = (ROOT / "native" / "advanced.cpp").read_text(encoding="utf-8")
+        source = read_native("advanced.cpp")
         self.assertIn("radius_mm was supplied", source)
         self.assertIn("not a surface-type filter", source)
         self.assertIn("coaxial:'any'", source)

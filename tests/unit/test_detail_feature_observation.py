@@ -19,6 +19,7 @@ from pathlib import Path
 import bridge
 from creo_mechdog import operation_results
 from creo_mechdog.model_queries import RESPONSE_BUDGET, serialized_size
+from tools.native_code import read_native
 
 NATIVE = Path(__file__).resolve().parents[2] / "native"
 
@@ -35,7 +36,7 @@ BLOCK_BOUND = 1600
 
 
 def native_source(name: str) -> str:
-    return (NATIVE / name).read_text(encoding="utf-8")
+    return read_native(name)
 
 
 def measured_operation(**overrides) -> dict:

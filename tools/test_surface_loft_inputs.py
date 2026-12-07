@@ -60,7 +60,7 @@ for entry in (str(ROOT), str(TOOLS)):
     if entry not in sys.path:
         sys.path.insert(0, entry)
 
-import test_surface_loft_multisection as harness  # noqa: E402
+from tools.live_tests import test_surface_loft_multisection as harness  # noqa: E402
 
 PRO_CURVE_TYPE = 62
 AREA_TOLERANCE_MM2 = 0.5

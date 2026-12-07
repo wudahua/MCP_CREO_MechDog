@@ -15,6 +15,8 @@ import re
 import unittest
 from pathlib import Path
 
+from tools.native_code import read_native
+
 ROOT = Path(__file__).resolve().parents[2]
 PANEL_PROTOCOL = ROOT / "native/panel_protocol.h"
 CALLBACK_IDENTITY = ROOT / "native/callback_identity.h"
@@ -352,13 +354,13 @@ class SketchContract(unittest.TestCase):
     SOURCE = ROOT / "native/generic.cpp"
 
     def test_a_created_sketch_reports_its_own_feature_id(self):
-        text = self.SOURCE.read_text(encoding="utf-8")
+        text = read_native("generic.cpp")
         # creo_create_sketch used to answer only surface_id, which is the supporting
         # datum's geometry id: a client could not reference the sketch it just made.
         self.assertIn('{"feature_id", (int)f.id}', text)
 
     def test_a_created_sketch_reports_per_curve_facts(self):
-        text = self.SOURCE.read_text(encoding="utf-8")
+        text = read_native("generic.cpp")
         self.assertIn('"curve_facts"', text)
         for field in ('"readable"', '"composite"', '"length_mm"', '"type_code"'):
             self.assertIn(field, text)
@@ -482,7 +484,7 @@ class PanelSectionContract(unittest.TestCase):
             text,
         )
         self.assertIn('remember(op, feature, {{"quilt_id", quilt_id}})', text)
-        dispatch = (ROOT / "native/generic.cpp").read_text(encoding="utf-8")
+        dispatch = read_native("generic.cpp")
         self.assertIn(
             "panel_attach_post_operation_geometry(op, staged_operation_result, post_state)",
             dispatch,

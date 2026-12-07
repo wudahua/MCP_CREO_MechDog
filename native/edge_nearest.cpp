@@ -1,3 +1,8 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "quilt_query.h"
 // FEAT-096/097: exact nearest point on edges for a query point.
 //
 // The read-only snapshot keeps a 64-point polyline per edge (near query) and
@@ -388,7 +393,7 @@ static ProError edge_nearest_collect_ids(std::vector<int> &ids) {
     return ctx.code;
 }
 
-static J generic_edge_nearest(const J &op) {
+J generic_edge_nearest(const J &op) {
     MeasurementOutcome outcome;
     const InspectionLengthUnits units = inspect_length_units(board);
     const MillimeterScale scale = length_scale_to_mm(board, units);

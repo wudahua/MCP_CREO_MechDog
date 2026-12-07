@@ -25,7 +25,7 @@
 | 定位单个回归 | `.\.venv\Scripts\python.exe -m unittest tests.unit.<module>.<Case>.<test_method>`；根 `tests/` 下的历史用例用 `-m unittest discover -s tests -p test_job_query.py` |
 | 单独运行全部单测 | `.\.venv\Scripts\python.exe tools\test_unit.py` 输出 `build/unit_test_report.json`；直接发现用 `-m unittest discover -s tests -v` |
 | MCP 契约或会话 | `.\.venv\Scripts\python.exe tools\test_mcp.py --offline` 已纳入统一检查；`--legacy-entry` 测根入口，`--protocol-only` 仅测协议。默认模式等候会话就绪，`--create` 或 `--create --simple` 追加建模 |
-| 原生构建、服务与建模 | `.\.venv\Scripts\python.exe bridge.py build` 编译或复用执行器；`.\.venv\Scripts\python.exe -m creo_mechdog` 启动服务。用 `.\.venv\Scripts\python.exe tools\test_general.py` 或相应特征驱动验收 |
+| 原生构建、服务与建模 | `.\.venv\Scripts\python.exe bridge.py build` 编译或复用执行器；`.\.venv\Scripts\python.exe -m creo_mechdog` 启动服务。用 `.\.venv\Scripts\python.exe tools\live_tests\test_general.py` 或相应特征驱动验收 |
 
 统一报告在 `build/development_check.json`。单元阶段默认 900 秒，可用 `--unit-timeout-seconds 1200 --work-item <ID>` 调整。超时按未通过记录。单测隔离外部进程和 Toolkit 通道，冻结源码后的统一检查覆盖全量；定向运行用于定位问题。
 

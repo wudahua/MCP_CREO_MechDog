@@ -17,7 +17,7 @@
 
 ## 验收证据（2026-11-24）
 
-- 实机 `tools/test_feedback0400_live.py`（报告 `build/feedback0400_live_report.json`，Creo 10.0.0.0 / release 42）：
+- 实机 `tools/live_tests/test_feedback0400_live.py`（报告 `build/feedback0400_live_report.json`，Creo 10.0.0.0 / release 42）：
   - `S3` 两实体零件仅对 `body_b_id=90` 抽壳 2 mm（作业 `f3b5f71a2a814bba9f0269554cbfb358`），实测体积 `78751.99999999999 mm³` vs 解析值 `78752.0 mm³`（另一实体 `64000.0 mm³` 零改动），保存重载通过；分页查询返回 `total_count=24`、`page_count=5`。
 - 单元测试：`tests/unit/test_feedback0400_fixes.py::Feat080ShellMirrorInspectTests` 全部通过。
 - 未验范围：Creo 9/12 与 WorkBuddy 黑盒。

@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import math
+import math  # noqa: F401
 import os
 import re
 import shutil
@@ -34,6 +34,40 @@ from creo_mechdog.capabilities import (
     require_panel_directions,
     require_panel_route,
     require_worker_availability,
+)
+from creo_mechdog.generic_parts.batch import (  # noqa: F401
+    MASS_PROPERTIES_BATCH_BUDGET_SECONDS,
+    MASS_PROPERTIES_BATCH_LIMIT,
+    MASS_PROPERTIES_BATCH_MAX_BUDGET_SECONDS,
+    MASS_PROPERTIES_BATCH_MIN_BUDGET_SECONDS,
+    MASS_PROPERTIES_BATCH_MIN_ITEM_SECONDS,
+    _batch_budget,
+    _batch_failure,
+    _batch_model_ids,
+    _checkpoint_present,
+    _component_summary,
+    _edge_nearest_reference,
+    _request_view,
+)
+from creo_mechdog.generic_parts.panel import (  # noqa: F401
+    PANEL_PHASE_SECONDS,
+    TERMINATION_SECONDS,
+    _panel_exit_evidence,
+    _panel_wait_identity,
+    _retire_panel_guard_after_result,
+    _retire_panel_guard_for_cancel,
+    _terminate_process_tree,
+    _worker_owner_pid,
+)
+from creo_mechdog.generic_parts.preflight import (  # noqa: F401
+    _PANEL_COMPOSITE_TYPES,
+    _PANEL_SINGLE_CURVE_TYPES,
+    _check_draft_collapse,
+    _check_loft_sections,
+    _check_panel_surface_loft_sections,
+    _check_revolve_axis_missing,
+    _sketch_plane_normal_and_offset,
+    callback_free_route_hint,
 )
 from creo_mechdog.model_queries import inspect_page, list_page, model_summary
 from creo_mechdog.schema import (
@@ -143,16 +177,6 @@ def list_models(
 
 
 MASS_PROPERTIES_TIMEOUT_SECONDS = 120.0
-#: FEAT-073: one call may read this many models. Each model still gets its own
-#: read-only job on the single Toolkit channel, so the bound is about the
-#: caller's wait, not about native concurrency.
-MASS_PROPERTIES_BATCH_LIMIT = 16
-MASS_PROPERTIES_BATCH_BUDGET_SECONDS = 180.0
-MASS_PROPERTIES_BATCH_MIN_BUDGET_SECONDS = 10.0
-MASS_PROPERTIES_BATCH_MAX_BUDGET_SECONDS = 600.0
-#: Below this much remaining budget a new item is not started: a mass query that
-#: is cut off mid-flight would leave the channel busy for the next caller.
-MASS_PROPERTIES_BATCH_MIN_ITEM_SECONDS = 5.0
 _MASS_PROPERTIES_TERMINAL = (
     "succeeded",
     "failed",
@@ -284,59 +308,6 @@ def get_mass_properties_batch(
         "elapsed_seconds": round(time.monotonic() - started, 3),
         "items": items,
     }
-
-
-def _batch_failure(
-    model_id: str, kind: str, error: Exception, blocking_job_id: str | None = None
-) -> dict:
-    return {
-        "model_id": model_id,
-        "status": "failed",
-        "error_kind": kind,
-        "error": str(error),
-        "blocking_job_id": blocking_job_id,
-    }
-
-
-def _batch_model_ids(value: object) -> list[str]:
-    if not isinstance(value, (list, tuple)):
-        raise ValueError("model_ids must be a list of model_id strings")
-    if not value:
-        raise ValueError("model_ids needs at least one model_id")
-    if len(value) > MASS_PROPERTIES_BATCH_LIMIT:
-        raise ValueError(
-            f"model_ids accepts at most {MASS_PROPERTIES_BATCH_LIMIT} models per call; "
-            "split the request and query the remainder in a second call"
-        )
-    ids: list[str] = []
-    seen: set[str] = set()
-    for index, item in enumerate(value):
-        if not isinstance(item, str) or not item:
-            raise ValueError(f"model_ids[{index}] must be a non-empty model_id string")
-        if item in seen:
-            raise ValueError(
-                f"model_ids repeats {item}; one receipt per model keeps the batch unambiguous"
-            )
-        seen.add(item)
-        ids.append(item)
-    return ids
-
-
-def _batch_budget(value: object) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("time_budget_seconds must be a number")
-    budget = float(value)
-    if not (
-        MASS_PROPERTIES_BATCH_MIN_BUDGET_SECONDS
-        <= budget
-        <= MASS_PROPERTIES_BATCH_MAX_BUDGET_SECONDS
-    ):
-        raise ValueError(
-            "time_budget_seconds must be "
-            f"{MASS_PROPERTIES_BATCH_MIN_BUDGET_SECONDS:.0f}–"
-            f"{MASS_PROPERTIES_BATCH_MAX_BUDGET_SECONDS:.0f}"
-        )
-    return budget
 
 
 def measure_surface_group(
@@ -536,27 +507,6 @@ def inspect_surface_quality(
     raise RuntimeError(f"Surface quality inspection returned no reading: job {job_id}")
 
 
-def _edge_nearest_reference(ref: object, index: int) -> dict:
-    """Lift a bare edge id or {"id": n} to {kind:'edge',id:n}; refuse the rest.
-
-    submit() validates the operation strictly, but it only sees what this entry
-    hands it: rewriting {kind:'surface',id:7} or a fractional id into an edge
-    reference here would make the job measure a different edge than the caller
-    named (FEAT-096/097 interface review).
-    """
-    label = f"edges[{index}]"
-    if isinstance(ref, bool) or not isinstance(ref, (int, dict)):
-        raise ValueError(f"edge_nearest {label} must be {{kind:'edge',id:N}}")
-    if isinstance(ref, int):
-        ref = {"id": ref}
-    if ref.get("kind", "edge") != "edge" or "id" not in ref or set(ref) - {"kind", "id"}:
-        raise ValueError(f"edge_nearest {label} must be {{kind:'edge',id:N}}")
-    value = ref["id"]
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 2147483647:
-        raise ValueError(f"edge_nearest {label}.id must be a nonnegative 32-bit integer")
-    return {"kind": "edge", "id": value}
-
-
 def measure_edge_nearest(
     model_id: str,
     point: list[float],
@@ -661,20 +611,6 @@ def component_graph(source: dict, target_id: str, seen: set[str] | None = None) 
         if child:
             result.update(component_graph(model_info(child), target_id, seen))
     return result
-
-
-def _request_view(model: dict) -> dict:
-    """The model form sent to the native executor: references over payloads.
-
-    A record with a controlled reference drops its inline payload (native
-    resolves the reference); a legacy inline record keeps it, so an empty
-    ``aliases`` object always reaches the executor as an object (BUG-077).
-    """
-    view = dict(model)
-    for key in model_registry.DETAIL_KEYS:
-        if f"{key}_ref" in view:
-            view.pop(key, None)
-    return view
 
 
 def new_loft_part(
@@ -885,11 +821,7 @@ CANCEL_ACTIVE_STATUSES = ("queued", "running")
 #: BUG-131: a native worker whose log stops growing for this long counts as
 #: stalled. The regular job budget still applies; 0 disables the watchdog.
 STALL_WATCHDOG_SECONDS = 600
-#: BUG-120/D4.3: a verified panel wait phase may be silent for this long before the
-#: job is treated as stalled. It never extends the job budget; see panel_wait.py.
-PANEL_PHASE_SECONDS = 300
 WORKER_POLL_SECONDS = 2.0
-TERMINATION_SECONDS = 30
 
 
 class WorkerStalled(RuntimeError):
@@ -916,69 +848,6 @@ def panel_phase_seconds() -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         return PANEL_PHASE_SECONDS
     return min(value, EXECUTOR_TIMEOUT_MAX_SECONDS)
-
-
-def _panel_wait_identity(request: dict | None) -> dict | None:
-    """The job/nonce/profile a panel wait marker must carry to count as progress."""
-    if not isinstance(request, dict):
-        return None
-    guard = request.get("panel_guard")
-    admission = request.get("panel_admission")
-    if not isinstance(guard, dict) or not isinstance(admission, dict):
-        return None
-    values = {
-        "job_id": guard.get("job_id"),
-        "nonce": guard.get("nonce"),
-        "profile_id": admission.get("profile_id"),
-    }
-    if not all(isinstance(value, str) and value for value in values.values()):
-        return None
-    return values
-
-
-def _terminate_process_tree(pid: object) -> dict:
-    """Kill a runner and its worker child; report what was actually attempted.
-
-    ``taskkill /T /F`` is the only reliable way to include the native worker on
-    Windows. A missing pid is not an error: the job may already be gone.
-    """
-    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
-        return {"attempted": False, "reason": "no_runner_pid"}
-    command = (
-        ["taskkill", "/PID", str(pid), "/T", "/F"]
-        if os.name == "nt"
-        else ["kill", "-TERM", str(pid)]
-    )
-    try:
-        completed = subprocess.run(
-            command,
-            capture_output=True,
-            timeout=TERMINATION_SECONDS,
-            creationflags=bridge.HIDDEN,
-        )
-    except Exception as exc:  # noqa: BLE001 - reported as termination evidence
-        return {"attempted": True, "pid": pid, "error": str(exc)}
-    raw = completed.stdout or completed.stderr or b""
-    encoding = "mbcs" if os.name == "nt" else "utf-8"
-    output = (
-        raw.decode(encoding, errors="replace").strip()
-        if isinstance(raw, bytes)
-        else str(raw).strip()
-    )
-    reason = (
-        "terminated"
-        if completed.returncode == 0
-        else "process_not_found"
-        if os.name == "nt" and completed.returncode == 128
-        else "termination_failed"
-    )
-    return {
-        "attempted": True,
-        "pid": pid,
-        "returncode": completed.returncode,
-        "reason": reason,
-        "output": output[-400:],
-    }
 
 
 def _job_request(directory: Path) -> dict:
@@ -1363,107 +1232,6 @@ def _run_worker_with_watchdog(
     return proc.returncode
 
 
-def _retire_panel_guard_for_cancel(job_id: str) -> None:
-    """Release a panel reserve whose job was cancelled before any worker started."""
-    guard = panel_session_guard.inspect(bridge.ROOT)
-    if guard is None or guard.get("status") != "active" or guard.get("job_id") != job_id:
-        return
-    try:
-        panel_session_guard.retire(
-            job_id,
-            reason="cancelled before any worker started",
-            evidence={
-                "no_ui_started_confirmed": True,
-                "source": "cancel_before_worker",
-                "job_id": job_id,
-            },
-            root=bridge.ROOT,
-        )
-    except (ValueError, OSError, panel_session_guard.PanelSessionLocked):
-        # The guard stays: an unproven release is worse than a refused job.
-        return
-
-
-def _panel_exit_evidence(result: object) -> dict | None:
-    """Positive native evidence that the resident panel closed during this run."""
-    if not isinstance(result, dict) or result.get("panel_execution_unconfirmed") is True:
-        return None
-    operations = result.get("operations")
-    if not isinstance(operations, list):
-        return None
-    for entry in operations:
-        if not isinstance(entry, dict) or entry.get("op") != "surface_loft":
-            continue
-        observation = entry.get("exit_observation")
-        if isinstance(observation, dict) and observation.get("closed") is True:
-            return {
-                "ui_closed_confirmed": True,
-                "source": "native_exit_observation",
-                "method": observation.get("method"),
-                "job_id": result.get("job_id"),
-            }
-        preopen = entry.get("panel_preopen")
-        if (
-            isinstance(preopen, dict)
-            and preopen.get("no_dialog_opened") is True
-            and preopen.get("macro_submitted") is False
-        ):
-            # BUG-120 task 2: the worker refused before it submitted a macro. The
-            # attestation names this job, nonce and profile, so it proves the
-            # dialog never existed without inferring it from a silent log.
-            return {
-                "no_ui_started_confirmed": True,
-                "source": "native_preopen_refusal",
-                "phase": preopen.get("phase"),
-                "job_id": preopen.get("job_id"),
-                "nonce": preopen.get("nonce"),
-            }
-    return None
-
-
-def _retire_panel_guard_after_result(job_id: str, result: object) -> None:
-    """Retire the session guard only for its holder and only on native evidence.
-
-    Anything else — an unconfirmed exit, another job's guard, an unreadable record —
-    leaves the protection in place, because the model-level cleanup paths must not
-    silently free a session that may still hold a dialog.
-    """
-    guard = panel_session_guard.inspect(bridge.ROOT)
-    if guard is None or guard.get("status") != "active" or guard.get("job_id") != job_id:
-        return
-    evidence = _panel_exit_evidence(result)
-    if evidence is None:
-        return
-    if evidence.get("source") == "native_preopen_refusal":
-        # The attestation must name this guard's job and nonce; anything else is
-        # not evidence about this session.
-        if evidence.get("job_id") != job_id or evidence.get("nonce") != guard.get("nonce"):
-            return
-    try:
-        panel_session_guard.retire(
-            job_id,
-            reason=(
-                "native panel never opened"
-                if evidence.get("source") == "native_preopen_refusal"
-                else "native panel exit observed"
-            ),
-            evidence=evidence,
-            root=bridge.ROOT,
-        )
-    except (ValueError, OSError, panel_session_guard.PanelSessionLocked):
-        return
-
-
-def _worker_owner_pid(directory: Path) -> int | None:
-    """The native worker's own recorded pid, written before it touches Creo."""
-    try:
-        owner = bridge.read_json(directory / "native_owner.json")
-    except (OSError, ValueError):
-        return None
-    pid = owner.get("pid")
-    return pid if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
-
-
 def _watch_worker_log(
     directory: Path,
     stop: threading.Event,
@@ -1581,403 +1349,6 @@ def _watch_worker_log(
             if reason == "panel_phase_deadline":
                 state["budget_seconds"] = phase_budget
         return
-
-
-def _check_revolve_axis_missing(operations: list[dict], aliases: dict | None) -> None:
-    """BUG-233: reject revolve without explicit axis when its sketch has no centerline.
-
-    Checks both sketches created earlier in the same plan and existing model
-    sketch aliases whose recorded ``geometry`` is known, preventing opaque
-    native ``ProFeatureWithoptionsCreate=-1`` failures.
-    """
-    sketch_has_centerline: dict[str, bool] = {}
-    if isinstance(aliases, dict):
-        for name, meta in aliases.items():
-            if not isinstance(name, str) or not isinstance(meta, dict):
-                continue
-            geom = meta.get("geometry")
-            if isinstance(geom, list):
-                has_cl = any(
-                    isinstance(e, dict) and e.get("type") == "centerline" for e in geom
-                ) or isinstance(meta.get("revolve_centerline_id"), int)
-                sketch_has_centerline[name.lower()] = has_cl
-    for index, op in enumerate(operations):
-        kind = op.get("op")
-        if kind == "sketch" and isinstance(op.get("label"), str):
-            entities = op.get("entities") or []
-            sketch_has_centerline[op["label"].lower()] = any(
-                isinstance(e, dict) and e.get("type") == "centerline" for e in entities
-            )
-            continue
-        if kind == "update_sketch_geometry" and isinstance(op.get("sketch"), str):
-            entities = op.get("entities") or []
-            sketch_has_centerline[op["sketch"].lower()] = any(
-                isinstance(e, dict) and e.get("type") == "centerline" for e in entities
-            )
-            continue
-        if kind != "revolve" or op.get("axis") is not None:
-            continue
-        sketch_ref = op.get("sketch")
-        if not isinstance(sketch_ref, str):
-            continue
-        has_cl = sketch_has_centerline.get(sketch_ref.lower())
-        if has_cl is False:
-            raise ValueError(
-                f"operations[{index}]: REVOLVE_AXIS_MISSING: revolve without an explicit axis "
-                f"requires a construction centerline in sketch {sketch_ref!r} (found 0 "
-                "centerlines). Add a {'type': 'centerline', 'name': ..., 'start': [u1, v1], "
-                "'end': [u2, v2]} entity to the sketch or pass an explicit axis (e.g. "
-                "{'kind': 'sketch_points', 'points': [[u1, v1], [u2, v2]]} or a datum axis)."
-            )
-
-
-def _sketch_plane_normal_and_offset(
-    plane: object, offset: object
-) -> tuple[tuple[float, float, float], float] | None:
-    """Return ``(unit_normal, signed_offset)`` when the sketch plane is statically known."""
-    off = float(offset) if isinstance(offset, (int, float)) else 0.0
-    if plane == "XY":
-        return (0.0, 0.0, 1.0), off
-    if plane == "XZ":
-        return (0.0, -1.0, 0.0), off
-    if plane == "YZ":
-        return (1.0, 0.0, 0.0), off
-    if isinstance(plane, dict):
-        normal = plane.get("normal")
-        origin = plane.get("origin")
-        if (
-            isinstance(normal, (list, tuple))
-            and isinstance(origin, (list, tuple))
-            and len(normal) == 3
-            and len(origin) == 3
-        ):
-            try:
-                nx, ny, nz = (float(v) for v in normal)
-                ox, oy, oz = (float(v) for v in origin)
-            except (TypeError, ValueError):
-                return None
-            length = math.sqrt(nx * nx + ny * ny + nz * nz)
-            if length <= 1e-12:
-                return None
-            un = (nx / length, ny / length, nz / length)
-            return un, ox * un[0] + oy * un[1] + oz * un[2] + off
-    return None
-
-
-def _check_loft_sections(operations: list[dict]) -> None:
-    """Refuse Blend inputs that hang the Creo dashboard before a job exists.
-
-    Feedback 2026-12-03 C1/C2: direct solid ``loft`` accepts arbitrary parallel
-    section planes (XY, YZ, XZ or custom parallel datums) with strictly
-    monotonic offsets along the first section's normal, and every section must
-    form one closed non-degenerate contour before the job is queued.
-    """
-    from creo_mechdog.profile_checks import closed_profile
-    from creo_mechdog.profile_diagnostics import CLOSURE_TOLERANCE_MM
-
-    sketches: dict[str, dict] = {}
-    for op in operations:
-        if op.get("op") in ("sketch", "airfoil_sketch") and isinstance(op.get("label"), str):
-            sketches[op["label"]] = op
-    for index, op in enumerate(operations):
-        if op.get("op") != "loft":
-            continue
-        label = op.get("label") or f"operations[{index}]"
-        string_sections = [
-            section for section in op.get("sections") or [] if isinstance(section, str)
-        ]
-        ref_normal: tuple[float, float, float] | None = None
-        offsets: list[float] = []
-        order_checkable = True
-        for section in string_sections:
-            sketch = sketches.get(section)
-            if sketch is None:
-                order_checkable = False
-                continue
-            plane = sketch.get("plane", "XY")
-            frame = _sketch_plane_normal_and_offset(plane, sketch.get("offset", 0.0))
-            if frame is not None:
-                normal, signed_offset = frame
-                if ref_normal is None:
-                    ref_normal = normal
-                    offsets.append(signed_offset)
-                else:
-                    dot_n = (
-                        normal[0] * ref_normal[0]
-                        + normal[1] * ref_normal[1]
-                        + normal[2] * ref_normal[2]
-                    )
-                    if abs(dot_n) < 1.0 - 1e-6:
-                        raise ValueError(
-                            f"LOFT_SECTION_FRAME_UNSUPPORTED: loft '{label}' section '{section}' "
-                            f"lies on {plane!r}, which is not parallel to the first section plane."
-                        )
-                    # Project onto the first section's normal orientation.
-                    offsets.append(signed_offset if dot_n > 0 else -signed_offset)
-            else:
-                order_checkable = False
-            if sketch.get("dimensions") or sketch.get("constraints"):
-                # Solved coordinates are not in the plan; native owns this check.
-                continue
-            tolerance = float(sketch.get("closure_tolerance_mm") or CLOSURE_TOLERANCE_MM)
-            if sketch.get("endpoint_policy") == "weld":
-                move = sketch.get("max_endpoint_move_mm")
-                if isinstance(move, (int, float)):
-                    tolerance = max(tolerance, 2.0 * float(move))
-            try:
-                closed_profile(sketch.get("entities") or [], tolerance=tolerance)
-            except ValueError as error:
-                raise ValueError(
-                    f"LOFT_SECTION_NOT_CLOSED: loft '{label}' section '{section}' is not one "
-                    f"closed contour ({error}). This input can hang the Creo Blend dashboard "
-                    "until the job timeout; fix the sketch (snap_endpoints) or switch to "
-                    "surface_loft + surface_fill + quilt_merge + solidify."
-                ) from error
-        if order_checkable and len(offsets) == len(string_sections) and len(offsets) >= 2:
-            deltas = [later - earlier for earlier, later in zip(offsets, offsets[1:])]
-            if any(abs(d) <= 1e-6 for d in deltas) or not (
-                all(d > 0 for d in deltas) or all(d < 0 for d in deltas)
-            ):
-                raise ValueError(
-                    f"LOFT_SECTION_ORDER: loft '{label}' section offsets must be strictly "
-                    f"monotonic along the section plane normal; got {offsets}. Reorder sections."
-                )
-
-
-_PANEL_SINGLE_CURVE_TYPES = {"line", "arc", "spline", "b_spline", "bspline"}
-_PANEL_COMPOSITE_TYPES = {
-    "polyline",
-    "rectangle",
-    "rounded_rectangle",
-    "slot",
-    "circle",
-    "ellipse",
-    "closed_spline",
-}
-
-
-def _check_panel_surface_loft_sections(operations: list[dict]) -> None:
-    """Refuse resident-panel sections that would raise PANEL_CURVE_AMBIGUOUS."""
-    sketches: dict[str, dict] = {}
-    for op in operations:
-        if op.get("op") in ("sketch", "airfoil_sketch") and isinstance(op.get("label"), str):
-            sketches[op["label"]] = op
-    for index, op in enumerate(operations):
-        if op.get("op") != "surface_loft" or op.get("creation_route") != "resident_panel":
-            continue
-        label = op.get("label") or f"operations[{index}]"
-        for field in ("sections", "guides"):
-            for position, section in enumerate(op.get(field) or []):
-                if isinstance(section, str):
-                    section_label = section
-                elif isinstance(section, dict):
-                    if section.get("kind") == "datum_point_feature":
-                        continue
-                    section_label = section.get("label")
-                else:
-                    continue
-                if not isinstance(section_label, str):
-                    continue
-                sketch = sketches.get(section_label)
-                if sketch is None:
-                    continue
-                curves = [
-                    entity
-                    for entity in sketch.get("entities") or []
-                    if not entity.get("construction")
-                ]
-                where = f"surface_loft '{label}' {field}[{position}] sketch '{section_label}'"
-                if len(curves) != 1:
-                    raise ValueError(
-                        f"PANEL_CURVE_AMBIGUOUS: {where} holds {len(curves)} non-construction "
-                        "curves; the resident-panel route selects exactly one open "
-                        "non-composite curve per sketch (a polyline is split into segments "
-                        "when selected). Put one line/arc/spline in this sketch."
-                    )
-                curve_type = curves[0].get("type")
-                if (
-                    curve_type in _PANEL_COMPOSITE_TYPES
-                    or curve_type not in _PANEL_SINGLE_CURVE_TYPES
-                ):
-                    raise ValueError(
-                        f"PANEL_CURVE_AMBIGUOUS: {where} uses a {curve_type!r} entity; the "
-                        "resident-panel route needs one open non-composite curve. Use a single "
-                        "line, arc, or spline entity instead."
-                    )
-
-
-def _check_draft_collapse(operations: list[dict]) -> None:
-    """BUG-226: reject inward draft_angle that analytically collapses the section.
-
-    Neutral plane is the sketch plane; each wall offsets inward by
-    ``delta = effective_depth * tan(|draft_angle|)`` (``depth / 2`` for
-    symmetric). For a single closed section in the same plan, refuse before
-    taking the Toolkit channel when ``delta`` collapses the minimum half-span
-    (or, for an ellipse, exceeds the end curvature radius ``b^2 / a`` where the
-    inward offset self-intersects and triggers Creo status=6).
-    """
-    sketches: dict[str, dict] = {}
-    for op in operations:
-        if op.get("op") == "sketch" and isinstance(op.get("label"), str):
-            sketches[op["label"]] = op
-            continue
-        if op.get("op") != "extrude" or op.get("mode") != "add":
-            continue
-        draft_angle = op.get("draft_angle")
-        if draft_angle is None or draft_angle >= 0 or op.get("depth_type", "blind") != "blind":
-            continue
-        sketch_ref = op.get("sketch")
-        if not isinstance(sketch_ref, str) or sketch_ref not in sketches:
-            continue
-        sketch = sketches[sketch_ref]
-        if sketch.get("dimensions") or sketch.get("constraints"):
-            continue
-        entities = [e for e in sketch.get("entities", []) if not e.get("construction")]
-        if not entities:
-            continue
-        depth = float(op.get("depth", 1.0))
-        depth2 = float(op["depth2"]) if op.get("depth2") is not None else 0.0
-        direction = op.get("direction", "positive")
-        effective_depth = depth / 2.0 if direction == "symmetric" else max(depth, depth2)
-        if effective_depth <= 0:
-            continue
-        delta = effective_depth * math.tan(math.radians(abs(float(draft_angle))))
-        label = op.get("label", "extrude")
-
-        if len(entities) == 1 and entities[0].get("type") == "circle":
-            radius = float(entities[0]["radius"])
-            if delta >= radius - 1e-6:
-                max_deg = math.degrees(math.atan(radius / effective_depth))
-                raise ValueError(
-                    f"DRAFT_COLLAPSES_SECTION: extrude '{label}' inward draft_angle={draft_angle} "
-                    f"deg over effective_depth={effective_depth:g} mm offsets each wall by "
-                    f"delta={delta:.3f} mm (>= circle radius {radius:g} mm; full diameter shrinks "
-                    f"by 2*delta={2 * delta:.3f} mm). Reduce |draft_angle| strictly below "
-                    f"{max_deg:.2f} deg (or shorten depth)."
-                )
-            continue
-
-        if len(entities) == 1 and entities[0].get("type") == "ellipse":
-            rx = float(entities[0]["x_radius"])
-            ry = float(entities[0]["y_radius"])
-            b = min(rx, ry)
-            a = max(rx, ry)
-            r_curv = (b * b) / a
-            if delta >= r_curv - 1e-6:
-                max_deg = math.degrees(math.atan(r_curv / effective_depth))
-                reason = (
-                    f">= ellipse minor semi-axis {b:g} mm"
-                    if delta >= b - 1e-6
-                    else f">= ellipse major-end curvature radius b^2/a={r_curv:.3f} mm "
-                    f"(inward offset self-intersects; minor semi-axis is {b:g} mm)"
-                )
-                raise ValueError(
-                    f"DRAFT_COLLAPSES_SECTION: extrude '{label}' inward draft_angle={draft_angle} "
-                    f"deg over effective_depth={effective_depth:g} mm offsets each wall by "
-                    f"delta={delta:.3f} mm ({reason}). Reduce |draft_angle| strictly below "
-                    f"{max_deg:.2f} deg (or shorten depth)."
-                )
-            continue
-
-        # Bounding-box half-span and corner-fillet self-intersection check
-        # (BUG-226, feedback 2026-12-03 S7).
-        us: list[float] = []
-        vs: list[float] = []
-        fillet_radii: list[tuple[str, float]] = []
-        arc_candidates: list[tuple[str, float, float, float]] = []
-        supported_bbox = True
-        for e in entities:
-            etype = e.get("type")
-            if etype == "rectangle":
-                us.extend((float(e["min"][0]), float(e["max"][0])))
-                vs.extend((float(e["min"][1]), float(e["max"][1])))
-            elif etype == "rounded_rectangle":
-                us.extend((float(e["min"][0]), float(e["max"][0])))
-                vs.extend((float(e["min"][1]), float(e["max"][1])))
-                if e.get("radius") is not None:
-                    fillet_radii.append(
-                        (str(e.get("name", "rounded_rectangle")), float(e["radius"]))
-                    )
-            elif etype == "slot":
-                r = float(e["radius"])
-                fillet_radii.append((str(e.get("name", "slot")), r))
-                for pt in (e["start"], e["end"]):
-                    us.extend((float(pt[0]) - r, float(pt[0]) + r))
-                    vs.extend((float(pt[1]) - r, float(pt[1]) + r))
-            elif etype == "polyline":
-                for pt in e.get("points", []):
-                    us.append(float(pt[0]))
-                    vs.append(float(pt[1]))
-            elif etype == "line":
-                for pt in (e["start"], e["end"]):
-                    us.append(float(pt[0]))
-                    vs.append(float(pt[1]))
-            elif etype == "arc":
-                cx, cy = float(e["center"][0]), float(e["center"][1])
-                r = float(e["radius"])
-                us.extend((cx - r, cx + r))
-                vs.extend((cy - r, cy + r))
-                arc_candidates.append((str(e.get("name", "arc")), r, cx, cy))
-            else:
-                supported_bbox = False
-                break
-        if supported_bbox and us and vs:
-            min_u, max_u = min(us), max(us)
-            min_v, max_v = min(vs), max(vs)
-            min_half = min(max_u - min_u, max_v - min_v) / 2.0
-            if min_half > 0 and delta >= min_half - 1e-6:
-                max_deg = math.degrees(math.atan(min_half / effective_depth))
-                raise ValueError(
-                    f"DRAFT_COLLAPSES_SECTION: extrude '{label}' inward "
-                    f"draft_angle={draft_angle} deg over effective_depth={effective_depth:g} "
-                    f"mm offsets each wall by delta={delta:.3f} mm (>= section minimum "
-                    f"half-span {min_half:.3f} mm; full span shrinks by "
-                    f"2*delta={2 * delta:.3f} mm). Reduce |draft_angle| strictly below "
-                    f"{max_deg:.2f} deg (or shorten depth)."
-                )
-            # Convex corner arcs (center strictly inside the profile bounding box)
-            # shrink by delta under inward draft and self-intersect when delta >= r.
-            for aname, r, cx, cy in arc_candidates:
-                if min_u + 1e-6 < cx < max_u - 1e-6 and min_v + 1e-6 < cy < max_v - 1e-6:
-                    fillet_radii.append((aname, r))
-            for fname, r in fillet_radii:
-                if r > 0 and delta >= r - 1e-6:
-                    max_deg = math.degrees(math.atan(r / effective_depth))
-                    raise ValueError(
-                        f"DRAFT_FILLET_SELF_INTERSECTION: extrude '{label}' inward "
-                        f"draft_angle={draft_angle} deg over effective_depth={effective_depth:g} "
-                        f"mm offsets each wall inward by delta={delta:.3f} mm (>= corner fillet "
-                        f"radius {r:g} mm on '{fname}'), causing profile fillet self-intersection "
-                        f"during regeneration. Reduce |draft_angle| strictly below "
-                        f"{max_deg:.2f} deg, shorten depth, or enlarge the corner radius."
-                    )
-
-
-def callback_free_route_hint(*, has_loft: bool, has_panel: bool) -> str:
-    """Actionable route text for BLEND_CALLBACK_SETUP_REQUIRED.
-
-    0.51.0 feedback report II-2 suggestion 3 (dispatch F): when the rejected
-    request is a surface_loft on an existing part, the receipt must state that
-    creo_new_loft_part (scope=new_part_only) cannot substitute for it, instead
-    of staying silent and letting callers assume a callback-free route exists.
-    """
-    if has_loft:
-        return (
-            " callback_free_route=creo_new_loft_part (scope=new_part_only; bundled seeds "
-            "cover 2/3/4/5/6 straight & 2/3/4/5/6/7/8 smooth; use creo_list_seeds; cannot "
-            "append to an existing part - for multi-part builds without the callback, create "
-            "the lofted body with creo_new_loft_part and assemble it via creo_new_assembly + "
-            "assemble_component)."
-        )
-    if has_panel:
-        return (
-            " callback_free_route: none for surface_loft on an existing part - "
-            "creo_new_loft_part is scope=new_part_only (it only creates a NEW solid "
-            "blend part; it cannot generate open surfaces and cannot append to an "
-            "existing model). Load the resident callback via Creo Auxiliary "
-            "Applications, then retry creation_route='resident_panel'."
-        )
-    return ""
 
 
 def submit(
@@ -2692,22 +2063,6 @@ def failed_model_status(request: dict, result: dict, model: dict) -> str:
     return "failed"
 
 
-def _checkpoint_present(request: dict) -> bool | None:
-    """Whether the request's target already had a saved checkpoint.
-
-    ``None`` means the request view did not carry ``part_file`` (legacy job):
-    the caller must not read that absence as "no checkpoint".
-    """
-    model = request.get("model")
-    if not isinstance(model, dict):
-        return None
-    if request.get("new"):
-        return False
-    if "part_file" in model:
-        return bool(model.get("part_file"))
-    return None
-
-
 def run_generic_job(job_id: str, manifest: dict):
     directory = bridge.job_path(job_id)
     request = bridge.read_json(directory / "request.json")
@@ -3128,44 +2483,3 @@ def run_generic_job(job_id: str, manifest: dict):
         )
     manifest["finished_at"] = bridge.now()
     bridge.write_json(directory / "job.json", manifest)
-
-
-def _component_summary(
-    request: dict,
-    manifest: dict,
-    result: dict | None,
-    worker_started: bool,
-    result_aliases: dict | None,
-    result_inspection: dict | None,
-    prior_state: dict,
-) -> dict | None:
-    """Build the summary from the pre-job snapshot plus native evidence.
-
-    Returns None (no component_changes key at all) when the request targeted
-    no component. A pre-job snapshot read failure is raised only when the
-    summary status would actually use the prior state (committed net diff,
-    rolled-back label resolution); statuses that never read the prior state
-    (busy rejection, preflight refusal, unknown outcome) keep their original
-    semantics instead of being masked as unavailable.
-    """
-    targeted = [op for op in request["operations"] if op.get("op") in component_changes.CHANGE_OPS]
-    if not targeted:
-        return None
-    if prior_state.get("error") is not None:
-        uses_prior = manifest["status"] == "succeeded" or (
-            isinstance(result, dict) and result.get("rollback_succeeded") is True
-        )
-        if uses_prior:
-            raise prior_state["error"]
-    return component_changes.summarize(
-        request["operations"],
-        job_status=manifest["status"],
-        rollback=result,
-        executed=worker_started,
-        is_new_model=bool(request.get("new")),
-        checkpoint_present=_checkpoint_present(request),
-        prior_aliases=prior_state.get("aliases"),
-        prior_inspection=prior_state.get("inspection"),
-        result_aliases=result_aliases,
-        result_inspection=result_inspection,
-    )

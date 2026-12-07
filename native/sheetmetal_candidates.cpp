@@ -1,3 +1,7 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
 #include "sheetmetal_target_guard.h"
 // DEV-078: offline candidate trees. Public capability admission remains unavailable.
 #if __has_include(<ProSmtCornerRelief.h>) && __has_include(<ProSmtPunchQuilt.h>)
@@ -136,7 +140,7 @@ static int smt_candidate_id(const J &reference, const char *kind) {
 }
 #endif
 
-static void generic_sheetmetal_corner_relief(const J &op) {
+void generic_sheetmetal_corner_relief(const J &op) {
 #ifndef MECHDOG_HAS_SMT_CANDIDATE_HEADERS
     throw std::runtime_error(
         "sheetmetal_corner_relief unsupported: SDK candidate headers unavailable");
@@ -201,7 +205,7 @@ static void generic_sheetmetal_corner_relief(const J &op) {
 #endif
 }
 
-static void generic_sheetmetal_quilt_form(const J &op) {
+void generic_sheetmetal_quilt_form(const J &op) {
 #ifndef MECHDOG_HAS_SMT_CANDIDATE_HEADERS
     throw std::runtime_error(
         "sheetmetal_quilt_form unsupported: SDK candidate headers unavailable");

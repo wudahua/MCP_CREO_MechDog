@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """DEV-100 (§4, §5, §8, §9): sketch closure welding, open-end diagnostics, revolve inputs."""
 
 import asyncio
@@ -117,7 +119,7 @@ class SketchClosureWeldingTests(unittest.TestCase):
         self.assertEqual(widened["candidate_pairs"], 4)
 
     def test_native_open_end_diagnostics_source_guard(self):
-        source = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        source = read_native("generic.cpp")
         self.assertIn("Nearest open ends:", source)
         self.assertIn('"nearest_point"', source)
         self.assertIn('staged["native_section"] = section;', source)

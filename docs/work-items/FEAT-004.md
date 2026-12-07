@@ -55,4 +55,4 @@
 
 ## 2026-11-07 rebase 后实机回归（本机 Creo 12.4.0.0）
 
-`tools/test_adoption_dimension_guards.py --live --confirm-session-usable` → `build/acceptance_dimension_guards.json`（SHA256 `34e1752a…491a`），18/18 用例通过、`success=true`、0 失败。补齐上一节缺失的“当前源码实机”证据；Creo 9/10、装配/骨架/族表驱动尺寸与 WorkBuddy 仍未验证。
+`tools/live_tests/test_adoption_dimension_guards.py --live --confirm-session-usable` → `build/acceptance_dimension_guards.json`（SHA256 `34e1752a…491a`），18/18 用例通过、`success=true`、0 失败。补齐上一节缺失的“当前源码实机”证据；Creo 9/10、装配/骨架/族表驱动尺寸与 WorkBuddy 仍未验证。

@@ -58,7 +58,9 @@ for entry in (str(ROOT), str(TOOLS)):
         sys.path.insert(0, entry)
 
 import test_surface_loft_inputs as inputs  # noqa: E402
-import test_surface_loft_multisection as harness  # noqa: E402
+
+from tools.live_tests import test_surface_loft_multisection as harness  # noqa: E402
+from tools.native_code import read_server  # noqa: E402
 
 JOBS_ROOT = ROOT / "jobs"
 
@@ -472,7 +474,7 @@ def case_offline() -> dict:
         and "not live-verified" not in limits,
     )
     check("capability_prefix_unchanged", family["limits"].startswith("2-32 sections and"))
-    server = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
+    server = read_server()
     tool = server[server.index("async def creo_surface_loft(") :]
     tool = _flat(tool[: tool.index('"""', tool.index('"""') + 3)])
     check(
@@ -501,7 +503,7 @@ def case_offline() -> dict:
     native = (ROOT / "native" / "surface_loft.cpp").read_text(encoding="utf-8")
     code = _code(native)
     flat = _flat(code)
-    loft_body = code[code.index("static void generic_surface_loft(const J &op)") :]
+    loft_body = code[code.index("void generic_surface_loft(const J &op)") :]
     check(
         "native_tables_are_the_measured_values",
         'SURFACE_LOFT_TAN_COND_TYPE_VALUES = {{"tangent", 2}};' in flat

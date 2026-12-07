@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 import server
 from creo_mechdog.schema import ChamferOp, validate_operations
+from tools.native_code import read_native
 
 EDGE = [{"edge": {"kind": "edge", "id": 7}}]
 FACE = {"kind": "surface", "id": 12}
@@ -188,9 +189,9 @@ class StandaloneToolContractTests(unittest.IsolatedAsyncioTestCase):
 class NativeTreeContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        source = NATIVE.read_text(encoding="utf-8")
-        start = source.index("static J generic_round(")
-        end = source.index("static J generic_shell(", start)
+        source = read_native("generic.cpp")
+        start = source.index("J generic_round(")
+        end = source.index("J generic_shell(", start)
         cls.source = source[start:end]
 
     def test_d1_d2_uses_the_verified_enum_reference_and_two_legs(self):

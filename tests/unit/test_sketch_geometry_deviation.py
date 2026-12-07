@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """Q02 geometry fidelity: post-solve sketch deviation contract (FEAT-010/BUG-049).
 
 Offline regressions for the unified ``geometry_deviation`` result block on
@@ -389,7 +391,7 @@ class GeometryDeviationNormalization(unittest.TestCase):
             with self.subTest(marker=marker):
                 joined = (
                     coordinates
-                    + (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+                    + read_native("generic.cpp")
                     + (ROOT / "native" / "sketch_edit.cpp").read_text(encoding="utf-8")
                 )
                 self.assertIn(marker, joined)

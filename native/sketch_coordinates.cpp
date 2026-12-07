@@ -1,11 +1,15 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
 // BUG-173: per-operation section reference and origin-pin diagnostics, populated
 // in sketch() and pin_coordinate_origin() so solve failures report missing
 // references rather than masking them behind a rescue AutodimensionSketch code.
-static J last_sketch_reference_info = nullptr;
+J last_sketch_reference_info = nullptr;
 
 // Complete coordinate dimensions for exact, fully supplied profile geometry.
 // Accepted native profiles include large polygons, axis-aligned/rotated arcs and circles.
-static J profile_dimensioning_choice(const J &op) {
+J profile_dimensioning_choice(const J &op) {
     std::string requested = op.value("dimensioning", "auto");
     auto choice = [&](const std::string &used, const char *reason) -> J {
         return {{"requested", requested}, {"used", used}, {"selection_reason", reason}};
@@ -30,12 +34,8 @@ static J profile_dimensioning_choice(const J &op) {
 }
 
 static constexpr double DEFAULT_COORDINATE_TOLERANCE_MM = 1e-5;
-struct DeviationPolicy {
-    double tolerance;
-    bool enforce;
-    const char *source;
-    bool strict_position;
-};
+// DeviationPolicy is declared in generic_api.h (shared with generic.cpp and
+// sketch_edit.cpp).
 // BUG-108: the coordinate-system entity carries no position constraint of its
 // own, so a solve may translate it, and the whole profile with it. Pin it
 // against the projected reference lines when both section axes are covered; a
@@ -104,9 +104,8 @@ static void pin_coordinate_origin(ProSection section, int origin, const std::vec
         log("SKETCH_ORIGIN_PIN axis=%d value=%.12f\n", candidate.axis, candidate.value);
     }
 }
-static J coordinate_dimensions(ProSection section, int origin,
-                               const std::map<std::string, int> &entities,
-                               const std::array<int, 2> &axes, const std::vector<int> &anchors) {
+J coordinate_dimensions(ProSection section, int origin, const std::map<std::string, int> &entities,
+                        const std::array<int, 2> &axes, const std::vector<int> &anchors) {
     CK(ProSectionEpsilonSet(section, 0.000000001));
     J dimensions = J::object(), snapshot = J::array();
     for (auto item : entities) {
@@ -342,8 +341,8 @@ static J coordinate_dimensions(ProSection section, int origin,
 // profiles are still rejected, and this is a judgement fix, not a looser precision.
 static constexpr double RIGID_TRANSLATION_LIMIT_MM = 0.01;
 
-static J verify_coordinate_plan(ProSection section, const J &targets, int origin,
-                                const DeviationPolicy &policy) {
+J verify_coordinate_plan(ProSection section, const J &targets, int origin,
+                         const DeviationPolicy &policy) {
     const double tolerance_mm = policy.tolerance;
     double deviation = 0;
     int points = 0;
@@ -554,7 +553,7 @@ static J verify_coordinate_plan(ProSection section, const J &targets, int origin
 // BUG-108: the public top-level verdict for one sketch record. Measurement stays
 // in verify_coordinate_plan; this adds only the policy context, so a caller can
 // see that an explicit request tolerance is what let a moved sketch through.
-static J sketch_shift_block(const J &verification, const DeviationPolicy &policy) {
+J sketch_shift_block(const J &verification, const DeviationPolicy &policy) {
     J shift = verification.is_object() && verification.contains("shift")
                   ? verification["shift"]
                   : J{{"detected", nullptr},           {"rigid", nullptr},
@@ -636,7 +635,7 @@ static const char *entity_kind_name(int type) {
 // representation) so the solved geometry is compared against the same named
 // entities. Types without a measurement formula are marked unmeasurable
 // instead of being silently skipped.
-static J section_target_snapshot(ProSection section, const std::map<std::string, int> &entities) {
+J section_target_snapshot(ProSection section, const std::map<std::string, int> &entities) {
     J snapshot = J::array();
     for (auto item : entities) {
         Pro2dEntdef *def = nullptr;
@@ -710,7 +709,7 @@ static J section_target_snapshot(ProSection section, const std::map<std::string,
 
 // One verification point: compare every named target against the section.
 // Non-throwing by design; per-entity failures are recorded with a reason.
-static J unavailable_deviation_stage(const std::string &reason) {
+J unavailable_deviation_stage(const std::string &reason) {
     return {{"available", false},
             {"max_deviation_mm", nullptr},
             {"shape_deviation_mm", nullptr},
@@ -724,8 +723,7 @@ static J unavailable_deviation_stage(const std::string &reason) {
             {"truncated", false},
             {"unavailable_reason", reason}};
 }
-static J geometry_deviation_stage(ProSection section, const J &targets,
-                                  const DeviationPolicy &policy) {
+J geometry_deviation_stage(ProSection section, const J &targets, const DeviationPolicy &policy) {
     J sample = J::array();
     bool truncated = false, any_measured = false;
     double worst = 0;
@@ -981,7 +979,7 @@ static J geometry_deviation_stage(ProSection section, const J &targets,
 // Merges both verification points into the published geometry_deviation
 // block. The worst deviation across SectionRegenerate and CompleteFeature is
 // reported; the per-stage detail stays available for diagnosis.
-static J skipped_geometry_deviation(const std::string &reason) {
+J skipped_geometry_deviation(const std::string &reason) {
     // A path that never re-solved (identical payload shortcut) publishes an
     // explicitly unavailable report instead of implying a fresh measurement.
     return {{"available", false},
@@ -1002,8 +1000,8 @@ static J skipped_geometry_deviation(const std::string &reason) {
             {"tolerance_source", nullptr},
             {"stages", J::object()}};
 }
-static J geometry_deviation_report(const J &regenerate_stage, const J &feature_stage,
-                                   double tolerance_mm, bool enforce, const char *source) {
+J geometry_deviation_report(const J &regenerate_stage, const J &feature_stage, double tolerance_mm,
+                            bool enforce, const char *source) {
     bool available =
         regenerate_stage["available"].get<bool>() || feature_stage["available"].get<bool>();
     double worst = 0;
@@ -1086,7 +1084,7 @@ static J geometry_deviation_report(const J &regenerate_stage, const J &feature_s
 // bool/NaN/Inf) and enforced as a hard cap in any mode; the coordinates
 // default uses 1e-5 mm. Automatic coordinate mode checks absolute positions.
 // The explicit coordinates path retains its rigid-translation policy.
-static DeviationPolicy resolve_geometry_tolerance(const J &op, const std::string &mode) {
+DeviationPolicy resolve_geometry_tolerance(const J &op, const std::string &mode) {
     const bool strict_position =
         mode == "coordinates" && op.value("dimensioning", "auto") == "auto";
     auto it = op.find("geometry_tolerance_mm");
@@ -1110,8 +1108,8 @@ static DeviationPolicy resolve_geometry_tolerance(const J &op, const std::string
 // silent pass. BUG-108/R13: a provable rigid translation inside the limit is
 // the one documented exception — the profile was moved, not re-solved, so the
 // shape gate (shape deviation, not point displacement) still has to pass.
-static void enforce_geometry_deviation(const J &report, const DeviationPolicy &policy,
-                                       const char *context) {
+void enforce_geometry_deviation(const J &report, const DeviationPolicy &policy,
+                                const char *context) {
     if (!report["enforced"].get<bool>())
         return;
     double tolerance = report["warning_threshold_mm"].get<double>();

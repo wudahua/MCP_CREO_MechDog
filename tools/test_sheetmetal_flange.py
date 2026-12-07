@@ -45,6 +45,7 @@ if str(_SOURCE_ROOT) not in sys.path:
 
 from creo_mechdog.paths import SOURCE_PATHS  # noqa: E402
 from tests.unit import test_sheetmetal_flange as fx  # noqa: E402
+from tools.native_code import read_native  # noqa: E402
 
 ROOT = SOURCE_PATHS.resource_root
 
@@ -200,20 +201,22 @@ def check_sequence_comparison() -> dict:
     }
 
 
-def _function_body(source: str, signature: str) -> str:
+def _function_body(source: str, signature: str, stop: str | None = None) -> str:
     start = source.index(signature)
-    end = source.find("\nstatic ", start + len(signature))
+    end = source.find(stop if stop is not None else "\nstatic ", start + len(signature))
     return source[start : end if end > 0 else len(source)]
 
 
 def check_native_source() -> dict:
     """Static audit of the flange element tree; not native verification."""
-    advanced = (ROOT / "native" / "advanced.cpp").read_text(encoding="utf-8", errors="replace")
+    advanced = read_native("advanced.cpp")
     geometry = (ROOT / "native" / "geometry.cpp").read_text(encoding="utf-8", errors="replace")
-    body = _function_body(advanced, "static void generic_sheetmetal_flange")
+    body = _function_body(advanced, "void generic_sheetmetal_flange")
     # T11 moved relief into its own helper, so the relief facts are asserted on
     # that body. The default is still NONE on both ends; rectangular is opt-in.
-    relief_body = _function_body(advanced, "static void flange_relief_side")
+    relief_body = _function_body(
+        advanced, "void flange_relief_side", "\nJ flange_relief_side_echo("
+    )
     checks = {
         "feature_type_wall": "PRO_E_FEATURE_TYPE, PRO_FEAT_WALL" in body,
         "wall_type_flange": "PRO_E_SMT_WALL_TYPE, PRO_SMT_WALL_TYPE_FLANGE" in body,

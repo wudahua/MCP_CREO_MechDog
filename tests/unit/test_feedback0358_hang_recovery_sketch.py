@@ -18,6 +18,7 @@ from creo_mechdog import (
 from creo_mechdog import (
     reconciliation as rec,
 )
+from tools.native_code import read_native
 
 
 class Bug171RecoveryBudgetAndTimeoutTests(unittest.TestCase):
@@ -93,7 +94,7 @@ class Bug171RecoveryBudgetAndTimeoutTests(unittest.TestCase):
 
     def test_native_recovery_deadline_and_restore_baseline_single_inspection_contract(self):
         deadline_src = (bridge.ROOT / "native" / "recovery_deadline.h").read_text(encoding="utf-8")
-        generic_src = (bridge.ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        generic_src = read_native("generic.cpp")
         self.assertIn('job + L"\\\\native_result.json"', deadline_src)
         self.assertIn('"completion_stage", "recovery_phase_timeout"', deadline_src)
         self.assertIn("phase = std::min(1800.0, std::max(30.0, phase));", generic_src)
@@ -105,7 +106,7 @@ class Bug171RecoveryBudgetAndTimeoutTests(unittest.TestCase):
 
 class Bug172LightweightInspectionAndProgressTests(unittest.TestCase):
     def test_native_inspection_uses_quiet_checks_progress_logs_and_light_helpers(self):
-        src = (bridge.ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        src = read_native("generic.cpp")
         self.assertIn("static void check_quiet(ProError e, const char *op, int item_id = -1)", src)
         self.assertIn("INSPECT_PROGRESS phase=features", src)
         self.assertIn("INSPECT_PROGRESS phase=surfaces", src)
@@ -113,10 +114,10 @@ class Bug172LightweightInspectionAndProgressTests(unittest.TestCase):
         self.assertIn("INSPECT_LIMIT_EXCEEDED phase=features", src)
         self.assertIn("INSPECT_LIMIT_EXCEEDED phase=surfaces", src)
         self.assertIn("INSPECT_LIMIT_EXCEEDED phase=edges", src)
-        self.assertIn("static int find_default_csys_id()", src)
-        self.assertIn("static bool model_has_solid()", src)
-        self.assertIn("static int active_body_count()", src)
-        self.assertIn("static void check_model_health()", src)
+        self.assertIn("int find_default_csys_id()", src)
+        self.assertIn("bool model_has_solid()", src)
+        self.assertIn("int active_body_count()", src)
+        self.assertIn("void check_model_health()", src)
         self.assertIn("return selection(find_default_csys_id(), PRO_CSYS);", src)
         self.assertIn("if (!model_has_solid() || new_body)", src)
         self.assertIn("int active = active_body_count();", src)
@@ -124,14 +125,14 @@ class Bug172LightweightInspectionAndProgressTests(unittest.TestCase):
 
 class Bug173InclinedSketchAnchorAndSolveErrorTests(unittest.TestCase):
     def test_native_sketch_builds_helper_anchor_and_reports_solve_failure_accurately(self):
-        generic_src = (bridge.ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        generic_src = read_native("generic.cpp")
         solver_src = (bridge.ROOT / "native" / "sketch_solver.cpp").read_text(encoding="utf-8")
         coord_src = (bridge.ROOT / "native" / "sketch_coordinates.cpp").read_text(encoding="utf-8")
         self.assertIn("static int build_helper_anchor_plane(", generic_src)
         self.assertIn("SKETCH_ANCHOR_HELPER=1", generic_src)
         self.assertIn("try_anchor_planes(tier0);", generic_src)
         self.assertIn('{"section_references", last_sketch_reference_info}', generic_src)
-        self.assertIn("static J last_sketch_reference_info = nullptr;", coord_src)
+        self.assertIn("J last_sketch_reference_info = nullptr;", coord_src)
         self.assertIn("Coordinate sketch ProSectionSolve failed with code ", solver_src)
         self.assertIn("rescue ProSectionAutodim also failed with code ", solver_src)
         self.assertIn("reference_incomplete=", solver_src)

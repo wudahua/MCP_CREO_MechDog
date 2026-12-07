@@ -606,7 +606,9 @@ def check_reference_rules() -> dict:
         assert f'"{kind}"' in source, f"reference kind not registered in schema.py: {kind}"
     # A quilt reference must resolve to exactly one quilt geometry item; the
     # native resolver enforces that and the contract freezes the rule.
-    native = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+    from tools.native_code import read_native
+
+    native = read_native("generic.cpp")
     assert "quilt_feature" in native
     assert "Feature reference must identify exactly one geometry item" in native
     # S00 R1: an explicit quilt geometry id is a native resolver kind, not a

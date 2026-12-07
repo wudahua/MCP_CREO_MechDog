@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "planar_wall.h"
 // FEAT-058: native rectangular unattached planar wall and its in-place resize.
 // See native/planar_wall.h for the measured basis and the tree rationale.
 
@@ -59,8 +65,7 @@ static bool planar_wall_drive_thickness(double thickness) {
 // Signed extents of the wall's box along the sketch frame. The envelope is the
 // only shape evidence that separates length from width on a rotated frame, so
 // it is measured per axis and never sorted into a world bounding box.
-static J planar_wall_envelope(const J &bounds, const V &origin, const V &u, const V &v,
-                              const V &n) {
+J planar_wall_envelope(const J &bounds, const V &origin, const V &u, const V &v, const V &n) {
     V low = vec(bounds[0]), high = vec(bounds[1]);
     auto extent = [&](const V &axis) {
         double lo = 0, hi = 0;
@@ -83,7 +88,7 @@ static J planar_wall_envelope(const J &bounds, const V &origin, const V &u, cons
 
 // Union of the boxes of the bodies that carry material: the sheetmetal
 // template may keep an empty body next to the new wall body.
-static J planar_wall_material_bounds(const J &state) {
+J planar_wall_material_bounds(const J &state) {
     bool found = false;
     V low = {0, 0, 0}, high = {0, 0, 0};
     for (const auto &body : state["bodies"]) {
@@ -107,29 +112,9 @@ static J planar_wall_material_bounds(const J &state) {
 // requested thickness cannot look verified. SDK generations that do not declare
 // the body reads stay compilable through the generated capability macros; there
 // the thickness is reported as unverified instead of being invented.
-struct PlanarWallBodies {
-    int total = 0;
-    int sheetmetal = 0;
-    int material = 0;
-    double thickness = 0;
-    bool thickness_known = false;
-    int thickness_code = 0;
-    // FEAT-058/R03: how the gauge was (or was not) obtained. A missing SDK
-    // declaration and a failed call both used to publish one null, so the
-    // receipt could not say which had happened.
-    std::string gauge_source = "not_measured";
-    std::string gauge_reason;
-    // R03: the material body's measured outline. It is the only independent
-    // gauge when this SDK generation declares no body thickness API.
-    ProOutline outline = {};
-    bool outline_known = false;
-    double geometry_span = 0;
-    bool geometry_known = false;
-    bool linked = false;
-    bool linked_known = false;
-};
+// PlanarWallBodies is declared in generic_api.h (shared with base_flange.cpp).
 
-static PlanarWallBodies planar_wall_bodies() {
+PlanarWallBodies planar_wall_bodies() {
     PlanarWallBodies evidence;
     ProSolidBody *bodies = nullptr;
     CK(ProSolidBodiesCollect((ProSolid)board, &bodies));
@@ -362,7 +347,7 @@ static int planar_wall_dimension_count(const std::string &sketch_name) {
     return count;
 }
 
-static double planar_wall_measured_volume(const J &state) {
+double planar_wall_measured_volume(const J &state) {
     if (!state["volume_mm3"].is_number())
         throw std::runtime_error(
             "The wall exists but the solid volume could not be measured (volume_query_code=" +
@@ -514,7 +499,7 @@ static V planar_wall_support_normal(const J &plane) {
     return normalized(normal);
 }
 
-static void generic_sheetmetal_planar_wall(const J &op) {
+void generic_sheetmetal_planar_wall(const J &op) {
     planar_wall_require_empty_sheetmetal("sheetmetal_planar_wall");
     std::string label = op["label"].get<std::string>();
     const bool profiled = op.contains("profile") && !op.at("profile").is_null();
@@ -768,7 +753,7 @@ static void generic_sheetmetal_planar_wall(const J &op) {
 // gauge and this tree deliberately writes no thickness element: re-driving the
 // parameter would re-gauge the whole part. The added volume is measured against
 // the pre-create part volume instead of the whole-body volume.
-static void generic_sheetmetal_attached_wall(const J &op) {
+void generic_sheetmetal_attached_wall(const J &op) {
     ProError subtype_code = PRO_TK_NO_ERROR;
     if (!planar_wall_part_is_sheetmetal(&subtype_code))
         throw std::runtime_error(
@@ -1070,7 +1055,7 @@ static void generic_sheetmetal_attached_wall(const J &op) {
 
 // Resize drives the existing sketch's coordinate dimensions: the wall keeps its
 // feature id and its thickness, and unrelated constraints are never rebuilt.
-static void generic_resize_sheetmetal_planar_wall(const J &op) {
+void generic_resize_sheetmetal_planar_wall(const J &op) {
     std::string label = op["feature"].get<std::string>();
     const J *wall_meta = alias_entry(label);
     if (!wall_meta || !wall_meta->contains("planar_wall"))

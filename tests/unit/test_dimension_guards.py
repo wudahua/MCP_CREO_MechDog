@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """FEAT-004 dimension guards: a stale plan must not move a shifted dimension.
 
 The guard has two copies that must agree: ``src/creo_mechdog/dimension_guards.py``
@@ -171,7 +173,7 @@ class NativeContract(unittest.TestCase):
     """The native copy must read every target before writing the first value."""
 
     def setUp(self):
-        source = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        source = read_native("generic.cpp")
         # clang-format may wrap these initializers, so compare on collapsed
         # whitespace instead of on one exact line.
         self.source = " ".join(source.split())

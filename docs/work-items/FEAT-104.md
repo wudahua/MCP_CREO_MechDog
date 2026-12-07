@@ -16,4 +16,4 @@
 
 ### 2026-12-01 本机验收
 
-Windows / Creo 10.0.0.0 / release 42，基线 `3175b996`，`dirty=true`，worker 源码 `366647e812fc19acc4525c75022ecfc5a4900abd558bae581c438d50574b7966`。通过 `tools/guarded_live_run.py` 执行 `tools/test_feat104_remove_component_label.py --confirm-session-usable`。stdio 提交 `creo_remove_component(label="remove_me")` 的 job `f818264c…` 保存重载通过，两个 occurrence 减为一个，保留件的身份和放置记录完整，源文件字节及 revision 保持原值。证据 `build/feat104_remove_label_f818264c.json`。计划旧形态及新字段归一化由单测核对，WorkBuddy 未复验。
+Windows / Creo 10.0.0.0 / release 42，基线 `3175b996`，`dirty=true`，worker 源码 `366647e812fc19acc4525c75022ecfc5a4900abd558bae581c438d50574b7966`。通过 `tools/guarded_live_run.py` 执行 `tools/live_tests/test_feat104_remove_component_label.py --confirm-session-usable`。stdio 提交 `creo_remove_component(label="remove_me")` 的 job `f818264c…` 保存重载通过，两个 occurrence 减为一个，保留件的身份和放置记录完整，源文件字节及 revision 保持原值。证据 `build/feat104_remove_label_f818264c.json`。计划旧形态及新字段归一化由单测核对，WorkBuddy 未复验。

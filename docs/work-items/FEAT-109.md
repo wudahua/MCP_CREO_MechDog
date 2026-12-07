@@ -10,6 +10,6 @@
 ## 实测与验证证据（2026-12-02）
 
 - **分支与环境**：`codex/feat-106-frigate-mcp-improvements`，Creo 10.0.0.0（release 42）。
-- **Creo 10 实机验收**（`tools/test_feat106_to_109_live.py`）：
+- **Creo 10 实机验收**（`tools/live_tests/test_feat106_to_109_live.py`）：
   - 单零件同时按 `kind="part"` 与 `kind="feature"(label="boss_ext")` 分色，共涂装 `29` 个活动可见面，`readback_all_within_tolerance=True`，`saved_file_reloaded_and_verified=True`。
 - **未测范围**：Creo 9 / 12.4 实机与 WorkBuddy 黑盒验收待排期。

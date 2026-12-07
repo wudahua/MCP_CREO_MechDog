@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """FEAT-053: datum_plane three-point form ({kind:'through_points'}) admission tests.
 
 Offline only. Covers the schema contract (three labels created earlier in the
@@ -540,7 +542,7 @@ class NativeBoundarySourceTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.source = (driver.ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        cls.source = read_native("generic.cpp")
 
     def test_native_declares_the_documented_tolerance_constants(self):
         for token in (

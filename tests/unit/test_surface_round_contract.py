@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """DEV-074/H08 surface_round contract tests.
 
 Offline only: the Python admission surface, capability/reference registration,
@@ -260,10 +262,15 @@ class SurfaceRoundNativeRouteTests(unittest.TestCase):
             self.assertIn(lock, native)
 
     def test_the_native_route_is_wired_once_and_rolls_back_with_the_job(self):
-        generic = GENERIC.read_text(encoding="utf-8")
-        self.assertIn('#include "surface_round.cpp"', generic)
-        self.assertIn('kind == "surface_round"', generic)
-        self.assertIn("generic_surface_round(op)", generic)
+        generic = read_native("generic.cpp")
+        dispatch = (ROOT / "native" / "generic_dispatch.cpp").read_text(encoding="utf-8")
+        self.assertNotIn('#include "surface_round.cpp"', generic)
+        self.assertIn(
+            "void generic_surface_round(const J &op);",
+            (ROOT / "native" / "generic_api.h").read_text(encoding="utf-8"),
+        )
+        self.assertIn('kind == "surface_round"', dispatch)
+        self.assertIn("generic_surface_round(op)", dispatch)
         # The job-level checkpoint/rollback path is shared by every mutating
         # operation; this route adds no second rollback mechanism.
         self.assertIn("surface_round_regeneration", NATIVE.read_text(encoding="utf-8"))

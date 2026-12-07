@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "quilt_query.h"
 // surface_round.cpp — DEV-074/H08: constant round on the edge shared by two
 // member faces of one quilt.
 //
@@ -107,7 +113,7 @@ static ProFeature surface_round_create(const J &op, const J &faces, double radiu
     return feature;
 }
 
-static void generic_surface_round(const J &op) {
+void generic_surface_round(const J &op) {
     const J &references = op.at("references");
     if (references.size() != 1 || !references[0].is_object() || !references[0].contains("surfaces"))
         throw std::runtime_error(

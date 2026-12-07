@@ -836,7 +836,7 @@ build` 退出 0，公开工具仍 107）。几何：R20×40 圆筒（`extrude{mo
   拼成的是一整个圆台，**不是**带凹谷的独立爪尖，不得按真实五瓣瓶底口径宣传。
 - 证据：EVIDENCE、
   report.json（SHA256
-  `6CBC278E…4656DEC`，46 作业）。驱动：`tools/test_five_claw_bottle.py`。
+  `6CBC278E…4656DEC`，46 作业）。驱动：`tools/live_tests/test_five_claw_bottle.py`。
 
 
 

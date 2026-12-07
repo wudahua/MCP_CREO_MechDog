@@ -419,7 +419,7 @@ class NativeContractTests(unittest.TestCase):
         self.assertIn("SURFACE_LOFT_TNC_BOUNDARY_INDEX.count(item.boundary)", body[:refusal])
         # The refusal precedes the edge resolution of the same entry.
         self.assertLess(refusal, body.index('"boundary_not_an_edge"'))
-        loft = _function(self.code, "static void generic_surface_loft(const J &op)")
+        loft = _function(self.code, "void generic_surface_loft(const J &op)")
         self.assertLess(
             loft.index("surface_loft_conditions(op, section_inputs, guide_inputs, details)"),
             loft.index("node(nullptr, PRO_E_FEATURE_TREE)"),
@@ -495,7 +495,7 @@ class NativeContractTests(unittest.TestCase):
                 self.assertIn(fragment, body)
 
     def test_writes_happen_only_between_extract_and_redefine(self):
-        body = _function(self.code, "static void generic_surface_loft(const J &op)")
+        body = _function(self.code, "void generic_surface_loft(const J &op)")
         resolve = body.index("surface_loft_conditions(op, section_inputs, guide_inputs, details)")
         creation = body.index("node(nullptr, PRO_E_FEATURE_TREE)")
         create = body.index("ProFeatureWithoptionsCreate(")
@@ -520,7 +520,7 @@ class NativeContractTests(unittest.TestCase):
         body = _function(self.code, "static J surface_loft_tan_cond_json(ProElement tree)")
         self.assertIn("get_optional(tree, {PRO_E_BNBLN_TAN_COND}, &code)", body)
         self.assertIn("loft_tree_json(array, SURFACE_LOFT_TAN_COND_SAMPLE_LIMIT)", body)
-        loft = _function(self.code, "static void generic_surface_loft(const J &op)")
+        loft = _function(self.code, "void generic_surface_loft(const J &op)")
         self.assertEqual(len(re.findall(r'details\["tan_cond_tree"\] = tan_cond_tree;', loft)), 4)
         # The shared sample now reports truncation instead of a constant false.
         self.assertNotIn('{"truncated", false}', _function(self.code, "static J loft_tree_json("))

@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "quilt_query.h"
 // surface_quality.cpp — FEAT-099: two-edge seam inspection and single-face
 // smoothness analysis.
 //
@@ -373,7 +379,7 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
             {"faces", faces}};
 }
 
-static void generic_surface_quality_inspect(const J &op) {
+void generic_surface_quality_inspect(const J &op) {
     const bool has_edges = op.contains("edges") && !op.at("edges").is_null();
     const bool has_faces = op.contains("faces") && !op.at("faces").is_null();
     if (!has_edges && !has_faces)

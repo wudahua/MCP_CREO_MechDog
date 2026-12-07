@@ -9,7 +9,7 @@
 | 问题 | 官方入口 | 本项目可对照的位置 |
 | --- | --- | --- |
 | 一个几何 ID 到底属于谁 | `ProObjects.h`、`ProModelitem.h`、对应 `ProSurface.h` / `ProGeomitem.h` | [surface_loft.cpp](../../native/surface_loft.cpp) 的引用存在性检查 |
-| 同一零件的不同装配实例 | `ProSelection.h`、`ProAsmcomppath.h`、`ProReference.h` | [advanced.cpp](../../native/advanced.cpp) 的组件引用与装配引用处理 |
+| 同一零件的不同装配实例 | `ProSelection.h`、`ProAsmcomppath.h`、`ProReference.h` | [assembly_constraints.cpp](../../native/assembly_constraints.cpp) 的组件引用与装配引用处理 |
 | 遍历提前结束或结果为空 | `ProSolid.h` 的 `ProFeatureVisitAction`、`ProFeatureFilterAction`、`ProSolidFeatVisit` | [assembly_walk.h](../../native/assembly_walk.h)、[quilt_query.h](../../native/quilt_query.h) |
 | 中文名称、文件名或字符串错误 | `ProUtil.h` 的转换函数与 `ProSizeConst.h` 的容量定义 | [worker.cpp](../../native/worker.cpp) 的 UTF-8/宽字符串边界 |
 | 多实体零件中漏面或不支持 | `ProSolid.h` 的旧遍历说明、`ProSolidBody.h` 的体级 API | [quilt_query.h](../../native/quilt_query.h) 及实际受影响操作的几何判定 |

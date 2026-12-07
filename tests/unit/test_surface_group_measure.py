@@ -20,6 +20,7 @@ from creo_mechdog.operation_results import (
     normalize_surface_group,
 )
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native" / "surface_group.cpp"
@@ -347,8 +348,11 @@ class SurfaceGroupNativeContractTests(unittest.TestCase):
         self.assertIn("surface_group_receipt", loft)
 
     def test_dispatcher_registers_the_operation(self):
-        generic = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
-        self.assertIn('#include "surface_group.cpp"', generic)
+        generic = read_native("generic.cpp")
+        self.assertNotIn('#include "surface_group.cpp"', generic)
+        self.assertIn(
+            "void generic_surface_group_measure(const J &op);", read_native("generic_api.h")
+        )
         self.assertIn('kind == "surface_group_measure"', generic)
 
 

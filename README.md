@@ -141,7 +141,7 @@ python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe tools\dev_check.py
-.\.venv\Scripts\python.exe tools\test_general.py
+.\.venv\Scripts\python.exe tools\live_tests\test_general.py
 ```
 
 
@@ -149,7 +149,7 @@ Git仅用于补充commit/branch/dirty，不是MCP服务、原生编译或离线�
 
 全量单测依机器和夹具耗时而变，已有实测约6–18分钟；用`build/unit_test_report.json`的`duration_seconds`、`skipped`和`skipped_tests`核对本次耗时与跳过项。较慢机器可执行`python tools/dev_check.py --unit-timeout-seconds 1800`。移除Git时请保留PowerShell等系统工具；不要把精简PATH造成的命令缺失当作产品故障。离线重建editable包需提前缓存`pyproject.toml`指定的构建wheel，使用`PIP_NO_INDEX=1`和`PIP_FIND_LINKS`指向本地wheel目录；本项目不要求单测时下载依赖。
 
-`tools/test_general.py` 等集成测试会真实连接 Creo 并创建测试模型；语言／单元检查与 Creo 实机验收分别记录证据。
+`tools/live_tests/test_general.py` 等集成测试会真实连接 Creo 并创建测试模型；语言／单元检查与 Creo 实机验收分别记录证据。
 
 ## 许可证
 

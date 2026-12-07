@@ -4,7 +4,7 @@
 
 ## 实机验收记录（2026-12-06，Creo 10.0.0.0 / release 42）
 
-驱动 `tools/test_bug246_feat125_live.py`，4/4 全部通过且 `saved_file_reloaded_and_verified=true`：
+驱动 `tools/live_tests/test_bug246_feat125_live.py`，4/4 全部通过且 `saved_file_reloaded_and_verified=true`：
 1. **`sheetmetal_flange(bend_position="bend_outside")`**：41×151×2 mm 原始毛坯（未放宽）在 `X=-20.5` 棱上折 90° R1.905 `height=6.0`，实测 `X min = -24.405001 mm`（精确到达 `-24.405`）、`bend_allowance_mm = 4.563163 mm`（模型 `ca1045182825458cb183b30f5156295b`）。
 2. **`sheetmetal_bend(dry_run=True)`**：100×40×2 mm 平板在 `X=50` 折 90° R1 探测，回执输出 `bend_effect.fold_direction_world=[0, 0, -1]`、`grown_axes=["-z"]`、`shrunk_axes=["+x"]`、`bend_allowance_mm=3.141593 mm`，探测后自动删除临时特征，保存重载后平板包围盒保持 `[0..100, 0..40, -2..0]` 未受污染（模型 `e5ef88ddaef440208b968fdda4603c44`）。
 3. **`sheetmetal_attached_wall(profile=...)`**：梯形闭合多边形 `[[60,5],[80,10],[80,30],[60,35]]` 厚 2 mm 成形态补料，实测 `form="polygon"`、`volume_status="verified"`、增重 `1000.000 mm³`（理论 1000.0 mm³）（模型 `216fc6a093404c9daf44af900c9e0832`）。

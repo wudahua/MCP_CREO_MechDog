@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 from creo_mechdog.schema import Assertions
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native" / "generic.cpp"
@@ -65,10 +66,10 @@ class BboxAssertionSchema(unittest.TestCase):
 
 class NativeBboxContract(unittest.TestCase):
     def setUp(self):
-        self.source = NATIVE.read_text(encoding="utf-8", errors="replace")
+        self.source = read_native("generic.cpp")
 
     def test_the_measured_box_uses_the_recorded_body_outline(self):
-        self.assertIn("static J measured_bbox_mm(const J &state)", self.source)
+        self.assertIn("J measured_bbox_mm(const J &state)", self.source)
         self.assertIn('state["bodies"]', self.source)
         self.assertIn("length_scale_to_mm(board, inspect_length_units(board))", self.source)
 

@@ -20,14 +20,14 @@
 
 - `native/spatial_curve.cpp` + `native/generic.cpp`
 - `src/creo_mechdog/`：`surface_ops.py`、`schema.py`、`job_projection.py`、`capabilities.py`、`server.py`
-- 测试：`tests/unit/test_spatial_curves.py`、`tools/test_feat100_spatial_curves.py`
+- 测试：`tests/unit/test_spatial_curves.py`、`tools/live_tests/test_feat100_spatial_curves.py`
 
 ## 验收标准
 
 | 环境 / 用例 | 命令或操作 | 可判断的预期结果 |
 | --- | --- | --- |
 | Windows / Python | `tests/unit/test_spatial_curves.py`、`test_t01_capability_contracts.py`、`test_mcp.py --offline` | schema 校验、工具注册、文档与台账计数全过 |
-| 本机 Creo 实机 | `tools/test_feat100_spatial_curves.py --confirm-session-usable` | 非共面点列曲线误差极小、删临时文件保存重载后可放样建面；双投影曲线回投对照且改草绘后关联更新；投影曲线完成修剪及 UV 原型验证 |
+| 本机 Creo 实机 | `tools/live_tests/test_feat100_spatial_curves.py --confirm-session-usable` | 非共面点列曲线误差极小、删临时文件保存重载后可放样建面；双投影曲线回投对照且改草绘后关联更新；投影曲线完成修剪及 UV 原型验证 |
 
 ## 实现与证据
 
@@ -37,7 +37,7 @@
   - `ruff check`、`tools/check_doc_links.py`（331 文件 / 3360 链接一致）、`tools/check_backlog_counts.py`（297 条目一致）、`tools/test_mcp.py --offline`（`tool_count=114`）全过。
   - `bridge.py build`：成功编译 `build/creo_worker.exe`。
 - **实机验证（2026-11-30，Creo release 42）**：
-  - 命令：`.\.venv\Scripts\python.exe tools\test_feat100_spatial_curves.py --confirm-session-usable`（耗时 `135.3 s`，报告 `build/feat100_live_report.json`）。
+  - 命令：`.\.venv\Scripts\python.exe tools\live_tests\test_feat100_spatial_curves.py --confirm-session-usable`（耗时 `135.3 s`，报告 `build/feat100_live_report.json`）。
   - **三维点列生成曲线**：非共面 4 点生成 `curve_id=41`（`curve_length_mm=73.7879`），`max_point_error_mm=8.70e-15`，临时 `.ibl` 移除、`saved_reloaded_after_ibl=true`，保存重开后扫描建面 `surface_area_mm2=737.8937`、`saved_reloaded_after_surface=true`。
   - **两张草绘双投影曲线**：`curve_id=87`（`branch_count=1`、`length_before_mm=66.8478`），通过 `set_sketch_dimensions` 将 `sk_side` 尺寸从 `20` 改为 `40 mm` 后，依赖该曲线的扫描面面积由 `668.4795` 关联增长至 `753.0566 mm²`，`saved_reloaded=true`。
   - **贴着曲面画线**：`creo_project_curve` 投影至 `R30` 圆柱面（`projected_curve_id=108`）并完成 `surface_trim`（面积 `2513.2741 → 1256.6371 mm²`，`trim_saved_reloaded=true`）；`curve_from_surface_uv` 原型在带孔板上报告 `outside_contour_count=3`、`max_point_error_mm=0.0`、`associative_to_parent_surface=false`。

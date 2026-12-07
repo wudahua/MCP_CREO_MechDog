@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "quilt_query.h"
+#include "surface_measure.h"
 // surface_trim.cpp — FEAT-039/S02: the high-level surface trim.
 //
 // Contract: docs/development/G5-NATIVE-CONTRACT.md §2.3 (the documented
@@ -117,16 +123,8 @@ static void copy_vector(ProVector &to, const ProVector &from) {
         to[i] = from[i];
 }
 
-struct KeepPointProjection {
-    bool available = false;       // a closest face was found and evaluated
-    const char *reason = nullptr; // why not
-    ProError query_code = PRO_TK_NO_ERROR;
-    ProVector point{0.0, 0.0, 0.0};  // Q, native units
-    ProVector normal{0.0, 0.0, 0.0}; // face normal at Q, as the kernel orients it
-    int face_id = -1;
-    double distance = 0.0; // |P - Q|, native units
-    bool on_face = false;  // Q's UV lies inside the face contour
-};
+// KeepPointProjection is declared in generic_api.h (shared with quilt_merge.cpp); see
+// that struct for the field meanings.
 
 struct KeepPointFaceAccumulator {
     ProSolid solid = nullptr;
@@ -172,7 +170,7 @@ static ProError keep_point_face_cb(ProSurface surface, ProError status, ProAppDa
 }
 
 // Project P onto every face of the quilt and keep the closest evaluation.
-static KeepPointProjection keep_point_project(ProQuilt quilt, ProSolid solid, ProVector &point) {
+KeepPointProjection keep_point_project(ProQuilt quilt, ProSolid solid, ProVector &point) {
     KeepPointProjection best;
     best.reason = "projection_no_face_answered";
     KeepPointFaceAccumulator acc;
@@ -255,7 +253,7 @@ static KeepPointToolDistance keep_point_tool_distance(const SurfaceTrimTool &too
     return out;
 }
 
-static void generic_surface_trim(const J &op) {
+void generic_surface_trim(const J &op) {
     // FEAT-102: keep_side and keep_near_point are alternatives. With a point,
     // the flag is decided from the point's projection onto the target quilt and
     // is only known after the tool has been resolved; the request must not

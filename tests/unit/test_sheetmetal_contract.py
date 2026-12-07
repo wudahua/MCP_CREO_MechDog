@@ -28,6 +28,7 @@ from creo_mechdog.sheetmetal import (
     wall_contour_status_from_code,
 )
 from tools import test_sheetmetal_contract as contract_driver
+from tools.native_code import read_native
 
 LINE_LENGTH_MM = 185.0
 # (depth, thickness) with the reported open-line matrix.
@@ -380,9 +381,7 @@ class SdkApiCompileGuardTest(unittest.TestCase):
         )
 
     def test_compile_unit_keeps_gated_sdk_calls_behind_capability_macros(self) -> None:
-        source = (contract_driver.ROOT / "native" / "advanced.cpp").read_text(
-            encoding="utf-8", errors="replace"
-        )
+        source = read_native("advanced.cpp")
         self.assertEqual(contract_driver.unguarded_sdk_calls(source), [])
 
     def test_three_reads_share_one_reader_with_explicit_unknown_failure(self) -> None:

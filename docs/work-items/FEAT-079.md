@@ -16,7 +16,7 @@
 
 ## 验收证据（2026-11-24）
 
-- 实机 `tools/test_feedback0390_edge_inspect.py`（报告 `build/feedback0390_edge_inspect.json`）：
+- 实机 `tools/live_tests/test_feedback0390_edge_inspect.py`（报告 `build/feedback0390_edge_inspect.json`）：
   - `S2`（作业 `3f6cc9016f464fc3a08eaaaf79485f85`，2 集 D10 倒角，引用 0 位于 40×20 主体顶边可行、引用 1 位于 2×2 薄唇边不可行）：精准返回 `failed_reference_index=1`、`round_failure.failed_indices=[1]`、`probed_count=2`，且 `rollback_succeeded=true`、模型体积与回滚前完全一致。
 - 单元测试：`tests/unit/test_feedback0390_fixes.py::Feat079RoundMultiSetLocalizationTests` 全部通过。
 - 未验范围：Creo 9/12 与 WorkBuddy 黑盒。

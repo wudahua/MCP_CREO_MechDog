@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.native_code import read_native, read_server
+
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native" / "surface_boundary_fill.cpp"
 GENERIC = ROOT / "native" / "generic.cpp"
@@ -160,7 +162,7 @@ class BoundaryFillCapabilityTests(unittest.TestCase):
         self.assertNotIn("surface_boundary_fill", families())
 
     def test_server_registers_the_tool(self):
-        text = SERVER.read_text(encoding="utf-8")
+        text = read_server()
         self.assertIn("async def creo_surface_boundary_fill(", text)
         self.assertIn('"surface_boundary_fill"', text)
 
@@ -264,7 +266,7 @@ class BoundaryFillNativeTests(unittest.TestCase):
 
     def test_the_route_uses_two_open_blend_directions(self):
         for lock in (
-            "static void generic_surface_boundary_fill(const J &op)",
+            "void generic_surface_boundary_fill(const J &op)",
             "PRO_FEAT_DATUM_SURF",
             "PRO_USE_SURFS",
             "PRO_E_DTM_SRF_TYPE_BND_BLEND",
@@ -316,10 +318,15 @@ class BoundaryFillNativeTests(unittest.TestCase):
             self.assertIn(lock, self.text)
 
     def test_native_is_dispatched_and_included(self):
-        generic = GENERIC.read_text(encoding="utf-8")
-        self.assertIn('#include "surface_boundary_fill.cpp"', generic)
-        self.assertIn('else if (kind == "surface_boundary_fill")', generic)
-        self.assertIn("generic_surface_boundary_fill(op)", generic)
+        generic = read_native("generic.cpp")
+        dispatch = (ROOT / "native" / "generic_dispatch.cpp").read_text(encoding="utf-8")
+        self.assertNotIn('#include "surface_boundary_fill.cpp"', generic)
+        self.assertIn(
+            "void generic_surface_boundary_fill(const J &op);",
+            (ROOT / "native" / "generic_api.h").read_text(encoding="utf-8"),
+        )
+        self.assertIn('else if (kind == "surface_boundary_fill")', dispatch)
+        self.assertIn("generic_surface_boundary_fill(op)", dispatch)
 
 
 class BoundaryTopologyBehaviorTests(unittest.TestCase):

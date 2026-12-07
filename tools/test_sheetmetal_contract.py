@@ -768,8 +768,10 @@ def unguarded_sdk_calls(source: str) -> list[str]:
 
 def check_native_source() -> dict:
     """Static guard only: proves the committed fix is in the tree, not that it runs."""
-    source = (ROOT / "native" / "advanced.cpp").read_text(encoding="utf-8", errors="replace")
-    generic = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8", errors="replace")
+    from tools.native_code import read_native
+
+    source = read_native("advanced.cpp")
+    generic = read_native("generic.cpp")
     planar = (ROOT / "native" / "planar_wall.cpp").read_text(encoding="utf-8", errors="replace")
     checks = {
         "section_admission": "first_wall_line_length" in source,

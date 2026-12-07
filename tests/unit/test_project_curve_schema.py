@@ -1,3 +1,5 @@
+from tools.native_code import read_native, read_server
+
 """S04 project_curve contract tests (FEAT-039/FEAT-055).
 
 Offline only. The schema, the gate and the native wiring are locked here; the
@@ -157,7 +159,7 @@ class ProjectCurveSchemaTests(unittest.TestCase):
         # Live 2026-11-04: the swept-surface route measured a 30 mm line and a
         # pi*8 arc projection at z=0, saved and reloaded, so the gate is off.
         self.assertNotIn("project_curve", UNAVAILABLE_OPERATIONS)
-        server = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
+        server = read_server()
         self.assertIn("async def creo_project_curve(", server)
         self.assertIn("helper_feature_id", server)
 
@@ -165,10 +167,14 @@ class ProjectCurveSchemaTests(unittest.TestCase):
 class ProjectCurveNativeSourceTests(unittest.TestCase):
     def test_native_entry_point_is_wired_once(self):
         source = PROJECT_CURVE.read_text(encoding="utf-8")
-        self.assertIn("static void generic_project_curve(const J &op)", source)
-        generic = GENERIC.read_text(encoding="utf-8")
+        self.assertIn("void generic_project_curve(const J &op)", source)
+        generic = read_native("generic.cpp")
         self.assertEqual(generic.count("generic_project_curve(op)"), 1)
-        self.assertIn('#include "project_curve.cpp"', generic)
+        self.assertNotIn('#include "project_curve.cpp"', generic)
+        self.assertIn(
+            "void generic_project_curve(const J &op);",
+            read_native("generic_api.h"),
+        )
 
     def test_native_reuses_the_frozen_measurement_helpers(self):
         source = PROJECT_CURVE.read_text(encoding="utf-8")

@@ -30,6 +30,7 @@ from creo_mechdog.operation_results import (
     normalize_surface_curvature_face,
 )
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native, read_server
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native" / "surface_curvature.cpp"
@@ -154,7 +155,7 @@ class SurfaceCurvatureRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("zebra-stripe", families()["surface_chain"]["scope"])
 
     def test_server_registers_the_tool_and_the_route_name(self):
-        text = SERVER.read_text(encoding="utf-8")
+        text = read_server()
         self.assertIn("async def creo_measure_surface_curvature(", text)
         self.assertIn("general.measure_surface_curvature", text)
 
@@ -301,7 +302,7 @@ class SurfaceCurvatureNativeTests(unittest.TestCase):
 
     def test_the_numeric_route_uses_the_documented_queries(self):
         for lock in (
-            "static void generic_surface_curvature(const J &op)",
+            "void generic_surface_curvature(const J &op)",
             "ProSurfacePrincipalCrvtEval",
             "ProSurfaceDataGet",
             "ProSurfaceUvpntVerify",
@@ -330,8 +331,9 @@ class SurfaceCurvatureNativeTests(unittest.TestCase):
         self.assertIn("failure_count++", self.code)
 
     def test_native_is_dispatched_included_and_not_regenerated(self):
-        generic = GENERIC.read_text(encoding="utf-8")
-        self.assertIn('#include "surface_curvature.cpp"', generic)
+        generic = read_native("generic.cpp")
+        self.assertNotIn('#include "surface_curvature.cpp"', generic)
+        self.assertIn("void generic_surface_curvature(const J &op);", read_native("generic_api.h"))
         self.assertIn('else if (kind == "surface_curvature")', generic)
         self.assertIn("generic_surface_curvature(op)", generic)
         self.assertIn('kind != "surface_curvature"', generic)

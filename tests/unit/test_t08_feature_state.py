@@ -15,12 +15,13 @@ from creo_mechdog import feature_state, model_registry
 from creo_mechdog import generic_bridge as general
 from creo_mechdog.operation_results import annotate_native_result
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native
 
 NATIVE = Path(__file__).resolve().parents[2] / "native"
 
 
 def native_source(name: str) -> str:
-    return (NATIVE / name).read_text(encoding="utf-8")
+    return read_native(name)
 
 
 def feature(

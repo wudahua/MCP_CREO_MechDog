@@ -1,3 +1,5 @@
+from tools.native_code import read_native, read_server
+
 """FEAT-039/H09 surface-of-revolution contract tests.
 
 Offline only: the published admission surface for ``revolve{mode="surface"}``,
@@ -134,7 +136,7 @@ class SurfaceRevolveCapabilityTests(unittest.TestCase):
         self.assertNotIn("surface_fill", UNAVAILABLE_OPERATIONS)
 
     def test_server_exposes_surface_mode_on_revolve(self):
-        text = SERVER.read_text(encoding="utf-8")
+        text = read_server()
         index = text.index("async def creo_revolve(")
         block = text[index : index + 900]
         self.assertIn('mode: Literal["add", "cut", "surface"]', block)
@@ -142,7 +144,7 @@ class SurfaceRevolveCapabilityTests(unittest.TestCase):
 
 class SurfaceRevolveNativeRouteTests(unittest.TestCase):
     def test_revolve_branch_builds_a_datum_surface(self):
-        text = GENERIC.read_text(encoding="utf-8")
+        text = read_native("generic.cpp")
         self.assertIn("PRO_E_FEATURE_FORM, revolve ? PRO_REVOLVE : PRO_EXTRUDE", text)
         self.assertIn('mode == "surface" ? PRO_FEAT_DATUM_SURF', text)
         self.assertIn("PRO_EXT_FEAT_TYPE_SURFACE", text)

@@ -1,4 +1,8 @@
 // Native drawing database operations. All public positions and sizes use mm.
+#include "pch.h"
+#include "worker_core.h"
+#include "worker_result_delivery.h"
+#include "preview.h"
 #include <ProDrawing.h>
 #include <ProDrawingView.h>
 #include <ProDtlnote.h>
@@ -701,7 +705,7 @@ static std::wstring latest_drawing_file() {
         throw std::runtime_error("Saved drawing file not found");
     return newest.wstring();
 }
-static int run_drawing(const std::wstring &job) {
+int run_drawing(const std::wstring &job) {
     generic_job = job;
     J report = {{"success", false},
                 {"saved_file_reloaded_and_verified", false},
@@ -849,7 +853,7 @@ static int run_drawing(const std::wstring &job) {
         report["operations"] = operation_results;
     }
     log("PHASE=disconnect\n");
-    int delivered = deliver_native_result(job, report, connected, [&]() {
+    int delivered = deliver_worker_result(job, report, connected, [&]() {
         int code = ProEngineerDisconnect(&process, 15);
         log("DISCONNECT=%d\n", code);
         return code;

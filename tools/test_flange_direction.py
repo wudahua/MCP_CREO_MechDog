@@ -43,6 +43,7 @@ if str(_SOURCE_ROOT) not in sys.path:
 
 from creo_mechdog.paths import SOURCE_PATHS  # noqa: E402
 from tests.unit import test_sheetmetal_flange as fx  # noqa: E402
+from tools.native_code import read_native  # noqa: E402
 from tools.sheetmetal_live import (  # noqa: E402
     LiveRunner,
     LiveStop,
@@ -204,9 +205,9 @@ def pending_validation() -> dict:
 
 def native_section() -> dict:
     """The flange function body, so a regression is caught without Creo."""
-    source = (ROOT / "native" / "advanced.cpp").read_text(encoding="utf-8")
+    source = read_native("advanced.cpp")
     definition = re.search(
-        r"(?m)^\s*static\s+void\s+generic_sheetmetal_flange\s*"
+        r"(?m)^\s*void\s+generic_sheetmetal_flange\s*"
         r"\(\s*const\s+J\s*&\s*[A-Za-z_]\w*\s*\)\s*\{",
         source,
     )

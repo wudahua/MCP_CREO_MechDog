@@ -16,9 +16,9 @@ from creo_mechdog.diagnostic_semantics import (
     describe_profile_consistency,
 )
 from creo_mechdog.profile_diagnostics import analyze_profile
+from tools.native_code import read_capabilities, read_native
 
 ROOT = Path(__file__).resolve().parents[2]
-CAPABILITIES = ROOT / "src" / "creo_mechdog" / "capabilities.py"
 
 
 def cap_entity(name: str, left: bool) -> dict:
@@ -207,7 +207,7 @@ class DocumentationContractTests(unittest.TestCase):
                 self.assertIn(phrase, text)
 
     def test_capabilities_name_the_limits_and_b_spline_coordinates_exclusion(self):
-        text = CAPABILITIES.read_text(encoding="utf-8")
+        text = read_capabilities()
         for phrase in (
             "spline uses autodim",
             "sketch_profile_partial_counts",
@@ -244,7 +244,7 @@ class NearestEdgeDiagnosticTests(unittest.TestCase):
         from creo_mechdog.compact_sections import OPERATION_KEYS
 
         self.assertIn("geometry_selector_diagnostic", OPERATION_KEYS)
-        caps = CAPABILITIES.read_text(encoding="utf-8")
+        caps = read_capabilities()
         self.assertIn("geometry_selector_diagnostic.nearest_edges", caps)
         text = (ROOT / "docs" / "REFERENCE_SYNTAX.md").read_text(encoding="utf-8")
         self.assertIn("geometry_selector_diagnostic.nearest_edges", text)
@@ -273,7 +273,7 @@ class NearestSurfaceDiagnosticTests(unittest.TestCase):
         self.assertIn("cylinder_only && !cylinder", text)
 
     def test_assembly_space_provenance_is_kept(self):
-        text = " ".join((ROOT / "native" / "generic.cpp").read_text(encoding="utf-8").split())
+        text = " ".join(read_native("generic.cpp").split())
         self.assertIn(
             'selector_outcome.diagnostic["requested_coordinate_space"] = "assembly"', text
         )

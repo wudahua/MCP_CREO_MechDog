@@ -53,24 +53,29 @@
 
 ## Phase 3：核心超长文件拆分与编译提速（工程提效）
 
-- [ ] **T3.1 拆分 `native/generic.cpp`（13,017 行）与 `native/advanced.cpp`（4,121 行）并支持增量编译**
+- [ ] **T3.1 拆分 `native/generic.cpp`（13,017 行）与 `native/advanced.cpp`（4,121 行）并支持增量编译（进行中）**
   - **现状**：当前单编译单元编出 50.5 MB `build/worker.obj`，改一行 C++ 需全量重编。
-  - **动作**：按建模域（草图 / 实体特征 / 钣金 / 曲面 / 装配 / 查询）拆为独立 `.cpp` 翻译单元，改造 `tools/build_native.py` 支持按文件增量编译。
+  - **动作**：按建模域（草图 / 实体特征 / 钣金 / 曲面 / 装配 / 查询）拆为独立 `.cpp` 翻译单元，改造 `bridge.build_native()` 支持按文件增量编译（原计划中的 `tools/build_native.py` 不存在）。
+  - **进展**：`worker.cpp` / `geometry.cpp` / `generic.cpp` / `drawing.cpp` 已拆为四个独立 TU，新增 `native/pch.h`、`native/pch.cpp` 与 `native/worker_core.h`，按 TU 依赖闭包 + PCH/编译器/SDK 签名做变更集编译；P3 首刀将 `surface_loft.cpp` 拆为第五个 TU（共享声明集中在新增 `native/generic_api.h`），改该文件仅重编 surface_loft + worker，实测约 4.0 s（全量基线 11.64 s）；剩余约 27 条实现 `.cpp` 文本包含待清零。
   - **验收**：全量与增量编译均通过，单测 + 核心实机回归（含 `test_bug246_feat125_live.py`）全过，单文件改动的重编耗时显著下降。
 
 - [ ] **T3.2 拆分 `src/creo_mechdog/schema.py`（4,851 行）**
   - **现状**：所有操作的参数 Schema 集中在单文件，修改和阅读成本高。
   - **动作**：按工具域拆为 `src/creo_mechdog/schemas/` 子包，`schema.py` 保留聚合导出以保证外部导入 100% 兼容。
+  - **进展**：2026-12-07 分批把 `schema.py` 按域迁入 `schemas/`：`entities`（实体联合与圆弧审计 helper）、`sketch`（`SketchOp`/`SketchGeometryOp`、翼型、焊接与重座文案）、`pattern`（轴向/线性/尺寸阵列、镜像、特征组与重排）、`solid`（拉伸/旋转/孔/圆角/倒角/扫描/放样/拔模/布尔/筋）、`datum_shell`（基准面/轴/坐标系/点与抽壳）、`attributes`（尺寸值/尺寸/草图尺寸/参数/关系）、`transform`（旋转矩阵、装配位姿、几何变换）、`sheetmetal_ops`（钣金壁/法兰/折弯/撕裂/展开）、`assembly`（装配约束与组件增删）、`surface`（填充/加厚/偏移/实体化）、`recolor`（外观族与重着色）、`feature_ops`（特征状态与通用特征）、`assertions`、`export_import`、`drawing`、`query`。`schema.py` 5,357→805 行，仅保留 `Operation`/`OPERATIONS`/`dump_plan_operations`/`validate_operations` 与全部兼容再导出；`pyproject` packages 与 `server._SOURCE_NAMES` 已同步，每步 MCP 契约快照（120 个工具的名称/顺序/描述/入参 schema 与 `OPERATIONS` JSON schema）逐字节一致。剩余：`server.py`/`operation_results.py`/`reconciliation.py`/`generic_bridge.py`/`bridge.py` 拆分与解压安装验证。
   - **验收**：全量单元测试（5,145+ 用例）通过，无循环导入。
 
 - [ ] **T3.3 拆分 `src/creo_mechdog/server.py`（4,602 行）**
   - **现状**：MCP 工具声明、参数转发、回执组装高度耦合在单文件。
   - **动作**：按领域拆分工具处理器模块，`server.py` 仅保留服务入口与注册表装配。
+  - **进展**：2026-12-07 第一批（保守）把能力快照装配 `_capabilities_payload` 与 `_support_status` 迁入 `server_parts/capabilities.py`（198 行）；第二批把 121 个 `@mcp.tool` 处理函数按连续域迁入 `server_parts/tools_*.py`（15 个模块），`READ`/`CREATE`/`NETWORK_READ`/`Hole` 迁入 `server_parts/base.py`，`server_parts/registry.py` 按原声明顺序拼接工具。`server.py` 5,039→392 行，只保留服务入口、`invoke`、`_SOURCE_NAMES`、集中注册循环与 `main`；`mcp.list_tools()` 的 120 个工具名称/顺序/描述/入参 schema 快照逐字节一致。`families`/`VERSION`/`updates`/`_CODE_ROOT`/`_source_fingerprints`/`REGISTERED_OPERATIONS`/`callback_setup_status`/`invoke` 等被 `patch.object(server, ...)` 覆盖的名字在工具体内经 facade 取属性。剩余：解压安装验证；`bridge.py` DI 见 [DEV-119](../work-items/DEV-119.md)。
   - **验收**：全量单元测试 + `creo_capabilities` / MCP 工具列表快照与拆分前完全一致。
 
 - [ ] **T3.4 评估并按需拆分其余 2,000+ 行核心模块**
-  - **对象**：`generic_bridge.py`（2,994 行）、`bridge.py`（2,899 行）、`reconciliation.py`（2,427 行）、`operation_results.py`（2,323 行）、`capabilities.py`（2,121 行）。
+  - **对象**：`generic_bridge.py`（3,171 行）、`bridge.py`（3,318 行）、`reconciliation.py`（2,581 行）、`operation_results.py`（2,583 行）、`capabilities.py`（2,121 行）。
   - **动作**：优先随业务改动顺手拆分，避免无收益的大规模纯搬家。
+  - **进展**：2026-12-07 已拆 `operation_results.py`（→`results/`：limits/status/errors/annotations，约 340 行 facade）、`reconciliation.py`（→`reconciliation_parts/`：model/state/actions/recovery/apply，约 190 行 facade）、`generic_bridge.py`（→`generic_parts/`：batch/panel/preflight，约 2,520 行 facade）。测试对 `reconciliation.process_identity`/`boot_info`/`_deployment`/`_native`/`_pending_job_status` 与 `generic_bridge._terminate_process_tree` 的 `patch` 已改为经 facade 取属性，保持生效。
+  - **状态**：`server.py` 已由 [DEV-119](../work-items/DEV-119.md) 完成工具实现与注册表拆分（5,039→392 行，`patch` 目标经 facade 取属性）；`bridge.py`（3,318→248 行）与 `capabilities.py`（2,174→1,001 行）已完成依赖注入边界与功能域拆分：`bridge_parts/` 含 `channel`、`json_io`、`observations`、`jobs_view`、`job_compact`、`environment`、`process_launch`、`session_probe`、`callback_status`、`native_build`、`job_submit`、`model_spec`、`win32_file_api`、`cli`；`capabilities_parts/` 含 `data` 与 `families_service/modeling/surface/assembly`，`families()` 按原顺序聚合且输出逐字节一致。`bridge.py` 仅剩模块级可变状态、常量再导出、`runtime()` 快照依赖的模块属性与统一的 `_expose()` 绑定表（组合根在 `bridge_runtime`，服务入口在 `bridge_parts/cli`）。
   - **验收**：每次拆分保持对应模块单测全绿。
 
 ---

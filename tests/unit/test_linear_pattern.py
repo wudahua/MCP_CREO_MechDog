@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """DEV-089 T6b / BUG-169: linear (direction) pattern admission and receipt contract."""
 
 import unittest
@@ -139,7 +141,7 @@ class LinearPatternContractTests(unittest.TestCase):
 
     def test_native_guards_and_extrude_feature_id_wiring(self):
         linear_cpp = (ROOT / "native/linear_pattern.cpp").read_text(encoding="utf-8")
-        generic_cpp = (ROOT / "native/generic.cpp").read_text(encoding="utf-8")
+        generic_cpp = read_native("generic.cpp")
         self.assertIn("LINEAR_PATTERN_NON_SOLID_LEADER", linear_cpp)
         self.assertIn("LINEAR_PATTERN_LEADER_ALIAS_MISMATCH", linear_cpp)
         self.assertIn("leader_kind", linear_cpp)

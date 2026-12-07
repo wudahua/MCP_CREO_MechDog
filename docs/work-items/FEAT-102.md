@@ -31,11 +31,11 @@
 | --- | --- | --- |
 | Windows / 原生核心 | `tests/native/test_trim_keep_point_core.cpp` | 符号→side 映射、容差拒绝（`|d|≤tol` 拒绝、`>tol` 接受两侧）、mm→原生换算 |
 | Windows / Python | `tests/unit/test_surface_trim_schema.py`、`tests/unit/test_job_projection.py`、`tools/dev_check.py` | `keep_near_point` 与 `keep_side` 二选一；偏置/曲线刀具拒绝；新回执键投影；文档与台账计数全过，无新增诊断 |
-| 本机 Creo 10 / 步骤 1+2 正常组 | `tools/test_feat102_trim_keep_point.py --live --confirm-session-usable` | 40×20 fill，基准面 x=10 切开，参考点在 x<10 侧 → 保留 200 mm²，参考点在 x>10 侧 → 保留 600 mm²，`projection_kept=true`，`saved_file_reloaded_and_verified=true` |
+| 本机 Creo 10 / 步骤 1+2 正常组 | `tools/live_tests/test_feat102_trim_keep_point.py --live --confirm-session-usable` | 40×20 fill，基准面 x=10 切开，参考点在 x<10 侧 → 保留 200 mm²，参考点在 x>10 侧 → 保留 600 mm²，`projection_kept=true`，`saved_file_reloaded_and_verified=true` |
 | 本机 Creo 10 / 步骤 1+2 翻转法向组 | 同上 | 同一参考点，基准面 `flip=true` → 仍保留同一片（面积与几何同正常组），`decided_keep_side` 取反 |
 | 本机 Creo 10 / 步骤 1+2 切线附近组 | 同上 | 参考点投影落在切线（x=10）上或 ±0.0005 mm 内 → `isError=true`，“无法判断保留侧”，模型 revision 不变 |
-| 本机 Creo 10 / 步骤 3a | `tools/test_feat102_trim_keep_point.py --live --confirm-session-usable --step 3a` | 圆柱刀具（`revolve` 360° 曲面，半径 10）切 40×40 fill，圆内参考点 → 314.159 mm²，圆外参考点 → 1285.841 mm²，`projection_kept=true`，保存重载通过；反转母线方向使刀具法向翻转（`point_signed_offset_mm` −5→+5、`decided_keep_side` two→one）而保留区域不变；投影落在切圆上 → 拒绝且模型 revision/part hash 不变 |
-| 本机 Creo 10 / 步骤 3b | `tools/test_feat102_trim_keep_point.py --live --confirm-session-usable --step 3b` | 两个交叉平片（XY/XZ 各 800 mm²）四种参考点组合：交切模式在建模前拒绝，回执 `intersect_blocked=true`、`intersect_block_reason=kernel_intersect_result_unverifiable`、两片输入面积与两个投影在面上，模型 revision/part hash 不变 |
+| 本机 Creo 10 / 步骤 3a | `tools/live_tests/test_feat102_trim_keep_point.py --live --confirm-session-usable --step 3a` | 圆柱刀具（`revolve` 360° 曲面，半径 10）切 40×40 fill，圆内参考点 → 314.159 mm²，圆外参考点 → 1285.841 mm²，`projection_kept=true`，保存重载通过；反转母线方向使刀具法向翻转（`point_signed_offset_mm` −5→+5、`decided_keep_side` two→one）而保留区域不变；投影落在切圆上 → 拒绝且模型 revision/part hash 不变 |
+| 本机 Creo 10 / 步骤 3b | `tools/live_tests/test_feat102_trim_keep_point.py --live --confirm-session-usable --step 3b` | 两个交叉平片（XY/XZ 各 800 mm²）四种参考点组合：交切模式在建模前拒绝，回执 `intersect_blocked=true`、`intersect_block_reason=kernel_intersect_result_unverifiable`、两片输入面积与两个投影在面上，模型 revision/part hash 不变 |
 | WorkBuddy 黑盒 | 另行 | 未测，不在本卡当前验收内 |
 
 原生 Creo 10 样件验收不以“宏执行成功/面积相同”作通过依据，须几何对照；证据标明实际环境。
@@ -54,9 +54,9 @@
 - 分支：`codex/feat-102-trim-keep-point`（基于 `main` `4bc0b098`）。
 - 2026-11-30：登记 BACKLOG 与本卡。
 - 提交：登记；步骤 1+2 原生（`native/trim_keep_point.h`、`native/surface_trim.cpp`）；Python/schema/驱动；步骤 3a（曲面刀具按最近面定侧、修剪面面积回退）；步骤 3b（交切模式与实测拒绝）。
-- 实机证据（本机 Creo 10.0.0.0，`tools/test_feat102_trim_keep_point.py --live --confirm-session-usable`，dirty 工作区为上述提交前的驱动修改）：
+- 实机证据（本机 Creo 10.0.0.0，`tools/live_tests/test_feat102_trim_keep_point.py --live --confirm-session-usable`，dirty 工作区为上述提交前的驱动修改）：
   - 步骤 1+2：`build/evidence/feat102_1_20261130T165954.json`（13/13；含翻转法向与切线附近拒绝，模型 revision/hash 实测不变）。
   - 步骤 3a：`build/evidence/feat102_3a_20261130T170054.json`（16/16；圆柱刀具 314.159/1285.841 mm²，法向翻转锚定）。
   - 步骤 3b：`build/evidence/feat102_3b_20261130T170219.json`（15/15；四组合均按实测原因拒绝，模型不变）。
-- 单元测试：`.venv\Scripts\python.exe -m unittest discover -s tests\unit -t .` → 4636 tests OK（skipped=6）；原生核心 `tools/test_trim_keep_point.py` → `"success": true`。
+- 单元测试：`.venv\Scripts\python.exe -m unittest discover -s tests\unit -t .` → 4636 tests OK（skipped=6）；原生核心 `tools/live_tests/test_trim_keep_point.py` → `"success": true`。
 - 未测范围：WorkBuddy 黑盒验收；非平面刀具的交切；多张曲面刀具与多条交线；内核升级后的交切树复测。

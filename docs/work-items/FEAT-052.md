@@ -62,9 +62,9 @@ creo_recolor_assembly(
 | 环境 / 用例 | 命令或操作 | 可判断的预期结果 |
 | --- | --- | --- |
 | Windows / Python | `tools/dev_check.py` 与针对性格归 | 检查无新增问题，回归通过 |
-| 本机 Creo 12.4 / 匹配 SDK | 对应实机测试（`tools/test_assembly_appearance.py`） | 原生组件外观设置有效、颜色读回正确、保存擦除重载后颜色一致；适用失败路径回滚验证 |
+| 本机 Creo 12.4 / 匹配 SDK | 对应实机测试（`tools/live_tests/test_assembly_appearance.py`） | 原生组件外观设置有效、颜色读回正确、保存擦除重载后颜色一致；适用失败路径回滚验证 |
 
-按计划文件「验收」节，新增 `tools/test_assembly_appearance.py` 覆盖：
+按计划文件「验收」节，新增 `tools/live_tests/test_assembly_appearance.py` 覆盖：
 
 - **输入与分组**：自动分族、显式合族、多标签同来源、来源冲突、重复或遗漏组件、非法 RGB、过期 revision、非装配及缺件拒绝。
 - **预览与协议**：无 Toolkit 调用、无作业及 revision 变化；分页不超过 32 KiB，变更后旧游标失效；busy 沿用立即拒绝契约。
@@ -92,9 +92,9 @@ creo_recolor_assembly(
 | `.\.venv\Scripts\clang-format.exe --dry-run --Werror native\appearance.h native\generic.cpp native\advanced.cpp native\preview.h` | 0 | 格式通过 |
 
 - 口径更新：`capabilities.py` 已登记 95 个工具（94 既有 + `creo_recolor_assembly`）；工具已在离线单测下可用，但**实机行为全部未验证**。
-- 未测范围：`tools/test_assembly_appearance.py` 已编写但**未运行**（本阶段按计划不连接 Creo）——80 组件/12 族夹具、写色与两阶段读回、保存擦除重载保色、源零件字节不变、身份/位置/约束/几何不变、再次换色与后续改位置/保存保色、中途失败回滚恢复、屏幕显示目视确认均待实机；原生 `recolor` 块真实返回形状未联调（离线单测用契约替身）；busy/并发沿用全局既有契约测试；WorkBuddy 黑盒验收、Creo 9/10 未测。
+- 未测范围：`tools/live_tests/test_assembly_appearance.py` 已编写但**未运行**（本阶段按计划不连接 Creo）——80 组件/12 族夹具、写色与两阶段读回、保存擦除重载保色、源零件字节不变、身份/位置/约束/几何不变、再次换色与后续改位置/保存保色、中途失败回滚恢复、屏幕显示目视确认均待实机；原生 `recolor` 块真实返回形状未联调（离线单测用契约替身）；busy/并发沿用全局既有契约测试；WorkBuddy 黑盒验收、Creo 9/10 未测。
 
-下一步：实机阶段遵循 BUG-001／BUG-091 会话准入要求，由用户重新发起后运行 `tools/test_assembly_appearance.py` 与装配针对性回归；合入 `main` 时按项目规则完成新版本发布。
+下一步：实机阶段遵循 BUG-001／BUG-091 会话准入要求，由用户重新发起后运行 `tools/live_tests/test_assembly_appearance.py` 与装配针对性回归；合入 `main` 时按项目规则完成新版本发布。
 
 ### 2026-11-01 实机验收收口（run `assembly_appearance_live_20261101T060336Z558b3546`，28/28 通过）
 

@@ -16,6 +16,7 @@ import bridge
 from creo_mechdog import assembly_replay
 from creo_mechdog import generic_bridge as general
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native"
@@ -781,8 +782,8 @@ class SchemaAndNativeGuards(ReplayFixture):
                     )
 
     def test_native_replay_rules_are_present(self):
-        advanced = (NATIVE / "advanced.cpp").read_text(encoding="utf-8")
-        generic = (NATIVE / "generic.cpp").read_text(encoding="utf-8")
+        advanced = read_native("advanced.cpp")
+        generic = read_native("generic.cpp")
         self.assertIn("verify_rebuild_binding(op, source)", advanced)
         self.assertIn("Rebuild source revision changed after planning", advanced)
         self.assertIn("assembly_component must name a component of this assembly", advanced)

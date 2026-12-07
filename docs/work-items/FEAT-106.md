@@ -13,7 +13,7 @@
 
 - **分支与环境**：`codex/feat-106-frigate-mcp-improvements`（基于 `db5d217a`），Windows + Python 3.12 + Creo 10.0.0.0（release 42）。
 - **离线单测**：`tests/unit/test_feat106_to_109.py` 10/10 通过。
-- **Creo 10 实机验收**（`tools/test_feat106_to_109_live.py`）：
+- **Creo 10 实机验收**（`tools/live_tests/test_feat106_to_109_live.py`）：
   - `rounded_rectangle` + `slot` 拉伸与贯通切除：`102261.946 mm³`（解析期望 `102261.947 mm³`），`saved_file_reloaded_and_verified=True`。
   - `b_spline_cut_approximation_segments=32` 三次 Bézier 切除：体积 `2693765.14 mm³`（`< 3000000`），`saved_file_reloaded_and_verified=True`。
   - `creo_new_loft_part(response_detail="compact")` + `rounded_rectangle`：回执省略 `operations` 并返回精简 `seed_preflight`，体积 `23061.50 mm³`，`saved_file_reloaded_and_verified=True`。

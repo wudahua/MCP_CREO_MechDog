@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "quilt_query.h"
 #include <ProDtmCsys.h>
 #include <ProDtmPnt.h>
 #include <ProFlatsrf.h>
@@ -12,7 +18,7 @@
 
 #include "quilt_gauge_guard.h"
 
-static void generic_csys(const J &op) {
+void generic_csys(const J &op) {
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_CSYS);
     text(root, PRO_E_STD_FEATURE_NAME, wide(op["label"]).c_str());
@@ -48,7 +54,7 @@ static void generic_csys(const J &op) {
                             {"z_axis", xyz(c->z_vector)}});
     ProGeomitemdataFree(&data);
 }
-static void generic_points(const J &op) {
+void generic_points(const J &op) {
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_DATUM_POINT);
     integer(root, PRO_E_DPOINT_TYPE, PRO_DPOINT_TYPE_OFFSET_CSYS);
@@ -137,7 +143,7 @@ static ProSelection solidify_quilt_selection(const J &reference) {
                              "operation receipt's quilt_id as {kind:\"quilt\",id:N}" +
                              quilt_candidates_hint((ProSolid)board, units, scale));
 }
-static void generic_fill(const J &op) {
+void generic_fill(const J &op) {
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_DATUM_SURF);
     integer(root, PRO_E_FEATURE_FORM, PRO_FLAT);
@@ -159,7 +165,7 @@ static void generic_fill(const J &op) {
     }
     stage_operation_result(details);
 }
-static void generic_surface_solid(const J &op) {
+void generic_surface_solid(const J &op) {
     bool thin = op["op"] == "thicken", cut = op.value("mode", "add") == "cut";
     // S06: a quilt becomes a solid only when it is closed. ProQuiltVolumeEval
     // answers for a closed quilt and returns PRO_TK_INVALID_TYPE for an open
@@ -236,7 +242,7 @@ static void generic_surface_solid(const J &op) {
 // the thin form, the quilt reference, the distance, the normal offset method
 // and one explicit side. The offset distance is measured back from the
 // result instead of being echoed from the request.
-static void generic_surface_offset(const J &op) {
+void generic_surface_offset(const J &op) {
     ProSelection s = resolve(op["reference"]);
     int quilt_id = -1;
     ProModelitem item;
@@ -381,7 +387,7 @@ static int active_solid_body_count() {
     return active;
 }
 
-static void generic_boolean(const J &op) {
+void generic_boolean(const J &op) {
     std::string method = op["method"];
     const int bodies_before = active_solid_body_count();
     double volume_before = 0.0;
@@ -459,7 +465,7 @@ static J rib_element_errors_snapshot() {
             {"truncated", feature_error_total > (int)feature_error_entries.size()},
             {"sample", sample}};
 }
-static void generic_rib(const J &op) {
+void generic_rib(const J &op) {
     const std::string side = op["side"];
     const bool flip = op.value("flip", false);
     const int side_opt = side == "symmetric"  ? PRO_RIB_SYMMETRIC

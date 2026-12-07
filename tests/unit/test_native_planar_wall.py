@@ -20,6 +20,7 @@ from pathlib import Path
 
 from creo_mechdog import native_planar_wall as pwall
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native, read_server
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NATIVE_WALL = REPO_ROOT / "native" / "planar_wall.cpp"
@@ -363,12 +364,15 @@ class NativeWiringTest(unittest.TestCase):
         ):
             self.assertIn(token, wall, f"native planar wall is missing {token}")
 
-        dispatch = NATIVE_GENERIC.read_text(encoding="utf-8", errors="replace")
+        dispatch = read_native("generic.cpp")
         self.assertIn('"sheetmetal_planar_wall"', dispatch)
         self.assertIn('"resize_sheetmetal_planar_wall"', dispatch)
-        self.assertIn('#include "planar_wall.cpp"', dispatch)
+        self.assertNotIn('#include "planar_wall.cpp"', dispatch)
+        self.assertIn(
+            "void generic_sheetmetal_planar_wall(const J &op);", read_native("generic_api.h")
+        )
 
-        server = SERVER.read_text(encoding="utf-8", errors="replace")
+        server = read_server()
         self.assertIn("creo_sheetmetal_planar_wall", server)
         self.assertIn("creo_resize_sheetmetal_planar_wall", server)
 
@@ -676,7 +680,7 @@ class OriginTest(unittest.TestCase):
             validate_operations([create_op(plane=plane, origin=[1.0, 0.0])])
 
     def test_server_exposes_the_origin(self):
-        source = SERVER.read_text(encoding="utf-8")
+        source = read_server()
         self.assertIn("origin: list[float] | None = None", source)
         self.assertIn('"origin": list(origin) if origin is not None else [0.0, 0.0]', source)
 
@@ -1049,7 +1053,7 @@ class GaugeReceiptTest(unittest.TestCase):
         self.assertEqual(projection["thickness_loaded_fallback_source"], "geometry_normal_span")
 
     def test_public_tool_descriptions_name_the_gauge_verdict(self):
-        source = SERVER.read_text(encoding="utf-8")
+        source = read_server()
         self.assertIn("thickness_validation is the", source)
         self.assertIn("thickness_loaded_validation must verify", source)
 

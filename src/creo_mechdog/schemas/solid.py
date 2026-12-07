@@ -1,0 +1,943 @@
+"""Solid feature operation models (DEV-118 / T3.2).
+
+Moved verbatim out of :mod:`creo_mechdog.schema` so the public module stays a
+facade. This module holds extrude/revolve/hole/round/chamfer/sweep/loft/draft,
+the boolean and rib entries, and the region/scope selectors they publish.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Annotated, Any, Literal
+
+from pydantic import Field, field_validator, model_validator
+
+from creo_mechdog import geometry_selectors
+from creo_mechdog import region_selection as _region_selection
+from creo_mechdog.hole_standards import resolve_standard_hole, tip_cone_height_mm
+from creo_mechdog.references import RevolveAxis
+from creo_mechdog.schema_base import Label, Positive, StrictModel
+from creo_mechdog.schemas.entities import Entity, SketchConstraint, SketchDimension, SketchRef
+from creo_mechdog.schemas.sketch import SketchOp
+
+
+class ExtrudeScope(StrictModel):
+    """B4/F08: optional cut scope. Shape only; ``f08_contract`` owns the rules."""
+
+    kind: Literal["bodies"]
+    body_ids: Annotated[list[int], Field(min_length=1, max_length=100)]
+
+
+class SketchRegionSelector(StrictModel):
+    """P1/FEAT-069 + FEAT-083 + FEAT-092: one closed region of an earlier sketch.
+
+    Selects one closed loop by ``signature_yz_mm`` (boundary endpoint pairs), by
+    ``interior_point_yz_mm`` (a 2D ``[y, z]`` point inside the desired loop,
+    evaluated against exact sampled lines, arcs and B-splines), by both
+    together (using the interior point to disambiguate loops sharing endpoints),
+    or by ``closed_chain`` (an ordered sequence of ``{"geo": i, "reversed": bool}``,
+    ``{"spline": j, "reversed": bool}``, or ``{"entity": name, "reversed": bool}``
+    items referencing the source sketch entities directly).
+    ``frame`` is the sketch's local-to-world basis (``origin + u*xdir + v*ydir``);
+    it may be omitted for a named YZ plane or when ``closed_chain`` is used.
+    """
+
+    signature_yz_mm: str | None = None
+    interior_point_yz_mm: list[float] | None = None
+    closed_chain: Annotated[list[dict[str, Any]], Field(min_length=2, max_length=64)] | None = None
+    frame: dict[str, Any] | None = None
+    tolerance_mm: Annotated[float, Field(gt=0, le=10)] | None = None
+
+    @field_validator("closed_chain", mode="before")
+    @classmethod
+    def closed_chain_valid(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, (list, tuple)):
+            raise ValueError("region.closed_chain must be a list of segment selectors")
+        normalized: list[dict[str, Any]] = []
+        for idx, item in enumerate(value):
+            if not isinstance(item, dict):
+                raise ValueError(f"region.closed_chain[{idx}] must be an object")
+            allowed = {"geo", "spline", "entity", "reversed"}
+            extra = set(item) - allowed
+            if extra:
+                raise ValueError(f"region.closed_chain[{idx}] has unknown fields: {sorted(extra)}")
+            keys = [k for k in ("geo", "spline", "entity") if k in item and item[k] is not None]
+            if len(keys) != 1:
+                raise ValueError(
+                    f"region.closed_chain[{idx}] requires exactly one of 'geo', 'spline', or 'entity'"
+                )
+            key = keys[0]
+            raw_ref = item[key]
+            if key in ("geo", "spline"):
+                if isinstance(raw_ref, bool) or not isinstance(raw_ref, int) or raw_ref < 0:
+                    raise ValueError(
+                        f"region.closed_chain[{idx}].{key} must be a nonnegative integer"
+                    )
+            else:
+                if not isinstance(raw_ref, str) or not raw_ref.strip():
+                    raise ValueError(
+                        f"region.closed_chain[{idx}].entity must be a non-empty string"
+                    )
+            rev = item.get("reversed", False)
+            if type(rev) is not bool:
+                raise ValueError(f"region.closed_chain[{idx}].reversed must be true or false")
+            normalized.append({key: raw_ref, "reversed": rev})
+        return normalized
+
+    @field_validator("signature_yz_mm")
+    @classmethod
+    def signature_parses(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("region.signature_yz_mm must be a string")
+        try:
+            _region_selection.parse_region_signature(value)
+        except ValueError as error:
+            raise ValueError(f"region.signature_yz_mm is not usable: {error}") from None
+        return value
+
+    @field_validator("interior_point_yz_mm", mode="before")
+    @classmethod
+    def interior_point_valid(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, (list, tuple)) or len(value) != 2:
+            raise ValueError("region.interior_point_yz_mm must be [y, z]")
+        parsed: list[float] = []
+        for idx, item in enumerate(value):
+            if isinstance(item, bool) or not isinstance(item, (int, float)):
+                raise ValueError(f"region.interior_point_yz_mm[{idx}] must be a finite number")
+            num = float(item)
+            if not math.isfinite(num):
+                raise ValueError(f"region.interior_point_yz_mm[{idx}] must be finite")
+            parsed.append(num)
+        return parsed
+
+    @model_validator(mode="after")
+    def require_selector_mode(self):
+        if self.closed_chain is not None:
+            if self.signature_yz_mm is not None or self.interior_point_yz_mm is not None:
+                raise ValueError(
+                    "region.closed_chain cannot be combined with signature_yz_mm or "
+                    "interior_point_yz_mm"
+                )
+            return self
+        if self.signature_yz_mm is None and self.interior_point_yz_mm is None:
+            raise ValueError(
+                "region requires at least one of signature_yz_mm, interior_point_yz_mm, or "
+                "closed_chain"
+            )
+        return self
+
+
+class ExtrudeOp(StrictModel):
+    op: Literal["extrude"]
+    label: Label
+    sketch: SketchRef
+    #: FEAT-069/P1: select one closed region of an earlier sketch instead of
+    #: consuming the whole sketch. Expanded into a derived sketch before the
+    #: plan reaches the worker; ``sketch`` must then be the source label string.
+    region: SketchRegionSelector | None = None
+    #: BUG-221: depth_type/direction/depth carry their coupling in the schema
+    #: so a client learns "through_all is cut-only" and "symmetric depth is the
+    #: total length" from tools/list instead of from a refused plan.
+    depth: Positive = Field(
+        default=1,
+        description=(
+            "Blind extrusion length in mm along direction (ignored by through_all). With "
+            "direction='symmetric' this is the TOTAL length: depth/2 on each side of the "
+            "sketch plane."
+        ),
+    )
+    #: FEAT-093: optional blind depth in mm along the opposite of ``direction``
+    #: (PRO_EXT_DEPTH_FROM_BLIND) for two-sided asymmetric extrusions.
+    depth2: Positive | None = Field(
+        default=None,
+        description=(
+            "Optional blind length in mm along the opposite of direction for a two-sided "
+            "asymmetric blind extrusion; blind only and not with direction='symmetric' "
+            "(use depth as the total length there)."
+        ),
+    )
+    mode: Literal["add", "cut", "surface"] = Field(
+        default="add",
+        description=(
+            "add joins the extrusion to the model, cut removes it, surface creates a quilt. "
+            "depth_type='through_all' is supported for cut only."
+        ),
+    )
+    direction: Literal["positive", "negative", "symmetric"] = Field(
+        default="positive",
+        description=(
+            "positive/negative extrude along/opposite the sketch-plane normal (see SketchOp "
+            "offset: on XZ 'positive' moves toward smaller Y); symmetric extrudes depth/2 to "
+            "each side, so depth is the total length. A through_all cut with symmetric pierces "
+            "both directions."
+        ),
+    )
+    #: BUG-240 / gap 5.8: higher-level direction semantics. The native executor
+    #: measures the material extent along the sketch normal before creating the
+    #: cut and flips the sign so the cut travels into the existing material, so
+    #: the caller no longer has to derive the face normal by hand.
+    into_material: bool = Field(
+        default=False,
+        description=(
+            "cut only: measure the existing solid's extent along the sketch normal and cut into "
+            "the material, overriding direction. The measured interval and the applied sign are "
+            "published in the operation result as cut_direction. Refused when the solid cannot be "
+            "measured, and it is the recipe for 'sketch on a face, cut into the part'."
+        ),
+    )
+    both_sides: bool = Field(
+        default=False,
+        description=(
+            "Alias for direction='symmetric': depth is the total length, depth/2 on each side. "
+            "When both_sides=true you may omit direction; combining it with an explicit "
+            "positive/negative direction is refused. It is the natural-language 'both sides' "
+            "recipe and does not depend on the material side."
+        ),
+    )
+    depth_type: Literal["blind", "through_all"] = Field(
+        default="blind",
+        description=(
+            "blind uses depth (and optional depth2); through_all is supported for cuts only "
+            "(mode='cut') and ignores depth. An add or surface extrusion with through_all is "
+            "refused before any job exists: use blind with the known total length, or "
+            "direction='symmetric' with depth equal to the total length for a both-sides boss."
+        ),
+    )
+    new_body: bool = False
+    thin: float | None = Field(default=None, gt=0)
+    scope: ExtrudeScope | None = None
+    #: FEAT-107 / BUG-226: native extrude draft/taper angle in degrees (PRO_E_EXT_COMP_DRFT_ANG).
+    draft_angle: Annotated[float, Field(gt=-85, lt=85)] | None = Field(
+        default=None,
+        description=(
+            "Native extrude draft/taper angle in degrees (blind solid add/cut only, neutral plane = "
+            "sketch plane). Positive angles flare OUTWARD; negative angles taper INWARD. Each wall "
+            "offsets by delta = effective_depth * tan(|draft_angle|) (effective_depth = depth/2 for "
+            "direction='symmetric'), so full width/diameter changes by 2*delta and half-width/radius "
+            "changes by delta. For an ellipse (semi-axes a, b), inward offset self-intersects once "
+            "delta reaches the minimum radius of curvature min(a,b)^2 / max(a,b). A negative angle "
+            "that collapses the section is rejected pre-submission with DRAFT_COLLAPSES_SECTION."
+        ),
+    )
+    #: FEAT-106 / BUG-229: opt-in polyline approximation segment count for b_spline entities
+    #: when mode='cut', expanded into a derived sketch before dispatch.
+    b_spline_cut_approximation_segments: Annotated[int, Field(ge=2, le=199)] | None = Field(
+        default=None,
+        description=(
+            "Opt-in polyline approximation segment count (2-199, typical 24-64) for b_spline "
+            "entities when mode='cut'. Creo can report zero material removal on exact closed "
+            "B-spline cuts; set this to expand B-splines into a sampled polyline derived sketch "
+            "before dispatch without silently altering exact-spline default behavior."
+        ),
+    )
+    #: FEAT-108: declarative plan-level symmetry mirror about a principal plane
+    #: ('XY', 'XZ', or 'YZ'), expanded into a mirrored sketch + extrude pair.
+    mirror_plane: Literal["XY", "XZ", "YZ"] | None = None
+
+    @model_validator(mode="after")
+    def through_cut(self):
+        if self.both_sides:
+            if self.into_material:
+                raise ValueError(
+                    "both_sides and into_material are different direction semantics: both_sides "
+                    "cuts depth/2 to each side, into_material picks the side with material. Keep "
+                    "one of them"
+                )
+            if "direction" in self.model_fields_set and self.direction != "symmetric":
+                raise ValueError(
+                    "both_sides=true already selects direction='symmetric'; omit direction "
+                    "instead of passing a conflicting positive/negative value"
+                )
+            self.direction = "symmetric"
+        if self.into_material:
+            if self.mode != "cut":
+                raise ValueError(
+                    "into_material is supported for cuts only (mode='cut'); an add extrusion has "
+                    "no existing material to cut into"
+                )
+            if self.direction == "symmetric":
+                raise ValueError(
+                    "into_material picks one material side; it cannot be combined with "
+                    "direction='symmetric' (use both_sides=true for a two-sided cut)"
+                )
+        if self.depth_type == "through_all" and self.mode != "cut":
+            # BUG-221: keep the historical prefix (tests and clients match it)
+            # and add the rewrite the client needs.
+            raise ValueError(
+                "through_all is supported for cuts only (mode='cut'); for an add or surface "
+                "extrusion use depth_type='blind' with the known total length, or "
+                "direction='symmetric' with depth equal to the total length for a "
+                "both-sides boss"
+            )
+        if self.draft_angle is not None:
+            if self.mode == "surface":
+                raise ValueError("draft_angle is supported for solid add/cut extrusions only")
+            if self.depth_type == "through_all":
+                raise ValueError("draft_angle requires depth_type='blind'")
+            if self.thin is not None:
+                raise ValueError("draft_angle cannot be combined with thin extrude")
+        if self.b_spline_cut_approximation_segments is not None and self.mode != "cut":
+            raise ValueError("b_spline_cut_approximation_segments is only valid when mode='cut'")
+        if self.depth2 is not None:
+            if self.depth_type != "blind":
+                raise ValueError("depth2 requires depth_type='blind'")
+            if self.direction == "symmetric":
+                raise ValueError(
+                    "depth2 cannot be combined with direction='symmetric'; use "
+                    "direction='positive' or 'negative' with depth and depth2, or "
+                    "direction='symmetric' with total depth alone"
+                )
+        if self.region is not None:
+            if not isinstance(self.sketch, str):
+                raise ValueError(
+                    "region requires the source sketch to be named by its label string; "
+                    "a numeric sketch id cannot be matched against an earlier plan sketch"
+                )
+            if self.mode == "surface":
+                raise ValueError(
+                    "region applies to a solid add/cut extrusion; a surface extrude has "
+                    "no material to remove"
+                )
+        return self
+
+
+REVOLVE_FULL_CIRCLE_CLAMP_DEG = 1e-3
+
+
+class RevolveOp(StrictModel):
+    op: Literal["revolve"]
+    label: Label
+    sketch: SketchRef
+    angle: float | None = None
+    angle_rad: Annotated[float | None, Field(default=None, exclude=True)] = None
+    angle_clamped_from_deg: float | None = None
+    mode: Literal["add", "cut", "surface"] = "add"
+    direction: Literal["positive", "negative", "symmetric"] = "positive"
+    axis: RevolveAxis | None = None
+    new_body: bool = False
+    thin: float | None = Field(default=None, gt=0)
+
+    @field_validator("angle", "angle_rad", "angle_clamped_from_deg", mode="before")
+    @classmethod
+    def _reject_bool_angle(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            raise ValueError("Revolve angle must be a finite positive number, not a boolean")
+        return value
+
+    @model_validator(mode="after")
+    def _normalize_angle(self):
+        if self.angle is not None and self.angle_rad is not None:
+            raise ValueError(
+                "Provide either angle (degrees) or angle_rad (radians) for revolve, not both"
+            )
+        if self.angle_rad is not None:
+            if not math.isfinite(self.angle_rad) or self.angle_rad <= 0:
+                raise ValueError("Revolve angle_rad must be a finite positive number of radians")
+            deg = math.degrees(self.angle_rad)
+        elif self.angle is not None:
+            if not math.isfinite(self.angle) or self.angle <= 0:
+                raise ValueError("Revolve angle must be a finite positive number of degrees")
+            deg = float(self.angle)
+        else:
+            deg = 360.0
+        if deg > 360.0:
+            if deg <= 360.0 + REVOLVE_FULL_CIRCLE_CLAMP_DEG:
+                self.angle_clamped_from_deg = deg
+                deg = 360.0
+            else:
+                raise ValueError(
+                    f"Revolve angle {deg:.6g} deg exceeds 360 deg "
+                    f"(full-circle clamp tolerance is {REVOLVE_FULL_CIRCLE_CLAMP_DEG:g} deg)"
+                )
+        self.angle = deg
+        return self
+
+
+class Counterbore(StrictModel):
+    diameter: Positive
+    depth: Positive
+
+
+class Countersink(StrictModel):
+    diameter: Positive
+    angle: Annotated[float, Field(gt=0, lt=180)]
+
+
+class StandardHoleSpec(StrictModel):
+    """FEAT-035 frozen shape: a table row plus a usable thread depth.
+
+    ``fastener_id`` is the installed hole chart's own name for the row
+    ("M6x1"). It is optional here because the resolver supplies it; a caller
+    value is only accepted when it matches the frozen table row.
+    """
+
+    series: str
+    size: str
+    thread_depth: Annotated[float, Field(gt=0)]
+    fastener_id: str | None = None
+    nominal_diameter_mm: float | None = None
+    tap_drill_mm: float | None = None
+    thread_depth_limit_mm: float | None = None
+
+    @field_validator("series", "size", "fastener_id", mode="before")
+    @classmethod
+    def table_name(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            raise ValueError("standard hole series and size are table names, not booleans")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("standard hole series and size must not be empty")
+        text = value.strip()
+        if text in {".", ".."} or "/" in text or "\\" in text or ":" in text:
+            raise ValueError("standard hole series and size must be table names, not paths")
+        return text
+
+    @field_validator("thread_depth", mode="before")
+    @classmethod
+    def thread_depth_is_finite(cls, value: Any) -> Any:
+        # A bool is an int in Python and Inf passes a plain gt=0 bound; both
+        # would otherwise become a hole depth instead of a refused request.
+        if isinstance(value, bool):
+            raise ValueError("standard hole thread depth must be a number, not a boolean")
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("standard hole thread depth must be finite")
+        return value
+
+
+class HoleOp(StrictModel):
+    op: Literal["hole"]
+    label: Label
+    placement: dict[str, Any]
+    reference1: dict[str, Any]
+    reference2: dict[str, Any]
+    offset1: float = 0
+    offset2: float = 0
+    diameter: Positive | None = None
+    depth: Positive | None = None
+    flip: bool = False
+    counterbore: Counterbore | None = None
+    countersink: Countersink | None = None
+    standard: StandardHoleSpec | None = None
+
+    @model_validator(mode="after")
+    def hole_options_valid(self):
+        if self.counterbore is not None and self.countersink is not None:
+            raise ValueError("counterbore and countersink are mutually exclusive")
+        if self.standard is not None:
+            if self.counterbore is not None or self.countersink is not None:
+                raise ValueError(
+                    "standard threaded holes cannot be combined with counterbore or countersink"
+                )
+            self._check_standard_hole()
+            return self
+        if self.diameter is None:
+            raise ValueError("a hole without standard requires diameter")
+        self._check_plain_hole(self.diameter)
+        return self
+
+    def _check_plain_hole(self, diameter: float) -> None:
+        if self.counterbore is not None:
+            if self.counterbore.diameter <= diameter:
+                raise ValueError("counterbore diameter must exceed hole diameter")
+            if self.depth is not None and self.counterbore.depth >= self.depth:
+                raise ValueError("counterbore depth must be less than blind hole depth")
+        if self.countersink is not None:
+            if self.countersink.diameter <= diameter:
+                raise ValueError("countersink diameter must exceed hole diameter")
+            sink_depth = (self.countersink.diameter - diameter) / (
+                2 * math.tan(math.radians(self.countersink.angle / 2))
+            )
+            if self.depth is not None and sink_depth >= self.depth:
+                raise ValueError("countersink cone must be shallower than blind hole depth")
+
+    def _check_standard_hole(self) -> None:
+        assert self.standard is not None
+        row = resolve_standard_hole(self.standard.series, self.standard.size)
+        if "fastener_id" not in row:
+            raise ValueError(
+                f"standard hole {row['series']} {row['size']} has no hole-chart fastener id"
+            )
+        if self.standard.fastener_id not in (None, row["fastener_id"]):
+            raise ValueError(
+                f"standard hole {row['series']} {row['size']} fastener id is "
+                f"{row['fastener_id']!r}, not {self.standard.fastener_id!r}"
+            )
+        if self.standard.tap_drill_mm is not None and (
+            abs(self.standard.tap_drill_mm - row["tap_drill_diameter_mm"]) > 1e-9
+        ):
+            raise ValueError(
+                f"standard hole {row['series']} {row['size']} tap drill is "
+                f"{row['tap_drill_diameter_mm']} mm, not {self.standard.tap_drill_mm} mm"
+            )
+        if self.standard.nominal_diameter_mm is not None and (
+            abs(self.standard.nominal_diameter_mm - row["nominal_diameter_mm"]) > 1e-9
+        ):
+            raise ValueError(
+                f"standard hole {row['series']} {row['size']} nominal diameter is "
+                f"{row['nominal_diameter_mm']} mm, not {self.standard.nominal_diameter_mm} mm"
+            )
+        if self.standard.thread_depth_limit_mm is not None and (
+            abs(self.standard.thread_depth_limit_mm - row["thread_depth_limit_mm"]) > 1e-9
+        ):
+            raise ValueError(
+                f"standard hole {row['series']} {row['size']} thread depth limit is "
+                f"{row['thread_depth_limit_mm']} mm, not "
+                f"{self.standard.thread_depth_limit_mm} mm"
+            )
+        if self.diameter is not None and (abs(self.diameter - row["nominal_diameter_mm"]) > 1e-9):
+            raise ValueError(
+                f"standard hole {row['series']} {row['size']} has a nominal diameter of "
+                f"{row['nominal_diameter_mm']} mm, but diameter is {self.diameter} mm"
+            )
+        if self.standard.thread_depth > row["thread_depth_limit_mm"]:
+            raise ValueError(
+                f"thread depth {self.standard.thread_depth} mm exceeds the "
+                f"{row['series']} {row['size']} table limit of "
+                f"{row['thread_depth_limit_mm']} mm"
+            )
+        if self.depth is None:
+            raise ValueError(
+                "a standard threaded hole requires an explicit depth: the usable thread must "
+                "stay strictly inside the drilled tip depth"
+            )
+        tip_depth = self.depth + tip_cone_height_mm(row["tap_drill_diameter_mm"])
+        if self.standard.thread_depth >= tip_depth:
+            raise ValueError(
+                f"thread depth {self.standard.thread_depth} mm must be strictly inside the "
+                f"{row['series']} {row['size']} tip depth {tip_depth:.4f} mm"
+            )
+
+
+class RoundOp(StrictModel):
+    op: Literal["round"]
+    label: Label
+    size: Annotated[
+        Positive | None,
+        Field(
+            default=None,
+            description="Constant fillet radius or chamfer leg distance in mm; "
+            "round also accepts the radius alias and chamfer the distance alias",
+        ),
+    ]
+    radius: Annotated[
+        Positive | None,
+        Field(
+            default=None,
+            exclude=True,
+            description="Alias for size when op=round (mm); rejected when size is also given",
+        ),
+    ]
+    distance: Annotated[
+        Positive | None,
+        Field(
+            default=None,
+            exclude=True,
+            description="Alias for size when op=chamfer (mm); rejected when size is also given",
+        ),
+    ]
+    references: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=100)]
+    curvature_continuous: Annotated[
+        bool | None,
+        Field(
+            default=None,
+            description="G2 probe (DEV-090): write PRO_ROUND_CURV_CONTINUOUS instead of "
+            "PRO_ROUND_CONIC_DISABLE. The 2026-11-16 SDK help documents the value as "
+            "'curvature continuous rounds' and does not require CONIC_VALUE/CONIC_DEP_OPT "
+            "for it; it stays opt-in until the live probe records acceptance and geometry",
+        ),
+    ] = None
+    expected_round_kind: Annotated[
+        Literal["convex", "concave"] | None,
+        Field(
+            default=None,
+            description="Optional assertion (FEAT-091): reject and roll back if measured "
+            "round_kind differs",
+        ),
+    ] = None
+    expected_material_delta_sign: Annotated[
+        Literal["negative", "positive"] | None,
+        Field(
+            default=None,
+            description="Optional assertion (FEAT-091): reject and roll back if measured "
+            "material_delta_mm3 sign differs",
+        ),
+    ] = None
+    reference_mode: Annotated[
+        Literal["single_feature", "sequential"] | None,
+        Field(
+            default=None,
+            description=(
+                "Multi-reference execution mode (BUG-231): 'single_feature' (default) creates "
+                "one round feature with all sets; 'sequential' creates one round feature per "
+                "reference in order, avoiding cross-set interaction conflicts while keeping "
+                "atomic rollback if any reference fails."
+            ),
+        ),
+    ] = None
+
+    @field_validator("curvature_continuous", mode="before")
+    @classmethod
+    def real_flag(cls, value: Any) -> Any:
+        if value is not None and type(value) is not bool:
+            raise ValueError("curvature_continuous must be true or false")
+        return value
+
+    @model_validator(mode="after")
+    def resolve_size(self):
+        # Standalone-tool compatibility: round accepts radius and chamfer accepts
+        # distance as an alias for size. Aliases are excluded from serialization,
+        # so the native request always carries a single size field.
+        alias, other = "radius", "distance"
+        if getattr(self, other) is not None:
+            raise ValueError(f"op '{self.op}' does not accept '{other}'; use '{alias}' or 'size'")
+        if self.size is not None and getattr(self, alias) is not None:
+            raise ValueError(f"Provide either '{alias}' or 'size' for op '{self.op}', not both")
+        if self.size is None:
+            if getattr(self, alias) is None:
+                raise ValueError(f"Provide 'size' or '{alias}' for op '{self.op}'")
+            self.size = getattr(self, alias)
+        if self.expected_round_kind is not None and self.expected_material_delta_sign is not None:
+            want_sign = "negative" if self.expected_round_kind == "convex" else "positive"
+            if self.expected_material_delta_sign != want_sign:
+                raise ValueError(
+                    f"expected_round_kind={self.expected_round_kind!r} conflicts with "
+                    f"expected_material_delta_sign={self.expected_material_delta_sign!r}"
+                )
+        # DEV-089 T1: a reference may be a geometric anchor selector instead of
+        # a rebuild-unstable id. Validate the frozen selector shape here so the
+        # executor never receives a malformed filter.
+        geometry_selectors.validate_reference_list(self.references, f"{self.op}.references")
+        return self
+
+
+class ChamferOp(StrictModel):
+    """Equal-distance, distance-angle and explicitly referenced two-distance chamfers.
+
+    ``equal_distance`` keeps the historical ``size``/``distance`` payload. In
+    ``distance_angle`` the leg distance is measured on ``angle_reference`` (the
+    face the angle is taken from) and ``angle_deg`` is the angle between the
+    chamfer face and that reference face; the probe that fixes this reading is
+    recorded in docs/work-items/DEV-089.md. ``d1_d2`` writes the two explicit
+    Creo legs and the SDK-required ``reference_surface`` without inferring a
+    face direction from edge or face-pair ordering.
+    """
+
+    op: Literal["chamfer"]
+    label: Label
+    size: Annotated[
+        Positive | None,
+        Field(
+            default=None,
+            description="Chamfer leg distance in mm; the distance alias is accepted too",
+        ),
+    ]
+    distance: Annotated[
+        Positive | None,
+        Field(
+            default=None,
+            exclude=True,
+            description="Alias for size when op=chamfer (mm); rejected when size is also given",
+        ),
+    ]
+    radius: Annotated[
+        Positive | None,
+        Field(
+            default=None,
+            exclude=True,
+            description="Rejected: a chamfer has no radius; use size or distance",
+        ),
+    ]
+    references: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=100)]
+    chamfer_type: Annotated[
+        Literal["equal_distance", "distance_angle", "d1_d2"],
+        Field(
+            default="equal_distance",
+            exclude=True,
+            description="equal_distance keeps the historical size-only tree; "
+            "distance_angle requires angle_deg and angle_reference; d1_d2 requires "
+            "distance_1, distance_2 and reference_surface. "
+            "Note: excluded from the final native payload (exclude=True) for backward "
+            "compatibility; use dump_plan_operations() when round-tripping through "
+            "validate_operations() so chamfer_type is preserved.",
+        ),
+    ]
+    angle_deg: Annotated[
+        float | None,
+        Field(
+            default=None,
+            description="Angle between the chamfer face and angle_reference in degrees "
+            "(distance_angle only)",
+        ),
+    ]
+    angle_reference: Annotated[
+        dict[str, Any] | None,
+        Field(
+            default=None,
+            description="Surface the angle is measured from and the leg distance is taken on "
+            "(distance_angle only); a face reference such as {kind:'surface',id:N} or a "
+            "geometry_selector targeting a surface",
+        ),
+    ]
+    distance_1: Annotated[
+        Positive | None,
+        Field(
+            default=None,
+            description="First explicit Creo D1/LEG1 distance in mm (d1_d2 only)",
+        ),
+    ]
+    distance_2: Annotated[
+        Positive | None,
+        Field(
+            default=None,
+            description="Second explicit Creo D2/LEG2 distance in mm (d1_d2 only)",
+        ),
+    ]
+    reference_surface: Annotated[
+        dict[str, Any] | None,
+        Field(
+            default=None,
+            description="Explicit PRO_E_RNDCH_REFERENCE_SURFACE required by the SDK for d1_d2. "
+            "It is never inferred from edge or face-pair order. The installed SDK does not "
+            "establish which adjacent face receives D1; swapping distance_1/distance_2 swaps "
+            "the two Creo leg values, while the per-face direction remains to be verified on "
+            "the target Creo",
+        ),
+    ]
+    propagate: Annotated[
+        Literal["single", "chain"] | None,
+        Field(
+            default=None,
+            description="Edge collection propagation mode: 'single' (default, PRO_CURVCOLL_ADD_ONE_INSTR) "
+            "selects only the listed edge(s), though Creo's default open-end chamfer transition can "
+            "still extend the chamfer plane into a tangent/oblique neighbor face; 'chain' adds "
+            "PRO_CURVCOLL_ADD_TANGENT_INSTR to follow the full tangent chain.",
+        ),
+    ]
+
+    @field_validator("angle_deg", mode="before")
+    @classmethod
+    def real_angle(cls, value: Any) -> Any:
+        if value is not None and (
+            isinstance(value, bool) or type(value) not in (int, float) or not math.isfinite(value)
+        ):
+            raise ValueError("angle_deg must be a finite number of degrees")
+        return value
+
+    @model_validator(mode="after")
+    def resolve_mode(self):
+        if self.radius is not None:
+            raise ValueError("op 'chamfer' does not accept 'radius'; use 'distance' or 'size'")
+        if self.size is not None and self.distance is not None:
+            raise ValueError("Provide either 'distance' or 'size' for op 'chamfer', not both")
+        has_two_distance_fields = any(
+            value is not None
+            for value in (self.distance_1, self.distance_2, self.reference_surface)
+        )
+        if self.chamfer_type != "d1_d2":
+            if has_two_distance_fields:
+                raise ValueError(
+                    "distance_1/distance_2/reference_surface require chamfer_type='d1_d2'"
+                )
+            if self.size is None:
+                if self.distance is None:
+                    raise ValueError("Provide 'size' or 'distance' for op 'chamfer'")
+                self.size = self.distance
+            geometry_selectors.validate_reference_list(self.references, f"{self.op}.references")
+            if self.chamfer_type == "equal_distance":
+                if self.angle_deg is not None or self.angle_reference is not None:
+                    raise ValueError(
+                        "angle_deg/angle_reference require chamfer_type='distance_angle'; an "
+                        "equal-distance chamfer is defined by size alone"
+                    )
+            else:
+                if self.angle_deg is None:
+                    raise ValueError("chamfer_type='distance_angle' requires angle_deg")
+                if not 0 < self.angle_deg < 180:
+                    raise ValueError("angle_deg must be between 0 and 180 degrees")
+                if self.angle_reference is None:
+                    raise ValueError(
+                        "chamfer_type='distance_angle' requires angle_reference: the face the "
+                        "angle is measured from and the leg distance is taken on"
+                    )
+                if (
+                    isinstance(self.angle_reference, dict)
+                    and self.angle_reference.get("kind")
+                    == geometry_selectors.GEOMETRY_SELECTOR_KIND
+                ):
+                    normalized = geometry_selectors.validate_geometry_selector(
+                        self.angle_reference, "surface"
+                    )
+                    if normalized["target"] != "surface":
+                        raise ValueError(
+                            "chamfer angle_reference geometry_selector must target a surface"
+                        )
+                    if "coaxial" in normalized:
+                        raise ValueError(
+                            "chamfer angle_reference cannot use coaxial='any'; it must name one face"
+                        )
+                    self.angle_reference = normalized
+            return self
+        if self.size is not None or self.distance is not None:
+            raise ValueError("chamfer_type='d1_d2' uses distance_1/distance_2, not size/distance")
+        if self.angle_deg is not None or self.angle_reference is not None:
+            raise ValueError("angle_deg/angle_reference require chamfer_type='distance_angle'")
+        geometry_selectors.validate_reference_list(self.references, f"{self.op}.references")
+        if self.distance_1 is None or self.distance_2 is None:
+            raise ValueError("chamfer_type='d1_d2' requires distance_1 and distance_2")
+        if self.reference_surface is None:
+            raise ValueError(
+                "chamfer_type='d1_d2' requires reference_surface: the SDK-required "
+                "PRO_E_RNDCH_REFERENCE_SURFACE; it is not inferred from reference order"
+            )
+        if (
+            isinstance(self.reference_surface, dict)
+            and self.reference_surface.get("kind") == geometry_selectors.GEOMETRY_SELECTOR_KIND
+        ):
+            normalized = geometry_selectors.validate_geometry_selector(
+                self.reference_surface, "surface"
+            )
+            if normalized["target"] != "surface":
+                raise ValueError(
+                    "chamfer reference_surface geometry_selector must target a surface"
+                )
+            if "coaxial" in normalized:
+                raise ValueError(
+                    "chamfer reference_surface cannot use coaxial='any'; it must name one face"
+                )
+            self.reference_surface = normalized
+        return self
+
+
+class SweepOp(StrictModel):
+    """Constant-section sweep along a trajectory sketch/curve.
+
+    Section coordinate frame (``PRO_FRAME_NORM_ORIGIN`` + ``PRO_FRAME_MIN`` +
+    ``PRO_FRAME_DEFAULT_START_X``):
+    - ``origin``: trajectory start point.
+    - ``normal``: trajectory tangent at the start point.
+    - ``u_axis``: projection of global X onto the normal plane (or Y when tangent // X).
+    - ``v_axis``: ``normal x u_axis`` (right-handed).
+    The exact runtime frame and vertex deviation check are returned in
+    ``sweep_geometry``.
+    """
+
+    op: Literal["sweep"]
+    label: Label
+    trajectory: str | int | list[dict[str, Any]]
+    profile: Annotated[list[Entity], Field(min_length=1, max_length=500)]
+    dimensions: list[SketchDimension] = []
+    constraints: list[SketchConstraint] = []
+    mode: Literal["add", "cut", "surface"] = "add"
+    new_body: bool = False
+    thin: float | None = Field(default=None, gt=0)
+    capped: bool = False
+
+    @model_validator(mode="after")
+    def profile_valid(self):
+        SketchOp(
+            label=self.label,
+            op="sketch",
+            entities=self.profile,
+            dimensions=self.dimensions,
+            constraints=self.constraints,
+        )
+        if isinstance(self.trajectory, list) and not self.trajectory:
+            raise ValueError("Sweep trajectory cannot be empty")
+        return self
+
+
+class LoftOp(StrictModel):
+    op: Literal["loft"]
+    label: Label
+    sections: Annotated[list[str | int], Field(min_length=2, max_length=20)]
+    mode: Literal["add", "cut", "surface"] = "add"
+    interpolation: Literal["straight", "smooth"] = "straight"
+    new_body: bool = False
+
+    @field_validator("sections", mode="before")
+    @classmethod
+    def normalize_section_ids(cls, values: Any) -> Any:
+        # Some public clients stringify integer branches of anyOf. Numeric
+        # strings cannot be valid feature labels (labels start with a letter).
+        if isinstance(values, list):
+            values = [
+                int(value) if isinstance(value, str) and re.fullmatch(r"[0-9]+", value) else value
+                for value in values
+            ]
+            if any(type(value) is int and not 0 <= value <= 2147483647 for value in values):
+                raise ValueError("Loft section feature IDs must be nonnegative 32-bit integers")
+            if any(isinstance(value, bool) for value in values):
+                raise ValueError("Loft section feature IDs cannot be booleans")
+        return values
+
+    @model_validator(mode="after")
+    def unique_sections(self):
+        if len(self.sections) != len(set(self.sections)):
+            raise ValueError("Loft sections must be distinct")
+        return self
+
+
+class DraftOp(StrictModel):
+    op: Literal["draft"]
+    label: Label
+    surfaces: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=200)]
+    neutral_plane: dict[str, Any]
+    pull_direction: dict[str, Any] | None = None
+    angle: Annotated[float, Field(gt=-85, lt=85)]
+    flip: bool = False
+    include_tangent: bool = False
+
+    @model_validator(mode="after")
+    def nonzero_angle(self):
+        if abs(self.angle) < 1e-9:
+            raise ValueError("Draft angle must be nonzero")
+        return self
+
+
+class BooleanOp(StrictModel):
+    op: Literal["boolean_bodies"]
+    label: Label
+    method: Literal["union", "subtract", "intersect"]
+    targets: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=100)]
+    tools: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=100)]
+    keep_tools: bool = False
+
+    @model_validator(mode="after")
+    def valid_bodies(self):
+        if self.method != "subtract" and len(self.targets) != 1:
+            raise ValueError("Union/intersection require one target body")
+        if self.method == "subtract" and len(self.tools) != 1:
+            raise ValueError("Subtract requires one tool body")
+        if self.method != "subtract" and self.keep_tools:
+            raise ValueError("keep_tools only applies to subtraction")
+        refs = [*self.targets, *self.tools]
+        if any(r.get("kind") != "body" or type(r.get("id")) is not int for r in refs):
+            raise ValueError("Explicit body IDs are required")
+        if any(r["id"] < 0 and r["id"] != -5778 for r in refs):
+            raise ValueError(
+                "BOOLEAN_BODY_REFERENCE_UNSUPPORTED: negative body IDs other than Creo's "
+                "initial body ID (-5778) are not supported by this Boolean feature path; "
+                "sheetmetal-to-solid fusion remains unverified even with valid IDs"
+            )
+        if len({r["id"] for r in refs}) != len(refs):
+            raise ValueError("Target and tool bodies must be distinct")
+        return self
+
+
+class RibOp(StrictModel):
+    op: Literal["rib"]
+    label: Label
+    sketch: SketchRef
+    thickness: Positive
+    side: Literal["positive", "negative", "symmetric"] = "symmetric"
+    flip: bool = False

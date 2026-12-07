@@ -17,6 +17,7 @@ import bridge
 from creo_mechdog import generic_bridge as general
 from creo_mechdog import model_registry
 from creo_mechdog.build_support import compiler_setup_script
+from tools.native_code import read_bridge
 
 ROOT = Path(__file__).resolve().parents[2]
 CRASH = 0xC0000409
@@ -27,20 +28,32 @@ class WorkerWiring(unittest.TestCase):
         # BUG-142 root cause: without /utf-8 MSVC reads the UTF-8 em dash under
         # the system code page, turning it into an invalid byte in the receipt
         # message; nlohmann's strict dump then threw and the worker aborted.
-        bridge = (ROOT / "src/creo_mechdog/bridge.py").read_text(encoding="utf-8")
-        self.assertEqual(bridge.count("/std:c++17 /utf-8"), 3)
+        bridge_source = read_bridge()
+        self.assertEqual(bridge_source.count("/std:c++17 /utf-8"), 3)
 
     def test_modeling_exits_use_pre_disconnect_publication(self):
-        worker = (ROOT / "native/worker.cpp").read_text(encoding="utf-8")
-        include = worker.index('#include "worker_result_delivery.h"')
-        alias = worker.index("#define deliver_native_result deliver_worker_result")
-        self.assertLess(include, alias)
-        for call_site in (
-            '#include "generic.cpp"',
-            '#include "drawing.cpp"',
-            "deliver_native_result(job, plate_result",
+        # DEV-004: plate, generic and drawing exits live in independent
+        # translation units; each one must include the worker delivery wrapper
+        # before using it, so its result is published before the Toolkit disconnect.
+        for relative, include_line, call_site in (
+            (
+                "native/worker.cpp",
+                '#include "worker_result_delivery.h"',
+                "deliver_worker_result(job, plate_result",
+            ),
+            (
+                "native/generic_run.cpp",
+                '#include "generic_internal.h"',
+                "deliver_worker_result(job, report",
+            ),
+            (
+                "native/drawing.cpp",
+                '#include "worker_result_delivery.h"',
+                "deliver_worker_result(job, report",
+            ),
         ):
-            self.assertLess(alias, worker.index(call_site))
+            source = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertLess(source.index(include_line), source.index(call_site), relative)
         wrapper = (ROOT / "native/worker_result_delivery.h").read_text(encoding="utf-8")
         self.assertLess(
             wrapper.index('publish_native_json(job + L"\\\\native_result.json"'),

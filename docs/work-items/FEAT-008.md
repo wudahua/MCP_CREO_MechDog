@@ -127,7 +127,7 @@ BATCH2-STAGE2-IMPLEMENTATION-2026-10-25.md）：
   FEAT-045 会话装配与受管组件清单映射（SDK 枚举 static_assert 钉住数值，
   离线回退值仅供无 SDK harness）；`inspect_constraints` 保留数字 `type` 并新增
   `type_name`，未知码输出 `"unknown"`；离线 harness
-  `tools/test_constraint_names.py`（13 组符号 + 未知码）通过，SDK 编译 exit 0。
+  `tools/live_tests/test_constraint_names.py`（13 组符号 + 未知码）通过，SDK 编译 exit 0。
 - 实机驱动：`tools/test_assembly_matrix.py` 补真实普通失败后回滚断言与
   type_name/数字码断言、唯一报告目录；`tools/test_file_adoption.py` 补
   provenance/拒绝原因断言、唯一报告目录；新增
@@ -338,7 +338,7 @@ T01 验收记录：Windows / Python 3.12.14，`tools/dev_check.py` 通过（769 
 
 ### T12 离线实现与验收
 
-按 T12 任务书新增批处理官方示例 `examples/dev047_t12_batch_append.json`（一次计划 6 特征、expected_revision、单次 revision、整作业回滚与 200 操作上限）与离线校验/门控实机驱动 `tools/test_t12_examples.py`；README 固定单位矩阵验收模板（毫米/英寸/混合/未知四场景分别取证、未知为 null）。示例输入全部经真实 `validate_operations` 校验、无模型/面 ID 硬编码。专项 6 项、全量 964 项、语言检查与 dev_check 通过，见 T12 验收记录。实机批处理与单位矩阵证据归 T13；整卡保持开放。
+按 T12 任务书新增批处理官方示例 `examples/dev047_t12_batch_append.json`（一次计划 6 特征、expected_revision、单次 revision、整作业回滚与 200 操作上限）与离线校验/门控实机驱动 `tools/live_tests/test_t12_examples.py`；README 固定单位矩阵验收模板（毫米/英寸/混合/未知四场景分别取证、未知为 null）。示例输入全部经真实 `validate_operations` 校验、无模型/面 ID 硬编码。专项 6 项、全量 964 项、语言检查与 dev_check 通过，见 T12 验收记录。实机批处理与单位矩阵证据归 T13；整卡保持开放。
 
 ### 2026-10-28 DEV-051 T09B：revolve 实际解析轴回显（离线实现）
 

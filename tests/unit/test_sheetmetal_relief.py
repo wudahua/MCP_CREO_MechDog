@@ -28,9 +28,9 @@ from pathlib import Path
 
 from creo_mechdog.schema import validate_operations
 from tests.unit import test_sheetmetal_flange as fx
+from tools.native_code import read_native, read_server
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-NATIVE = REPO_ROOT / "native" / "advanced.cpp"
 SERVER = REPO_ROOT / "src/creo_mechdog/server.py"
 
 # --- Creo 12.4 Toolkit facts, transcribed from the installed SDK -----------
@@ -412,9 +412,9 @@ def classify_flange_failure(shared_corners: object, shortfall_mm: object, failur
     }
 
 
-def _function_body(source: str, signature: str) -> str:
+def _function_body(source: str, signature: str, stop: str | None = None) -> str:
     start = source.index(signature)
-    end = source.find("\nstatic ", start + len(signature))
+    end = source.find(stop if stop is not None else "\nstatic ", start + len(signature))
     return source[start : end if end > 0 else len(source)]
 
 
@@ -570,10 +570,12 @@ class MaterialSideTest(unittest.TestCase):
 class NativeTreeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.source = NATIVE.read_text(encoding="utf-8", errors="replace")
-        cls.flange = _function_body(cls.source, "static void generic_sheetmetal_flange")
+        cls.source = read_native("advanced.cpp")
+        cls.flange = _function_body(cls.source, "void generic_sheetmetal_flange")
         cls.request = _function_body(cls.source, "static FlangeReliefRequest flange_relief_request")
-        cls.side = _function_body(cls.source, "static void flange_relief_side")
+        cls.side = _function_body(
+            cls.source, "void flange_relief_side", "\nJ flange_relief_side_echo("
+        )
         cls.record = _function_body(cls.source, "static J flange_relief_record")
 
     def test_relief_compound_covers_both_bend_ends(self):
@@ -1045,10 +1047,10 @@ class SingleEndPairVerdictTest(unittest.TestCase):
 class NativeReliefEchoTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.source = NATIVE.read_text(encoding="utf-8", errors="replace")
-        cls.flange = _function_body(cls.source, "static void generic_sheetmetal_flange")
+        cls.source = read_native("advanced.cpp")
+        cls.flange = _function_body(cls.source, "void generic_sheetmetal_flange")
         cls.expect = _function_body(cls.source, "static void flange_relief_expect")
-        cls.side_echo = _function_body(cls.source, "static J flange_relief_side_echo")
+        cls.side_echo = _function_body(cls.source, "J flange_relief_side_echo")
 
     def test_created_tree_is_extracted_after_the_successful_regen(self):
         self.assertIn("ProFeatureElemtreeExtract", self.flange)
@@ -1073,7 +1075,9 @@ class NativeReliefEchoTest(unittest.TestCase):
 
     def test_write_path_still_only_writes_type_width_depth(self):
         # The read-back may look at length/angle; the write path must not set them.
-        side = _function_body(self.source, "static void flange_relief_side")
+        side = _function_body(
+            self.source, "void flange_relief_side", "\nJ flange_relief_side_echo("
+        )
         for token in ("PRO_E_BEND_RELIEF_LENGTH", "PRO_E_BEND_RELIEF_ANGLE"):
             self.assertNotIn(token, side)
 
@@ -1084,9 +1088,9 @@ class NativeReliefEchoTest(unittest.TestCase):
 class EditPathTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.native = NATIVE.read_text(encoding="utf-8", errors="replace")
-        cls.flange = _function_body(cls.native, "static void generic_sheetmetal_flange")
-        cls.server = SERVER.read_text(encoding="utf-8", errors="replace")
+        cls.native = read_native("advanced.cpp")
+        cls.flange = _function_body(cls.native, "void generic_sheetmetal_flange")
+        cls.server = read_server()
 
     def test_height_dimension_and_section_path_survive(self):
         self.assertIn('{"name", "height"}', self.flange)
@@ -1195,7 +1199,10 @@ class MaterialLivePlanTest(unittest.TestCase):
 
     def test_live_material_case_never_submits_the_baked_fixture_plan(self):
         source = (
-            Path(__file__).resolve().parents[2] / "tools" / "test_sheetmetal_relief.py"
+            Path(__file__).resolve().parents[2]
+            / "tools"
+            / "live_tests"
+            / "test_sheetmetal_relief.py"
         ).read_text(encoding="utf-8")
         start = source.index("async def run_material_case")
         end = source.find("\ndef ", start)

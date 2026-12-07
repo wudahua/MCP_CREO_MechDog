@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from creo_mechdog import capabilities, generic_bridge
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native, read_server
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native" / "edge_nearest.cpp"
@@ -263,13 +264,14 @@ class EdgeNearestRegistrationTests(unittest.TestCase):
         self.assertNotIn("edge_nearest", capabilities.UNAVAILABLE_OPERATIONS)
 
     def test_native_dispatches_the_op_without_regeneration(self):
-        text = GENERIC.read_text(encoding="utf-8")
+        text = read_native("generic.cpp")
         self.assertIn('kind == "edge_nearest"', text)
-        self.assertIn('#include "edge_nearest.cpp"', text)
+        self.assertNotIn('#include "edge_nearest.cpp"', text)
+        self.assertIn("J generic_edge_nearest(const J &op);", read_native("generic_api.h"))
         self.assertNotIn("ProSolidRegenerate", NATIVE.read_text(encoding="utf-8"))
 
     def test_server_exposes_the_tool_and_family(self):
-        text = SERVER.read_text(encoding="utf-8")
+        text = read_server()
         self.assertIn("async def creo_measure_edge_nearest(", text)
         self.assertIn("general.measure_edge_nearest,", text)
         families = capabilities.families()
@@ -283,7 +285,7 @@ class EdgeNearestRegistrationTests(unittest.TestCase):
         self.assertNotIn("creo_measure_edge_nearest(model_id, point_mm", text)
 
     def test_tool_description_states_the_sampling_limit(self):
-        text = SERVER.read_text(encoding="utf-8")
+        text = read_server()
         start = text.index("async def creo_measure_edge_nearest(")
         description = text[start : text.index('"""', text.index('"""', start) + 3)]
         self.assertIn("uniformly spaced parameters", description)

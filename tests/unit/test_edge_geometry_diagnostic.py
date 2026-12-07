@@ -4,13 +4,14 @@ import unittest
 from pathlib import Path
 
 import bridge
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class EdgeGeometryDiagnosticTest(unittest.TestCase):
     def test_native_stages_bounded_structured_candidates_before_failure(self):
-        source = (ROOT / "native" / "advanced.cpp").read_text(encoding="utf-8")
+        source = read_native("advanced.cpp")
         block = source[source.index("if (scan.matches.empty())") :]
         self.assertIn("geometry_diagnostics::nearest_candidates(scan.candidates)", block)
         self.assertIn('"nearest_edges", nearest_edges', block)

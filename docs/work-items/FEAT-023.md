@@ -124,7 +124,7 @@ Spider Bot 的后续验收包括 38 个实例按字段读取全部位姿，以�
 
 **显式轻量轮询。** `creo_get_job` 新增 `detail="poll"`：在 compact 投影上只去掉 `runner_identity`、`budgets.watch_files`、`full_detail_hint`，以及显式给出 `sections` 时的 `omitted_sections`。`revision`、`failed_stage`/`failed_operation_index`/`failed_operation`、`recovery`、`rollback_status`、`saved_file_reloaded_and_verified` 与 `sections_applied` 均保留；`budgets` 继续给出 job timeout、stall watchdog 及其来源，只省去 watch 文件列表。默认 `detail="compact"` 与 `detail="full"` 的形状不变。`section`/`cursor` 仍只接受 `detail="full"`。
 
-**实机验收（Creo 10.0.0.0，0.59.0 源码加本分支）。** 驱动 [test_bug242_pose_poll.py](../../tools/test_bug242_pose_poll.py)，报告 `build/bug242_pose_poll/20261206T005709_c2950c5d/report.json`，实测 `dirty=true`，源码提交 `7781e04d`，交付提交 `388d56e8`，worker SHA256 `b0f689f566a2645717320965ce6d102cdb4affd28179e454cf2be08b75ff0806`，Windows AMD64 + Python 3.12.10。
+**实机验收（Creo 10.0.0.0，0.59.0 源码加本分支）。** 驱动 [test_bug242_pose_poll.py](../../tools/live_tests/test_bug242_pose_poll.py)，报告 `build/bug242_pose_poll/20261206T005709_c2950c5d/report.json`，实测 `dirty=true`，源码提交 `7781e04d`，交付提交 `388d56e8`，worker SHA256 `b0f689f566a2645717320965ce6d102cdb4affd28179e454cf2be08b75ff0806`，Windows AMD64 + Python 3.12.10。
 
 - 一个装配提交 38 个 `assemble_component`（`placement="fixed"` + 显式旋转矩阵），作业 `a0d00925…` 成功，`component_changes.status=committed`、38 条 added。
 - 用四字段投影 + `limit=40` 读回：一页 38/38、10,625 字节、`complete=true`、无下一游标；唯一 `feature_id` 38、唯一 label 38。逐实例对输入矩阵：旋转元素最大差 `2.8e-16`，平移最大差 `0.0 mm`，`source_model_id` 全部一致。

@@ -27,13 +27,14 @@ from creo_mechdog import generic_bridge as general
 from creo_mechdog import model_registry
 from creo_mechdog.preview import apply_preview_projection, normalize_preview
 from tools import test_t07_preview as driver
+from tools.native_code import read_native
 
 NATIVE = Path(__file__).resolve().parents[2] / "native"
 SCREENSHOT_PATHS = ("worker.cpp", "generic.cpp", "drawing.cpp")
 
 
 def native_source(name: str) -> str:
-    return (NATIVE / name).read_text(encoding="utf-8")
+    return read_native(name)
 
 
 def region(source: str, start: str, stop: str) -> str:

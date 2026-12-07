@@ -56,7 +56,7 @@ Windows / Creo 10.0.0.0 / release 42。基线提交 `3175b996`，工作树 `dirt
 - 新执行器 job `0827f8ed…` 保存重载通过。以独立公式计算的近点为基准，边 61 排第一，贴边与离边 2 mm 的查询分别返回 0.001533 mm 与 2.000001 mm，12/12 条边参与计距。端点外查询也命中有限曲线端点。报告 `build/feat096_curve_near_repaired_0827f8ed.json`。
 - 用刷新作业 `01de5eeb…` 给旧快照补采，保存文件字节、SHA256 和 revision 1 均保持原值，随后边 61 可查。离线另验英寸换算及坏点整边跳过。
 - 原生 API 读取给定归一化参数处的模型坐标。当前每边 65 点，每快照最多尝试 1024 条非解析边，并在读取时将折线与解析边统一换算为毫米。查询不连接 Toolkit。原始 R177.8 交线、真实英寸模型与精确内核最近点未验。[PTC Toolkit 说明](https://support.ptc.com/help/creo_toolkit/protoolkit_pma/r11.0/usascii/creo_toolkit/api/dita/1206.html)
-- 命令：`bridge.py build`；`tools/guarded_live_run.py --guard-root D:/my/MCP_CREO_MechDog --run ".venv/Scripts/python.exe tools/test_feat096_curve_near.py --confirm-session-usable --refresh-model-id 3ee71e91c2004bc588f614091b8f6955"`。基线使用相同驱动的 `--baseline`。
+- 命令：`bridge.py build`；`tools/guarded_live_run.py --guard-root D:/my/MCP_CREO_MechDog --run ".venv/Scripts/python.exe tools/live_tests/test_feat096_curve_near.py --confirm-session-usable --refresh-model-id 3ee71e91c2004bc588f614091b8f6955"`。基线使用相同驱动的 `--baseline`。
 
 ### 最终统一检查
 
@@ -66,7 +66,7 @@ Windows / Python 3.12.10，基线 `3175b996a90fbe7e85b4c3f136ee7d87844072a5`，`
 
 快照 `near` 查询继续保持只读折线，不隐式连接 Creo；新增显式单通道只读作业 `edge_nearest`（公开工具 `creo_measure_edge_nearest`，Python 入口 `generic_bridge.measure_edge_nearest`），用 `ProEdgeXyzdataEval` 采样定位全部局部极小，黄金分割精化并做 Newton 抛光，同时给出 `ProEdgeParamEval` 内核结果作对照；回执每边含 `distance_mm`、`nearest_point_mm`、`parameter`、`method`、`polyline_distance_mm`、`polyline_overestimate_mm`（带符号）、`local_minima[]`、`endpoints[]` 与 `kernel_param_eval{parameter, raw_parameter, distance_mm, point_mm, code}`。可选 `edges` 限定边、`limit`、`samples`（8–512）、`local_minima_limit`、`max_distance_mm`；`edges`/`limit`/`samples`/`local_minima_limit`/`max_distance_mm`/`point` 在 pydantic 强转前拒绝字符串与布尔。新增 `native/edge_nearest.cpp`，`generic.cpp` 分发并列入不需重生成的 kind；`INSPECTION_ONLY_OPERATIONS`、`REGISTERED_OPERATIONS`、`capabilities.families()["edge_nearest"]` 同步；公开工具数 115→116。新增单测 `tests/unit/test_edge_nearest_contract.py` 10 项；受影响 9 个单测文件共 128 项通过；Ruff 通过。
 
-实机（Windows / Creo 10.0.0.0 / release 42，基线 `3175b996`、`dirty=true`、源码指纹 `7789ae8b51b11420`、worker SHA256 `a6529a0f0de3857c`）：`tools/test_feat096_edge_nearest.py --confirm-session-usable` 全部通过。夹具为拱形三次 Bézier（控制点 `[10,20],[30,100],[50,100],[70,20]`，顶点 (40,80)）+ 60×10 矩形，对称拉伸 20（z∈[-10,10]），体积 59999.99 mm³，`saved_file_reloaded_and_verified=true`，12 条边全部计距，两条样条边被识别（`edge_type` 12/19）。报告 `build/feat096_edge_nearest_6b64d0c5.json`：
+实机（Windows / Creo 10.0.0.0 / release 42，基线 `3175b996`、`dirty=true`、源码指纹 `7789ae8b51b11420`、worker SHA256 `a6529a0f0de3857c`）：`tools/live_tests/test_feat096_edge_nearest.py --confirm-session-usable` 全部通过。夹具为拱形三次 Bézier（控制点 `[10,20],[30,100],[50,100],[70,20]`，顶点 (40,80)）+ 60×10 矩形，对称拉伸 20（z∈[-10,10]），体积 59999.99 mm³，`saved_file_reloaded_and_verified=true`，12 条边全部计距，两条样条边被识别（`edge_type` 12/19）。报告 `build/feat096_edge_nearest_6b64d0c5.json`：
 
 - 端点：查询 (80,20,10) → 样条端点 (70,20,10)，距离 10.000000000；`ProEdgeParamEval` 对端点外点返回越界参数 -0.009756，回执报夹取后的 `parameter` 并保留 `raw_parameter`。
 - 弯曲处（采样点之间）：(40.5,110,10) → 30.003264263，`newton_polish`；黄金分割与内核参数一致到 2e-9，折线高估 0.000902 mm。

@@ -162,7 +162,10 @@ class AggregateCompileContractTests(unittest.TestCase):
     def test_guarded_symbols_are_collected_from_the_defining_tu(self):
         symbols = _guarded_symbols((NATIVE / DEFINING_FILE).read_text(encoding="utf-8"))
         self.assertIn("SURFACE_LOFT_TREE_SAMPLE_LIMIT", symbols)
-        self.assertIn("loft_element_json", symbols)
+        # DEV-004 P3: loft_element_json is exported for surface_boundary_fill.cpp
+        # through generic_api.h, so the detector no longer collects it. The
+        # collector still proves it finds the gate-private helpers.
+        self.assertIn("surface_loft_chain", symbols)
 
     def test_no_other_tu_references_a_guarded_symbol_without_the_same_gate(self):
         symbols = _guarded_symbols((NATIVE / DEFINING_FILE).read_text(encoding="utf-8"))

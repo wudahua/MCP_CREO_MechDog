@@ -9,13 +9,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from creo_mechdog import compact_sections, operation_results
+from tools.native_code import read_native
 from tools.test_direct_loft import Probe
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def _native_source(name: str) -> str:
-    return (ROOT / "native" / name).read_text(encoding="utf-8")
+    return read_native(name)
 
 
 def _sample_rib_diagnostics(*, failed_stage: str | None = "rib_regeneration") -> dict:
@@ -62,7 +63,7 @@ def _sample_feature_errors() -> dict:
 class Bug017NativeWiringTests(unittest.TestCase):
     def test_generic_rib_records_per_stage_codes_and_inactive_feature_receipt(self) -> None:
         source = _native_source("surfaces.cpp")
-        start = source.index("static void generic_rib(const J &op)")
+        start = source.index("void generic_rib(const J &op)")
         body = source[start:]
         for marker in (
             '"create_code"',
@@ -86,8 +87,8 @@ class Bug017NativeWiringTests(unittest.TestCase):
 
     def test_std_exception_catch_publishes_top_level_feature_errors(self) -> None:
         generic = _native_source("generic.cpp")
-        start = generic.index("} catch (const std::exception &error) {")
-        end = generic.index("if (!verify_stages.empty())", start)
+        end = generic.index("if (!verify_stages.empty())")
+        start = generic.rindex("} catch (const std::exception &error) {", 0, end)
         body = generic[start:end]
         self.assertIn('report["feature_errors"] = last_feature_error_report;', body)
 

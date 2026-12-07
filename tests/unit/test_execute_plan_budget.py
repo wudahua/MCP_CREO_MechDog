@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 import bridge
 from creo_mechdog import generic_bridge
+from tools.native_code import read_bridge, read_server
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -102,7 +103,7 @@ class WatchdogLifetimeTests(unittest.TestCase):
 
 class WiringTests(unittest.TestCase):
     def test_tool_passes_the_budget_to_submit(self):
-        text = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
+        text = read_server()
         self.assertIn("timeout_seconds: int | None = None", text)
         self.assertIn("timeout_seconds=timeout_seconds", text)
 
@@ -114,7 +115,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("timeout=budget", runner)
         self.assertIn('"timeout_seconds": effective_timeout', runner)
         self.assertIn('"timeout_source": timeout_source', runner)
-        watchdog = (ROOT / "src/creo_mechdog/bridge.py").read_text(encoding="utf-8")
+        watchdog = read_bridge()
         self.assertIn("expected_lifetime_seconds(manifest)", watchdog)
 
     def test_timeout_message_names_the_budget(self):

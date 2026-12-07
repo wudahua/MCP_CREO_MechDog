@@ -1,19 +1,18 @@
-#define NOMINMAX
-#include "geometry.cpp"
+#include "pch.h"
+#include "worker_core.h"
+#include "surface_loft_panel.h"
+#include "panel_protocol.h"
+#include "callback_runtime.h"
 #include "preview.h"
 #include "worker_result_delivery.h"
 
-// generic.cpp and drawing.cpp are textually included below; route the generic,
-// drawing and plate modeling exits through pre-disconnect result publication.
-#define deliver_native_result deliver_worker_result
-
-static std::string utf8(const std::wstring &s) {
+std::string utf8(const std::wstring &s) {
     int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0, nullptr, nullptr);
     std::string r(n, '\0');
     WideCharToMultiByte(CP_UTF8, 0, s.data(), (int)s.size(), &r[0], n, nullptr, nullptr);
     return r;
 }
-static std::wstring wide(const std::string &s) {
+std::wstring wide(const std::string &s) {
     int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), (int)s.size(), nullptr, 0);
     if (!n && !s.empty())
         throw PRO_TK_BAD_INPUTS;
@@ -22,7 +21,7 @@ static std::wstring wide(const std::string &s) {
         MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &r[0], n);
     return r;
 }
-static std::string json_string(const std::wstring &s) {
+std::string json_string(const std::wstring &s) {
     std::string r = "\"";
     for (unsigned char c : utf8(s)) {
         if (c == '"' || c == '\\') {
@@ -37,12 +36,12 @@ static std::string json_string(const std::wstring &s) {
     }
     return r + '"';
 }
-static void path(ProPath dest, const std::wstring &value) {
+void path(ProPath dest, const std::wstring &value) {
     if (value.size() >= PRO_PATH_SIZE)
         throw PRO_TK_BAD_INPUTS;
     wcscpy_s(dest, PRO_PATH_SIZE, value.c_str());
 }
-static ProError connect_creo(ProProcessHandle *process, unsigned int timeout_seconds = 30) {
+ProError connect_creo(ProProcessHandle *process, unsigned int timeout_seconds) {
     char empty[] = "";
     char *selected = nullptr;
     size_t length = 0;
@@ -320,8 +319,6 @@ static std::wstring create_plate() {
     log("ProWindowActivate(win)=%d\n", window_activate_code);
     return saved;
 }
-#include "generic.cpp"
-#include "drawing.cpp"
 int wmain(int argc, wchar_t *argv[]) {
     // H13: a no-Toolkit build identity probe. The digest and every feature flag
     // below are compile-time facts of this executable; nothing is read from the
@@ -374,7 +371,7 @@ int wmain(int argc, wchar_t *argv[]) {
     }
     if (argc == 2 && !wcscmp(argv[1], L"constants")) {
         J result = J::object();
-        for (auto p : tk_constants)
+        for (auto p : mechdog_toolkit_constants())
             result[p.first] = p.second;
         printf("%s\n", result.dump().c_str());
         return 0;
@@ -532,7 +529,7 @@ int wmain(int argc, wchar_t *argv[]) {
          result ? J(nullptr)
                 : J{{"extrude", counts[0]}, {"round", counts[1]}, {"hole", counts[2]}}}};
     log("PHASE=disconnect\n");
-    int delivered = deliver_native_result(job, plate_result, connected, [&]() {
+    int delivered = deliver_worker_result(job, plate_result, connected, [&]() {
         int code = ProEngineerDisconnect(&process, 15);
         log("DISCONNECT=%d\n", code);
         return code;

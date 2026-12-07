@@ -1,3 +1,7 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
 // Part feature lifecycle: delete / suppress / resume with explicit targets.
 //
 // Included by native/generic.cpp after the shared helpers. The Python layer
@@ -140,7 +144,7 @@ static void feature_state_collect_children(int id, const std::map<int, J> &by_id
     }
 }
 
-static J generic_feature_state(const J &op) {
+J generic_feature_state(const J &op) {
     std::string action = op.at("action").get<std::string>();
     if (action != "delete" && action != "suppress" && action != "resume")
         throw std::runtime_error("feature_state action must be delete, suppress or resume");

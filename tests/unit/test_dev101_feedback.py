@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """BUG-187: explicit sketch v_axis and datum plane flip contract (offline).
 
 The reported failure showed a sketch attached to an offset datum plane silently
@@ -81,10 +83,7 @@ class Bug187CanonicalFrameAndWarningContractTests(unittest.TestCase):
         self.assertIn("frame_warning", OPERATION_KEYS)
 
     def test_native_generic_implements_canonical_offset_alignment_and_frame_mismatch_warning(self):
-        from pathlib import Path
-
-        root = Path(__file__).resolve().parents[2]
-        cpp = (root / "native" / "generic.cpp").read_text(encoding="utf-8")
+        cpp = read_native("generic.cpp")
         self.assertIn("canonical_principal_normal", cpp)
         self.assertIn("canonical_frame_aligned", cpp)
         self.assertIn('"frame_warning"', cpp)
@@ -94,7 +93,11 @@ class Bug187CanonicalFrameAndWarningContractTests(unittest.TestCase):
         from pathlib import Path
 
         root = Path(__file__).resolve().parents[2]
-        server_py = (root / "src" / "creo_mechdog" / "server.py").read_text(encoding="utf-8")
+        # DEV-119: the capability snapshot literal moved to server_parts/capabilities.py.
+        server_py = "".join(
+            (root / "src" / "creo_mechdog" / name).read_text(encoding="utf-8")
+            for name in ("server.py", "server_parts/capabilities.py")
+        )
         self.assertIn('"frames_note"', server_py)
         self.assertIn("frame_mismatch", server_py)
         self.assertIn("geometry_tolerance_mm", server_py)

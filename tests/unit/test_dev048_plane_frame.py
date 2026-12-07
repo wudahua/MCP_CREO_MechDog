@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """DEV-048 T04: offline coverage for the Right-plane +/-Z driver and refusals."""
 
 import copy
@@ -68,7 +70,7 @@ class InputPlanTests(unittest.TestCase):
             driver.plan_for(PLANE["id"], PLANE["origin"], driver.U_PARALLEL)
         )
         self.assertEqual(operations[0]["plane"]["u_axis"], [1, 0, 0])
-        source = (driver.ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        source = read_native("generic.cpp")
         message = "parallel to the support plane normal"
         self.assertIn(message, source)
         self.assertIn(message, inspect.getsource(driver.PlaneFrameAcceptance.parallel_case))
@@ -491,7 +493,7 @@ class Bug097SectionLocationTests(unittest.TestCase):
                     )
 
     def test_native_wiring_matches_the_oracle_semantics(self):
-        source = (driver.ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        source = read_native("generic.cpp")
         # The gate, the diagnostics marker and the structured block are wired.
         self.assertIn(
             "const bool use_frame_basis = loc_is_identity && !identity_plausible;", source

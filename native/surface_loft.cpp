@@ -10,16 +10,22 @@
 // this implementation builds the bare skeleton first and completes it from the
 // extracted tree instead of guessing element values.
 //
-// This file is included by generic.cpp after the shared element-tree,
-// selection, quilt and measurement helpers are visible; it defines no entry
-// point of its own beyond generic_surface_loft.
+// DEV-004 P3: this file is its own translation unit. pch.h must be the first
+// include for the /Yu build; the generic helper headers are skipped by the
+// offline header-gate harness, which compiles only the missing-SDK fallback.
+#include "pch.h"
+#if !defined(MECHDOG_SURFACE_LOFT_HEADER_GATE)
+#include "generic_api.h"
+#include "surface_measure.h"
+#include "loft_precheck_sdk.h"
+#endif
+#include <optional>
+
 // 2026-11-12 (0.21.0 feedback P1): Probbl.h is documentation only. Every
 // boundary-blend symbol this file uses is an element id declared in
 // ProElemId.h, so the feature gate is "does this SDK declare the tree" rather
 // than "does this SDK ship the optional documentation header". Creo 10 has no
 // Probbl.h but does declare all five ids, so this route now compiles there.
-#include <optional>
-
 #if defined(__has_include)
 #if __has_include(<ProElemId.h>)
 #include <ProElemId.h>
@@ -91,7 +97,7 @@ static constexpr int SURFACE_LOFT_GUIDE_LIMIT = 8;
 
 // `truncated`, when given, is set once the budget runs out before an element
 // or a sibling list is read, so a cut sample never claims to be the whole tree.
-static J loft_element_json(ProElement element, int depth, int &budget, bool *truncated = nullptr) {
+J loft_element_json(ProElement element, int depth, int &budget, bool *truncated) {
     J record = J::object();
     if (!element)
         return record;
@@ -913,7 +919,7 @@ static std::string surface_loft_slot_label(const J &reference) {
     return "slot";
 }
 
-static void generic_surface_loft(const J &op) {
+void generic_surface_loft(const J &op) {
     const J &sections = op.at("sections");
     // FEAT-065/M1 (2026-11-10): the same PRO_E_BNBLN_1DIR tree that carries two
     // sections carries N — each section is one more chain holder — so the
@@ -1515,7 +1521,7 @@ static void generic_surface_loft(const J &op) {
     remember(op, feature, {{"quilt_id", quilt_id}, {"section_curve_ids", curve_json}});
 }
 #else
-static void generic_surface_loft(const J &op) {
+void generic_surface_loft(const J &op) {
     (void)op;
     throw std::runtime_error(
         "SURFACE_LOFT_SDK_UNAVAILABLE: surface_loft requires the boundary-blend element ids "
@@ -1524,3 +1530,4 @@ static void generic_surface_loft(const J &op) {
         "No feature was created");
 }
 #endif
+// DEV-004 P3: surface_loft.cpp compiles as its own translation unit.

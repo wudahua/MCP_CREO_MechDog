@@ -1,3 +1,10 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "quilt_query.h"
+#include "callback_identity.h"
 // import_geometry.cpp — BUG-124/C1: import one STEP or IGES file into its own
 // new part.
 //
@@ -30,7 +37,7 @@ struct ImportGeometryState {
 static ImportGeometryState import_geometry_state;
 static constexpr size_t IMPORT_MODEL_NAME_LIMIT = 31;
 
-static void import_geometry_reset() {
+void import_geometry_reset() {
     import_geometry_state = ImportGeometryState();
 }
 
@@ -75,7 +82,7 @@ static const char *import_geometry_error_label(ProError code) {
 // The single import operation of a plan, or null when the plan has none. Python
 // refuses a mixed or existing-model submission first; the native side re-checks
 // because it is the authority on what it will create.
-static const J *import_geometry_choice(const J &request) {
+const J *import_geometry_choice(const J &request) {
     if (!request.contains("operations") || !request["operations"].is_array())
         return nullptr;
     const J *chosen = nullptr;
@@ -121,7 +128,7 @@ static ProError import_geometry_feature_cb(ProFeature *feature, ProError status,
 // produced. Throws with the importer's own code in the message on any failure,
 // so a licence refusal reaches the caller as PRO_TK_NO_LICENSE and not as a
 // generic error.
-static ProMdl import_geometry_create(const J &op, const std::wstring &model_name, J &report) {
+ProMdl import_geometry_create(const J &op, const std::wstring &model_name, J &report) {
     import_geometry_state = ImportGeometryState();
     import_geometry_state.attempted = true;
     const std::string file = op.at("file").get<std::string>();
@@ -257,7 +264,7 @@ static ProMdl import_geometry_create(const J &op, const std::wstring &model_name
 // Dispatch: the model and its receipt already exist, so the operation only
 // republishes them. Reaching here without an import means the plan tried to
 // append an import to an existing model, which the importer cannot do.
-static void generic_import_geometry(const J &op) {
+void generic_import_geometry(const J &op) {
     (void)op;
     if (!import_geometry_state.attempted)
         throw std::runtime_error(

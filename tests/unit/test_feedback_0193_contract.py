@@ -15,6 +15,7 @@ from pathlib import Path
 from creo_mechdog import creo_startup
 from creo_mechdog.references import reference_capabilities
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_capabilities
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -77,7 +78,7 @@ class FeatureStateTargetShapeTests(unittest.TestCase):
 
 class QuiltMergeReferenceGuidanceTests(unittest.TestCase):
     def test_capability_limits_name_the_result_quilt_resolution(self):
-        text = (ROOT / "src/creo_mechdog/capabilities.py").read_text(encoding="utf-8")
+        text = read_capabilities()
         flat = " ".join(text.split())
         self.assertIn("resolves to the quilt the native operation measured", flat)
         self.assertIn("keep referencing the original target quilt", flat)

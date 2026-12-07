@@ -106,7 +106,7 @@
 
 `tests/unit/test_blend_callback.py` 和 `tools/test_direct_loft.py` 为现有入口，须随最终方案调整适用断言；完整单元由开发检查覆盖。种子对照可复用 `tools/test_loft_seed.py`、`tools/test_multisection_blend.py`，传入真实 seed-file、feature-id、sections 和 interpolation，不能虚填种子身份。
 
-生命周期实机入口拟新增 `tools/test_callback_lifecycle.py`，负责记录准备/切换阶段和公开查询、升级/回退身份及建模结果，不自动代办 GUI 安全确认；参数在方案选型后定义，当前文件不存在，不能记为已执行。新证据须覆盖“无需重新注册”本身，直接放样旧成功报告不能代替。
+生命周期实机入口拟新增 `tools/live_tests/test_callback_lifecycle.py`，负责记录准备/切换阶段和公开查询、升级/回退身份及建模结果，不自动代办 GUI 安全确认；参数在方案选型后定义，当前文件不存在，不能记为已执行。新证据须覆盖“无需重新注册”本身，直接放样旧成功报告不能代替。
 
 ## WorkBuddy 交接要求
 
@@ -166,7 +166,7 @@
 2. **instruction 按 reason 分三支重组，首行即操作入口**：首次分支嵌入实际 `registry_file` 绝对路径（注册→Start→DLL 确认→config.pro 持久化→readiness=ready 门槛）；已注册未运行分支指向 Auxiliary Applications 启动；无法确认分支保护 unknown 任务。`next_action` 不变。
 3. **指引置前**：README 安装节新增「直接混合（Blend）的一次性回调设置」小节（5 步、`build\blend_callback_protk.dat` 路径示例、config.pro 持久化片段、delay_start 手动 Start、种子放样免回调）；docs/INSTALL.md 段落同步链接；`blend_callback.py` setup 文本与 `creo_callback_status` docstring 同口径。
 
-验证：单测 17 项全过（新增 setup 文本首行/路径/边界句断言）；本机 Creo 12.4 实机（stdio 直连新服务实例）：`creo_callback_status` 返回 `readiness=not_loaded, reason=no_runtime_identity_record`，instruction 首行含实际注册文件路径——正是反馈者所需的一条查询定位入口。`tools/dev_check.py` 通过（指纹 12c6a82f…）、`tools/test_general.py` GENERAL_CORE_SUCCESS=1。详见验证记录。
+验证：单测 17 项全过（新增 setup 文本首行/路径/边界句断言）；本机 Creo 12.4 实机（stdio 直连新服务实例）：`creo_callback_status` 返回 `readiness=not_loaded, reason=no_runtime_identity_record`，instruction 首行含实际注册文件路径——正是反馈者所需的一条查询定位入口。`tools/dev_check.py` 通过（指纹 12c6a82f…）、`tools/live_tests/test_general.py` GENERAL_CORE_SUCCESS=1。详见验证记录。
 
 未完成（保持验收中）：脚本化注册/自动启动待方案（本轮按用户选择不做）；实机加载后 ready 分支、升级/回退/并存生命周期矩阵、WorkBuddy 黑盒、Creo 13 外部环境未测。
 

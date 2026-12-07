@@ -12,4 +12,4 @@
 
 ## 验收
 
-- Creo 10.0.0.0 实机 `tools/test_feedback1203_live.py` 验证三实体单次切除 `[52, 92]`（`V=10000.00 mm³`、`non_target_bodies_unchanged=true`）、实体特征镜像（`V=52000.00 mm³`）与 `quilt_feature` 镜像 + `inspect quilts` ID（`[82, 95]`），均 `saved_file_reloaded_and_verified=true`；全量单测通过；待 WorkBuddy 黑盒与 Creo 9/12.4 验收。
+- Creo 10.0.0.0 实机 `tools/live_tests/test_feedback1203_live.py` 验证三实体单次切除 `[52, 92]`（`V=10000.00 mm³`、`non_target_bodies_unchanged=true`）、实体特征镜像（`V=52000.00 mm³`）与 `quilt_feature` 镜像 + `inspect quilts` ID（`[82, 95]`），均 `saved_file_reloaded_and_verified=true`；全量单测通过；待 WorkBuddy 黑盒与 Creo 9/12.4 验收。

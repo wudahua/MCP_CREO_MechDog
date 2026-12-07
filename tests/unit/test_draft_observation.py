@@ -17,12 +17,13 @@ import unittest
 from pathlib import Path
 
 from creo_mechdog import operation_results
+from tools.native_code import read_native
 
 NATIVE = Path(__file__).resolve().parents[2] / "native"
 
 
 def native_source(name: str) -> str:
-    return (NATIVE / name).read_text(encoding="utf-8")
+    return read_native(name)
 
 
 def draft_record(**overrides) -> dict:
@@ -58,8 +59,8 @@ class NativeDraftContractTests(unittest.TestCase):
 
     def test_failure_carries_element_evidence_and_a_classification(self):
         source = native_source("advanced.cpp")
-        start = source.index("static J generic_draft(")
-        end = source.index("static J generic_sweep(", start)
+        start = source.index("J generic_draft(")
+        end = source.index("J generic_sweep(", start)
         body = source[start:end]
         for token in (
             "draft_failure",
@@ -74,8 +75,8 @@ class NativeDraftContractTests(unittest.TestCase):
 
     def test_failure_note_offers_a_next_action(self):
         source = native_source("advanced.cpp")
-        start = source.index("static J generic_draft(")
-        body = source[start : source.index("static J generic_sweep(", start)]
+        start = source.index("J generic_draft(")
+        body = source[start : source.index("J generic_sweep(", start)]
         self.assertIn("smaller angle", body)
         self.assertIn("creo_inspect_model", body)
 

@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """B2/F11: a zero-material cut publishes reusable geometry evidence.
 
 The native executor owns the measurements. This projection only validates the
@@ -6,7 +8,6 @@ an explicit unavailable state and is never backfilled from the request.
 """
 
 import unittest
-from pathlib import Path
 
 from creo_mechdog import operation_results
 from creo_mechdog.cut_geometry_context import (
@@ -377,9 +378,7 @@ class NativeCutContextContractTests(unittest.TestCase):
 
     @staticmethod
     def native_source():
-        return (Path(__file__).resolve().parents[2] / "native" / "generic.cpp").read_text(
-            encoding="utf-8"
-        )
+        return read_native("generic.cpp")
 
     def test_zero_material_branch_stages_a_structured_context(self):
         source = self.native_source()

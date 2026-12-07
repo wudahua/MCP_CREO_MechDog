@@ -12,20 +12,20 @@ from creo_mechdog import source_provenance
 class MergedProvenanceTests(unittest.TestCase):
     def test_release_drivers_share_complete_and_incomplete_source_semantics(self):
         names = (
-            "test_arc_direction",
-            "test_dev049_profile_replay",
-            "test_dev049_tilted_cut",
-            "test_installation_loft",
-            "test_plan_performance",
-            "test_t05_native",
-            "test_t07_preview",
-            "test_tilted_sketch_lifecycle",
+            "tools.test_arc_direction",
+            "tools.test_dev049_profile_replay",
+            "tools.test_dev049_tilted_cut",
+            "tools.test_installation_loft",
+            "tools.test_plan_performance",
+            "tools.test_t05_native",
+            "tools.test_t07_preview",
+            "tools.live_tests.test_tilted_sketch_lifecycle",
         )
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "server.py").write_text("# distributed source\n", encoding="utf-8")
             for name in names:
-                module = importlib.import_module("tools." + name)
+                module = importlib.import_module(name)
                 collect = getattr(module, "local_provenance", None) or module.provenance
                 with (
                     self.subTest(driver=name),

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tools" / "live_tests"))
 
 import test_tilted_sketch_lifecycle as lifecycle
 
@@ -48,7 +48,11 @@ class TiltedSketchLifecycleTests(unittest.TestCase):
 
     def test_live_gate_refuses_before_creating_report(self):
         result = subprocess.run(
-            [sys.executable, str(ROOT / "tools" / "test_tilted_sketch_lifecycle.py"), "--live"],
+            [
+                sys.executable,
+                str(ROOT / "tools" / "live_tests" / "test_tilted_sketch_lifecycle.py"),
+                "--live",
+            ],
             cwd=ROOT,
             capture_output=True,
             text=True,

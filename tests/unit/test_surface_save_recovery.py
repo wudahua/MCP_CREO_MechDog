@@ -15,6 +15,7 @@ from pathlib import Path
 import bridge
 from creo_mechdog import generic_bridge as general
 from creo_mechdog import operation_results
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native"
@@ -22,7 +23,7 @@ SAMPLE_LIMIT = operation_results.SAMPLE_LIMIT
 
 
 def native_source() -> str:
-    return (NATIVE / "generic.cpp").read_text(encoding="utf-8")
+    return read_native("generic.cpp")
 
 
 def region(source: str, start: str, stop: str) -> str:
@@ -118,7 +119,9 @@ class SaveFailureReceiptTests(unittest.TestCase):
     def test_native_records_the_failed_save_call_before_the_throw(self):
         generic = native_source()
         body = region(
-            generic, "static std::wstring save_managed_checkpoint(", "static J read_inspection_ref("
+            generic,
+            "std::wstring save_managed_checkpoint(",
+            "J read_inspection_ref(const J &ref) {",
         )
         for save_call in ("ProMdlSave(board)", "ProMdlnameBackup(board, target)"):
             with self.subTest(save_call=save_call):
@@ -132,8 +135,8 @@ class SaveFailureReceiptTests(unittest.TestCase):
     def test_checkpoint_reload_requires_absence_and_the_expected_file(self):
         body = region(
             native_source(),
-            "static void reload_managed_checkpoint(",
-            "static J save_failure_report(",
+            "void reload_managed_checkpoint(",
+            "J save_failure_report(",
         )
         self.assertLess(body.index("ProMdlInit("), body.index("CK(ProMdlFiletypeLoad("))
         self.assertIn("found == PRO_TK_E_NOT_FOUND", body)
@@ -141,7 +144,7 @@ class SaveFailureReceiptTests(unittest.TestCase):
 
     def test_native_block_carries_the_fixed_keys_and_stays_bounded(self):
         generic = native_source()
-        body = region(generic, "static J save_failure_report(", "static bool collect_ids(")
+        body = region(generic, "J save_failure_report(", "static bool collect_ids(")
         for expected in (
             '"call", call',
             '"code", code',
@@ -341,7 +344,7 @@ class SuccessfulRollbackTests(unittest.TestCase):
         generic = native_source()
         body = region(
             generic,
-            "static J rollback_difference_report(",
+            "J rollback_difference_report(",
             "static void failed_placement_matrix(",
         )
         self.assertNotIn("rollback_succeeded", body)

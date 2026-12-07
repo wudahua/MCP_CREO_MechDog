@@ -1,18 +1,22 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "quilt_query.h"
 // DEV-078: unavailable four-perimeter two-direction Boundary Blend candidate.
 // Close blend joins last section back to first; it does not fill a perimeter.
 // Probbl.h requires two curves per defined direction and defaults CLOSED=false.
 #include <ProCurve.h>
 #include "surface_boundary_topology.h"
 
-// DEV-082 / H01 minimal fix (0.19.3 feedback): this TU is compiled after
-// surface_loft.cpp, which hides SURFACE_LOFT_TREE_SAMPLE_LIMIT,
-// loft_element_json() and the whole boundary-blend body behind
-// MECHDOG_HAS_BNBLN_TREE. Every helper here that reads the boundary blend tree
-// or uses a boundary-blend element id depends on the same element ids, so the
-// body is gated identically instead of referencing symbols that no longer
-// exist. A fallback definition keeps this file honest if it is ever included
-// without surface_loft.cpp first (the shared element-tree header tracked under
-// DEV-082 H01 is the real single source of truth).
+// DEV-082 / H01 minimal fix (0.19.3 feedback): this TU used to rely on
+// surface_loft.cpp being text-included first. Since DEV-004 P3 that file is its
+// own TU, so the shared tree walker is declared in generic_api.h and this file
+// keeps a local sample budget. Every helper here that reads the boundary blend
+// tree or uses a boundary-blend element id depends on the same element ids, so
+// the body is gated identically instead of referencing symbols that do not
+// exist. A fallback gate keeps this file honest when the ids are absent.
 #ifndef MECHDOG_HAS_BNBLN_TREE
 #if defined(__has_include)
 #if __has_include(<ProElemId.h>)
@@ -32,6 +36,10 @@
 static constexpr double SURFACE_BOUNDARY_FILL_TOLERANCE_MM = 0.01;
 static constexpr double SURFACE_BOUNDARY_FILL_GROUP_TOLERANCE_MM = 0.01;
 static constexpr double SURFACE_BOUNDARY_FILL_GROUP_GAP_SEARCH_MM = 1.0;
+// DEV-004 P3: surface_loft.cpp is its own TU, so its tree-sample budget is not
+// visible here. Keep the same bounded size locally; loft_element_json() itself
+// is shared through generic_api.h.
+static constexpr int SURFACE_BOUNDARY_FILL_TREE_SAMPLE_LIMIT = 160;
 using BoundaryFillCurve = boundary_patch::Curve;
 
 struct BoundaryFillFaces {
@@ -137,14 +145,14 @@ static J boundary_fill_face_count_status(const BoundaryFillFaces &faces,
 }
 
 static J boundary_fill_tree_json(ProElement root) {
-    int budget = SURFACE_LOFT_TREE_SAMPLE_LIMIT;
-    return {{"limit", SURFACE_LOFT_TREE_SAMPLE_LIMIT},
+    int budget = SURFACE_BOUNDARY_FILL_TREE_SAMPLE_LIMIT;
+    return {{"limit", SURFACE_BOUNDARY_FILL_TREE_SAMPLE_LIMIT},
             {"truncated", false},
             {"root", loft_element_json(root, 0, budget)},
-            {"elements_read", SURFACE_LOFT_TREE_SAMPLE_LIMIT - budget}};
+            {"elements_read", SURFACE_BOUNDARY_FILL_TREE_SAMPLE_LIMIT - budget}};
 }
 
-static void generic_surface_boundary_fill(const J &op) {
+void generic_surface_boundary_fill(const J &op) {
     const J &boundary = op.at("boundary");
     if (!boundary.is_array() || boundary.size() != 4)
         throw std::runtime_error("surface_boundary_fill needs exactly 4 ordered perimeter curves");
@@ -389,7 +397,7 @@ static void generic_surface_boundary_fill(const J &op) {
 
 // The operation stays in UNAVAILABLE_OPERATIONS on such a build; this stub
 // only keeps generic.cpp compiling and states why nothing was created.
-static void generic_surface_boundary_fill(const J &op) {
+void generic_surface_boundary_fill(const J &op) {
     (void)op;
     throw std::runtime_error(
         "SURFACE_BOUNDARY_FILL_SDK_UNAVAILABLE: surface_boundary_fill requires the "

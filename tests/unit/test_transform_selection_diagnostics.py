@@ -19,6 +19,7 @@ import unittest
 from pathlib import Path
 
 from creo_mechdog.capabilities import families
+from tools.native_code import read_server
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native"
@@ -62,7 +63,7 @@ class PublicBoundaryWording(unittest.TestCase):
     """The published texts must state the current conclusion, not the old one."""
 
     def setUp(self):
-        self.server = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
+        self.server = read_server()
         self.syntax = (ROOT / "docs" / "REFERENCE_SYNTAX.md").read_text(encoding="utf-8")
         self.compatibility = (ROOT / "docs" / "COMPATIBILITY.md").read_text(encoding="utf-8")
 

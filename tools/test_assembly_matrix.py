@@ -144,7 +144,10 @@ async def run() -> None:
                 "src/creo_mechdog/server.py",
                 "src/creo_mechdog/generic_bridge.py",
                 "src/creo_mechdog/schema.py",
-                "native/advanced.cpp",
+                "native/mirror_draft_sweep.cpp",
+                "native/smt_wall_bend.cpp",
+                "native/smt_flange.cpp",
+                "native/assembly_constraints.cpp",
                 "native/assembly_pose.h",
                 "tools/test_assembly_matrix.py",
             )

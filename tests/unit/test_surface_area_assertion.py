@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 from creo_mechdog.schema import Assertions
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native" / "generic.cpp"
@@ -55,7 +56,7 @@ class SurfaceAreaAssertionSchema(unittest.TestCase):
 
 class NativeSurfaceAreaContract(unittest.TestCase):
     def setUp(self):
-        self.source = NATIVE.read_text(encoding="utf-8", errors="replace")
+        self.source = read_native("generic.cpp")
 
     def test_the_measured_area_walks_every_face_of_the_solid(self):
         self.assertIn("static J measured_surface_area_mm2(const J &state)", self.source)

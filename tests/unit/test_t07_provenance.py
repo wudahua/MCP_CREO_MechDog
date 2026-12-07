@@ -65,33 +65,33 @@ class PreviewProvenanceTests(unittest.TestCase):
         from importlib import import_module
 
         names = (
-            "test_arc_direction",
-            "test_datum_plane_contract",
-            "test_datum_plane_through_points",
-            "test_detail_feature_observation",
-            "test_dev048_plane_frame",
-            "test_dev049_profile_replay",
-            "test_dev049_tilted_cut",
-            "test_draft_regression",
-            "test_endpoint_weld_gate",
-            "test_installation_loft",
-            "test_plan_performance",
-            "test_profile_endpoint_diagnostics",
-            "test_sheetmetal_contract",
-            "test_sheetmetal_flange",
-            "test_sheetmetal_overlap",
-            "test_sheetmetal_relief",
-            "test_sketch_origin_diagnostics",
-            "test_t05_native",
-            "test_t06_native",
-            "test_t07_preview",
-            "test_t08_feature_state",
-            "test_t09_assembly_replay",
-            "test_t12_examples",
-            "test_tilted_sketch_3pt",
-            "test_tilted_sketch_lifecycle",
+            "tools.test_arc_direction",
+            "tools.live_tests.test_datum_plane_contract",
+            "tools.test_datum_plane_through_points",
+            "tools.test_detail_feature_observation",
+            "tools.test_dev048_plane_frame",
+            "tools.test_dev049_profile_replay",
+            "tools.test_dev049_tilted_cut",
+            "tools.live_tests.test_draft_regression",
+            "tools.live_tests.test_endpoint_weld_gate",
+            "tools.test_installation_loft",
+            "tools.test_plan_performance",
+            "tools.test_profile_endpoint_diagnostics",
+            "tools.test_sheetmetal_contract",
+            "tools.test_sheetmetal_flange",
+            "tools.live_tests.test_sheetmetal_overlap",
+            "tools.live_tests.test_sheetmetal_relief",
+            "tools.live_tests.test_sketch_origin_diagnostics",
+            "tools.test_t05_native",
+            "tools.live_tests.test_t06_native",
+            "tools.test_t07_preview",
+            "tools.live_tests.test_t08_feature_state",
+            "tools.live_tests.test_t09_assembly_replay",
+            "tools.live_tests.test_t12_examples",
+            "tools.test_tilted_sketch_3pt",
+            "tools.live_tests.test_tilted_sketch_lifecycle",
         )
-        modules = [import_module("tools." + name) for name in names]
+        modules = [import_module(name) for name in names]
         with (
             patch.object(git_evidence.subprocess, "run", side_effect=FileNotFoundError("git")),
             patch.object(source_provenance.subprocess, "run", side_effect=FileNotFoundError("git")),
@@ -104,7 +104,7 @@ class PreviewProvenanceTests(unittest.TestCase):
                     self.assertTrue(provenance["source_fingerprint"])
                     if "source_sha256" in provenance:
                         self.assertIn(
-                            "tools/" + module.__name__.split(".")[-1] + ".py",
+                            module.__name__.replace(".", "/") + ".py",
                             provenance["source_sha256"],
                         )
 

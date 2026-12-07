@@ -1,3 +1,7 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
 // Native UDF library placement; never opens the interactive placement menu.
 #include <ProUdf.h>
 #include <ProGroup.h>
@@ -75,7 +79,7 @@ static J udf_metadata(ProUdfdata data) {
     }
     return info;
 }
-static void generic_udf(const J &op) {
+void generic_udf(const J &op) {
     UdfData data(op);
     J metadata = udf_metadata(data.value);
     if (op["op"] == "udf_inspect") {

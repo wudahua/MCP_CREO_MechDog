@@ -1,3 +1,7 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "surface_measure.h"
+#include <ProCurve.h>
 // spatial_curve.cpp — FEAT-100: 3D spatial curves from point lists (IBL),
 // two-projection sketches (PRO_CURVE_TYPE_TWO_PROJ), and surface-UV point
 // prototypes.
@@ -151,7 +155,7 @@ static ProFeature create_curve_from_ibl_points(const std::string &label,
     return feat;
 }
 
-static void generic_curve_from_points(const J &op) {
+void generic_curve_from_points(const J &op) {
     const std::string label = op.at("label").get<std::string>();
     const J &raw_pts = op.at("points");
     if (!raw_pts.is_array() || raw_pts.size() < 2)
@@ -222,7 +226,7 @@ static void generic_curve_from_points(const J &op) {
     stage_operation_result(details);
 }
 
-static void generic_curve_two_projections(const J &op) {
+void generic_curve_two_projections(const J &op) {
     const std::string label = op.at("label").get<std::string>();
     const std::string first_sketch = op.at("first_sketch").get<std::string>();
     const std::string second_sketch = op.at("second_sketch").get<std::string>();
@@ -305,7 +309,7 @@ static void generic_curve_two_projections(const J &op) {
     stage_operation_result(details);
 }
 
-static void generic_curve_from_surface_uv(const J &op) {
+void generic_curve_from_surface_uv(const J &op) {
     const std::string label = op.at("label").get<std::string>();
     const J &surf_ref = op.at("surface");
     if (!surf_ref.is_object() || surf_ref.value("kind", "") != "surface" ||

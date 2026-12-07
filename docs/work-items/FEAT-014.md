@@ -27,7 +27,7 @@ H05 当时"Creo 10 未测"的缺口已补：探针件 `d2_sm_union_r1`（作业 
 
 原生在**每个 op 执行前**重新遍历当前 body→surface→contour→edge：`ProEdgeIdGet` 去重、`ProEdgeDataGet`+`ProLinedataGet` 取端点，按 `inspect_length_units` 换算到 mm 后做**无向**端点对比较。恰好一条候选才创建；0 条、多条、模型长度单位不可换算都在创建前拒绝，0 条文案给出扫描的直线边数与 tolerance，多条给出候选 id。因此计划不再依赖提交时的 edge id，同一条物理边在重建后改变 id 仍可按几何选中。
 
-实机 Creo 12.4.0.0（`tools/test_flange_edge_geometry.py --live --confirm-session-usable`，17/17）：
+实机 Creo 12.4.0.0（`tools/live_tests/test_flange_edge_geometry.py --live --confirm-session-usable`，17/17）：
 
 - 185×232×1 首壁（模型 `cbbcd27acf374b9c82534c3764b3aa51`）；`+x`、`-x` 两道非干涉折边都用**任何折边创建前**采集的端点提交，两面墙顶面 232 mm、与贴边 `matches`，均 `saved_file_reloaded_and_verified=true`；
 - 两道折边把 `-y` 顶边从 185 缩短到 177.92 mm，id 由 **85 变为 267**，旧 id 已不在当前边表；随后同一物理边用当前几何端点 + 显式 `miter_cuts{width:1,offset:1}` 建成并保存重载 true；
@@ -321,7 +321,7 @@ T05 可交付可复现/未复现结论与根因证据，但只有四壁原生特
 
 ## 2026-11-06 R09 剩余三项：native_planar 路径、切角定标与后续行为（Creo 12.4.0.0）
 
-驱动 `tools/test_sheetmetal_planar_box.py`（默认离线；`--live --confirm-session-usable` 才连接），报告 `build/sheetmetal_planar_box/20261106T212525_1018e92f/report.json`（`passed=true`、`stopped=null`，sha256 `3fffaf07b9686227cee4e6ef8cd8a1567c084ee57d1f856aed634073a043e607`）；源码 `commit=95b9114`（分支 `codex/DEV-069-feedback-repair`）、`dirty=true`、`source_fingerprint=47739186…`、`worker_sha256=e76a831a…`。全部串行单通道，一次运行内不并发其他 MCP 调用。
+驱动 `tools/live_tests/test_sheetmetal_planar_box.py`（默认离线；`--live --confirm-session-usable` 才连接），报告 `build/sheetmetal_planar_box/20261106T212525_1018e92f/report.json`（`passed=true`、`stopped=null`，sha256 `3fffaf07b9686227cee4e6ef8cd8a1567c084ee57d1f856aed634073a043e607`）；源码 `commit=95b9114`（分支 `codex/DEV-069-feedback-repair`）、`dirty=true`、`source_fingerprint=47739186…`、`worker_sha256=e76a831a…`。全部串行单通道，一次运行内不并发其他 MCP 调用。
 
 **native_planar + resize**：`creo_new_sheetmetal(template=native_planar)` 建 180×230×1（41400 mm³，rev 2）；单独作业 resize 到 185×232×1 得 42920 mm³、`thickness_measured_mm=1.0`、`thickness_loaded_mm=1.0`、`feature_id_unchanged=true`、保存重载 true、revision 3。随后四道折边逐 job 从当前顶边选边，`f_px`/`f_nx`（自由）与 `f_ny`/`f_py`（`miter_cuts{width=1,offset=1}`）全部成功、每墙保存重载 true，终 bbox `185×232.1×80`、体积 `106499.15656`，与 `sheetmetal_wall` 转换首壁路线一致。
 

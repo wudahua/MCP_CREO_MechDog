@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """FEAT-035 increment: the hole receipt must say which depth basis it used.
 
 From 0.10.0 a custom blind hole dimensions ``depth`` to the drill tip
@@ -19,7 +21,7 @@ NATIVE = ROOT / "native"
 
 
 def native_source(name: str) -> str:
-    return (NATIVE / name).read_text(encoding="utf-8")
+    return read_native(name)
 
 
 def hole_record(**overrides) -> dict:
@@ -42,7 +44,7 @@ class NativeHoleContractTests(unittest.TestCase):
     def test_hole_reads_the_scheme_back_from_the_feature_tree(self):
         source = native_source("generic.cpp")
         start = source.index("static J hole_depth_basis_json(")
-        body = source[start : source.index("static J generic_hole(", start)]
+        body = source[start : source.index("J generic_hole(", start)]
         for token in (
             "PRO_E_HLE_DEPTH_DIM_TYPE",
             "ProFeatureElemtreeExtract",
@@ -56,14 +58,14 @@ class NativeHoleContractTests(unittest.TestCase):
     def test_tip_is_only_claimed_for_the_tip_constant(self):
         source = native_source("generic.cpp")
         start = source.index("static J hole_depth_basis_json(")
-        body = source[start : source.index("static J generic_hole(", start)]
+        body = source[start : source.index("J generic_hole(", start)]
         self.assertIn('value == PRO_HLE_DEP_TIP_DIM_SCHEME ? "tip" : "not_tip"', body)
         self.assertNotIn('"shoulder"', body)
 
     def test_unreadable_tree_leaves_the_basis_null(self):
         source = native_source("generic.cpp")
         start = source.index("static J hole_depth_basis_json(")
-        body = source[start : source.index("static J generic_hole(", start)]
+        body = source[start : source.index("J generic_hole(", start)]
         self.assertIn('{"depth_basis", nullptr}', body)
         self.assertIn("if (code != PRO_TK_NO_ERROR)", body)
 

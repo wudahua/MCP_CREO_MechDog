@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """BUG-106: both session dead ends must name the next call, not just the refusal.
 
 The 0.11.0/0.11.1 feedback hit two bare refusals that left manual registry
@@ -14,9 +16,8 @@ to the refusal conditions themselves.
 """
 
 import unittest
-from pathlib import Path
 
-SOURCE = (Path(__file__).resolve().parents[2] / "native/generic.cpp").read_text(encoding="utf-8")
+SOURCE = read_native("generic.cpp")
 
 
 def window(anchor, span=900):

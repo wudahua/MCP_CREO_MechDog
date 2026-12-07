@@ -141,7 +141,7 @@
   同时存在）；缺 `Probbl.h` 时用文档值 11 兜底
   `PRO_E_DTM_SRF_TYPE_BND_BLEND`。见 [DEV-082](work-items/DEV-082.md)。
 - **支持/未验证**：Creo 12.4 上 `bridge.py build` 成功，`surface_loft` 仍报
-  `compiled`，`tools/test_surface_loft_guides.py --live` 全 PASS。Creo 10 的
+  `compiled`，`tools/live_tests/test_surface_loft_guides.py --live` 全 PASS。Creo 10 的
   **运行期**元素树再生、`surface_boundary_fill` 回执与非平面边界仍未经本机
   验证；门禁改动不改变单通道、busy 拒绝与 revision 保护。
 - **b_spline（FEAT-066，随 0.23.0 发布）**：`creo_create_sketch` 新增
@@ -157,8 +157,8 @@
 
 - **支持**：`creo_surface_loft`（计划操作 `surface_loft`）按提交顺序用 **2—32** 个 MCP 自建截面草图建一张边界混合曲面；两截面 `interpolation="straight"` 为直纹，**3 截面以上必须 `smooth`**（内核通过全部截面拟合单张光滑面，`straight` 在提交前拒绝）。可选 `guides` 为 **2—8** 条第二方向（`PRO_E_BNBLN_2DIR`）导线草图；单导线、重复草图、导线与截面复用同一草图在提交前拒绝。导线是否穿过每个截面由内核判定，不穿过则再生失败并回滚。产出单张开放 quilt，不产实体；回执带 `section_count`/`piecewise_ruled`/`guide_count`/`guide_curve_ids`，0.21.1 起这些测量标量不再被 compact 预算裁掉（BUG-118）。
 - **本机实机（Windows x64 / Creo 12.4.0.0，`release_numeric=44`，匹配 SDK，mm，用户当次确认）**：
-  - M1：40/60/40 mm 三截面、间距 20 mm → **2101.2524427513217 mm²**、单张开放 quilt、`section_count=3`、无实体，保存重载后 quilt id 与面积一致；2 mm `thicken` → 4202.507981502071 mm³（与面积 × 2 差 0.003 mm³）；两截面回归 800.0 mm²、`piecewise_ruled=true`。`tools/test_surface_loft_multisection.py --live --confirm-session-usable` 30 项全 PASS。
-  - M2：两截面 + 2 条直导线 800.0 mm²（包围盒 x 止 40.0 mm）；两截面 + 2 条圆弧导线 600.0 mm²（包围盒 x 达 44.24 mm）；3 截面 + 2 条直导线 **1599.9999999999995 mm²**、`section_count=3`、`guide_count=2`，均保存重载 verified；单导线提交前拒绝、无作业。`tools/test_surface_loft_guides.py --live --confirm-session-usable`：0.21.0 离线 10 + 实机 17 项、0.21.1 离线 12 + 实机 22 项全 PASS。证据见 [FEAT-065](work-items/FEAT-065.md) 的 2026-11-11 各节与 0.21.0/0.21.1 发布记录。
+  - M1：40/60/40 mm 三截面、间距 20 mm → **2101.2524427513217 mm²**、单张开放 quilt、`section_count=3`、无实体，保存重载后 quilt id 与面积一致；2 mm `thicken` → 4202.507981502071 mm³（与面积 × 2 差 0.003 mm³）；两截面回归 800.0 mm²、`piecewise_ruled=true`。`tools/live_tests/test_surface_loft_multisection.py --live --confirm-session-usable` 30 项全 PASS。
+  - M2：两截面 + 2 条直导线 800.0 mm²（包围盒 x 止 40.0 mm）；两截面 + 2 条圆弧导线 600.0 mm²（包围盒 x 达 44.24 mm）；3 截面 + 2 条直导线 **1599.9999999999995 mm²**、`section_count=3`、`guide_count=2`，均保存重载 verified；单导线提交前拒绝、无作业。`tools/live_tests/test_surface_loft_guides.py --live --confirm-session-usable`：0.21.0 离线 10 + 实机 17 项、0.21.1 离线 12 + 实机 22 项全 PASS。证据见 [FEAT-065](work-items/FEAT-065.md) 的 2026-11-11 各节与 0.21.0/0.21.1 发布记录。
 - **未测/不支持**：Creo 9/10（本机无 SDK，未编译、未建模；SDK 缺 `Probbl.h` 时该操作不可用，见 [DEV-080](work-items/DEV-080.md) H01）；`PRO_E_BNBLN_ADV_VIA_CRV`、`PRO_E_CTRL_PTS`/`PRO_E_BLEND_TYPE`；任意正交平面截面（如 YZ 截面沿 X 排列）；端点收敛（点作截面）；边界相切/曲率条件与 G1/G2 连续性；闭合曲面；导线草图内含 2 条曲线；扭转或圆弧截面；非 mm；WorkBuddy 黑盒。圆弧导线曲面的形状未在 GUI 或等价可视化中核对，600.0 mm² 与直纹基线 800.0 mm² 的差异无几何解释。FEAT-065 的 M3（已有曲线/边/收敛点作截面）与 M4（边界相切）在开发分支，未发布，不属本节支持范围。
 
 ## 0.22.0 已发布：`surface_loft` 已有几何输入与边界相切（FEAT-065 M3/M4，2026-11-11）
@@ -208,7 +208,7 @@
 
 - **支持**：`creo_sheetmetal_flange` 的 `edge` 增加 `{"kind":"edge_geometry","endpoints_mm":[[x,y,z],[x,y,z]],"tolerance_mm":1e-6}`，用当前模型坐标毫米的两端点点名一条直线边；`{"kind":"edge","id":N}` 保持不变。`tolerance_mm` 可省略（默认 `1e-6`，范围 `1e-9..1000`），对象只接受这两个键。
 - **判定**：原生在**每个 op 执行前**重查当前几何，遍历 body→surface→contour→edge，按模型长度单位换算后做无向端点对比较；恰好一条候选才创建。0 条时文案给出扫描的直线边数与 tolerance，多条时给出候选 id；两者与单位不可换算、非有限坐标、退化端点一样在创建前拒绝。
-- **本机实机（Creo 12.4.0.0）**：185×232×1 首壁的 `+x`/`-x` 两道非干涉折边使用任何折边创建前采集的端点，两墙保存重载 true；`-y` 顶边被两道折边缩短后 id 由 85 变 267（旧 id 不在边表），几何端点选择仍命中并配合显式 `miter_cuts` 建成；不存在的几何被拒且 revision/体积不变。`tools/test_flange_edge_geometry.py --live --confirm-session-usable` 17/17（`build/flange_edge_geometry/20261106T235931_f44fd733/report.json`）。
+- **本机实机（Creo 12.4.0.0）**：185×232×1 首壁的 `+x`/`-x` 两道非干涉折边使用任何折边创建前采集的端点，两墙保存重载 true；`-y` 顶边被两道折边缩短后 id 由 85 变 267（旧 id 不在边表），几何端点选择仍命中并配合显式 `miter_cuts` 建成；不存在的几何被拒且 revision/体积不变。`tools/live_tests/test_flange_edge_geometry.py --live --confirm-session-usable` 17/17（`build/flange_edge_geometry/20261106T235931_f44fd733/report.json`）。
 - **边界/未验证**：只有直线边；Creo 9/10、多候选与未知长度单位的实机拒绝、非轴对齐/斜置边的端点匹配、跨计划重放与真实重启后的 id 重排、WorkBuddy 均未验证。几何选边不改变 `adjacent_bend_ends` 与 miter 的几何门槛。
 
 ## 0.13.0 的曲面链能力与边界（FEAT-039，开发分支候选）
@@ -403,7 +403,7 @@ Creo 10 实机反馈（10.0.0.0 / release_numeric=42 / Python 3.13 / connected=t
 
 ## 2026-10-18：0.3.7 Creo 13 反馈问题 1 复现定性（BUG-067）
 
-0.3.7 / Creo 13.4.1.0（自报，release_numeric=45）反馈报告 `creo_revolve` 恒返回 `ProFeatureWithoptionsCreate=-1` 并推测 Creo 13 元素树不兼容。本机 Creo 12.4 / 匹配 SDK 经同一公开 MCP 接口复放（证据）：两例报告输入均为**非法跨轴旋转截面**（闭合区域与直径实体跨越竖直旋转轴），在 12.4 同码复现失败且回滚正常；合法画法（轴与直径边界重合）得精确球体、参数可编辑、保存重载通过。**结论：失败由输入几何非法导致，与 Creo 版本无关，不成立"Creo 13 旋转元素树不兼容"**。同轮修复"拒绝但不解释"：旋转/拉伸创建失败现返回跨轴/中心线/闭合提示与草图标签（元素级错误如有可能时附上），拒绝、回滚与 revision 保护不变；`tools/dev_check.py` 与 `tools/test_general.py` 回归通过。**Creo 13 维持"尚未承诺、未验收"**：该环境合法画法复测待外部条件具备后执行，本节不据本机结果改变支持矩阵，也不外推该环境其他工具已通过。
+0.3.7 / Creo 13.4.1.0（自报，release_numeric=45）反馈报告 `creo_revolve` 恒返回 `ProFeatureWithoptionsCreate=-1` 并推测 Creo 13 元素树不兼容。本机 Creo 12.4 / 匹配 SDK 经同一公开 MCP 接口复放（证据）：两例报告输入均为**非法跨轴旋转截面**（闭合区域与直径实体跨越竖直旋转轴），在 12.4 同码复现失败且回滚正常；合法画法（轴与直径边界重合）得精确球体、参数可编辑、保存重载通过。**结论：失败由输入几何非法导致，与 Creo 版本无关，不成立"Creo 13 旋转元素树不兼容"**。同轮修复"拒绝但不解释"：旋转/拉伸创建失败现返回跨轴/中心线/闭合提示与草图标签（元素级错误如有可能时附上），拒绝、回滚与 revision 保护不变；`tools/dev_check.py` 与 `tools/live_tests/test_general.py` 回归通过。**Creo 13 维持"尚未承诺、未验收"**：该环境合法画法复测待外部条件具备后执行，本节不据本机结果改变支持矩阵，也不外推该环境其他工具已通过。
 
 ## 2026-10-18：纳管第二阶段开发分支
 

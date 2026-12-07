@@ -17,6 +17,7 @@ from creo_mechdog.model_queries import (
     inspection_summary,
     serialized_size,
 )
+from tools.native_code import read_native
 
 NATIVE = Path(__file__).resolve().parents[2] / "native"
 
@@ -28,7 +29,7 @@ NO_GEOMETRY = 3
 
 
 def native_source(name: str) -> str:
-    return (NATIVE / name).read_text(encoding="utf-8")
+    return read_native(name)
 
 
 def region(source: str, start: str, stop: str) -> str:
@@ -189,7 +190,9 @@ class NativeBodyInventory(unittest.TestCase):
                 self.assertIn(token, self.block)
 
     def test_the_state_names_cover_the_declared_enum(self):
-        helper = region(self.source, "static const char *body_state_name", "static J inspection(")
+        helper = region(
+            self.source, "static const char *body_state_name", "J inspection(bool require_healthy)"
+        )
         for token in (
             "PRO_BODY_STATE_ACTIVE",
             "PRO_BODY_STATE_NO_GEOMETRY",

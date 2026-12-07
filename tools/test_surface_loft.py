@@ -195,7 +195,7 @@ def case_offline(creation_route: str | None = None) -> dict:
     server = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
     check("server_tool_registered", "async def creo_surface_loft(" in server)
     native = (ROOT / "native" / "surface_loft.cpp").read_text(encoding="utf-8")
-    check("native_entry_point", "static void generic_surface_loft(const J &op)" in native)
+    check("native_entry_point", "void generic_surface_loft(const J &op)" in native)
     return {
         "mode": "offline",
         "passed": all(item["ok"] for item in checks),

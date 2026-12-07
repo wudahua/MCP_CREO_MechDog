@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """S01 quilt query contract tests (FEAT-055 / FEAT-039).
 
 Offline only: the Python side is exercised against synthetic snapshots, and
@@ -154,12 +156,12 @@ class QuiltNativeContractTests(unittest.TestCase):
             "QUILT_CANDIDATE_SAMPLE_LIMIT",
         ):
             self.assertIn(marker, text)
-        generic = GENERIC.read_text(encoding="utf-8")
+        generic = read_native("generic.cpp")
         self.assertIn('#include "quilt_query.h"', generic)
         self.assertIn("collect_model_quilts((ProSolid)board", generic)
 
     def test_quilt_and_surface_ids_never_share_a_resolver_path(self):
-        text = GENERIC.read_text(encoding="utf-8")
+        text = read_native("generic.cpp")
         self.assertIn('kind == "quilt"', text)
         self.assertIn("return resolve_quilt_reference(r", text)
         # The old one-liner that selected any id as PRO_QUILT is gone; the

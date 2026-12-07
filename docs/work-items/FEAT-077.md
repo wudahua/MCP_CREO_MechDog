@@ -17,6 +17,6 @@
 ## 验收证据（2026-11-23）
 
 - 环境：Windows x64 / Python 3.12.10 / Creo 10.0.0.0（`release_numeric=42`），执行器 `build/creo_worker.exe` SHA256 `e1f4a3782146cb969264ded0a32185760dd2e0173dd36d3417e57c785257b321`。
-- 实机 `tools/test_feedback0360_recovery_preview_edges.py --live --confirm-session-usable`（`F077_part_preview_hides_datums`，报告 SHA256 `cd0e12d248374ac68dc409784b375ed677d85fb254709b6ee548695ba1a0c083`）：构建预览（`3c7057e2…`）与 JPEG 导出（`db72f87e…`）均回报 `model_type="part"`、`applicable=true`、`attempted=true`、`hide_status="hidden"`、`restore_status="restored"`、`config_file_written=false`，四项基准选项 `get_code=0`/`hide_code=0`/`restore_code=0`、`previous_value="YES"`，JPEG 文件生成并校验通过。
+- 实机 `tools/live_tests/test_feedback0360_recovery_preview_edges.py --live --confirm-session-usable`（`F077_part_preview_hides_datums`，报告 SHA256 `cd0e12d248374ac68dc409784b375ed677d85fb254709b6ee548695ba1a0c083`）：构建预览（`3c7057e2…`）与 JPEG 导出（`db72f87e…`）均回报 `model_type="part"`、`applicable=true`、`attempted=true`、`hide_status="hidden"`、`restore_status="restored"`、`config_file_written=false`，四项基准选项 `get_code=0`/`hide_code=0`/`restore_code=0`、`previous_value="YES"`，JPEG 文件生成并校验通过。
 - 单元测试：`test_t07_preview.py`、`test_update_check.py`、`test_feedback0190_update_guidance.py` 与 `tools/test_update_check.py --network-failure` 全部通过。
 - 未验范围：Creo 9/12 实机与 WorkBuddy 黑盒。

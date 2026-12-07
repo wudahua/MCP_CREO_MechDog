@@ -1,3 +1,10 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "quilt_query.h"
+#include "axis_geometry.h"
 // project_curve.cpp — FEAT-039/S04: project one curve onto one quilt.
 //
 // Route evidence (live, 2026-11-04): the local SDK documents no parent-child
@@ -208,7 +215,7 @@ static ProFeature project_intersect_curve(const J &op, const J &swept_faces, Pro
     return curve;
 }
 
-static void generic_project_curve(const J &op) {
+void generic_project_curve(const J &op) {
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
 

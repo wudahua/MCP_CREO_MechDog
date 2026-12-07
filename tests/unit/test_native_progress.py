@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """B3/F06: compact per-operation progress from the native log.
 
 F06 reported 20-op plans taking minutes with almost no readable stage output.
@@ -167,14 +169,12 @@ class NativeProgressSourceContract(unittest.TestCase):
 
     @staticmethod
     def native_source():
-        return (Path(__file__).resolve().parents[2] / "native" / "generic.cpp").read_text(
-            encoding="utf-8"
-        )
+        return read_native("generic.cpp")
 
     def test_progress_emitter_publishes_index_total_and_timings(self):
         source = self.native_source()
-        start = source.index("static void generic_progress(")
-        end = source.index("static V vec(", start)
+        start = source.index("void generic_progress(")
+        end = source.index("V vec(", start)
         body = source[start:end]
         self.assertIn("PROGRESS index=%d total=%d", body)
         self.assertIn("state=%s", body)

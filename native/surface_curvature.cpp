@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "quilt_query.h"
+#include "surface_measure.h"
 // surface_curvature.cpp — DEV-074/H08: numerical curvature and G1 analysis for
 // the member faces of one quilt.
 //
@@ -86,17 +92,9 @@ static CurvatureMembers curvature_members(ProQuilt quilt) {
 
 // The kernel's own UV extents of the underlying surface geometry. A missing or
 // degenerate range is a failure with a reason, never a guessed 0..1 box.
-struct CurvatureUvRange {
-    bool available = false;
-    ProError query_code = PRO_TK_NO_ERROR;
-    const char *reason = nullptr;
-    double u_min = 0.0;
-    double u_max = 0.0;
-    double v_min = 0.0;
-    double v_max = 0.0;
-};
+// CurvatureUvRange is declared in generic_api.h (shared with surface_quality.cpp).
 
-static CurvatureUvRange curvature_uv_range(ProSurface surface) {
+CurvatureUvRange curvature_uv_range(ProSurface surface) {
     CurvatureUvRange range;
     ProGeomitemdata *data = nullptr;
     range.query_code = ProSurfaceDataGet(surface, &data);
@@ -586,7 +584,7 @@ static J surface_curvature_receipt(ProSolid solid, int quilt_id, const Curvature
             {"g1_points", g1_points}};
 }
 
-static void generic_surface_curvature(const J &op) {
+void generic_surface_curvature(const J &op) {
     const J &faces = op.at("faces");
     if (!faces.is_array() || faces.empty() || faces.size() > 2)
         throw std::runtime_error("surface_curvature requires one or two member faces as "

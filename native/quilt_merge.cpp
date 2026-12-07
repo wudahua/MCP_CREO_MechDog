@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "quilt_query.h"
 // quilt_merge.cpp — FEAT-039/S03 join of two quilts, plus the FEAT-102 step 3b
 // intersect mode that names each quilt's kept part with a reference point.
 //
@@ -351,7 +357,7 @@ static void generic_quilt_merge_intersect(const J &op) {
         "the two quilts so they share a boundary and then JOIN them");
 }
 
-static void generic_quilt_merge(const J &op) {
+void generic_quilt_merge(const J &op) {
     if (op.value("mode", "join") == "intersect") {
         generic_quilt_merge_intersect(op);
         return;

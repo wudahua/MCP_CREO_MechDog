@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 PLATE_VOLUME = 50.0 * 50.0 * 10.0
@@ -679,8 +680,8 @@ class NativeCountersinkTest(unittest.TestCase):
         self.assertIn("saved_file_reloaded_and_verified is not true", problems)
 
     def test_native_tree_is_one_hole_and_old_branch_remains(self):
-        source = (ROOT / "native/generic.cpp").read_text(encoding="utf-8")
-        start = source.index("static J generic_hole(")
+        source = read_native("generic.cpp")
+        start = source.index("J generic_hole(")
         end = source.index("static J ", start + 1)
         body = source[start:end]
         self.assertEqual(body.count("PRO_FEAT_HOLE"), 1)
@@ -707,8 +708,8 @@ class NativeCountersinkTest(unittest.TestCase):
         one. The plain straight-hole branch has no drill point and must
         keep its own element tree untouched.
         """
-        source = (ROOT / "native/generic.cpp").read_text(encoding="utf-8")
-        start = source.index("static J generic_hole(")
+        source = read_native("generic.cpp")
+        start = source.index("J generic_hole(")
         end = source.index("static J ", start + 1)
         body = source[start:end]
         custom_start = body.index("if (custom) {")

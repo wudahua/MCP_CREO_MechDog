@@ -25,7 +25,7 @@ P11 试建后两个健康、有实体的版本都出现在默认模型列表，�
 
 **离线验收。** [test_feat122_model_archive.py](../../tests/unit/test_feat122_model_archive.py) 9 项：默认隐藏/显式列出/恢复；幂等；过期 revision；活跃作业与恢复保护；未验证文件与状态；旧记录缺字段可见；可见性变化使旧游标失效；新引用拒绝而已绑定标签放行。`tools/dev_check.py` 通过（`success=true`，`unit_tests=passed`，lint 0 / unformatted 0，726 Python / 79 C++）。
 
-**实机验收（Creo 10.0.0.0，0.59.0 源码加本分支）。** 驱动 [test_feat122_archive_live.py](../../tools/test_feat122_archive_live.py)，报告 `build/feat122_archive_live/20261206T010049_0eb8e3d3/report.json`，实测 `dirty=true`，源码提交 `7781e04d`，交付提交 `388d56e8`，worker SHA256 `b0f689f566a2645717320965ce6d102cdb4affd28179e454cf2be08b75ff0806`，Windows AMD64 + Python 3.12.10。
+**实机验收（Creo 10.0.0.0，0.59.0 源码加本分支）。** 驱动 [test_feat122_archive_live.py](../../tools/live_tests/test_feat122_archive_live.py)，报告 `build/feat122_archive_live/20261206T010049_0eb8e3d3/report.json`，实测 `dirty=true`，源码提交 `7781e04d`，交付提交 `388d56e8`，worker SHA256 `b0f689f566a2645717320965ce6d102cdb4affd28179e454cf2be08b75ff0806`，Windows AMD64 + Python 3.12.10。
 
 - 两个近似名称的已保存件：旧件 `d1f14032…`（`feat122_old_0a1181`，revision 1）、采用件 `7ce31991…`；默认列表只含采用件，`status="archived"` 只返回旧件，`include_archived=true` 混排。
 - 归档前装配 `b2c132d8…` 已引用旧件：实例 `legacy_inst` 为 feature ID 40、源 ID `d1f14032…`、源 revision 1、`transform_source=component_to_assembly`、平移 `(25,0,0)`。归档后保存重载装配（作业 `cfb92a98…`，`saved_file_reloaded_and_verified=true`，revision 2），该实例的源 ID、特征 ID、源 revision 与 4×4 变换逐项不变。

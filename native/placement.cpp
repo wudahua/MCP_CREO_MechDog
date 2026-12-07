@@ -1,3 +1,8 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include <ProDtmPnt.h>
 // Generic native groups, axis patterns, and rigid geometry placement.
 #include <ProGroup.h>
 #include <ProMove.h>
@@ -23,7 +28,7 @@ static std::map<int, int> top_feature_order() {
     return result;
 }
 
-static void generic_reorder(const J &op) {
+void generic_reorder(const J &op) {
     bool before = op.contains("before");
     int anchor = feature_id(before ? op["before"] : op["after"]);
     ProFeature other = feature(anchor);
@@ -87,7 +92,7 @@ static void generic_reorder(const J &op) {
     stage_operation_result({{"op", op["op"]}, {"reordered", true}});
 }
 
-static void generic_group(const J &op) {
+void generic_group(const J &op) {
     std::set<int> requested;
     J state = inspection();
     for (auto item : op["features"]) {
@@ -132,7 +137,7 @@ static void generic_group(const J &op) {
     remember(op, leader, {{"member_ids", members}});
 }
 
-static void generic_axis_pattern(const J &op) {
+void generic_axis_pattern(const J &op) {
     ProFeature leader = feature(op["leader"]);
     ProFeattype leader_type;
     CK(ProFeatureTypeGet(&leader, &leader_type));
@@ -219,7 +224,7 @@ static ProFeature axis_on_csys(const J &coordinate_system, int axis, const std::
 // 225) and the geometry_move backend sent the raw value, which made two
 // equivalent requests hit different kernel paths. Both now share one interval,
 // (-180, 180], matching the published schema bound.
-static double normalized_rotation_deg(double value) {
+double normalized_rotation_deg(double value) {
     double angle = std::fmod(value, 360.0);
     if (angle <= -180.0)
         angle += 360.0;
@@ -247,7 +252,7 @@ static void flex_transform_values(ProElement root, const J &translation, const J
 // BUG-111 T2: bounded selection evidence for transform failures. The flex_move
 // path copies the whole current body, so a failure report must show how much
 // geometry the copy actually took. Counts only, never a per-face list.
-static J transform_selection = nullptr;
+J transform_selection = nullptr;
 
 // BUG-111 T5: the model counts live in the inspection arrays themselves
 // (`features` / `surfaces` / `bodies`), plus `body_counts` for the body
@@ -270,7 +275,7 @@ static int inspection_body_active(const J &state) {
     return counts["active"].get<int>();
 }
 
-static void generic_transform(const J &op) {
+void generic_transform(const J &op) {
     transform_selection = nullptr;
     bool body = op["references"][0]["kind"] == "body";
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
@@ -421,7 +426,7 @@ static ProElement indexed_element(ProElement root,
     return result;
 }
 
-static void generic_transform_update(const J &op) {
+void generic_transform_update(const J &op) {
     std::string label = op["feature"];
     if (!aliases.contains(label) || aliases[label].value("op", "") != "geometry_transform")
         throw std::runtime_error("Feature is not an MCP geometry transformation");

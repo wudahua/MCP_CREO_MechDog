@@ -1,3 +1,7 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
 // DEV-089 T1: geometric anchor selectors resolved against the current model.
 //
 // Included by generic.cpp after inspection() and the vector helpers, so this
@@ -10,13 +14,7 @@
 // scale. An unknown scale refuses the selector instead of assuming millimetres
 // (BUG-080).
 
-struct GeometrySelectorOutcome {
-    bool matched = false;
-    int id = -1;
-    std::string target;
-    J diagnostic = J::object();
-    std::string error;
-};
+// GeometrySelectorOutcome is declared in generic_api.h (shared with generic.cpp).
 
 static double selector_component_error(const V &actual, const V &expected) {
     return std::max(std::max(fabs(actual[0] - expected[0]), fabs(actual[1] - expected[1])),
@@ -81,7 +79,7 @@ static std::string selector_id_list(const std::vector<int> &ids) {
     return text;
 }
 
-static std::string selector_surface_type_name(int type) {
+std::string selector_surface_type_name(int type) {
     if (type == PRO_SRF_PLANE)
         return "plane";
     if (type == PRO_SRF_CYL)
@@ -1271,7 +1269,7 @@ static J occurrence_vector_to_model(const J &item, const ProMatrix &position) {
     return result;
 }
 
-static J selector_to_component_model(const J &selector, const ProMatrix &position) {
+J selector_to_component_model(const J &selector, const ProMatrix &position) {
     J mapped = selector;
     for (const char *key : {"endpoints_mm", "points_mm"}) {
         if (!selector.contains(key))
@@ -1290,7 +1288,7 @@ static J selector_to_component_model(const J &selector, const ProMatrix &positio
     return mapped;
 }
 
-static J model_point_to_assembly(const J &item, const ProMatrix &position) {
+J model_point_to_assembly(const J &item, const ProMatrix &position) {
     const double local[3] = {item.at(0).get<double>(), item.at(1).get<double>(),
                              item.at(2).get<double>()};
     J result = J::array();
@@ -1300,7 +1298,7 @@ static J model_point_to_assembly(const J &item, const ProMatrix &position) {
     return result;
 }
 
-static J model_vector_to_assembly(const J &item, const ProMatrix &position) {
+J model_vector_to_assembly(const J &item, const ProMatrix &position) {
     const double local[3] = {item.at(0).get<double>(), item.at(1).get<double>(),
                              item.at(2).get<double>()};
     double world[3] = {0, 0, 0};
@@ -1314,8 +1312,8 @@ static J model_vector_to_assembly(const J &item, const ProMatrix &position) {
     return J::array({world[0] / length, world[1] / length, world[2] / length});
 }
 
-static GeometrySelectorOutcome match_geometry_selector(const J &selector, const J &state,
-                                                       double mm_scale) {
+GeometrySelectorOutcome match_geometry_selector(const J &selector, const J &state,
+                                                double mm_scale) {
     const std::string target = selector.at("target").get<std::string>();
     const double tolerance = selector.at("tolerance_mm").get<double>();
     if (target == "edge")
@@ -1328,8 +1326,8 @@ static GeometrySelectorOutcome match_geometry_selector(const J &selector, const 
 }
 
 // FEAT-125 (MCP-4): expand a batch geometric edge_filter into matching edge IDs.
-static std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double mm_scale,
-                                               J &diag_out) {
+std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double mm_scale,
+                                        J &diag_out) {
     const double tol_mm = filter.value("tolerance_mm", 0.05);
     const std::string curve_type = filter.value("curve_type", "any");
     std::vector<double> wanted_radii;

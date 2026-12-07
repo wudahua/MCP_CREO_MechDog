@@ -37,7 +37,7 @@
 - `server.py`：`creo_chamfer` 与计划共用契约（`distance`/`size` 等距，`chamfer_type`/`angle_deg`/`angle_reference`，`distance_1`/`distance_2`/`reference_surface`）。
 - `native/generic.cpp`：`d1_d2` 写 `PRO_CHM_D1_X_D2`，LEG1=`distance_1`、LEG2=`distance_2`、第二腿类型 `PRO_ROUND_RADIUS_TYPE_VALUE`，并写显式 `PRO_E_RNDCH_REFERENCE_SURFACE`；回执给出 `chamfer_type`/两个距离。
 - 离线：新增 `tests/unit/test_feat071_chamfer_d1_d2.py`；46 项聚焦/回归通过，Ruff 与格式检查通过；全量 4286 项通过。
-- **实机**（`tools/test_chamfer_angle.py --live`，50×30×10 块、顶边、`reference_surface`=顶面）：
+- **实机**（`tools/live_tests/test_chamfer_angle.py --live`，50×30×10 块、顶边、`reference_surface`=顶面）：
   - `d1=2,d2=5` → 前侧面腿 2.0 mm、顶面腿 5.0 mm，去除体积 250 mm³，保存重载 true（作业 `186b2b1a…`）；
   - `d1=5,d2=2` → 前侧面 5.0 mm、顶面 2.0 mm，去除体积 250 mm³，保存重载 true（作业 `3948c49d…`）；
   - 结论：**D1 落在未在 `reference_surface` 指定的相邻面，D2 落在 `reference_surface` 指定的面**；距离+角度两例回归仍通过。

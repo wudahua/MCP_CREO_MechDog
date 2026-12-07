@@ -13,4 +13,4 @@
 
 ## 验收
 
-- Creo 10.0.0.0 实机 `tools/test_feedback1203_live.py` 验证 H 形 3 矩形自动并集拉伸（`V=48000.00 mm³`）与对称带拔模自动拆分（`V=46556.37 mm³`），均 `saved_file_reloaded_and_verified=true`；全量单测通过；待 WorkBuddy 黑盒与 Creo 9/12.4 验收。
+- Creo 10.0.0.0 实机 `tools/live_tests/test_feedback1203_live.py` 验证 H 形 3 矩形自动并集拉伸（`V=48000.00 mm³`）与对称带拔模自动拆分（`V=46556.37 mm³`），均 `saved_file_reloaded_and_verified=true`；全量单测通过；待 WorkBuddy 黑盒与 Creo 9/12.4 验收。

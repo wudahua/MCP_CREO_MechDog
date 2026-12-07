@@ -19,7 +19,7 @@
 4. **包络自洽与三口径对照**：`envelope_consistency` 比较已发布包络与组件盒并集（`state`/`max_delta_mm`/`basis="union_of_component_boxes"`）；`native_outline_mm` 发布内核 `ProSolidOutlineCompute` 的再生轮廓（排除基准/曲线，按长度单位换算到 mm），`outline_vs_tessellation` 给出它与 tessellated 包络的 `state`/`max_delta_mm`/`tolerance_mm=0.05`，形成原生轮廓、逐轴极值与 tessellation 三口径。
 5. **Python 投影**：`model_queries.inspection_summary` 在摘要中发布 `component_bounds` 与 `component_cylindrical_axes` 的计数/`items_hint`（不带逐实例明细）、`bounding_box_extremes`、`envelope_consistency`、`native_outline_mm` 与 `outline_vs_tessellation`；零件不发布装配审计字段。
 
-回归用例：`tests/unit/test_feat120_component_bounds.py`（3 项）；实机验收：`tools/test_feat120_component_bounds.py`（三实例装配）与 `tools/test_feat120_assembly_axes.py`（带孔装配）。
+回归用例：`tests/unit/test_feat120_component_bounds.py`（3 项）；实机验收：`tools/live_tests/test_feat120_component_bounds.py`（三实例装配）与 `tools/live_tests/test_feat120_assembly_axes.py`（带孔装配）。
 
 ### 实机证据
 

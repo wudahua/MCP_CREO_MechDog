@@ -1,8 +1,12 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
 // Ordinary Blend reuse with a matching number of external sketch sections.
 // This does not create Blend element trees or add sections to a smaller seed.
 // The caller supplies a saved native seed; only the new owned copy is modified.
 #include <ProCurve.h>
-static ProMdl load_isolated_loft_seed(const std::wstring &filename, J &observation) {
+ProMdl load_isolated_loft_seed(const std::wstring &filename, J &observation) {
     observation = {{"status", "not_attempted"}};
     std::filesystem::path source(filename);
     ProPath previous, directory;
@@ -93,7 +97,7 @@ static ProSelection blend_profile_selection(int feature_id, ProType type) {
     return selected;
 }
 
-static void suppress_seed_for_profiles(int feature_id, bool suppress) {
+void suppress_seed_for_profiles(int feature_id, bool suppress) {
     // Prevent automatic dimensions from referencing coincident seed solid edges.
     // Only the isolated, new owned copy is affected; the original seed is intact.
     int *ids = nullptr;
@@ -118,7 +122,7 @@ static void suppress_seed_for_profiles(int feature_id, bool suppress) {
     temporarily_suppressed_loft = suppress ? feature_id : -1;
 }
 
-static J validate_loft_seed(const J &binding) {
+J validate_loft_seed(const J &binding) {
     ProFeature blend;
     CK(ProFeatureInit((ProSolid)board, binding.at("feature_id"), &blend));
     ProFeattype type;
@@ -222,7 +226,7 @@ static J validate_loft_seed(const J &binding) {
     return profiles;
 }
 
-static J bind_loft_seed(const J &binding, const J &original_profiles) {
+J bind_loft_seed(const J &binding, const J &original_profiles) {
     int section_count = (int)original_profiles.size();
     if (section_count != (int)binding.at("sections").size())
         throw std::runtime_error("Blend section mapping size changed");

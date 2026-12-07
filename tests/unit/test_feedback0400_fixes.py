@@ -17,6 +17,7 @@ from creo_mechdog.sketch_region_split import (
     split_intersecting_entities,
 )
 from creo_mechdog.sketch_regions import adapt_region_extrudes
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -242,7 +243,7 @@ class Bug181SketchRegionSplitTests(unittest.TestCase):
 class Bug182SelectorDiagnosticsSourceTests(unittest.TestCase):
     def test_native_selector_emits_suggested_reference_and_assembly_frame(self):
         sel_src = (ROOT / "native/geometry_selectors.cpp").read_text(encoding="utf-8")
-        gen_src = (ROOT / "native/generic.cpp").read_text(encoding="utf-8")
+        gen_src = read_native("generic.cpp")
         self.assertIn('"suggested_reference"', sel_src)
         self.assertIn("Closest candidate: {kind:'surface',id:", sel_src)
         self.assertIn('"nearest_coordinate_space"', gen_src)

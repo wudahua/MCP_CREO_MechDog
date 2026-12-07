@@ -24,6 +24,6 @@
 
 ## 本次验证
 
-工作树内 `PYTHONPATH=E:\Projects\MCP_CREO_MechDog_q01;E:\Projects\MCP_CREO_MechDog_q01\src`，解释器 `E:\Projects\MCP_CREO_MechDog\.venv\Scripts\python.exe`。六个专项模块合计 125 tests，OK；默认离线驱动 `tools/test_sketch_origin_diagnostics.py`、`tools/test_sheetmetal_contract.py`、`tools/test_flange_direction.py`、`tools/test_t07_preview.py` 均 exit 0。前两份报告的源码指纹均为 `1389a855fd42e3cf9d80173daa21da94057d24815cd5d0ca47a79c0d22916a38`，dirty=false；运行记录在忽略的 `build/` 下。旧分支结论保留其原日期，不作为本轮实机结果。
+工作树内 `PYTHONPATH=E:\Projects\MCP_CREO_MechDog_q01;E:\Projects\MCP_CREO_MechDog_q01\src`，解释器 `E:\Projects\MCP_CREO_MechDog\.venv\Scripts\python.exe`。六个专项模块合计 125 tests，OK；默认离线驱动 `tools/live_tests/test_sketch_origin_diagnostics.py`、`tools/test_sheetmetal_contract.py`、`tools/test_flange_direction.py`、`tools/test_t07_preview.py` 均 exit 0。前两份报告的源码指纹均为 `1389a855fd42e3cf9d80173daa21da94057d24815cd5d0ca47a79c0d22916a38`，dirty=false；运行记录在忽略的 `build/` 下。旧分支结论保留其原日期，不作为本轮实机结果。
 
 统一实机窗口仍需：原生构建、P07 原点与任意平面几何、P08 方向/候选边 unknown、P11 空件状态、保存擦除重载及适用回滚。Creo 9/10 未验；本轮没有连接或占用 Toolkit 通道。

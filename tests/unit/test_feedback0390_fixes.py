@@ -17,6 +17,7 @@ from creo_mechdog import (
     profile_diagnostics,
     schema,
 )
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -182,7 +183,7 @@ class Feat078InspectAreaBboxAndMergedCountsTests(unittest.TestCase):
         self.assertEqual(stored, {"bounding_box_mm": outline})
 
     def test_native_inspection_uses_material_faces_for_the_model_box(self):
-        src = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        src = read_native("generic.cpp")
         bounds = (ROOT / "native" / "solid_bounds.h").read_text(encoding="utf-8")
         self.assertIn("ProSurfaceAreaEval(surface", src)
         self.assertIn("solid_bounds::inspect((ProSolid)board, isasm, length_scale, result)", src)
@@ -201,7 +202,7 @@ class Feat079RoundMultiSetLocalizationTests(unittest.TestCase):
             self.assertIn(key, operation_results.FAILED_EVIDENCE_KEYS)
 
     def test_native_round_failure_probe_contract(self):
-        src = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        src = read_native("generic.cpp")
         self.assertIn("probe_round_references", src)
         self.assertIn('"failed_reference_index"', src)
         self.assertIn('"round_failure"', src)

@@ -130,7 +130,7 @@
 
 ## 2026-11-03 A03 步骤3：开放入口并完成实机验收矩阵
 
-在步骤2 的单例基础上开放 caller 入口并按 P00 契约收口回执，用 `tools/test_adoption_standard_holes.py --live --confirm-session-usable` 一次跑完 20 例（离线 7 例 + 实机 13 例），全部通过。逐例明细、几何 oracle 与未测范围见 A03 验收摘要；证据 `build/acceptance_standard_holes.json`，SHA256 `c1abf15ce44d2897868e9284b9d06fe71c1136cc3785f7efcb6b7e39a1036d9f`（最终格式化源码重建后重跑）。
+在步骤2 的单例基础上开放 caller 入口并按 P00 契约收口回执，用 `tools/live_tests/test_adoption_standard_holes.py --live --confirm-session-usable` 一次跑完 20 例（离线 7 例 + 实机 13 例），全部通过。逐例明细、几何 oracle 与未测范围见 A03 验收摘要；证据 `build/acceptance_standard_holes.json`，SHA256 `c1abf15ce44d2897868e9284b9d06fe71c1136cc3785f7efcb6b7e39a1036d9f`（最终格式化源码重建后重跑）。
 
 - **开放**：删除 `hole_standards.require_native_support()` 冻结门；`creo_hole` 新增 `standard` 形参且 `diameter` 在标准分支可省略（`placement/reference1/reference2` 前置，MCP 按名传参不受影响）。
 - **回执按契约拆分**：`thread_metadata{series,size,thread_depth_mm,table_id,table_sha256}` + `thread_metadata_verified`（只由创建后特征树回读决定）+ 附加诊断 `thread_readback`；普通孔回执不变。

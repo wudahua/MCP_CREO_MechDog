@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.native_code import read_native
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -196,7 +198,7 @@ class InstrumentationEvidenceTests(unittest.TestCase):
         self.assertEqual(summary["stl_files"][0]["path"], "output/bulb.stl")
 
     def test_native_source_has_the_diagnostic_markers(self):
-        source = (ROOT / "native" / "generic.cpp").read_text(encoding="utf-8")
+        source = read_native("generic.cpp")
         for marker in (
             "STL_TESS_BEGIN",
             "STL_TESS_END",

@@ -18,6 +18,7 @@ from creo_mechdog.operation_results import (
     normalize_offset_distance_status,
     normalize_source_area_status,
 )
+from tools.native_code import read_bridge
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -346,7 +347,7 @@ class NativeWiringTests(unittest.TestCase):
         self.assertNotIn("; quilt)", native)
 
     def test_c4552_is_an_error_for_the_repository_native_sources(self):
-        bridge = (ROOT / "src/creo_mechdog/bridge.py").read_text(encoding="utf-8")
+        bridge = read_bridge()
         cl_lines = [line for line in bridge.splitlines() if line.startswith("cl ")]
         native_lines = [line for line in cl_lines if "native/" in line]
         self.assertTrue(native_lines)

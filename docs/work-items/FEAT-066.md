@@ -70,7 +70,7 @@
   **1058.0172783981307 mm²**，与同一 degree/knots/控制点的独立 de Boor
   arc-length oracle **1058.017813744952 mm²** 相差 0.000535 mm²（相对
   5.1e-7）；`section_count=2`、单张开放 quilt、无实体、保存重载后面积一致。
-- `tools/test_surface_loft_guides.py --live --confirm-session-usable` 全 PASS，
+- `tools/live_tests/test_surface_loft_guides.py --live --confirm-session-usable` 全 PASS，
   门禁改动未回归既有放样。
 - 首次实机运行的面积 oracle FAIL 是驱动 de Boor 下标错误（弧长 80.9 mm 超过
   控制多边形 54.77 mm），修正驱动后重跑；非产品回归。详见

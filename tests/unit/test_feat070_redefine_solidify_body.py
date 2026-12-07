@@ -21,11 +21,14 @@ from creo_mechdog import generic_bridge
 from creo_mechdog.capabilities import REGISTERED_OPERATIONS, require_available
 from creo_mechdog.operation_results import annotate_native_result
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native, read_server
 
 REPO = Path(__file__).resolve().parents[2]
 GENERIC_CPP = REPO / "native" / "generic.cpp"
 SERVER_PY = REPO / "src/creo_mechdog/server.py"
 SCHEMA_PY = REPO / "src" / "creo_mechdog" / "schema.py"
+# DEV-118 / T3.2: the model moved to its domain module; schema.py keeps the union.
+SURFACE_SCHEMA_PY = REPO / "src" / "creo_mechdog" / "schemas" / "surface.py"
 CAPABILITIES_PY = REPO / "src" / "creo_mechdog" / "capabilities.py"
 
 OP = "redefine_solidify_body"
@@ -93,9 +96,9 @@ class SchemaValidationTests(unittest.TestCase):
 
 class WiringTests(unittest.TestCase):
     def setUp(self):
-        self.cpp = _read(GENERIC_CPP)
-        self.server = _read(SERVER_PY)
-        self.schema = _read(SCHEMA_PY)
+        self.cpp = read_native("generic.cpp")
+        self.server = read_server()
+        self.schema = _read(SCHEMA_PY) + _read(SURFACE_SCHEMA_PY)
         self.cap = _read(CAPABILITIES_PY)
 
     def test_registered_operation(self):
@@ -109,7 +112,7 @@ class WiringTests(unittest.TestCase):
     def test_native_dispatch_present(self):
         self.assertIn(f'kind == "{OP}"', self.cpp)
         self.assertIn("details = generic_redefine_solidify_body(op)", self.cpp)
-        self.assertIn("static J generic_redefine_solidify_body(const J &op)", self.cpp)
+        self.assertIn("J generic_redefine_solidify_body(const J &op)", self.cpp)
 
     def test_native_uses_body_option_apis(self):
         # FEAT-070 must reuse the existing element-tree + body-reference APIs

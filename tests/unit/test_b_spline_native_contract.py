@@ -11,13 +11,15 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tools.native_code import read_native
+
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native"
 
 
 class BSplineNativeContractTests(unittest.TestCase):
     def test_generic_sketch_writer_uses_pro2dbsplinedef(self):
-        source = (NATIVE / "generic.cpp").read_text(encoding="utf-8")
+        source = read_native("generic.cpp") + read_native("generic_internal.h")
         self.assertGreaterEqual(source.count('type == "b_spline"'), 2)
         self.assertIn("Pro2dBSplinedef", source)
         self.assertIn("spline.type = PRO_2D_B_SPLINE", source)
@@ -35,7 +37,7 @@ class BSplineNativeContractTests(unittest.TestCase):
             self.assertIn(f"ProArrayFree((ProArray *)&value.{array_field})", source)
 
     def test_profile_analysis_handles_b_spline(self):
-        source = (NATIVE / "generic.cpp").read_text(encoding="utf-8")
+        source = read_native("generic.cpp") + read_native("generic_internal.h")
         self.assertIn("def->type == PRO_2D_B_SPLINE", source)
         self.assertIn("bspline->c_pnts[0]", source)
         self.assertIn("bspline->num_c_points - 1", source)

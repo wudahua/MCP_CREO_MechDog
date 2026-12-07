@@ -19,6 +19,7 @@ from unittest.mock import patch
 from creo_mechdog import capabilities
 from creo_mechdog.capabilities import REGISTERED_OPERATIONS, require_available
 from creo_mechdog.schema import validate_operations
+from tools.native_code import read_native, read_server
 
 ROOT = Path(__file__).resolve().parents[2]
 IMPORT_NATIVE = ROOT / "native" / "import_geometry.cpp"
@@ -181,7 +182,7 @@ class ImportGeometryReleaseGate(unittest.TestCase):
 class ImportGeometryNativeContract(unittest.TestCase):
     def setUp(self):
         self.source = IMPORT_NATIVE.read_text(encoding="utf-8")
-        self.generic = GENERIC_NATIVE.read_text(encoding="utf-8")
+        self.generic = read_native("generic.cpp")
 
     def test_it_calls_the_documented_entry_point_with_the_master_representation(self):
         self.assertIn("ProIntfimportModelWithOptionsMdlnameCreate", self.source)
@@ -220,7 +221,8 @@ class ImportGeometryNativeContract(unittest.TestCase):
         )
 
     def test_generic_includes_dispatches_and_creates_through_the_import(self):
-        self.assertIn('#include "import_geometry.cpp"', self.generic)
+        self.assertNotIn('#include "import_geometry.cpp"', self.generic)
+        self.assertIn("void generic_import_geometry(const J &op);", read_native("generic_api.h"))
         self.assertIn('kind == "import_geometry"', self.generic)
         self.assertIn("board = import_geometry_create(", self.generic)
         self.assertIn("import_geometry_reset();", self.generic)
@@ -231,7 +233,7 @@ class ImportGeometryNativeContract(unittest.TestCase):
         self.assertLess(create_at, copy_at)
 
     def test_the_new_source_file_is_part_of_the_runtime_identity(self):
-        self.assertIn("native/import_geometry.cpp", SERVER.read_text(encoding="utf-8"))
+        self.assertIn("native/import_geometry.cpp", read_server())
 
 
 if __name__ == "__main__":

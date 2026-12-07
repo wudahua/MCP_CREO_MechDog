@@ -359,7 +359,11 @@ class OpenEdgeRecordNativeContractTests(unittest.TestCase):
         self.assertEqual(int(match.group(1)), SURFACE_GROUP_OPEN_EDGE_RECORD_LIMIT)
 
     def test_only_the_measurement_receipt_carries_the_list(self):
-        self.assertIn("bool with_open_edge_records = false", self.code)
+        # DEV-004 P3: the default lives on the shared declaration in
+        # generic_api.h; surface_group.cpp keeps the parameter without a default.
+        api = (ROOT / "native" / "generic_api.h").read_text(encoding="utf-8")
+        self.assertIn("bool with_open_edge_records = false", api)
+        self.assertIn("bool with_open_edge_records)", self.code)
         self.assertRegex(
             self.code,
             r"surface_group_receipt\(quilt_ids, tolerance_mm, gap_search_mm,\s*"

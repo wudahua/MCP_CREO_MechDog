@@ -146,9 +146,9 @@
 - `native/surface_loft.cpp`：新增 `SURFACE_LOFT_SECTION_LIMIT=32`；按顺序解析每个截面曲线并拒绝重复（报「section N repeats curve X」）；holder 循环改为遍历全部曲线；回执新增 `section_count`，`section_curve_ids` 为全部曲线；create 失败信息列出全部曲线 id 与截面数。
 - `src/creo_mechdog/capabilities.py`：`surface_loft` 的 `scope` 改为「2-32 sections」，`limits` 写明单方向、每截面一条非复合曲线、不得重复、导线（第二方向）与 smooth/closed 仍不发布；家族说明与 `creo_loft.surface_mode` 同步（后者原先还写着「没有 creo_surface_loft 工具」，属过期描述，一并更正）。
 - 测试：`tests/unit/test_surface_loft_schema.py` 改为「接受 3 截面 / 拒绝 33 截面」；`tests/unit/test_feedback0190_loft_limits.py` 期望文案更新为 `2-32 sections`。
-- 验收驱动：新增 `tools/test_surface_loft_multisection.py`，离线部分校验 2/33/重复/smooth 的准入与能力文案；实机部分（`--live --confirm-session-usable`）检查 40/60/40 mm 三截面 20 mm 间距 → 面积 2000.0 mm²、单张开放 quilt、`section_count=3`、保存重载后 quilt id 与面积稳定、thicken 2 mm → 4000.0 mm³，并用两面 800.0 mm² 回归旧路径。
+- 验收驱动：新增 `tools/live_tests/test_surface_loft_multisection.py`，离线部分校验 2/33/重复/smooth 的准入与能力文案；实机部分（`--live --confirm-session-usable`）检查 40/60/40 mm 三截面 20 mm 间距 → 面积 2000.0 mm²、单张开放 quilt、`section_count=3`、保存重载后 quilt id 与面积稳定、thicken 2 mm → 4000.0 mm³，并用两面 800.0 mm² 回归旧路径。
 
-离线证据：`bridge.py build` 成功；`tools/test_surface_loft_multisection.py`（离线）全部 PASS；`tools/dev_check.py --work-item FEAT-065` → `success=true`、`Ran 3307 tests ... OK`、无新增回归。
+离线证据：`bridge.py build` 成功；`tools/live_tests/test_surface_loft_multisection.py`（离线）全部 PASS；`tools/dev_check.py --work-item FEAT-065` → `success=true`、`Ran 3307 tests ... OK`、无新增回归。
 
 实机状态：**已验收**（2026-11-11 10:47，Creo 12.4.0.0 + 匹配 SDK，用户当次确认后执行；报告 `build/surface_loft_multisection/20261111-104718.json`，30 项检查全 PASS）。
 
@@ -189,7 +189,7 @@
 
 ### 实机验收（2026-11-11，Creo 12.4.0.0 + 匹配 SDK，用户当次确认后执行）
 
-驱动 `tools/test_surface_loft_guides.py --live --confirm-session-usable`，报告 `build/surface_loft_guides/20261111-120758.json`，离线 10 项 + 实机 17 项全 PASS：
+驱动 `tools/live_tests/test_surface_loft_guides.py --live --confirm-session-usable`，报告 `build/surface_loft_guides/20261111-120758.json`，离线 10 项 + 实机 17 项全 PASS：
 
 - 单导线计划在提交前被拒绝，未产生作业。
 - 直导线基线（`job 900fa9b3092541e681deeae0e2bf9ba6`，模型 `4b4b19c5…`，revision 1）：`saved_file_reloaded_and_verified=true`、`guide_count=2`、单张开放 quilt、无实体，面积 **800.0 mm²**，包围盒 x 止于 40.0 mm——加第二方向不改变它已经描述的曲面。
@@ -225,7 +225,7 @@
 - 回执：新增 `section_source_kinds`/`guide_source_kinds`、`section_geometry_ids`/`guide_geometry_ids`（每个链容器实际装入的几何 id）、`section_sources`/`guide_sources`（逐项记录：草图的 `feature_id`；曲线的 `curve_type`/`composite`；边的 `edge_type`、`adjacent_surface_ids`、`neighbors_query_code`；点的 `point_mm`、`chain_instruction`；每项 `live_verified`）、`convergence_point`、`unverified_input_forms`；原生拒绝时暂存 `failed_loft_input`（`role`/`index`/`slot`/`request`/`reason`/`query_code`/`use_instead`），消息前缀 `SURFACE_LOFT_INPUT_REJECTED`。`section_curve_ids`/`guide_curve_ids` 保持原义（只含 PRO_CURVE id）。
 - 投影与保护：`job_projection.SURFACE_LOFT_KEYS` 纳入上述字段；`operation_results.OUTCOME_OPERATION_KEYS` 加入来源种类、几何 id 与 `unverified_input_forms`（BUG-118 方式，compact 裁剪不丢）；`FAILED_EVIDENCE_KEYS` 加入 `failed_loft_input`。
 - 公开面：`server.py` 的 `creo_surface_loft` 签名改为 `list[str | int | dict[str, Any]]`，文档字符串注明「live acceptance pending」与拒绝码；`capabilities.py` 的 `surface_loft` scope/limits（前 160 字符不变）与 `surface_chain` 文案；`references.py` 新增 `by_tool.creo_surface_loft`；`docs/REFERENCE_SYNTAX.md` 增段与表行。
-- 测试与驱动：新增 `tests/unit/test_surface_loft_inputs.py`（41 项）与 `tools/test_surface_loft_inputs.py`（离线默认，`--live --confirm-session-usable` 含 (a)—(d)）。`tools/test_surface_loft_guides.py` 只改一处签名字符串检查（签名变了，旧字符串必然不再出现）。
+- 测试与驱动：新增 `tests/unit/test_surface_loft_inputs.py`（41 项）与 `tools/test_surface_loft_inputs.py`（离线默认，`--live --confirm-session-usable` 含 (a)—(d)）。`tools/live_tests/test_surface_loft_guides.py` 只改一处签名字符串检查（签名变了，旧字符串必然不再出现）。
 
 ### 设计决定
 
@@ -238,7 +238,7 @@
 ### 离线证据（2026-11-11，基于 `5ba2cf5`，工作区未提交）
 
 - 定向单测：`python -m unittest tests.unit.test_surface_loft_inputs tests.unit.test_surface_loft_schema tests.unit.test_feedback0190_loft_limits tests.unit.test_native_aggregate_compile -v` → `Ran 74 tests ... OK`；受影响模块合跑（含 `test_large_plan_result_budget`、`test_reference_contract`、`test_job_projection`、`test_compact_sections`、`test_optional_loft_header`、`test_native_header_gate` 等 42 个模块）→ `Ran 537 tests ... OK`。
-- 离线驱动：`tools/test_surface_loft_inputs.py` 28 项 PASS；`tools/test_surface_loft_guides.py`、`tools/test_surface_loft_multisection.py` 离线全 PASS。
+- 离线驱动：`tools/test_surface_loft_inputs.py` 28 项 PASS；`tools/live_tests/test_surface_loft_guides.py`、`tools/live_tests/test_surface_loft_multisection.py` 离线全 PASS。
 - 语法检查：按 `bridge.py` 编译 `creo_worker.exe` 的参数对 `native/worker.cpp` 跑 `cl /Zs`（SDK 头含 `Probbl.h`，门控代码参与检查），退出 0，只有既有的 C4819 代码页警告；未产出执行器，临时文件在 `.tmp/`。
 - 格式：Ruff check/format 通过；`native/surface_loft.cpp` 的 clang-format 干跑无差异（HEAD 版本本就干净，只格式化了新增段落）。
 - 源码摘要（LF 归一 SHA256 前 16 位）：`native/surface_loft.cpp` `964cf7034610c9f5`，`src/creo_mechdog/surface_ops.py` `3a04b926cdbc7b34`。

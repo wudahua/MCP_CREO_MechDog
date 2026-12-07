@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """BUG-101: publish whether a closed contour can be welded, and why not.
 
 The measured weld threshold comes from the existing native sketch contract:
@@ -167,12 +169,9 @@ class NativeAttributionTests(unittest.TestCase):
     """A closed-looking section must not fall back to 'cause is not determined'."""
 
     def test_extrude_failure_names_the_cluster_spread_when_no_open_ends(self):
-        from pathlib import Path
 
-        source = (Path(__file__).resolve().parents[2] / "native" / "generic.cpp").read_text(
-            encoding="utf-8"
-        )
-        start = source.index("static std::string section_create_failure(")
+        source = read_native("generic.cpp")
+        start = source.index("std::string section_create_failure(")
         end = source.index("static ", start + 1)
         body = source[start:end]
         self.assertIn("max_cluster_spread_mm", body)

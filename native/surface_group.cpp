@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "quilt_query.h"
 // surface_group.cpp — FEAT-039/H04: group-level boundary measurement for a set
 // of quilts.
 //
@@ -970,8 +976,8 @@ static void group_state_decide(const SurfaceGroupMeasurement &measurement, doubl
 // own status; an unknown unit scale keeps the mm value null. Only the
 // creo_measure_surface_group receipt asks for the open edge records; the loft
 // and boundary-fill blocks that reuse this receipt keep their earlier shape.
-static J surface_group_receipt(const std::vector<int> &quilt_ids, double tolerance_mm,
-                               double gap_search_mm, bool with_open_edge_records = false) {
+J surface_group_receipt(const std::vector<int> &quilt_ids, double tolerance_mm,
+                        double gap_search_mm, bool with_open_edge_records) {
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
     const bool scaled = scale.known;
@@ -1230,7 +1236,7 @@ static J surface_group_receipt(const std::vector<int> &quilt_ids, double toleran
             {"group", group}};
 }
 
-static void generic_surface_group_measure(const J &op) {
+void generic_surface_group_measure(const J &op) {
     const J &references = op.at("references");
     if (!references.is_array() || references.empty())
         throw std::runtime_error("surface_group_measure requires at least one quilt reference");

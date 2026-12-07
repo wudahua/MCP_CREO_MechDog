@@ -1,3 +1,5 @@
+from tools.native_code import read_native, read_server
+
 """S02 surface_trim contract tests (FEAT-039).
 
 Offline only. The Python contract is exercised directly; the native half is
@@ -237,14 +239,14 @@ class SurfaceTrimSchemaTests(unittest.TestCase):
 
         self.assertIn("surface_trim", REGISTERED_OPERATIONS)
         self.assertNotIn("surface_trim", UNAVAILABLE_OPERATIONS)
-        server = (ROOT / "src/creo_mechdog/server.py").read_text(encoding="utf-8")
+        server = read_server()
         self.assertIn("async def creo_surface_trim(", server)
 
 
 class SurfaceTrimNativeSourceTests(unittest.TestCase):
     def test_native_entry_point_is_wired_once(self):
         source = SURFACE_TRIM.read_text(encoding="utf-8")
-        self.assertIn("static void generic_surface_trim(const J &op)", source)
+        self.assertIn("void generic_surface_trim(const J &op)", source)
         # Both documented trim type elements are mandatory and must agree.
         self.assertIn("PRO_E_SRF_TRIM_TYPE", source)
         self.assertIn("PRO_E_SURF_TRIM_TYPE", source)
@@ -253,9 +255,13 @@ class SurfaceTrimNativeSourceTests(unittest.TestCase):
         # tool kind and takes its geometry from the documented collection.
         self.assertIn("PRO_SURF_TRIM_USE_CRV", source)
         self.assertIn("PRO_E_STD_CURVE_COLLECTION_APPL", source)
-        generic = GENERIC.read_text(encoding="utf-8")
+        generic = read_native("generic.cpp")
         self.assertEqual(generic.count("generic_surface_trim(op)"), 1)
-        self.assertIn('#include "surface_trim.cpp"', generic)
+        self.assertNotIn('#include "surface_trim.cpp"', generic)
+        self.assertIn(
+            "void generic_surface_trim(const J &op);",
+            read_native("generic_api.h"),
+        )
 
     def test_native_reuses_shared_quilt_helpers(self):
         source = SURFACE_TRIM.read_text(encoding="utf-8")

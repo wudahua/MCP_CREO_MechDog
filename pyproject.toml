@@ -10,7 +10,16 @@ requires-python = ">=3.12"
 license = "MIT"
 
 [tool.setuptools]
-packages = ["creo_mechdog"]
+packages = [
+    "creo_mechdog",
+    "creo_mechdog.schemas",
+    "creo_mechdog.results",
+    "creo_mechdog.reconciliation_parts",
+    "creo_mechdog.generic_parts",
+    "creo_mechdog.server_parts",
+    "creo_mechdog.bridge_parts",
+    "creo_mechdog.capabilities_parts",
+]
 py-modules = ["version", "schema", "airfoil", "profile_checks", "bridge", "seeds", "capabilities"]
 package-dir = {creo_mechdog = "src/creo_mechdog"}
 
@@ -39,6 +48,7 @@ select = ["E4", "E9", "F", "I"]
 [tool.ruff.lint.per-file-ignores]
 # Existing standalone scripts locate the source checkout before importing it.
 "tools/*.py" = ["E402"]
+"tools/live_tests/*.py" = ["E402"]
 "tests/*.py" = ["E402"]
 "seed_library/*.py" = ["E402"]
 

@@ -1,3 +1,10 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "callback_identity.h"
+#include "panel_protocol.h"
 // Creo 10 ordinary Blend: asynchronous orchestration with a small synchronous
 // external-selection callback. All references are resolved before the dashboard.
 #include <ProToolkitDll.h>
@@ -18,8 +25,8 @@ static const char *const SEED_ROUTE_NOTE =
     "bytes. This route cannot append a Blend to an existing model, and available seeds do not "
     "prove the current Creo session can load them.";
 
-static ProToolkitDllHandle resident_blend_callback(const std::filesystem::path &build,
-                                                   std::string &command) {
+ProToolkitDllHandle resident_blend_callback(const std::filesystem::path &build,
+                                            std::string &command) {
     ProToolkitDllHandle module = nullptr;
     J status = callback_runtime_status(build, module, command);
     log("BLEND_CALLBACK_PREFLIGHT=%s\n", status.dump().c_str());
@@ -35,7 +42,7 @@ static ProToolkitDllHandle resident_blend_callback(const std::filesystem::path &
     return module;
 }
 
-[[noreturn]] static void require_blend_callback_setup(const std::filesystem::path &build) {
+[[noreturn]] void require_blend_callback_setup(const std::filesystem::path &build) {
     ProName option = L"open_protk_unsigned_apps";
     ProPath value = L"";
     ProError code =
@@ -58,8 +65,8 @@ static ProToolkitDllHandle resident_blend_callback(const std::filesystem::path &
         std::string(SEED_ROUTE_NOTE));
 }
 
-static void resident_blend_task(ProToolkitDllHandle module, const char *function,
-                                const std::wstring &request_file) {
+void resident_blend_task(ProToolkitDllHandle module, const char *function,
+                         const std::wstring &request_file) {
     ProArgument *inputs = nullptr, *outputs = nullptr;
     CK(ProArrayAlloc(1, sizeof(ProArgument), 1, (ProArray *)&inputs));
     inputs[0] = {};
@@ -125,7 +132,7 @@ static bool segments_cross_2d(const std::array<double, 2> &a0, const std::array<
            ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps));
 }
 
-static J generic_loft(const J &op) {
+J generic_loft(const J &op) {
     if (op.value("mode", "add") != "add" || op.value("new_body", false))
         throw std::runtime_error(
             "Direct Blend currently supports solid add into the default body only");

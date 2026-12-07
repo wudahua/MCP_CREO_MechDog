@@ -4,6 +4,10 @@
 #include <iostream>
 
 using J = int;
+// DEV-004 P3: surface_loft.cpp is a standalone TU that includes pch.h and the
+// generic helper headers. This offline harness has no Toolkit include path, so
+// it asks the file to skip those includes and compiles only the fallback.
+#define MECHDOG_SURFACE_LOFT_HEADER_GATE
 #include "surface_loft.cpp"
 
 int main() {

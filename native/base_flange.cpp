@@ -1,3 +1,9 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
+#include "surface_measure.h"
+#include "planar_wall.h"
 // DEV-089 T3: composed open-polyline base flange.
 //
 // Creo's own polyline base flange cannot be built from the documented element
@@ -53,7 +59,7 @@ static J base_flange_placed_point(const V &origin, const V &u_axis, const V &v_a
                      origin[2] + u_axis[2] * u + v_axis[2] * v + n[2] * n_value});
 }
 
-static void generic_sheetmetal_base_flange(const J &op) {
+void generic_sheetmetal_base_flange(const J &op) {
     std::string label = op.at("label").get<std::string>();
     // The composed operation also creates <label>_sk and <label>_leg2; all three
     // are real Creo feature names under the 28 character limit.

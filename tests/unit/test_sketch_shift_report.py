@@ -18,6 +18,7 @@ from pathlib import Path
 
 from creo_mechdog.geometry_deviation import normalize_sketch_shifted
 from creo_mechdog.operation_results import annotate_sketch_shifted
+from tools.native_code import read_native
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -170,7 +171,7 @@ class NativeContractTests(unittest.TestCase):
     """The executor must publish the block; the contract is source-verifiable."""
 
     def _native_source(self, name):
-        return (ROOT / "native" / name).read_text(encoding="utf-8")
+        return read_native(name)
 
     def test_native_shift_detection_and_mount_points_exist(self):
         coordinates = self._native_source("sketch_coordinates.cpp")

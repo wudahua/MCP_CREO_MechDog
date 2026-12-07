@@ -31,11 +31,24 @@ class OptionalLoftHeaderTests(unittest.TestCase):
         directory.mkdir(parents=True, exist_ok=True)
         exe = directory / "header_gate.exe"
         source = ROOT / "tests/native/test_surface_loft_header_gate.cpp"
+        # DEV-004 P3: surface_loft.cpp is its own TU and starts with
+        # #include "pch.h" for the /Yu build. Compile a local copy next to an
+        # empty pch.h so the harness never reaches the real Toolkit headers, and
+        # pass MECHDOG_SURFACE_LOFT_HEADER_GATE so the generic helper headers are
+        # skipped. The element-id detection then falls through to the missing-SDK
+        # branch, which is exactly what this test exercises.
+        (directory / "surface_loft.cpp").write_bytes(
+            (ROOT / "native/surface_loft.cpp").read_bytes()
+        )
+        (directory / "pch.h").write_text(
+            "// offline header-gate harness: intentionally empty precompiled header\n",
+            encoding="utf-8",
+        )
         batch = directory / "build.cmd"
         batch.write_text(
             "@echo off\n"
             + compiler_setup_script(settings)
-            + f'\ncl /nologo /std:c++17 /EHsc /W3 /I "{ROOT / "native"}" '
+            + f'\ncl /nologo /std:c++17 /EHsc /W3 /DMECHDOG_SURFACE_LOFT_HEADER_GATE /I "{directory}" '
             + f'/Fo:"{directory / "header_gate.obj"}" /Fe:"{exe}" "{source}"\n'
             + "exit /b %errorlevel%\n",
             encoding="utf-8",

@@ -1,3 +1,5 @@
+#include "pch.h"
+#include "worker_core.h"
 #include <cstdio>
 #include <cstdarg>
 #include <cmath>
@@ -48,17 +50,14 @@
 // Both the plate and generic hole implementations need the SDK probes.
 #include "constants.inc"
 
-static FILE *board_log = nullptr;
-static ProMdl board = nullptr;
-static int win = -1;
+FILE *board_log = nullptr;
+ProMdl board = nullptr;
+int win = -1;
 
-static std::wstring folder, model_name, template_file;
-static double length_mm = 80, width_mm = 60, thickness_mm = 20, radius_mm = 5;
-struct Hole {
-    double x, y, diameter;
-};
-static std::vector<Hole> holes;
-static void log(const char *fmt, ...) {
+std::wstring folder, model_name, template_file;
+double length_mm = 80, width_mm = 60, thickness_mm = 20, radius_mm = 5;
+std::vector<Hole> holes;
+void log(const char *fmt, ...) {
     if (!board_log)
         return;
     va_list a;
@@ -67,33 +66,29 @@ static void log(const char *fmt, ...) {
     va_end(a);
     fflush(board_log);
 }
-static std::string last_toolkit_error;
-static std::string last_feature_errors;
+std::string last_toolkit_error;
+std::string last_feature_errors;
 // BUG-097 L2: the ProErrorlist traversal below has always existed; what was
 // missing was a bounded, structured copy of it for the failure receipt. The
 // last CompleteFeature/create error list is kept here element by element (the
 // sample is capped, the total is not) so generic.cpp can publish
 // element/type/error triples instead of leaving them in native.log only.
-struct FeatureErrorEntry {
-    int element, type, error;
-};
-static std::vector<FeatureErrorEntry> feature_error_entries;
-static int feature_error_total = 0;
-static const int FEATURE_ERROR_SAMPLE_LIMIT = 20;
+std::vector<FeatureErrorEntry> feature_error_entries;
+int feature_error_total = 0;
 // BUG-097 L2: bounded capture of the raw section solver messages (solve,
 // autodimension, regenerate phases). sketch_solver.cpp's section_errors()
 // appends here; a CompleteFeature failure receipt carries them as the
 // original section errors instead of forcing a log dig.
-static std::vector<std::string> section_error_messages;
-static int section_error_total = 0;
-static bool section_error_captured = false;
+std::vector<std::string> section_error_messages;
+int section_error_total = 0;
+bool section_error_captured = false;
 static const int SECTION_ERROR_SAMPLE_LIMIT = 20;
-static void reset_section_error_capture() {
+void reset_section_error_capture() {
     section_error_messages.clear();
     section_error_total = 0;
     section_error_captured = false;
 }
-static void capture_section_error(const char *phase, const char *message) {
+void capture_section_error(const char *phase, const char *message) {
     section_error_captured = true;
     section_error_total++;
     if ((int)section_error_messages.size() < SECTION_ERROR_SAMPLE_LIMIT) {
@@ -103,45 +98,44 @@ static void capture_section_error(const char *phase, const char *message) {
         section_error_messages.push_back(std::move(entry));
     }
 }
-static void check(ProError e, const char *op) {
+void check(ProError e, const char *op) {
     log("%s=%d\n", op, e);
     if (e != PRO_TK_NO_ERROR) {
         last_toolkit_error = op;
         throw e;
     }
 }
-#define CK(x) check((x), #x)
-static ProElement node(ProElement parent, int id) {
+ProElement node(ProElement parent, int id) {
     ProElement e = nullptr;
     CK(ProElementAlloc((ProElemId)id, &e));
     if (parent)
         CK(ProElemtreeElementAdd(parent, nullptr, e));
     return e;
 }
-static void integer(ProElement p, int id, int v) {
+void integer(ProElement p, int id, int v) {
     CK(ProElementIntegerSet(node(p, id), v));
 }
-static void real(ProElement p, int id, double v) {
+void real(ProElement p, int id, double v) {
     ProElement e = node(p, id);
     CK(ProElementDecimalsSet(e, 6));
     CK(ProElementDoubleSet(e, v));
 }
-static void text(ProElement p, int id, const wchar_t *v) {
+void text(ProElement p, int id, const wchar_t *v) {
     CK(ProElementWstringSet(node(p, id), const_cast<wchar_t *>(v)));
 }
-static ProSelection selection(int id, ProType t) {
+ProSelection selection(int id, ProType t) {
     ProModelitem mi;
     CK(ProModelitemInit(board, id, t, &mi));
     ProSelection s = nullptr;
     CK(ProSelectionAlloc(nullptr, &mi, &s));
     return s;
 }
-static void ref(ProElement p, int id, ProSelection s) {
+void ref(ProElement p, int id, ProSelection s) {
     ProReference r = nullptr;
     CK(ProSelectionToReference(s, &r));
     CK(ProElementReferenceSet(node(p, id), r));
 }
-static ProElement get(ProElement root, std::initializer_list<int> ids) {
+ProElement get(ProElement root, std::initializer_list<int> ids) {
     std::vector<ProElempathItem> items;
     for (int id : ids) {
         ProElempathItem p = {};
@@ -157,7 +151,7 @@ static ProElement get(ProElement root, std::initializer_list<int> ids) {
     CK(ProElempathFree(&path));
     return result;
 }
-static void errors(const ProErrorlist &es) {
+void errors(const ProErrorlist &es) {
     last_feature_errors.clear();
     feature_error_entries.clear();
     feature_error_total = es.error_number;
@@ -178,7 +172,7 @@ static void errors(const ProErrorlist &es) {
                                              es.error_list[i].error});
     }
 }
-static ProFeature create(ProElement root, ProFeatureCreateOptions opt = PRO_FEAT_CR_NO_OPTS) {
+ProFeature create(ProElement root, ProFeatureCreateOptions opt) {
     ProModelitem mi;
     CK(ProMdlToModelitem(board, &mi));
     ProSelection s = nullptr;
@@ -197,18 +191,8 @@ static ProFeature create(ProElement root, ProFeatureCreateOptions opt = PRO_FEAT
     return feat;
 }
 
-struct Plane {
-    int id;
-    int feature_id = 0;
-    std::string name;
-    double n[3], o[3];
-};
-struct DatumPlaneMeta {
-    int feature_id = 0;
-    std::string name;
-};
-static std::vector<Plane> planes;
-static ProError geom_cb(ProGeomitem *gi, ProError status, ProAppData data) {
+std::vector<Plane> planes;
+ProError geom_cb(ProGeomitem *gi, ProError status, ProAppData data) {
     if (status)
         return PRO_TK_NO_ERROR;
     ProGeomitemdata *d = nullptr;
@@ -274,14 +258,14 @@ static ProError surf_cb(ProSurface s, ProError status, ProAppData) {
     }
     return PRO_TK_NO_ERROR;
 }
-static int plane(int axis, double pos) {
+int plane(int axis, double pos) {
     for (auto &p : planes)
         if (fabs(fabs(p.n[axis]) - 1) < 1e-7 && fabs(p.o[axis] - pos) < 1e-6)
             return p.id;
     log("MISSING_PLANE axis=%d pos=%f\n", axis, pos);
     throw PRO_TK_E_NOT_FOUND;
 }
-static ProSolidBody active_body() {
+ProSolidBody active_body() {
     ProSolidBody *all = nullptr;
     CK(ProSolidBodiesCollect((ProSolid)board, &all));
     int n = 0;
@@ -304,11 +288,11 @@ static ProSolidBody active_body() {
         throw PRO_TK_E_NOT_FOUND;
     return chosen;
 }
-static ProError outline(Pro3dPnt bounds[2]) {
+ProError outline(Pro3dPnt bounds[2]) {
     auto body = active_body();
     return ProSolidBodyOutlineGet(&body, bounds);
 }
-static nlohmann::json remove_empty_body() {
+nlohmann::json remove_empty_body() {
     nlohmann::json skipped = nlohmann::json::array();
     int deleted = 0;
     auto body = active_body();
@@ -340,26 +324,26 @@ static nlohmann::json remove_empty_body() {
     ProArrayFree((ProArray *)&all);
     return {{"deleted", deleted}, {"skipped", skipped}};
 }
-static void refresh_planes() {
+void refresh_planes() {
     planes.clear();
     auto b = active_body();
     CK(ProSolidBodySurfaceVisit(&b, surf_cb, nullptr));
 }
-static double volume() {
+double volume() {
     ProMassProperty p = {};
     CK(ProSolidMassPropertyWithDensityGet((ProSolid)board, nullptr, PRO_MP_DENS_USE_ALWAYS, 1.0,
                                           &p));
     log("volume_mm3=%.12f\n", p.volume);
     return p.volume;
 }
-static void expect_volume(double wanted) {
+void expect_volume(double wanted) {
     double v = volume();
     log("expected_volume_mm3=%.12f\n", wanted);
     if (fabs(v - wanted) > 0.01)
         throw PRO_TK_GENERAL_ERROR;
 }
 
-static void extrude() {
+void extrude() {
     planes.clear();
     CK(ProSolidFeatVisit((ProSolid)board, datum_cb, nullptr, nullptr));
     ProSelection z = selection(plane(2, 0), PRO_SURFACE), y = selection(plane(1, 0), PRO_SURFACE);
@@ -462,7 +446,7 @@ static void extrude() {
     ProSelectionFree(&y);
     expect_volume(length_mm * width_mm * thickness_mm);
 }
-static void rounds() {
+void rounds() {
     refresh_planes();
     ProSelection sides[4] = {selection(plane(0, -length_mm / 2), PRO_SURFACE),
                              selection(plane(0, length_mm / 2), PRO_SURFACE),
@@ -496,7 +480,7 @@ static void rounds() {
         ProSelectionFree(&s);
     expect_volume((length_mm * width_mm - (4 - acos(-1.0)) * radius_mm * radius_mm) * thickness_mm);
 }
-static void hole(int index, double x, double y, double dia) {
+void hole(int index, double x, double y, double dia) {
     refresh_planes();
     CK(ProSolidFeatVisit((ProSolid)board, datum_cb, nullptr, nullptr));
     Pro3dPnt box[2];
@@ -544,8 +528,8 @@ static void hole(int index, double x, double y, double dia) {
     ProSelectionFree(&sy);
     expect_volume(before - acos(-1.0) * dia * dia / 4 * thickness_mm);
 }
-static int counts[3];
-static ProError audit_cb(ProFeature *f, ProError status, ProAppData) {
+int counts[3];
+ProError audit_cb(ProFeature *f, ProError status, ProAppData) {
     ProFeattype type;
     ProFeatStatus fs;
     ProName name = L"";
@@ -566,4 +550,8 @@ static ProError audit_cb(ProFeature *f, ProError status, ProAppData) {
     if (type == PRO_FEAT_HOLE && fs == PRO_FEAT_ACTIVE)
         counts[2]++;
     return PRO_TK_NO_ERROR;
+}
+
+const std::map<std::string, int> &mechdog_toolkit_constants() {
+    return tk_constants;
 }

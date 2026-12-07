@@ -1,15 +1,13 @@
+#include "pch.h"
+#include "generic_api.h"
+#include "inspection_units.h"
+#include "assembly_units.h"
 // Ordinary Blend settings are not exposed through the FET in Creo 10.
 // Read the numbered Blended surfaces row in Creo's own UTF-8 feature report.
-template <typename Call> static ProError trace_blend_call(const char *name, Call call) {
-    const auto started = GetTickCount64();
-    log("PHASE=%s\n", name);
-    log("TK_CALL_BEGIN name=%s tick_ms=%llu\n", name, started);
-    ProError code = call();
-    log("TK_CALL_END name=%s code=%d elapsed_ms=%llu\n", name, code, GetTickCount64() - started);
-    return code;
-}
+// trace_blend_call() is a small template shared with loft_seed.cpp and
+// blend_create.cpp; it is defined in generic_api.h.
 
-static void activate_blend_context() {
+void activate_blend_context() {
     // Creo 10 can reject edit-reference queries on a valid but undisplayed model.
     // Feature-info output also needs the target current, including after reload.
     log("PHASE=activate_blend_context\n");
@@ -91,7 +89,7 @@ static J parse_blend_setting(const std::wstring &filename) {
     return {{"interpolation", mode}, {"source", "Creo native PRO_FEAT_INFO"}, {"row", matched}};
 }
 
-static J read_blend_setting(int feature_id, const std::wstring &phase) {
+J read_blend_setting(int feature_id, const std::wstring &phase) {
     activate_blend_context();
     ProPath previous, target;
     CK(ProDirectoryCurrentGet(previous));
@@ -112,7 +110,7 @@ static J read_blend_setting(int feature_id, const std::wstring &phase) {
     return setting;
 }
 
-static J verify_loft_settings(const std::wstring &phase) {
+J verify_loft_settings(const std::wstring &phase) {
     J result = J::object();
     for (auto it = aliases.begin(); it != aliases.end(); ++it) {
         const J &meta = it.value();

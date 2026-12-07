@@ -47,10 +47,10 @@ from pathlib import Path
 from creo_mechdog.schema import validate_operations
 from tests.unit import test_sheetmetal_flange as fx
 from tests.unit import test_sheetmetal_relief as relief
+from tools.native_code import read_native, read_server
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-NATIVE = REPO_ROOT / "native" / "advanced.cpp"
-SCHEMA = REPO_ROOT / "src" / "creo_mechdog" / "schema.py"
+SCHEMA = REPO_ROOT / "src" / "creo_mechdog" / "schemas" / "sheetmetal_ops.py"
 SERVER = REPO_ROOT / "src/creo_mechdog/server.py"
 
 # The mandated trim for the third-wall contrast: 20 mm short of both chain ends.
@@ -781,9 +781,8 @@ def _function_body(source: str, signature: str) -> str:
 
 
 def native_source() -> dict:
-    advanced = REPO_ROOT / "native" / "advanced.cpp"
-    source = advanced.read_text(encoding="utf-8", errors="replace")
-    flange = _function_body(source, "static void generic_sheetmetal_flange")
+    source = read_native("advanced.cpp")
+    flange = _function_body(source, "void generic_sheetmetal_flange")
     checks = {
         # Default tree unchanged: the stock TO_END both-sides write survives.
         "default_to_end_both_sides": flange.count("PRO_WALL_LEN_TYPE_TO_END") == 2,
@@ -870,7 +869,7 @@ def native_source() -> dict:
 
 def contract_source() -> dict:
     schema = SCHEMA.read_text(encoding="utf-8", errors="replace")
-    server = SERVER.read_text(encoding="utf-8", errors="replace")
+    server = read_server()
     checks = {
         "schema_field_optional_positive": "end_trim_mm: Annotated[float, Field(gt=0" in schema,
         "schema_rejects_boolean": "end_trim_mm is a length in model units, not a boolean" in schema,

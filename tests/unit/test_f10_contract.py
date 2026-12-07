@@ -1,3 +1,5 @@
+from tools.native_code import read_native
+
 """C1/F10: executable contract for a one-step tapered extrusion.
 
 Design-stage gate, mirroring ``test_f08_contract.py`` and ``test_f09_contract.py``.
@@ -26,7 +28,7 @@ NATIVE = ROOT / "native"
 
 
 def native_source(name):
-    return (NATIVE / name).read_text(encoding="utf-8", errors="replace")
+    return read_native(name)
 
 
 class F10ContractShape(unittest.TestCase):
@@ -117,8 +119,8 @@ class F10DraftInferenceFalsified(unittest.TestCase):
         self.assertEqual(draft_op.get("minItems"), 1)
         self.assertEqual(draft_op.get("maxItems"), 200)
         source = native_source("advanced.cpp")
-        start = source.index("static void surface_collection(")
-        end = source.index("static J generic_mirror(", start)
+        start = source.index("void surface_collection(")
+        end = source.index("J generic_mirror(", start)
         collection = source[start:end]
         # One single-surface instruction per item, and no bulk selector.
         self.assertIn("PRO_SURFCOLL_REF_SINGLE", collection)
@@ -146,7 +148,7 @@ class F10DraftInferenceFalsified(unittest.TestCase):
         source = native_source("generic.cpp")
         self.assertNotIn("PRO_E_STD_DRAFT_ANGLE1", source)
         self.assertIn("PRO_EXT_DRFT", source)
-        self.assertIn("static J extrude_or_revolve", source)
+        self.assertIn("J extrude_or_revolve", source)
 
 
 class F10BackwardCompatibility(unittest.TestCase):

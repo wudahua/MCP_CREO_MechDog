@@ -1,3 +1,5 @@
+from tools.native_code import read_native, read_server
+
 """FEAT-009/H02 surface_loft contract tests.
 
 Offline only: the Python admission surface, capability registration, result
@@ -182,7 +184,7 @@ class SurfaceLoftCapabilityTests(unittest.TestCase):
         self.assertIn("surface_loft", families())
 
     def test_server_registers_the_tool(self):
-        text = SERVER.read_text(encoding="utf-8")
+        text = read_server()
         self.assertIn("async def creo_surface_loft(", text)
         self.assertIn('"surface_loft"', text)
 
@@ -214,7 +216,7 @@ class SurfaceLoftProjectionTests(unittest.TestCase):
 
     def test_native_route_is_the_documented_blend_tree(self):
         text = NATIVE.read_text(encoding="utf-8")
-        self.assertIn("static void generic_surface_loft(const J &op)", text)
+        self.assertIn("void generic_surface_loft(const J &op)", text)
         self.assertIn("PRO_E_DTM_SRF_TYPE_BND_BLEND", text)
         self.assertIn("PRO_E_BNBLN_CURVES", text)
         self.assertIn("PRO_E_BNBLN_1DIR", text)
@@ -246,8 +248,12 @@ class SurfaceLoftProjectionTests(unittest.TestCase):
         self.assertNotIn("ProMacroLoad", code)
 
     def test_native_is_dispatched_and_included(self):
-        generic = GENERIC.read_text(encoding="utf-8")
-        self.assertIn('#include "surface_loft.cpp"', generic)
+        generic = read_native("generic.cpp")
+        api = (GENERIC.parent / "generic_api.h").read_text(encoding="utf-8")
+        # DEV-004 P3: surface_loft is its own translation unit; the dispatcher
+        # sees its entry point through generic_api.h instead of a text include.
+        self.assertNotIn('#include "surface_loft.cpp"', generic)
+        self.assertIn("void generic_surface_loft(const J &op);", api)
         self.assertIn('else if (kind == "surface_loft")', generic)
 
     def test_driver_exposes_the_offline_and_live_modes(self):

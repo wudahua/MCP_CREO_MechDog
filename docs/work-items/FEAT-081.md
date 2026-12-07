@@ -16,7 +16,7 @@
 
 ## 验收证据（2026-11-24）
 
-- 实机 `tools/test_feedback0400_live.py`（报告 `build/feedback0400_live_report.json`，Creo 10.0.0.0 / release 42）：
+- 实机 `tools/live_tests/test_feedback0400_live.py`（报告 `build/feedback0400_live_report.json`，Creo 10.0.0.0 / release 42）：
   - `S2` G2 R10 圆角（作业 `41527cfd9703406b816798e7bb5caf6e`）：`native_conic_type=3`、`native_conic_value=0.5`、`sampled_edges=2`、`sampled_points=6`、`max_tangent_angle_deg=0.0`、`max_curvature_gap_inv_mm=0.0`、`tolerance_inv_mm=0.002`、`verdict="pass"`，保存重载通过。
 - 单元测试：`tests/unit/test_feedback0400_fixes.py::Bug179ChamferTests` 全部通过。
 - 未验范围：Creo 9/12、非解析曲面 G2 圆角与 WorkBuddy 黑盒。

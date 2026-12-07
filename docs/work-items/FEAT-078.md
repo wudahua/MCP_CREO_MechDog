@@ -20,7 +20,7 @@
 
 ## 验收证据（2026-11-24）
 
-- 实机 `tools/test_feedback0390_edge_inspect.py`（报告 `build/feedback0390_edge_inspect.json`）：
+- 实机 `tools/live_tests/test_feedback0390_edge_inspect.py`（报告 `build/feedback0390_edge_inspect.json`）：
   - `S1`（R20×40 圆柱零件 `34158c45e7b045f2b1d6b53ddcfd4c24`）：`total_surface_area_mm2 = 7539.822368615503`、逐面 `surfaces[].area_mm2` 求和 `7539.822368615503`（与解析值 `2π×20×40 + 2π×20²` 精确吻合）；`bounding_box_mm.size = [40.05, 40.0, 40.0]`；`merged_counts = {surfaces: 3, edges: 4, cylindrical_face_groups: 1, circular_edge_groups: 2}`。
   - `S4`（2 实例圆柱装配 `bb95aca5bdef4d40abfb1dd37d217fe2`）：`total_surface_area_mm2 = 14555.486 mm²`、`bounding_box_mm = {min: [-20,-20,0], max: [120,20,40], size: [140, 40, 40]}`。
 - 单元测试：`tests/unit/test_feedback0390_fixes.py::Feat078InspectAreaBboxAndMergedCountsTests` 全部通过。
@@ -53,8 +53,8 @@
 
 Windows x64 / Python 3.12.10 / Creo 10.0.0.0（release 42）及匹配 SDK。基点 `10fab183d4906d46a1f661700b4e4e09757876e3`，dirty=true。构建命令 `.\.venv\Scripts\python.exe bridge.py build`。测量版 worker 源码指纹 `61f56db893ac32c5d50bc0bfe93c948e23c25e61c858b05e78116998d2f7855f`，二进制 SHA256 `3e54c1773f0e0bc0b2bd6d5a80f0b57e0a12c5f6978a20ebba4c459a5d42ee34`。
 
-- 修复前 `.\.venv\Scripts\python.exe tools/test_solid_bounding_box.py --baseline --output build/feat078_solid_bbox_baseline.json`。报告 SHA256 `580ba04d9eca59383f86af038f72ff1a48f8345221b0e198dc67283e06e30cf7`。
-- 修复后 `.\.venv\Scripts\python.exe tools/test_solid_bounding_box.py` 完成 19 个作业，14 个写作业均确认保存重载。报告 `build/feat078_solid_bbox.json`，SHA256 `fce20b8aebf9c0b19f185450288fed5e32fee9f5b0b27b70bb6f04decd87efb4`。齿槽、贯穿槽、回转壳、直接旋转装配及嵌套旋转装配在保存重载后均重新进行只读测量，分别与该次保存的盒一致。装配保存作业 `a319c0f345d3499cbf9751ae2fa1794c`、`6ac94c5cd58045809c0e419f3025af4d`。
+- 修复前 `.\.venv\Scripts\python.exe tools/live_tests/test_solid_bounding_box.py --baseline --output build/feat078_solid_bbox_baseline.json`。报告 SHA256 `580ba04d9eca59383f86af038f72ff1a48f8345221b0e198dc67283e06e30cf7`。
+- 修复后 `.\.venv\Scripts\python.exe tools/live_tests/test_solid_bounding_box.py` 完成 19 个作业，14 个写作业均确认保存重载。报告 `build/feat078_solid_bbox.json`，SHA256 `fce20b8aebf9c0b19f185450288fed5e32fee9f5b0b27b70bb6f04decd87efb4`。齿槽、贯穿槽、回转壳、直接旋转装配及嵌套旋转装配在保存重载后均重新进行只读测量，分别与该次保存的盒一致。装配保存作业 `a319c0f345d3499cbf9751ae2fa1794c`、`6ac94c5cd58045809c0e419f3025af4d`。
 - 复查基线旧贯穿槽的历史快照，compact 和 full 均在 `legacy_regeneration_outline_mm` 返回原先的 Z −0.5 至 5.5 mm，当前 `bounding_box_mm` 为空。实体面测量报告来自新作业。
 - `.\.venv\Scripts\python.exe tools/dev_check.py --work-item FEAT-078` 通过语言检查、三项离线验收及全量单元测试（4527 项，7 项跳过）。报告留存于 `build/feat078-development-check.json`，受检源码指纹 `48cb473ce960d6230b27341cd8242a7ae7d97c74ed0609e171b6ed383a31dec2`。
 
