@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.61.1
+# MCP_CREO_MechDog 0.61.2
 
-![version](https://img.shields.io/badge/version-0.61.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.61.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.61.1**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版交付原生 46 TU 增量编译与核心 Python 模块按域拆分、仓库目录与发布包再瘦身、`-11` 会话重启恢复指引与面板三连实机验收、草图偏差拒收二次释放挂起修复与干净回滚、零去料前序切割诊断提示、嵌套链接门禁补齐及 `creo_create_sketch` 圆弧输入字段保真补修。[DEV-117](docs/work-items/DEV-117.md) · [DEV-118](docs/work-items/DEV-118.md) · [DEV-119](docs/work-items/DEV-119.md) · [DEV-120](docs/work-items/DEV-120.md) · [BUG-214](docs/work-items/BUG-214.md) · [BUG-220](docs/work-items/BUG-220.md) · [BUG-217](docs/work-items/BUG-217.md) · [BUG-243](docs/work-items/BUG-243.md) · [BUG-246](docs/work-items/BUG-246.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.61.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.1)
+当前正式版 **0.61.2**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复 `creo_capabilities` 会话已验证族统计 `verified_in_session_count` / `verified_in_session_families` 在分离 runner 子进程下恒为 0 与非同名族无法按 `operations` 匹配的缺陷（MCP-9），新增 `build/session_verified_ops.json` 原子持久化与服务启动时间戳会话边界隔离。[BUG-246](docs/work-items/BUG-246.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.61.2.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.2)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 

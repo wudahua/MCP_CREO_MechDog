@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.61.1（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版交付原生 46 TU 增量编译与核心 Python 模块按域拆分、仓库与发布包再瘦身及安全清理工具、`-11` 会话重启恢复指引与面板三连验收、草图偏差拒收二次释放挂起修复、零去料前序切割诊断提示、嵌套链接门禁补齐及 `creo_create_sketch` 圆弧输入字段保真补修。[DEV-117](../work-items/DEV-117.md)、[DEV-118](../work-items/DEV-118.md)、[DEV-119](../work-items/DEV-119.md)、[DEV-120](../work-items/DEV-120.md)、[BUG-214](../work-items/BUG-214.md)、[BUG-220](../work-items/BUG-220.md)、[BUG-217](../work-items/BUG-217.md)、[BUG-243](../work-items/BUG-243.md) 与 [BUG-246](../work-items/BUG-246.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.1.md) · [发布记录](../validation/RELEASE-0.61.1.md)
+当前版本为 0.61.2（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复 `creo_capabilities` 会话已验证族统计 `verified_in_session_count` / `verified_in_session_families` 在分离 runner 下恒为 0 及非同名族无法按 `operations` 匹配的问题（MCP-9）。[BUG-246](../work-items/BUG-246.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.2.md) · [发布记录](../validation/RELEASE-0.61.2.md)
+
+此前的 0.61.1（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版交付原生 46 TU 增量编译与核心 Python 模块按域拆分、仓库与发布包再瘦身及安全清理工具、`-11` 会话重启恢复指引与面板三连验收、草图偏差拒收二次释放挂起修复、零去料前序切割诊断提示、嵌套链接门禁补齐及 `creo_create_sketch` 圆弧输入字段保真补修。[DEV-117](../work-items/DEV-117.md)、[DEV-118](../work-items/DEV-118.md)、[DEV-119](../work-items/DEV-119.md)、[DEV-120](../work-items/DEV-120.md)、[BUG-214](../work-items/BUG-214.md)、[BUG-220](../work-items/BUG-220.md)、[BUG-217](../work-items/BUG-217.md)、[BUG-243](../work-items/BUG-243.md) 与 [BUG-246](../work-items/BUG-246.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.1.md) · [发布记录](../validation/RELEASE-0.61.1.md)
 
 此前的 0.61.0（2026-12-06 MINOR，公开工具 120，内置种子 12 枚）。本版交付钣金法兰原生 `bend_position`（含 `bend_outside`）、折弯 `dry_run` 试探与余量回执、`sheetmetal_attached_wall` 多边形 `profile`、`round`/`chamfer` 批量几何选边 `edge_filter`、近共线三点圆弧退化告警与 `fallback_to_line`、开放轮廓诊断增强、会话已验证族计数及工作区历史文档瘦身。[FEAT-125](../work-items/FEAT-125.md)、[BUG-246](../work-items/BUG-246.md) 与 [DEV-116](../work-items/DEV-116.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.0.md) · [发布记录](../validation/RELEASE-0.61.0.md)
 
