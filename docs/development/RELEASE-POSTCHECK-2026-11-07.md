@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `d8b34d175286e132453786c6b03c2f3fc9669b57ba9c030c8a4920b3e0c82725`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.1)
 
+### v0.61.1 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-08T01:48:35Z`（北京时间 `2026-12-08T09:48:35+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.1) 为 Release `473124952`，发布于 `2026-12-08T01:47:47Z`（北京时间 `2026-12-08T09:47:47+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `80c6a95e1f9939b8f31e115cede12117fc1f92b5` 解引用为发布时远端 `main` 的提交 `ed63d9fc456e7cb9d8fdb19807ed647e2e72c47e`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.61.1`，退出码 0，输出 `v0.61.1: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.61.1-source.zip` | 6,547,232 | `7c9b782cfb1f65078e192d324b3db5bc7b05693390e7239d579a209476052349` |
+| `MCP_CREO_MechDog-0.61.1-source.zip.sha256` | 101 | `28bb0645f8f30c093374a35b24d21ea64ab218d160079f6ac3cf99775e8b57ff` |
+| `MCP_CREO_MechDog-0.61.1-seed-library.zip` | 672,494 | `d8b34d175286e132453786c6b03c2f3fc9669b57ba9c030c8a4920b3e0c82725` |
+| `MCP_CREO_MechDog-0.61.1-seed-library.zip.sha256` | 107 | `0e7afe7d5db2ace7f7959148438e005a473d7dd8083f5e09579249e3ac8a5f7c` |
+
+工作树 `ed63d9fc` 上 `tools/test_unit.py`（run_id `c6abf71b453d4e648b684e4335786bcf`）共登记 5165 项，其中 14 项跳过，失败与错误均为 0。已复核 [BUG-214](../work-items/BUG-214.md)、[BUG-217](../work-items/BUG-217.md)、[BUG-220](../work-items/BUG-220.md)、[BUG-243](../work-items/BUG-243.md)、[BUG-246](../work-items/BUG-246.md)、[DEV-117](../work-items/DEV-117.md)、[DEV-118](../work-items/DEV-118.md)、[DEV-119](../work-items/DEV-119.md) 与 [DEV-120](../work-items/DEV-120.md) 的交付内容与本版实际能力相符。Creo 9/Creo 12.4 实机、FEAT-125 WorkBuddy 黑盒、BUG-246 其余子项（含 MCP-9）及 BUG-217 原 8 条栅缝轮廓复现仍按工作卡跟踪。
+
 ## v0.61.0（2026-12-06，打包时点）
 
 交付钣金法兰原生 `bend_position`（含 `bend_outside`）、折弯 `dry_run` 试探与 `bend_effect`/`bend_allowance_mm` 回执、`sheetmetal_attached_wall` 多边形 `profile`、`round`/`chamfer` 批量几何选边 `edge_filter`，以及近共线三点圆弧退化告警与 `fallback_to_line`、开放轮廓端点差值与 `arc.dir` 诊断、会话已验证族计数和工作区历史文档瘦身。[版本说明](../release-notes/RELEASE_NOTES_0.61.0.md) · [发布记录](../validation/RELEASE-0.61.0.md)
