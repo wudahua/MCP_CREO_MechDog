@@ -85,6 +85,7 @@ def prepare_callback(
     *,
     generation: str = "blend",
     allow_generation_switch: bool = False,
+    autostart: bool = False,
 ) -> dict:
     """Prepare a future operator startup; never load, unload or replace loaded DLLs.
 
@@ -139,6 +140,8 @@ def prepare_callback(
         "registry_generation_file": str((loader_directory / "protk.dat").resolve()),
         "registry_shortcut": str((build / REGISTRY_FILENAME).resolve()),
         "persistent_registration_config": str((build / "blend_callback.config.pro").resolve()),
+        "delay_start": not bool(autostart),
+        "autostart_enabled": bool(autostart),
         "setup": (
             "One-time setup: in Creo Auxiliary Applications register registry_file "
             "(build/blend_callback_protk.dat), Start it once and review the DLL prompt "
@@ -146,8 +149,15 @@ def prepare_callback(
             "build/blend_callback.config.pro into the config.pro your Creo actually loads; "
             "the snippet is never loaded automatically. If the entry disappears after "
             "restart, fix that persistent configuration once; repeatedly selecting the dat "
-            "file is temporary. An existing entry that is not running needs manual Start "
-            "(delay_start true). After a payload upgrade, normally restart Creo and start "
+            "file is temporary. "
+            + (
+                "Autostart is explicitly enabled (delay_start false via "
+                "allow_resident_callback_autostart=true), so Creo starts the registered "
+                "application automatically on launch once protkdat is configured. "
+                if autostart
+                else "An existing entry that is not running needs manual Start (delay_start true). "
+            )
+            + "After a payload upgrade, normally restart Creo and start "
             "the same registered application; keep its registry_file unchanged. Legacy "
             "protocol-2 registration requires one explicit migration. A changed loader/SDK "
             "generation needs a fresh Creo startup reading the same persistent registry "
@@ -165,10 +175,11 @@ def prepare_callback(
         if not allow_generation_switch:
             raise ValueError("Immutable callback bootstrap changed; inspect it before setup")
     _publish(bootstrap_file, bootstrap_text)
+    delay_flag = "false" if autostart else "true"
     registry = (
         f"name MCP_CREO_MechDog Blend {root_tag}\nstartup dll\n"
         f"exec_file {metadata['loader_file']}\ntext_dir {loader_directory.resolve()}\n"
-        "allow_stop true\ndelay_start true\nend\n"
+        f"allow_stop true\ndelay_start {delay_flag}\nend\n"
     )
     _publish(loader_directory / "protk.dat", registry)
     _publish(build / REGISTRY_FILENAME, registry)
@@ -640,7 +651,8 @@ def callback_guidance(payload: dict) -> dict:
                 f"In Creo Auxiliary Applications, register {registry_file} (if not listed; "
                 f"for persistence across restarts merge {persistent_cfg} into config.pro). "
                 "Note: delay_start=true means cold-started Creo registers the app as not active "
-                "until started."
+                "until started (to opt into automatic startup on cold launch, set "
+                "'allow_resident_callback_autostart': true in config.json and rebuild/re-prepare)."
             ),
             "Select the registered MCP_CREO_MechDog application and click Start (approve the DLL prompt).",
             "Call creo_callback_status and confirm readiness='ready' and reason='live_identity_verified'.",

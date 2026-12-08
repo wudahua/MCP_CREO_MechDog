@@ -2,6 +2,17 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.61.5（2026-12-08，打包时点）
+
+拉伸薄壁新增显式偏移侧 `thin_side`（`both`/`side_one`/`side_two`）、薄壁多条开放链预检与原生单链诊断、`[near_tolerance]` 与 `endpoint_policy="weld"` 线-弧吸附一致性、`F08_SCOPE_RESOLVE_FAILED` 回传 `available_body_ids` 及常驻回调 opt-in `allow_resident_callback_autostart`。[版本说明](../release-notes/RELEASE_NOTES_0.61.5.md) · [发布记录](../validation/RELEASE-0.61.5.md)
+
+- `MCP_CREO_MechDog-0.61.5-source.zip`
+- `MCP_CREO_MechDog-0.61.5-source.zip.sha256`
+- `MCP_CREO_MechDog-0.61.5-seed-library.zip`
+- `MCP_CREO_MechDog-0.61.5-seed-library.zip.sha256`
+
+种子包 SHA256 为 `8d7b6fd5e8ea03f745c067eb9c63b32fc25363ceb167eaae2c5c945d32a9d1c7`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.5)
+
 ## v0.61.4（2026-12-08，打包时点）
 
 拉伸新增原生 `depth_type="to_next"` 与方向二 `depth2_type="to_next"`（未指定 `scope` 切除自动绑定默认实体、特征树回读与能力声明同步）及 `creo_sweep` 截面求解/自动标注失败轨迹与反绕弧诊断。[版本说明](../release-notes/RELEASE_NOTES_0.61.4.md) · [发布记录](../validation/RELEASE-0.61.4.md)

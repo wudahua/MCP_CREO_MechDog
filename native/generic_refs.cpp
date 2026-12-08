@@ -478,21 +478,39 @@ void require_scopable_body(int id) {
     CK(ProArraySizeGet((ProArray)list, &n));
     bool found = false;
     ProSolidBodyState found_state = PRO_BODY_STATE_NONE;
-    for (int i = 0; i < n; i++)
-        if (list[i].id == id && list[i].owner == board && list[i].type == PRO_BODY) {
+    std::vector<int> active_ids;
+    for (int i = 0; i < n; i++) {
+        if (list[i].owner != board || list[i].type != PRO_BODY)
+            continue;
+        ProSolidBodyState st = PRO_BODY_STATE_NONE;
+        if (ProSolidBodyStateGet(&list[i], &st) == PRO_TK_NO_ERROR && st == PRO_BODY_STATE_ACTIVE)
+            active_ids.push_back(list[i].id);
+        if (list[i].id == id) {
             found = true;
             CK(ProSolidBodyStateGet(&list[i], &found_state));
-            break;
         }
+    }
     if (list)
         ProArrayFree((ProArray *)&list);
+    auto format_ids = [](const std::vector<int> &ids) {
+        std::string s = "[";
+        for (size_t i = 0; i < ids.size(); i++) {
+            if (i > 0)
+                s += ", ";
+            s += std::to_string(ids[i]);
+        }
+        s += "]";
+        return s;
+    };
     if (!found)
         throw std::runtime_error(
-            "F08_SCOPE_RESOLVE_FAILED: scope.body_ids names a body id that this part does not "
-            "contain; inspect bodies[].id and retry");
+            "F08_SCOPE_RESOLVE_FAILED: scope.body_ids names body id " + std::to_string(id) +
+            " that this part does not contain (available_body_ids=" + format_ids(active_ids) +
+            "); inspect bodies[].id and retry");
     if (found_state != PRO_BODY_STATE_ACTIVE)
         throw std::runtime_error(
-            "F08_SCOPE_RESOLVE_FAILED: scope.body_ids names a body without active material");
+            "F08_SCOPE_RESOLVE_FAILED: scope.body_ids names body id " + std::to_string(id) +
+            " without active material (available_body_ids=" + format_ids(active_ids) + ")");
 }
 void body_options(ProElement root, const J &op) {
     std::string mode = op.value("mode", "add");

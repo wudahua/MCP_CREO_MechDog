@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.61.4**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。交付 [FEAT-126](work-items/FEAT-126.md)（`extrude` 原生 `depth_type="to_next"` 与方向二 `depth2_type="to_next"`、未指定 `scope` 切除自动绑定默认实体与特征树回读）与 [BUG-249](work-items/BUG-249.md)（`creo_sweep` 截面求解/自动标注失败时附带轨迹与反绕弧诊断）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.61.5**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。交付 [FEAT-127](work-items/FEAT-127.md)（`extrude` 原生薄壁偏移侧 `thin_side`）、[FEAT-128](work-items/FEAT-128.md)（常驻回调 opt-in `allow_resident_callback_autostart`）、[BUG-250](work-items/BUG-250.md)（薄壁多条开放链预检与原生单链诊断）、[BUG-251](work-items/BUG-251.md)（`[near_tolerance]` 与 `endpoint_policy="weld"` 线-弧吸附一致性）与 [BUG-252](work-items/BUG-252.md)（`F08_SCOPE_RESOLVE_FAILED` 回传 `available_body_ids`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **369**（BUG **195**、FEAT **123**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **374**（BUG **198**、FEAT **125**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 165 |
+| 已有修复但待验收 | 170 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,11 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-250](work-items/BUG-250.md) | P1 | 已有修复但待验收 | 0.61.5 | 薄壁拉伸（`thin`）多条开放链在 Python 预检（`THIN_MULTIPLE_OPEN_CONTOURS`）与原生诊断（`native/generic_sketch.cpp`）中均明确提示单链要求与拆分方法，不再误报“非闭合轮廓”；Creo 10 实机（job `b8cfed70…`）、WorkBuddy 黑盒（job `2d1a4b85…`）与单测通过，待 Creo 9/12.4 验收。 |
+| [BUG-251](work-items/BUG-251.md) | P2 | 已有修复但待验收 | 0.61.5 | `validate_operations()` 对 `endpoint_policy="weld"` 同步预演可焊缝隙并在 `prepare_operations()` 中补齐 `line-arc` 受限吸附，消除 `[near_tolerance]` 拒绝与 weld 建议自相矛盾（保留不同圆心 `arc-arc` 须显式 `snap_endpoints=true`）；Creo 10 实机（job `881b0e8b…`）、WorkBuddy 黑盒（job `87301982…`，体积 `78,539.816 mm³`，重载 true）与单测通过，待 Creo 9/12.4 验收。 |
+| [BUG-252](work-items/BUG-252.md) | P3 | 已有修复但待验收 | 0.61.5 | `native/generic_refs.cpp` `require_scopable_body()` 在 `F08_SCOPE_RESOLVE_FAILED` 报错中直接回传请求 ID 与 `available_body_ids=[...]`；Creo 10 实机（job `3e407662…`）与 WorkBuddy 黑盒（job `384663f9…`，回传 `available_body_ids=[51]`）通过，待 Creo 9/12.4 验收。 |
+| [FEAT-127](work-items/FEAT-127.md) | P2 | 已有修复但待验收 | 0.61.5 | `ExtrudeOp`/`creo_extrude`/`native/generic_solid.cpp` 新增原生薄壁偏移侧 `thin_side`（`both` / `side_one` / `side_two`，对应 `PRO_EXT_MATERIAL_BOTH_SIDES`/`SIDE_ONE`/`SIDE_TWO`）并回传 `thin_side`；Creo 10 实机与 WorkBuddy 黑盒三对照（Y `[-10,+10]`/`[0,+20]`/`[-20,0]`，体积均 `20,000.00 mm³`，重载 true）与单测通过，待 Creo 9/12.4 验收。 |
+| [FEAT-128](work-items/FEAT-128.md) | P1 | 已有修复但待验收 | 0.61.5 | 常驻回调新增显式 opt-in `allow_resident_callback_autostart`（默认 `false` 保持 `delay_start true`，显式 `true` 在 `protk.dat` 写 `delay_start false` 并落盘元数据）及引导提示；单测与 WorkBuddy 黑盒引导文案验收通过，待 Creo 10 冷启动实机验收。 |
 | [FEAT-126](work-items/FEAT-126.md) | P2 | 已有修复但待验收 | 0.61.4 | `extrude` 新增原生 `depth_type="to_next"`（`PRO_EXT_DEPTH_TO_NEXT`）与方向二 `depth2_type="to_next"`（`PRO_EXT_DEPTH_FROM_NEXT`）、未指定 `scope` 的 `to_next` 切除自动绑定默认实体及特征树回读，支持一侧盲拉拔模、另一侧自动贴合下一个相交面；已通过 Creo 10 实机与 WorkBuddy 黑盒验收，待 Creo 9/12.4 验收。 |
 | [BUG-249](work-items/BUG-249.md) | P1 | 已有修复但待验收 | 0.61.4 | `native/mirror_draft_sweep.cpp` 在 `sweep()` 截面求解/自动标注失败时释放元素树并输出含 `trajectory`、`profile` 实体数及 `>180°` 反绕弧（`dir=-1` vs `dir=1`）检查指引的诊断消息，消除裸 `AutodimensionSketch -1` 误导；已通过 Creo 10 实机与 WorkBuddy 黑盒正反例验收，待 Creo 9/12.4 验收。 |
 | [BUG-248](work-items/BUG-248.md) | P0 | 已有修复但待验收 | 0.61.3 | 修复 WorkBuddy 宿主下同步通道 `-4`（`desktop_worker` 支持经 `parametric.psf` 路径安全恢复许可而不落盘秘钥、`session_probe` 传 `psf_path`、`session_models`/`session_assembly`/`session_erase` 报 `-4` 自动经 Explorer 重试）、`native/loft_mode.cpp` 窗口激活等待 1000→5000 ms + 500 ms 温和重试消除首放样 `-8` 竞态，以及零去料 B 样条/缺失目标实体诊断；WorkBuddy 黑盒四步复验已全过（无 `-4`/`-8`），待 Creo 9/12.4 验收。 |

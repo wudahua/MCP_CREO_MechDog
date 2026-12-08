@@ -1055,11 +1055,11 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
                 AUTO_MICRO_GAP_SNAP_MM,
             )
         else:
-            # BUG-228: when a caller explicitly opts into snap_endpoints with
-            # max_endpoint_move_mm and omits closure_tolerance_mm, search for
-            # pairs up to 2 * max_endpoint_move_mm so seams wider than 1e-4 mm
-            # (such as ~0.005 mm arc-arc offset tips) are actually candidates.
-            if snap and cluster_tol is None and max_move is not None:
+            # BUG-228 / BUG-251: when a caller explicitly opts into snap_endpoints or
+            # endpoint_policy='weld' with max_endpoint_move_mm and omits
+            # closure_tolerance_mm, search for pairs up to 2 * max_endpoint_move_mm
+            # so seams wider than 1e-4 mm are actually candidates.
+            if (snap or policy == "weld") and cluster_tol is None and max_move is not None:
                 cluster_tol = max(CLUSTER_TOLERANCE_MM, 2.0 * float(max_move))
             pair_tolerance = float(cluster_tol) if cluster_tol is not None else CLUSTER_TOLERANCE_MM
         cocircular: dict[str, Any] | None = None
@@ -1184,6 +1184,47 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
                         "worker. Use snap_endpoints=true with max_endpoint_move_mm to request "
                         "bounded coordinate rewriting."
                     )
+            # BUG-251: native endpoint_weld.h only regularises line/centerline
+            # endpoints and skips line-arc joins. When endpoint_policy='weld'
+            # (without explicit snap_endpoints) has accepted line-arc seams (no
+            # arc-arc), rewrite those line endpoints onto the arc endpoints in
+            # Python so the promise in eligibility_summary() actually closes the
+            # profile instead of leaving line-arc seams skipped.
+            if not snap and any(entity.get("type") == "arc" for entity in operation["entities"]):
+                entity_types = {
+                    str(e.get("name") or f"{e.get('type')}_{i}"): e.get("type")
+                    for i, e in enumerate(operation["entities"])
+                    if isinstance(e, dict)
+                }
+                has_line_arc = any(
+                    {entity_types.get(p.get("entity_a")), entity_types.get(p.get("entity_b"))}
+                    == {"line", "arc"}
+                    for p in (receipt.get("pairs") or [])
+                )
+                has_arc_arc = any(
+                    entity_types.get(p.get("entity_a")) == "arc"
+                    and entity_types.get(p.get("entity_b")) == "arc"
+                    for p in (receipt.get("pairs") or [])
+                )
+                if has_line_arc and not has_arc_arc:
+                    line_arc_receipt = prepare_endpoint_weld(
+                        operation["entities"],
+                        policy=policy,
+                        max_move_mm=max_move,
+                        snap=True,
+                        cluster_tolerance_mm=cluster_tol,
+                        overrides=overrides,
+                        normalization=normalization,
+                        cocircular=cocircular,
+                        arc_reseat=operation.get("arc_reseat_receipt"),
+                        arc_input_audit=operation.get("arc_input_audit"),
+                    )
+                    line_arc_snapped = line_arc_receipt.pop("_snapped_entities", None)
+                    line_arc_failure = (line_arc_receipt.get("snap") or {}).get("failure_reason")
+                    if line_arc_snapped is not None and not line_arc_failure:
+                        operation["entities"] = line_arc_snapped
+                        operation["snap_endpoint_receipt"] = line_arc_receipt
+                        receipt = line_arc_receipt
             # The weld policy hands the native side the pairs to regularise.
             # Python still decides and still reports; the native side owns the
             # coordinates it writes.

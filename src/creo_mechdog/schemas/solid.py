@@ -223,6 +223,16 @@ class ExtrudeOp(StrictModel):
     )
     new_body: bool = False
     thin: float | None = Field(default=None, gt=0)
+    #: FEAT-127: native thin-wall material offset side (PRO_E_STD_MATRLSIDE).
+    thin_side: Literal["both", "side_one", "side_two"] = Field(
+        default="both",
+        description=(
+            "Material offset side for thin extrude (requires thin > 0): 'both' centers the "
+            "thickness on the sketch curve (PRO_EXT_MATERIAL_BOTH_SIDES, default); 'side_one' "
+            "or 'side_two' offsets the full thickness to one side of the curve "
+            "(PRO_EXT_MATERIAL_SIDE_ONE / PRO_EXT_MATERIAL_SIDE_TWO)."
+        ),
+    )
     scope: ExtrudeScope | None = None
     #: FEAT-107 / BUG-226: native extrude draft/taper angle in degrees (PRO_E_EXT_COMP_DRFT_ANG).
     draft_angle: Annotated[float, Field(gt=-85, lt=85)] | None = Field(
@@ -313,6 +323,8 @@ class ExtrudeOp(StrictModel):
                 )
             if self.depth2_type == "blind" and self.depth2 is None:
                 raise ValueError("depth2_type='blind' requires a positive depth2 value")
+        if self.thin_side != "both" and self.thin is None:
+            raise ValueError("thin_side requires thin thickness to be set")
         if self.draft_angle is not None:
             if self.mode == "surface":
                 raise ValueError("draft_angle is supported for solid add/cut extrusions only")

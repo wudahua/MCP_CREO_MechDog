@@ -169,6 +169,7 @@ async def creo_extrude(
     depth_type: Literal["blind", "through_all", "to_next"] | None = None,
     new_body: bool = False,
     thin: float | None = None,
+    thin_side: Literal["both", "side_one", "side_two"] = "both",
     scope: dict[str, Any] | None = None,
     depth2: float | None = None,
     depth2_type: Literal["blind", "to_next"] | None = None,
@@ -251,6 +252,8 @@ async def creo_extrude(
         op["depth_type"] = depth_type
     if thin is not None:
         op["thin"] = thin
+    if thin_side != "both":
+        op["thin_side"] = thin_side
     if draft_angle is not None:
         op["draft_angle"] = draft_angle
     return await _facade.invoke(general.submit, [op], model_id, None, expected_revision)

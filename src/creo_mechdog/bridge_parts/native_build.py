@@ -332,8 +332,15 @@ def build_native(
                 f"publishing under {generation}",
                 file=sys.stderr,
             )
+        autostart = c.get("allow_resident_callback_autostart", False)
+        if not isinstance(autostart, bool):
+            raise ValueError("allow_resident_callback_autostart must be a boolean")
         runtime.module.prepare_callback(
-            build, callback_sha256, generation, generation=published_generation
+            build,
+            callback_sha256,
+            generation,
+            generation=published_generation,
+            autostart=autostart,
         )
         runtime.module.write_json(
             callback_stamp,
@@ -373,8 +380,15 @@ def build_native(
             and loader_cache.get("generation_key") == loader_generation
         )
         if cache_current:
+            autostart = c.get("allow_resident_callback_autostart", False)
+            if not isinstance(autostart, bool):
+                raise ValueError("allow_resident_callback_autostart must be a boolean")
             runtime.module.prepare_callback(
-                build, callback_cache["sha256"], loader_generation, generation=published_generation
+                build,
+                callback_cache["sha256"],
+                loader_generation,
+                generation=published_generation,
+                autostart=autostart,
             )
         else:
             record_callback()

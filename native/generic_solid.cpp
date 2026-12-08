@@ -1295,8 +1295,13 @@ J extrude_or_revolve(const J &op, bool revolve) {
         integer(root, PRO_E_FEAT_FORM_IS_THIN,
                 revolve ? PRO_REV_FEAT_FORM_THIN : PRO_EXT_FEAT_FORM_THIN);
         real(root, PRO_E_THICKNESS, op["thin"]);
-        integer(root, PRO_E_STD_MATRLSIDE,
-                revolve ? PRO_REV_MATERIAL_BOTH_SIDES : PRO_EXT_MATERIAL_BOTH_SIDES);
+        std::string thin_side = op.value("thin_side", std::string("both"));
+        int side_val = revolve ? PRO_REV_MATERIAL_BOTH_SIDES : PRO_EXT_MATERIAL_BOTH_SIDES;
+        if (thin_side == "side_one")
+            side_val = revolve ? PRO_REV_MATERIAL_SIDE_ONE : PRO_EXT_MATERIAL_SIDE_ONE;
+        else if (thin_side == "side_two")
+            side_val = revolve ? PRO_REV_MATERIAL_SIDE_TWO : PRO_EXT_MATERIAL_SIDE_TWO;
+        integer(root, PRO_E_STD_MATRLSIDE, side_val);
     }
     // FEAT-008/T09B: keep the resolved axis identity for the result report.
     int revolve_axis_id = -1;
@@ -1436,6 +1441,8 @@ J extrude_or_revolve(const J &op, bool revolve) {
     J details = {{"feature_id", f.id}};
     if (!cut_direction.is_null())
         details["cut_direction"] = cut_direction;
+    if (op.contains("thin") && !op["thin"].is_null())
+        details["thin_side"] = op.value("thin_side", std::string("both"));
     if (revolve) {
         details["revolve_axis"] =
             revolve_axis_report(op, f, sketch_f, revolve_axis_id, revolve_axis_code);

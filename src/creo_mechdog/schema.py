@@ -30,6 +30,7 @@ from creo_mechdog.geometry_deviation import validate_tolerance_mm  # noqa: F401
 from creo_mechdog.hole_standards import resolve_standard_hole, tip_cone_height_mm  # noqa: F401
 from creo_mechdog.profile_diagnostics import (
     CLOSURE_TOLERANCE_MM,
+    analyze_profile,
     arc_input_audit,
     validate_solid_profile,
 )
@@ -770,19 +771,43 @@ def validate_operations(operations: list[dict]) -> list[dict]:
             source = sketches.get(operation["sketch"])
             if source:
                 entities_to_check = source["entities"]
-                if source.get("snap_endpoints"):
+                want_snap = bool(source.get("snap_endpoints"))
+                want_weld = source.get("endpoint_policy") == "weld"
+                if want_snap or want_weld:
                     from creo_mechdog import endpoint_welding
 
+                    preview_tol = source.get("closure_tolerance_mm")
+                    max_move = source.get("max_endpoint_move_mm")
+                    if preview_tol is None and isinstance(max_move, (int, float)):
+                        preview_tol = max(CLOSURE_TOLERANCE_MM, 2.0 * float(max_move))
                     preview = endpoint_welding.prepare_endpoint_weld(
                         source["entities"],
                         policy=source.get("endpoint_policy", "report"),
-                        max_move_mm=source.get("max_endpoint_move_mm"),
+                        max_move_mm=max_move,
                         snap=True,
-                        cluster_tolerance_mm=source.get("closure_tolerance_mm"),
+                        cluster_tolerance_mm=preview_tol,
                     )
                     snapped = preview.get("_snapped_entities")
-                    if isinstance(snapped, list):
-                        entities_to_check = snapped
+                    snap_failed = bool((preview.get("snap") or {}).get("failure_reason"))
+                    if isinstance(snapped, list) and not snap_failed:
+                        if want_snap:
+                            entities_to_check = snapped
+                        else:
+                            # BUG-251: endpoint_policy='weld' without snap_endpoints
+                            # handles line-line (native) and line-arc (Python), while
+                            # arc-arc seams still require explicit snap_endpoints=true.
+                            entity_types = {
+                                str(e.get("name") or f"{e.get('type')}_{i}"): e.get("type")
+                                for i, e in enumerate(source["entities"])
+                                if isinstance(e, dict)
+                            }
+                            has_arc_arc = any(
+                                entity_types.get(p.get("entity_a")) == "arc"
+                                and entity_types.get(p.get("entity_b")) == "arc"
+                                for p in (preview.get("pairs") or [])
+                            )
+                            if not has_arc_arc:
+                                entities_to_check = snapped
                 try:
                     validate_solid_profile(
                         entities_to_check,
@@ -793,6 +818,32 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                     )
                 except ValueError as error:
                     raise ValueError(f"operations[{index}]: {error}") from error
+        # BUG-250: thin extrude with open contours supports a single continuous
+        # open chain per sketch. Reject multi-chain open sketches before dispatch
+        # instead of letting Creo fail with a misleading "not a closed profile".
+        if (
+            operation["op"] == "extrude"
+            and isinstance(operation.get("sketch"), str)
+            and operation.get("mode") != "surface"
+            and operation.get("thin") is not None
+        ):
+            source = sketches.get(operation["sketch"])
+            if source and not source.get("dimensions") and not source.get("constraints"):
+                thin_report = analyze_profile(
+                    source["entities"],
+                    source.get("closure_tolerance_mm") or CLOSURE_TOLERANCE_MM,
+                )
+                if (
+                    thin_report.get("analysis") == "complete"
+                    and thin_report.get("open_contour_count", 0) > 1
+                ):
+                    raise ValueError(
+                        f"operations[{index}]: THIN_MULTIPLE_OPEN_CONTOURS: Thin extrude with "
+                        "open contours requires a single continuous open chain per sketch "
+                        f"(detected {thin_report['open_contour_count']} open contours in sketch "
+                        f"'{operation['sketch']}'). Split each disconnected chain into its own "
+                        "sketch and thin extrude operation."
+                    )
         # DEV-051 T03 / BUG-032: the sheetmetal first wall is defined by one open
         # straight line only. A section from an earlier job is enforced by the
         # native operation; a same-plan section is rejected before modelling.

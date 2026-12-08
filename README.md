@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.61.4
+# MCP_CREO_MechDog 0.61.5
 
-![version](https://img.shields.io/badge/version-0.61.4-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.61.5-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.61.4**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版为拉伸（`extrude` / `creo_extrude`）新增原生 `depth_type="to_next"` 与方向二 `depth2_type="to_next"`（支持一侧盲拉带拔模、另一侧自动贴合下一个相交面，未指定 `scope` 的 `to_next` 切除自动绑定默认实体，并在特征树回读与 `creo_capabilities` 中声明 `"to_next"`），同时增强 `creo_sweep` 截面求解/自动标注失败时的轨迹与反绕弧（`dir=-1` vs `dir=1`）诊断。[FEAT-126](docs/work-items/FEAT-126.md) · [BUG-249](docs/work-items/BUG-249.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.61.4.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.4)
+当前正式版 **0.61.5**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版交付五项实建改进：拉伸薄壁新增显式偏移侧 `thin_side`（`both` / `side_one` / `side_two`）、薄壁多条开放链预检与原生单链诊断（不再误报“非闭合轮廓”）、`[near_tolerance]` 与 `endpoint_policy="weld"` 线-弧受限吸附一致性修复、`F08_SCOPE_RESOLVE_FAILED` 回传可用 `available_body_ids`，以及常驻回调显式 opt-in `allow_resident_callback_autostart` 配置项。[FEAT-127](docs/work-items/FEAT-127.md) · [FEAT-128](docs/work-items/FEAT-128.md) · [BUG-250](docs/work-items/BUG-250.md) · [BUG-251](docs/work-items/BUG-251.md) · [BUG-252](docs/work-items/BUG-252.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.61.5.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.5)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 

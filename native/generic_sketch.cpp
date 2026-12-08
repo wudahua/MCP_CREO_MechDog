@@ -1913,15 +1913,25 @@ std::string section_create_failure(const J &op, bool revolve, ProError error, co
              " contour(s), " + std::to_string(section["entities"].get<int>()) + " entity(ies), " +
              std::to_string(section["open_ends"].get<int>()) + " open end(s).";
         if (section["open_ends"].get<int>() > 0) {
+            int open_contours =
+                section["contours"].get<int>() - section["closed_contours"].get<int>();
             if (!revolve && op.value("mode", std::string("add")) == "surface") {
-                int open_contours =
-                    section["contours"].get<int>() - section["closed_contours"].get<int>();
                 if (open_contours > 1)
                     m += " The section contains multiple open contours. Try one sketch and "
                          "surface extrude per open contour.";
                 else
                     m += " The section contains open ends; check the curve geometry and "
                          "surface extrusion settings.";
+            } else if (!revolve && op.contains("thin") && !op["thin"].is_null()) {
+                if (open_contours > 1)
+                    m += " Thin extrude with open contours requires a single continuous open chain "
+                         "per sketch (detected " +
+                         std::to_string(open_contours) +
+                         " open contours). Split each disconnected chain into its own sketch and "
+                         "thin extrude operation.";
+                else
+                    m += " Thin extrude with an open contour failed; check curve geometry, "
+                         "thickness, and thin_side settings.";
             } else {
                 m += " The section carries open ends, so it is not a closed profile.";
             }
