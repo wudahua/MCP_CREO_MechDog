@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `2cf9d0b5d5872842d0b01165e3b83f535bfb77a0aa57a0017f24ac96cc4785f6`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.3)
 
+### v0.61.3 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-08T09:01:40Z`（北京时间 `2026-12-08T17:01:40+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.3) 为 Release `473462937`，发布于 `2026-12-08T09:00:56Z`（北京时间 `2026-12-08T17:00:56+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `f0e7435998883c95dabfd56fb4cba33095777fe6` 解引用为发布时远端 `main` 的提交 `7fdd058f6374f36a04f09fe63f054237a3068bd5`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.61.3`，退出码 0，输出 `v0.61.3: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.61.3-source.zip` | 6,567,851 | `66d50d1b0988c55d68b3e6840314a4310174de84f1a0b3bd5d704c533e20b8ac` |
+| `MCP_CREO_MechDog-0.61.3-source.zip.sha256` | 101 | `b2abcef35ee7403a6e5a6bec921db54e3fedff111225f1a1a626f3c4f9f5c886` |
+| `MCP_CREO_MechDog-0.61.3-seed-library.zip` | 672,494 | `2cf9d0b5d5872842d0b01165e3b83f535bfb77a0aa57a0017f24ac96cc4785f6` |
+| `MCP_CREO_MechDog-0.61.3-seed-library.zip.sha256` | 107 | `addce250833f1c20d5bc6ce177981a8e17c44d0d6a1d48546da2a44c9a2eb7b1` |
+
+工作树 `7fdd058f` 上 `tools/test_unit.py`（run_id `ed0d3026813b4f2e9573493da54784c3`）共登记 5175 项，其中 14 项跳过，失败与错误均为 0。已复核 [BUG-247](../work-items/BUG-247.md) 与 [BUG-248](../work-items/BUG-248.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 黑盒四步复验）。Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。
+
 ## v0.61.2（2026-12-08，打包时点）
 
 修复 `creo_capabilities` 会话已验证族统计 `verified_in_session_count` / `verified_in_session_families` 在分离 runner 子进程下恒为 0 与非同名族无法按 `operations` 匹配的缺陷（MCP-9）。[版本说明](../release-notes/RELEASE_NOTES_0.61.2.md) · [发布记录](../validation/RELEASE-0.61.2.md)
