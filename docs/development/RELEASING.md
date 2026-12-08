@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.61.2（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复 `creo_capabilities` 会话已验证族统计 `verified_in_session_count` / `verified_in_session_families` 在分离 runner 下恒为 0 及非同名族无法按 `operations` 匹配的问题（MCP-9）。[BUG-246](../work-items/BUG-246.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.2.md) · [发布记录](../validation/RELEASE-0.61.2.md)
+当前版本为 0.61.3（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复启动循环中途拉起新 Creo 后未顺延连接预算导致探针即刻超时、WorkBuddy 受限宿主下同步只读通道报 `-4`、首次 `creo_new_loft_part` 窗口激活 `-8` 竞态，以及零去料切除的 B 样条与缺失目标实体诊断。[BUG-247](../work-items/BUG-247.md)、[BUG-248](../work-items/BUG-248.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.3.md) · [发布记录](../validation/RELEASE-0.61.3.md)
+
+此前的 0.61.2（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复 `creo_capabilities` 会话已验证族统计 `verified_in_session_count` / `verified_in_session_families` 在分离 runner 下恒为 0 及非同名族无法按 `operations` 匹配的问题（MCP-9）。[BUG-246](../work-items/BUG-246.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.2.md) · [发布记录](../validation/RELEASE-0.61.2.md)
 
 此前的 0.61.1（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版交付原生 46 TU 增量编译与核心 Python 模块按域拆分、仓库与发布包再瘦身及安全清理工具、`-11` 会话重启恢复指引与面板三连验收、草图偏差拒收二次释放挂起修复、零去料前序切割诊断提示、嵌套链接门禁补齐及 `creo_create_sketch` 圆弧输入字段保真补修。[DEV-117](../work-items/DEV-117.md)、[DEV-118](../work-items/DEV-118.md)、[DEV-119](../work-items/DEV-119.md)、[DEV-120](../work-items/DEV-120.md)、[BUG-214](../work-items/BUG-214.md)、[BUG-220](../work-items/BUG-220.md)、[BUG-217](../work-items/BUG-217.md)、[BUG-243](../work-items/BUG-243.md) 与 [BUG-246](../work-items/BUG-246.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.1.md) · [发布记录](../validation/RELEASE-0.61.1.md)
 
