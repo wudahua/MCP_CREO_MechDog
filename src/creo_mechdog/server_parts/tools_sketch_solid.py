@@ -15,6 +15,7 @@ import creo_mechdog.server as _facade
 from creo_mechdog import generic_bridge as general
 from creo_mechdog.references import PLANE_REFERENCE_DESCRIPTION, RevolveAxis
 from creo_mechdog.schema import Entity, SketchConstraint, SketchDimension
+from creo_mechdog.schemas.entities import to_plan_payload
 from creo_mechdog.server_parts.base import CREATE
 
 
@@ -136,7 +137,7 @@ async def creo_create_sketch(
         "label": label,
         "plane": plane,
         "offset": offset,
-        "entities": [e.model_dump() for e in entities],
+        "entities": [to_plan_payload(e) for e in entities],
         "dimensions": [d.model_dump() for d in dimensions or []],
         "constraints": [c.model_dump() for c in constraints or []],
         "dimensioning": dimensioning,

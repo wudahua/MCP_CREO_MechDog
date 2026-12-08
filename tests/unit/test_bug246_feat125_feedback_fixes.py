@@ -81,6 +81,54 @@ class Bug246FeedbackTests(unittest.TestCase):
         self.assertIn("arc_degenerate_fallback", ops_fb[0])
         self.assertEqual(ops_fb[0]["arc_degenerate_fallback"][0]["action"], "converted_to_line")
 
+    def test_create_sketch_payload_keeps_three_points_audit(self):
+        # creo_create_sketch dumps validated entities before plan re-validation;
+        # the excluded input fields must survive that round trip (BUG-246 live gap).
+        from creo_mechdog.schemas.entities import Arc, to_plan_payload
+
+        pts = [[0.0, 0.0], [5.0, 0.0005], [10.0, 0.0]]
+        payload = to_plan_payload(Arc(type="arc", name="a1", three_points=pts))
+        self.assertEqual(payload["three_points"], pts)
+        self.assertNotIn("start_angle", payload)
+        ops = schema.validate_operations(
+            [{"op": "sketch", "label": "sk_tool_warn", "plane": "XY", "entities": [payload]}]
+        )
+        self.assertIn("arc_degenerate", ops[0])
+        self.assertEqual(ops[0]["arc_degenerate"][0]["entity"], "a1")
+
+        fallback = to_plan_payload(
+            Arc(type="arc", name="a2", three_points=pts, fallback_to_line=True)
+        )
+        self.assertTrue(fallback["fallback_to_line"])
+        ops = schema.validate_operations(
+            [{"op": "sketch", "label": "sk_tool_fb", "plane": "XY", "entities": [fallback]}]
+        )
+        self.assertIn("arc_degenerate_fallback", ops[0])
+        self.assertEqual(ops[0]["entities"][0]["type"], "line")
+
+    def test_create_sketch_payload_keeps_sweep_and_direction_source(self):
+        from creo_mechdog.schemas.entities import Arc, to_plan_payload
+
+        sweep = to_plan_payload(
+            Arc(type="arc", name="a1", center=[0, 0], radius=20, start_angle=0, sweep_deg=270)
+        )
+        self.assertIn("sweep_deg", sweep)
+        self.assertNotIn("end_angle", sweep)
+        ops = schema.validate_operations(
+            [{"op": "sketch", "label": "sk_tool_sweep", "plane": "XY", "entities": [sweep]}]
+        )
+        self.assertEqual(ops[0]["arc_direction_resolved"][0]["source"], "explicit")
+        self.assertEqual(ops[0]["arc_direction_resolved"][0]["sweep_deg"], 270.0)
+
+        default = to_plan_payload(
+            Arc(type="arc", name="a2", center=[0, 0], radius=20, start_angle=0, end_angle=270)
+        )
+        self.assertNotIn("dir", default)
+        ops = schema.validate_operations(
+            [{"op": "sketch", "label": "sk_tool_default", "plane": "XY", "entities": [default]}]
+        )
+        self.assertEqual(ops[0]["arc_direction_resolved"][0]["source"], "default")
+
     def test_open_contour_reports_unmatched_endpoints_and_arc_dir_hint(self):
         entities = [
             {"type": "line", "name": "l1", "start": [0.0, 0.0], "end": [10.0, 0.0]},

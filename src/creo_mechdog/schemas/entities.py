@@ -476,6 +476,60 @@ def arc_direction_receipt(entities: list[Any]) -> list[dict[str, Any]]:
     return records
 
 
+def to_plan_payload(entity: Any) -> dict[str, Any]:
+    """Serialize an entity for plan re-validation without dropping input-only fields.
+
+    ``three_points``, ``sweep_deg``, ``start``/``end`` and ``fallback_to_line``
+    are excluded from ``model_dump`` so the native serializer never sees them.
+    Tools that validate entities once and then submit the dumped dict to the
+    plan validator (``creo_create_sketch``) would lose the original arc form,
+    silently skipping BUG-246's degenerate audit and direction source. Rebuild
+    the minimal input form for arcs; other entities keep the plain dump.
+    """
+    payload = entity.model_dump()
+    if getattr(entity, "type", None) != "arc":
+        return payload
+    fields_set = getattr(entity, "model_fields_set", set())
+    three_points = getattr(entity, "three_points", None)
+    sweep_deg = getattr(entity, "sweep_deg", None)
+    start = getattr(entity, "start", None)
+    end = getattr(entity, "end", None)
+    if three_points is not None:
+        rebuilt: dict[str, Any] = {
+            "type": "arc",
+            "name": entity.name,
+            "three_points": [list(point) for point in three_points],
+        }
+        if getattr(entity, "fallback_to_line", False):
+            rebuilt["fallback_to_line"] = True
+    elif sweep_deg is not None:
+        rebuilt = {
+            "type": "arc",
+            "name": entity.name,
+            "center": list(entity.center),
+            "radius": entity.radius,
+            "start_angle": entity.start_angle,
+            "sweep_deg": sweep_deg,
+        }
+    elif start is not None and end is not None:
+        rebuilt = {
+            "type": "arc",
+            "name": entity.name,
+            "center": list(entity.center),
+            "start": list(start),
+            "end": list(end),
+        }
+        if "dir" in fields_set:
+            rebuilt["dir"] = entity.dir
+    else:
+        rebuilt = payload
+        if "dir" not in fields_set:
+            rebuilt.pop("dir", None)
+    if payload.get("construction"):
+        rebuilt["construction"] = True
+    return rebuilt
+
+
 class Polyline(StrictModel):
     type: Literal["polyline", "spline"]
     name: Label
