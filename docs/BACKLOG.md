@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.61.0**（2026-12-06 MINOR，公开工具 120，内置种子 12 枚）。交付 [FEAT-125](work-items/FEAT-125.md) 的钣金法兰原生 `bend_position`（含 `bend_outside`）、折弯 `dry_run` 试探与 `bend_effect`/`bend_allowance_mm` 回执、`sheetmetal_attached_wall` 多边形 `profile` 及 `round`/`chamfer` 批量几何选边 `edge_filter`，[BUG-246](work-items/BUG-246.md) 的近共线三点圆弧退化告警与 `fallback_to_line`、开放轮廓端点差值与 `arc.dir` 诊断、会话已验证族计数及 `-36`/正交化提示强化，以及 [DEV-116](work-items/DEV-116.md) 的工作区历史文档瘦身与白话汇报规范。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.61.1**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。交付 [DEV-117](work-items/DEV-117.md)/[DEV-120](work-items/DEV-120.md) 仓库与发布包瘦身及本地产物安全清理、[DEV-118](work-items/DEV-118.md)/[DEV-119](work-items/DEV-119.md) 原生 46 TU 增量编译与核心 Python 模块按域拆分、[BUG-214](work-items/BUG-214.md) `-11` 会话重启恢复指引与面板三连验收、[BUG-220](work-items/BUG-220.md) 草图偏差拒收二次释放挂起修复与干净回滚、[BUG-217](work-items/BUG-217.md) 零去料前序切割诊断提示、[BUG-243](work-items/BUG-243.md) 嵌套链接门禁补齐及 [BUG-246](work-items/BUG-246.md) `creo_create_sketch` 排除字段保真补修。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -14,10 +14,10 @@
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 159 |
+| 已有修复但待验收 | 161 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
-| 开发中 | 2 |
+| 开发中 | 0 |
 | 部分交付，剩余待验收 | 64 |
 | 部分交付，剩余待规划 | 22 |
 | 待规划 | 58 |
@@ -38,7 +38,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [BUG-217](work-items/BUG-217.md) | P1 | 待复现/待核实 | 未排期 | 2026-12-07 两份夹具全新副本均未复现远切失败：`test_bug216_218` 副本 `offset=-200, depth=182.22` 成功（job `91f1253e…`），原报告模型 `qd_p01_body` 副本 `offset=-254, depth=236.22` 也成功（job `fa872d46…`，revision 2）；只有“先近切再远切”时远切报 0，因共享 `x∈[-38.2,-17.78]` 材料已被切空。已补“前序切割可能已移除该区间”的失败建议，并在同模型重复切割实测确认消息与 `suggestions` 均带该提示（job `7a8380de…`、`59a4777a…`）。待反馈方用全新模型和原始 8 条栅缝轮廓单切复现。 |
+| [BUG-217](work-items/BUG-217.md) | P1 | 待复现/待核实 | 0.61.1（诊断增强）；根因未排期 | 2026-12-07 两份夹具全新副本均未复现远切失败：`test_bug216_218` 副本 `offset=-200, depth=182.22` 成功（job `91f1253e…`），原报告模型 `qd_p01_body` 副本 `offset=-254, depth=236.22` 也成功（job `fa872d46…`，revision 2）；只有“先近切再远切”时远切报 0，因共享 `x∈[-38.2,-17.78]` 材料已被切空。已补“前序切割可能已移除该区间”的失败建议，并在同模型重复切割实测确认消息与 `suggestions` 均带该提示（job `7a8380de…`、`59a4777a…`）。待反馈方用全新模型和原始 8 条栅缝轮廓单切复现。 |
 | [BUG-147](work-items/BUG-147.md) | P2 | 已有诊断待材质实测 | 未排期 | 已补 Toolkit API 与返回码提示；Creo 10 实机复现同一 `material_query_failed`（`material_assigned=true`、`mass:-1`），指定 `density_g_cm3=7.85` 得 31.4 g what-if 正确。剩：带具体材质的密度读取归因、多实体与单位换算。 |
 | [FEAT-069](work-items/FEAT-069.md) | P2 | 部分交付，剩余待验收 | 0.27.0（区域适配层子项）；原生选区未排期 | 已交付 `region_selection` 契约：三套原始签名、frame `(1.5,v,-u)` 校验、无序/反向等价、重复/歧义/零命中拒绝，`region_index_hint` 不参与。0.26.0 复核真实 TXT 三签名解析与唯一匹配通过；新增 `ExtrudeOp.region` + 派生草图适配（准入前展开、实体原样复制、`region_adaptation` 回执，离线 24 项），源草图须为坐标草图且只支持简单闭环。原生选区、实机去料与 Creo 10 未验。 |
 | [BUG-004](BACKLOG_COMPLETED.md#legacy-bug-004) | P1 | 待复现/待核实 | 未排期 | 核对对象句柄、种子身份、直线/平滑/三截面编辑和重载；依赖：需可用 Creo 12 会话与原始失败输入。 |
@@ -75,12 +75,12 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [DEV-117](work-items/DEV-117.md) | P2 | 已有修复但待验收 | 未排期 | 完成优化计划 Phase 1：整合 `BUG-243` 并清理本地旧分支、执行 `git gc` 回收 30.17 MiB 碎片、新增 `tools/cleanup_local_artifacts.py`（默认 `--dry-run` + 用户模型硬保护）及单测、清理 `build/` 13 项历史测试产物（15.99 MB）、盘点 `models/`（保护 900 具名模型 / 标出 562 测试模型），并落盘 `docs/development/OPTIMIZATION_PLAN.md`；待随下次版本合入 `main` 发版。 |
-| [BUG-246](work-items/BUG-246.md) | P1 | 已有修复但待验收 | 0.61.0 | 2026-12-07 WorkBuddy 黑盒（Creo 10）已验收 MCP-3/MCP-7/MCP-8：退化弧告警（`96e2d2b4…`）、`fallback_to_line` 降级（`26029847…`）、270° 弧 `dir` 来源（`7fc9d38d…`）与开放轮廓内核拒绝原文（`2b018de5…`）均按契约出现；验收中修复 `creo_create_sketch` 丢失 `three_points`/`sweep_deg` 等排除字段的缺口（`to_plan_payload`），并核实开放端点为 `native_section.open_end_samples`、会话统计在分离 runner 下为空（MCP-9 已知边界，待单独修复）。剩：`feature_state`、`rotation_matrix`、`-36` 与 `creo_new_sheetmetal` 回执黑盒，以及 Creo 9/12.4 验收。 |
+| [DEV-117](work-items/DEV-117.md) | P2 | 已有修复但待验收 | 0.61.1 | 完成优化计划 Phase 1：整合 `BUG-243` 并清理本地旧分支、执行 `git gc` 回收 30.17 MiB 碎片、新增 `tools/cleanup_local_artifacts.py`（默认 `--dry-run` + 用户模型硬保护）及单测、清理 `build/` 13 项历史测试产物（15.99 MB）、盘点 `models/`（保护 900 具名模型 / 标出 562 测试模型），并落盘 `docs/development/OPTIMIZATION_PLAN.md`；随 0.61.1 合入 `main` 发版。 |
+| [BUG-246](work-items/BUG-246.md) | P1 | 已有修复但待验收 | 0.61.0 / 0.61.1 | 2026-12-07 WorkBuddy 黑盒（Creo 10）已验收 MCP-3/MCP-7/MCP-8：退化弧告警（`96e2d2b4…`）、`fallback_to_line` 降级（`26029847…`）、270° 弧 `dir` 来源（`7fc9d38d…`）与开放轮廓内核拒绝原文（`2b018de5…`）均按契约出现；验收中修复 `creo_create_sketch` 丢失 `three_points`/`sweep_deg` 等排除字段的缺口（`to_plan_payload`），并核实开放端点为 `native_section.open_end_samples`、会话统计在分离 runner 下为空（MCP-9 已知边界，待单独修复）。剩：`feature_state`、`rotation_matrix`、`-36` 与 `creo_new_sheetmetal` 回执黑盒，以及 Creo 9/12.4 验收。 |
 | [FEAT-125](work-items/FEAT-125.md) | P1 | 已有修复但待验收 | 0.61.0 | 2026-12-06 0.59.0 实建能力补齐已实现并通过 Creo 10 实机 `tools/live_tests/test_bug246_feat125_live.py` 4/4 保存重载验收（`sheetmetal_flange(bend_position="bend_outside")` 41 mm 毛坯直出 `X=-24.405`、`sheetmetal_bend(dry_run=True)` 零污染输出 `bend_effect`/`bend_allowance_mm`、`sheetmetal_attached_wall(profile=...)` 梯形增重 1000.0 mm³、`round` `edge_filter` 圆边批量选边）；待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [BUG-245](work-items/BUG-245.md) | P1 | 已有修复但待验收 | 0.60.1 | `adapt_feature_mirrors` 支持链式引用多特征镜像标签、同计划 `geometry_selector` 圆角/倒角镜像（先拉伸后修饰）及不可展开实体特征提交前报错；`geometry_selectors.cpp` 过滤圆孔接缝顶点处的内部圆柱接缝边并补充 `full_circle` 提示；`model_queries.py` 开放 `component_bounds`/`component_cylindrical_axes` 分页 section；Creo 10 实机 `tools/live_tests/test_bug245_hexapod_fixes.py` 与全量 `dev_check` 通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-244](work-items/BUG-244.md) | P1 | 已有修复但待验收 | 0.60.1 | `ProSectionSolveRigid` 前置采样并移除导致 Creo 10 崩溃的多余 `ProSectionAutodim`、`profile_dimensioning_choice` 在 `auto` 下纳入 `arc` 消除 `5.025->5.030` 舍入、挂死会话下 `force_new_session` 支持 `connection_failed`/`probe_timeout`；Creo 10 实机 `tools/live_tests/test_bug244_gripper_fixes.py` 与全量 `dev_check` 通过，待 WorkBuddy 黑盒验收。 |
-| [BUG-243](work-items/BUG-243.md) | P2 | 已有修复但待验收 | 未排期 | `release_integrity._LINK_PATTERN` 支持一层嵌套标签（`[[MCP-P10-01]](../x.md)`），新增嵌套断链、越出包根与正常放行 3 项单测；0.59.0 发布说明 4 个嵌套链接（门禁匹配 6→10）纳入校验且 0 问题，全量单测 5132 项通过；待发版。 |
+| [BUG-243](work-items/BUG-243.md) | P2 | 已有修复但待验收 | 0.61.1 | `release_integrity._LINK_PATTERN` 支持一层嵌套标签（`[[MCP-P10-01]](../x.md)`），新增嵌套断链、越出包根与正常放行 3 项单测；0.59.0 发布说明 4 个嵌套链接（门禁匹配 6→10）纳入校验且 0 问题，随 0.61.1 发版。 |
 | [BUG-237](work-items/BUG-237.md) | P1 | 已有修复但待验收 | 0.57.0 | 实体 `loft` 放开任意平行截面（XY/YZ/XZ/自定义平行面）且沿法向单调、原生闭合/零面积预检与面板主动取消、包围盒与侧边顶点对应防扭曲后验（`LOFT_TWIST_DETECTED`）；Creo 10 YZ 实机放样（`37333.33 mm³`、`crossed=0`）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
 | [BUG-238](work-items/BUG-238.md) | P1 | 已有修复但待验收 | 0.57.0 | `plan_file` 对象包装报 `PLAN_FILE_NOT_ARRAY` 且入口转 `ToolError`、再生失败拼接特征名与原因、`feature_state` 默认 `include_dependencies=true`、`inspect_model(section="features", label=...)`、亚微米圆弧焊接与 panel 多曲线预检；Creo 10 实机与单测通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-239](work-items/BUG-239.md) | P2 | 已有修复但待验收 | 0.57.0 | 原生质量属性 `PRO_MP_DENS_DEFAULT` 失败回退 `ProSolidMassPropertyGet` 并输出完整 `inertia` 张量（`about_cg`/`about_csys`/`principal_moments`/`principal_axes`）；`sweep` 截面坐标系文档化与求解顶点偏差校验（`SWEEP_PROFILE_DEVIATION`）；Creo 10 实机立方体惯性张量（`16.6667 g·mm²`）与 `+Y` 扫描通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
@@ -234,14 +234,16 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | [FEAT-104](work-items/FEAT-104.md) | P2 | 已有修复但待验收 | 0.54.0（已交付）；WorkBuddy 黑盒待验 | 组件移除接受显式 label，按同一组件引用执行。剩发布与 WorkBuddy 验收。 |
 | [FEAT-097](work-items/FEAT-097.md) | P1 | 已有修复但待验收 | 0.52.0 | 0.52.0 交付 `geometry_selector` 的 `on_faces`/`length_range_mm`/`expected_count`（`f0c3b610`）与 `expected_count` 拒绝文案修正（`0d3ca7b3`）；Creo 10 实机 4/4（唯一交线 round 成功、长度筛选与旧面 ID 拒绝）、相交曲面样件 3/3（通孔顶/底圆边唯一命中并 round，体积 5214.6018→5185.2247 mm³×2）、四场景 12/12（一对面共享 10/16 mm 两段：默认与 expected_count=2 拒绝、长度筛选唯一命中并 round；孔壁缝分两半各命中一弧；两个同半径孔互不影响；Ø10→Ø16 改型后旧壁/旧圆边失效被拒、新 ids 重新解析成功）。剩：Creo 9/12.4、WorkBuddy 黑盒与单次选择多段（需多条 reference 或长度筛选）。 |
 
-| [DEV-120](work-items/DEV-120.md) | P2 | 已有修复但待验收 | 未排期 | Phase 2 目录瘦身完成：127 个未被单测/门禁引用的历史实机脚本迁入 `tools/live_tests/`（68 个门禁/契约驱动留在 `tools/`），已关闭的 12 份工作卡经 `archive/pre-workitems-cleanup-v0.61.0` 归档，删除零引用 `docs/validation_install_fix.json`。全量 `dev_check`（5,161 项单测、风格、离线验收）与文档链接检查通过；剩随下次发版收口。 |
+| [DEV-118](work-items/DEV-118.md) | P2 | 已有修复但待验收 | 0.61.1 | Phase 3 T3.1–T3.4 原生 46 TU 增量编译（单 TU 5.42 s，约 -68%）与 Python 核心模块按域拆分（`schema.py` 805 行、`operation_results.py` 149 行、`reconciliation.py` 94 行、`generic_bridge.py` 2,485 行、`capabilities.py` 1,001 行）；无 `.git` 独立源码树全量单测 5,157 项通过、Creo 10 `test_bug246_feat125_live.py` 4/4 保存重载通过；随 0.61.1 发版。 |
+| [DEV-119](work-items/DEV-119.md) | P2 | 已有修复但待验收 | 0.61.1 | Phase 3 T3.3/T3.4 `server.py`（5,039→414 行，15 个 `server_parts/tools_*.py`）与 `bridge.py`（3,318→248 行，`bridge_parts/` 依赖注入边界与 `bridge_runtime` 组合根）均已拆分完毕；MCP 120 工具快照逐字节一致，无 `.git` 独立源码树全量单测 5,157 项通过；随 0.61.1 发版。 |
+| [DEV-120](work-items/DEV-120.md) | P2 | 已有修复但待验收 | 0.61.1 | Phase 2 目录瘦身完成：127 个未被单测/门禁引用的历史实机脚本迁入 `tools/live_tests/`（68 个门禁/契约驱动留在 `tools/`），已关闭的 12 份工作卡经 `archive/pre-workitems-cleanup-v0.61.0` 归档，删除零引用 `docs/validation_install_fix.json`，并修复原生布局门禁对生成文件 `constants.inc` 的误判；随 0.61.1 发版。 |
 
 ## 观察中
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [BUG-214](work-items/BUG-214.md) | P1 | 观察中 | 未排期 | 2026-12-07 已验收：配置注入自动加载面板回调后，`resident_panel` 三连三轮 5 作业全 succeeded、23/23 断言、`saved_file_reloaded_and_verified=true`（800/400/400 mm²、加厚 1600 mm³），未再现 -11；本地作业需 `creo_worker_launch=direct`（测试环境差异）。剩：自然故障会话出现 -11 时确认重启指引。 |
-| [BUG-220](work-items/BUG-220.md) | P1 | 观察中 | 未排期 | 2026-12-07 同型拒收实机复现并修复：槽形 `r=5.025` + `geometry_tolerance_mm=0.001` 触发 `GEOMETRY_DEVIATION_REJECTED` 后 worker 曾挂起 600 s；根因是正常路径释放选择句柄后未置空、catch 二次 `ProSelectionFree`。修复后拒收 job `50918d46…` 28.58 s failed，同标签重建 job `b25d7e8d…` 9.19 s 成功 revision 2。剩：A44 原始 82 mm 轮廓未复现，自然现场再观察。 |
+| [BUG-214](work-items/BUG-214.md) | P1 | 观察中 | 0.61.1 | 2026-12-07 已验收：配置注入自动加载面板回调后，`resident_panel` 三连三轮 5 作业全 succeeded、23/23 断言、`saved_file_reloaded_and_verified=true`（800/400/400 mm²、加厚 1600 mm³），未再现 -11；本地作业需 `creo_worker_launch=direct`（测试环境差异）。剩：自然故障会话出现 -11 时确认重启指引。 |
+| [BUG-220](work-items/BUG-220.md) | P1 | 观察中 | 0.61.1 | 2026-12-07 同型拒收实机复现并修复：槽形 `r=5.025` + `geometry_tolerance_mm=0.001` 触发 `GEOMETRY_DEVIATION_REJECTED` 后 worker 曾挂起 600 s；根因是正常路径释放选择句柄后未置空、catch 二次 `ProSelectionFree`。修复后拒收 job `50918d46…` 28.58 s failed，同标签重建 job `b25d7e8d…` 9.19 s 成功 revision 2。剩：A44 原始 82 mm 轮廓未复现，自然现场再观察。 |
 | [BUG-005](work-items/BUG-005.md) | P1 | 观察中 | 未排期 | 新现场再查；依赖：新现场。 |
 | [BUG-021](work-items/BUG-021.md) | P1 | 观察中 | 未排期 | 朋友新反馈再查；依赖：新现场。 |
 | [BUG-088](work-items/BUG-088.md) | P2 | 观察中 | 未排期 | Creo 10 原案再查；依赖：原始日志。 |
@@ -275,8 +277,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [DEV-118](work-items/DEV-118.md) | P2 | 开发中（未发版；`schema.py` 已薄化为 805 行 facade，`operation_results`/`reconciliation`/`generic_bridge` 已按域拆分） | 未排期 | Phase 3 T3.2/T3.3/T3.4 Python 拆分：`schema.py` 5,357→805 行（16 个域模块）；`operation_results.py` 2,583→149 行（`results/` limits/status/errors/annotations）；`reconciliation.py` 2,581→94 行（`reconciliation_parts/` model/state/actions/recovery/apply）；`generic_bridge.py` 3,171→2,485 行（`generic_parts/` batch/panel/preflight）。`pyproject` packages 与 `_SOURCE_NAMES` 已同步；MCP 契约快照（120 个工具）逐字节一致。`server.py` 与 `bridge.py` 拆到 [DEV-119](work-items/DEV-119.md)。剩余：解压源码包独立安装验证。 |
-| [DEV-119](work-items/DEV-119.md) | P2 | 开发中（未发版；server 两批拆分完成，待 bridge DI 与解压安装验证） | 未排期 | server 工具注册表与 bridge 依赖注入改造：`server.py` 5,039 行有 23 个 `patch` 目标、`bridge.py` 3,318 行有 419 个，函数体按模块全局名解析状态，直接搬迁会让补丁静默失效。第一批迁出能力快照 helper；第二批把 121 个工具处理函数按域迁入 `server_parts/tools_*.py`，`server.py` 5,039→392 行，`mcp.list_tools()` 快照（120 个工具的名称/顺序/描述/入参 schema）逐字节一致；`bridge.py` 依赖注入仍未开始。 |
+| （当前无） | — | — | — | — |
 
 ## 部分交付，剩余待验收
 

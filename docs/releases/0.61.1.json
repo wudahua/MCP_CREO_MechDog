@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "version": "0.61.1",
+  "previous_version": "0.61.0",
+  "previous_release_tag": "v0.61.0",
+  "previous_release_commit": "21777e363194031a4bfa446b0dfcff9a1cfc9faf",
+  "remote_verification": "pending",
+  "delivery_ids": [
+    "BUG-214",
+    "BUG-217",
+    "BUG-220",
+    "BUG-243",
+    "BUG-246",
+    "DEV-117",
+    "DEV-118",
+    "DEV-119",
+    "DEV-120"
+  ],
+  "frozen_on": "2026-12-08"
+}
