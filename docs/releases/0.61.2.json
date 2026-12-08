@@ -4,7 +4,7 @@
   "previous_version": "0.61.1",
   "previous_release_tag": "v0.61.1",
   "previous_release_commit": "ed63d9fc456e7cb9d8fdb19807ed647e2e72c47e",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-246"
   ],

@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `cbcce534cc022ccd4a07b655438ddd32f32e018c485f8efcdee40bc43988f8ed`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.2)
 
+### v0.61.2 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-08T02:59:36Z`（北京时间 `2026-12-08T10:59:36+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.2) 为 Release `473175577`，发布于 `2026-12-08T02:59:20Z`（北京时间 `2026-12-08T10:59:20+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `17d07ce03653a66012b0c638dfff34706759b185` 解引用为发布时远端 `main` 的提交 `36792ce2927a7c5fb3c8c3d8810737f8fd3f1f45`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.61.2`，退出码 0，输出 `v0.61.2: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.61.2-source.zip` | 6,551,891 | `b5dad50815ba7a278f2c23f2e0ea87cdfb753e1d4be9c96740850d573abfb83d` |
+| `MCP_CREO_MechDog-0.61.2-source.zip.sha256` | 101 | `620eba44326aa09a1c0d9dd716ae15574cf3cece63a56c409a86b4bf8f892af4` |
+| `MCP_CREO_MechDog-0.61.2-seed-library.zip` | 672,494 | `cbcce534cc022ccd4a07b655438ddd32f32e018c485f8efcdee40bc43988f8ed` |
+| `MCP_CREO_MechDog-0.61.2-seed-library.zip.sha256` | 107 | `d98f31c11ae267ada9614c152a8f00eaca94ad696cf77a9f4c75c1d3e753db3f` |
+
+工作树 `36792ce2` 上 `tools/test_unit.py`（run_id `a5c760125afa448b9def69e688c488d7`）共登记 5167 项，其中 14 项跳过，失败与错误均为 0。已复核 [BUG-246](../work-items/BUG-246.md) 的 MCP-9 跨进程会话统计修复与本版实际能力相符。WorkBuddy 黑盒、Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。
+
 ## v0.61.1（2026-12-08，打包时点）
 
 交付原生 46 TU 增量编译与核心 Python 模块按域拆分、仓库与发布包再瘦身及安全清理工具、`-11` 会话重启恢复指引与面板三连验收、草图偏差拒收二次释放挂起修复、零去料前序切割诊断提示、嵌套链接门禁补齐及 `creo_create_sketch` 圆弧输入字段保真补修。[版本说明](../release-notes/RELEASE_NOTES_0.61.1.md) · [发布记录](../validation/RELEASE-0.61.1.md)
