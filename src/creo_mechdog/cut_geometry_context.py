@@ -267,6 +267,13 @@ def _suggestions(entry: dict[str, Any]) -> list[str]:
     missing instead of being guessed.
     """
     suggestions: list[str] = []
+    native_section = entry.get("native_section")
+    if isinstance(native_section, dict) and (native_section.get("b_spline_entities") or 0) > 0:
+        suggestions.append(
+            "the sketch contains B-spline curve(s), which Creo can report as zero-material "
+            "removal on closed cuts; retry with b_spline_cut_approximation_segments (e.g. 48) "
+            "or sample the curve into a closed polyline"
+        )
     direction = entry["direction"]
     opposite = {"positive": "negative", "negative": "positive"}.get(direction)
     if opposite is not None:
@@ -302,7 +309,8 @@ def _suggestions(entry: dict[str, Any]) -> list[str]:
         )
     suggestions.append(
         "a zero-material result can also mean an earlier cut already removed the reported "
-        "interval; inspect the solid before resubmitting"
+        "interval, or no target solid exists in the sketched region (e.g. an earlier feature "
+        "was omitted or did not build); inspect the solid before resubmitting"
     )
     return suggestions
 

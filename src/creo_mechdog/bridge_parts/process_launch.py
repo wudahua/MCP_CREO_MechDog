@@ -128,3 +128,66 @@ def spawn_detached_runner(
             close_fds=True,
         )
         return proc, False
+
+
+def retry_generic_utility_via_desktop(
+    runtime: BridgeRuntime,
+    directory: Path,
+    command: list[str],
+    *,
+    env: dict[str, str],
+    timeout: float,
+    direct_returncode: int,
+    direct_result: dict,
+) -> tuple[int, dict]:
+    """BUG-248: retry a synchronous generic utility worker via Explorer on -4."""
+    if os.name != "nt" or direct_result.get("success") is True:
+        return direct_returncode, direct_result
+    is_not_found = direct_result.get("toolkit_code") == -4 or "code -4" in str(
+        direct_result.get("message", "")
+    )
+    if not is_not_found:
+        return direct_returncode, direct_result
+    if runtime.module._worker_launch_mode_for_readonly_probe() == "direct":
+        return direct_returncode, direct_result
+    psf_path: Path | None = None
+    try:
+        creo_root = runtime.module.config().get("creo_root")
+        if isinstance(creo_root, str) and creo_root:
+            candidate = Path(creo_root) / "Parametric/bin/parametric.psf"
+            if candidate.is_file():
+                psf_path = candidate
+    except (OSError, ValueError):
+        psf_path = None
+    from creo_mechdog import desktop_worker
+
+    try:
+        if psf_path is not None:
+            desktop_proc = desktop_worker.run(
+                command,
+                directory,
+                env,
+                timeout,
+                runtime.root / "build/desktop_runs",
+                psf_path=psf_path,
+            )
+        else:
+            desktop_proc = desktop_worker.run(
+                command,
+                directory,
+                env,
+                timeout,
+                runtime.root / "build/desktop_runs",
+            )
+    except desktop_worker.DesktopUnavailable:
+        return direct_returncode, direct_result
+    try:
+        with (directory / "worker.log").open("ab") as log:
+            if desktop_proc.stdout:
+                log.write(desktop_proc.stdout)
+            if desktop_proc.stderr:
+                log.write(desktop_proc.stderr)
+        retried = runtime.module.read_json(directory / "native_result.json")
+    except (OSError, ValueError):
+        return direct_returncode, direct_result
+    return desktop_proc.returncode, retried

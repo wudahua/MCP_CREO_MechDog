@@ -93,19 +93,29 @@ def _native_request(choice: dict) -> dict:
 def _probe(directory: Path, manifest: dict) -> dict:
     exe = bridge.build_native()
     timeout = bridge.utility_worker_timeout_seconds(default_seconds=WORKER_SECONDS)
+    command = [str(exe), "generic", str(directory)]
+    env = bridge.native_environment()
     with (directory / "worker.log").open("wb") as log:
         proc = subprocess.run(
-            [str(exe), "generic", str(directory)],
+            command,
             cwd=directory,
-            env=bridge.native_environment(),
+            env=env,
             stdout=log,
             stderr=subprocess.STDOUT,
             timeout=timeout,
             creationflags=bridge.HIDDEN,
         )
     result = bridge.read_json(directory / "native_result.json")
+    returncode, result = bridge.retry_generic_utility_via_desktop(
+        directory,
+        command,
+        env=env,
+        timeout=timeout,
+        direct_returncode=proc.returncode,
+        direct_result=result,
+    )
     if (
-        proc.returncode
+        returncode
         or result.get("delivery_complete") is not True
         or result.get("disconnect_code") != 0
         or result.get("success") is not True

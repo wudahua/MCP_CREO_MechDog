@@ -1735,8 +1735,9 @@ class CreoStartup:
                 "Native preparation exceeded its budget; the build returned, but no connection was verified. Inspect build logs and retry.",
             )
             return
+        total_deadline = deadline
         # Connection gets its configured share, never a fresh total retry budget.
-        deadline = min(deadline, time.monotonic() + settings.timeout)
+        deadline = min(total_deadline, time.monotonic() + settings.timeout)
         self._phase_deadline = deadline
         launched = False
         process = None
@@ -2026,6 +2027,13 @@ class CreoStartup:
                     )
                     return
                 launched = True
+                # BUG-247: when a fresh Creo process is launched mid-loop (after
+                # probing an existing or exiting session consumed most of
+                # settings.timeout), grant the newly launched process a
+                # post-launch connection budget up to settings.timeout while
+                # still honouring total_deadline.
+                deadline = min(total_deadline, max(deadline, time.monotonic() + settings.timeout))
+                self._phase_deadline = deadline
             if process is not None and process.poll() not in (None, 0) and not current["processes"]:
                 self._publish(
                     "launch_failed",

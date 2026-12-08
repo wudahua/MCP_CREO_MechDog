@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import subprocess
+from pathlib import Path
 
 from creo_mechdog.bridge_runtime import BridgeRuntime
 
@@ -75,6 +76,18 @@ def _worker_launch_mode_for_readonly_probe(runtime: BridgeRuntime) -> str:
         return "auto"
 
 
+def _configured_psf_path(runtime: BridgeRuntime) -> Path | None:
+    """Return the configured Creo parametric.psf when present on disk."""
+    try:
+        creo_root = runtime.module.config().get("creo_root")
+    except (OSError, ValueError):
+        return None
+    if not isinstance(creo_root, str) or not creo_root:
+        return None
+    candidate = Path(creo_root) / "Parametric/bin/parametric.psf"
+    return candidate if candidate.is_file() else None
+
+
 def _desktop_probe(
     runtime: BridgeRuntime,
     command: list[str],
@@ -88,10 +101,21 @@ def _desktop_probe(
     """Probe once through Explorer; report a launch failure separately from Toolkit."""
     from creo_mechdog import desktop_worker
 
+    psf_path = _configured_psf_path(runtime)
     try:
-        result = desktop_worker.run(
-            command, runtime.root / "build", env, budget, runtime.root / "build/desktop_runs"
-        )
+        if psf_path is not None:
+            result = desktop_worker.run(
+                command,
+                runtime.root / "build",
+                env,
+                budget,
+                runtime.root / "build/desktop_runs",
+                psf_path=psf_path,
+            )
+        else:
+            result = desktop_worker.run(
+                command, runtime.root / "build", env, budget, runtime.root / "build/desktop_runs"
+            )
     except desktop_worker.DesktopUnavailable as exc:
         return {"desktop_error": str(exc)}
     try:

@@ -19,7 +19,9 @@ void activate_blend_context() {
     // CurrentSet only changes Toolkit's graphics context, not the active model.
     // Activate is supported by this asynchronous worker and must precede queries.
     CK(trace_blend_call("blend_window_activate", [] { return ProWindowActivate(win); }));
-    const auto deadline = GetTickCount64() + 1000;
+    const auto start_tick = GetTickCount64();
+    const auto deadline = start_tick + 5000;
+    auto next_nudge = start_tick + 500;
     for (;;) {
         ProMdl current = nullptr;
         const ProError code =
@@ -28,11 +30,18 @@ void activate_blend_context() {
             return;
         if (code != PRO_TK_NO_ERROR && code != PRO_TK_BAD_CONTEXT)
             check(code, "ProMdlCurrentGet(Blend)");
-        if (GetTickCount64() >= deadline)
+        const auto now = GetTickCount64();
+        if (now >= deadline)
             throw std::runtime_error("Cannot activate the target Blend model; Creo current-model "
                                      "code " +
                                      std::to_string(code) +
                                      ". Finish any modal Creo command before retrying.");
+        if (now >= next_nudge) {
+            ProWindowCurrentSet(win);
+            ProWindowActivate(win);
+            ProWindowRefresh(win);
+            next_nudge = now + 500;
+        }
         Sleep(25);
     }
 }

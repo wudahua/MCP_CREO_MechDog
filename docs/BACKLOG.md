@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **365**（BUG **192**、FEAT **122**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **367**（BUG **194**、FEAT **122**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 161 |
+| 已有修复但待验收 | 163 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-248](work-items/BUG-248.md) | P0 | 已有修复但待验收 | 未排期 | 修复 WorkBuddy 宿主下同步通道 `-4`（`desktop_worker` 支持经 `parametric.psf` 路径安全恢复许可而不落盘秘钥、`session_probe` 传 `psf_path`、`session_models`/`session_assembly`/`session_erase` 报 `-4` 自动经 Explorer 重试）、`native/loft_mode.cpp` 窗口激活等待 1000→5000 ms + 500 ms 温和重试消除首放样 `-8` 竞态，以及零去料 B 样条/缺失目标实体诊断；待 WorkBuddy 重载 MCP 后黑盒复验。 |
+| [BUG-247](work-items/BUG-247.md) | P1 | 已有修复但待验收 | 未排期 | `creo_startup.py` `_drive()` 保留 `total_deadline`，在循环中途调用 `launch_creo()` 成功后将连接 `deadline`/`_phase_deadline` 顺延为 `min(total_deadline, max(deadline, now + settings.timeout))`，修复旧会话探测耗尽预算后刚拉起新 Creo 只剩 ~1 s 探针即报 `probe_timeout` 诱导客户端反复重启的问题；新增 `tests/unit/test_bug247_startup_post_launch_budget.py` 3 项回归单测，待 WorkBuddy 黑盒复验。 |
 | [DEV-117](work-items/DEV-117.md) | P2 | 已有修复但待验收 | 0.61.1 | 完成优化计划 Phase 1：整合 `BUG-243` 并清理本地旧分支、执行 `git gc` 回收 30.17 MiB 碎片、新增 `tools/cleanup_local_artifacts.py`（默认 `--dry-run` + 用户模型硬保护）及单测、清理 `build/` 13 项历史测试产物（15.99 MB）、盘点 `models/`（保护 900 具名模型 / 标出 562 测试模型），并落盘 `docs/development/OPTIMIZATION_PLAN.md`；随 0.61.1 合入 `main` 发版。 |
 | [BUG-246](work-items/BUG-246.md) | P1 | 已有修复但待验收 | 0.61.0 / 0.61.1 / 0.61.2 | 2026-12-07 WorkBuddy 黑盒（Creo 10）已验收 MCP-3/MCP-7/MCP-8：退化弧告警（`96e2d2b4…`）、`fallback_to_line` 降级（`26029847…`）、270° 弧 `dir` 来源（`7fc9d38d…`）与开放轮廓内核拒绝原文（`2b018de5…`）均按契约出现；验收中修复 `creo_create_sketch` 丢失 `three_points`/`sweep_deg` 等排除字段的缺口（`to_plan_payload`），并核实开放端点为 `native_section.open_end_samples`；2026-12-08 已修复 MCP-9 分离 runner 会话统计（`build/session_verified_ops.json` 原子持久化 + `_SESSION_STARTED_AT` 会话边界过滤 + 原始 `families[name]["operations"]` 匹配，补 2 项回归单测，随 0.61.2 发版）。剩：`feature_state`、`rotation_matrix`、`-36`、`creo_new_sheetmetal` 与 MCP-9 黑盒，以及 Creo 9/12.4 验收。 |
 | [FEAT-125](work-items/FEAT-125.md) | P1 | 已有修复但待验收 | 0.61.0 | 2026-12-06 0.59.0 实建能力补齐已实现并通过 Creo 10 实机 `tools/live_tests/test_bug246_feat125_live.py` 4/4 保存重载验收（`sheetmetal_flange(bend_position="bend_outside")` 41 mm 毛坯直出 `X=-24.405`、`sheetmetal_bend(dry_run=True)` 零污染输出 `bend_effect`/`bend_allowance_mm`、`sheetmetal_attached_wall(profile=...)` 梯形增重 1000.0 mm³、`round` `edge_filter` 圆边批量选边）；待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |

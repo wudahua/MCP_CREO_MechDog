@@ -17,6 +17,7 @@ import ctypes
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -140,23 +141,45 @@ def _explorer_shell() -> Iterator[object]:
         pythoncom.CoUninitialize()
 
 
+def _read_psf_license(psf_path: Path | None) -> str | None:
+    """Read PTC_D_LICENSE_FILE from a local Creo parametric.psf without exposing it on disk."""
+    if psf_path is None or not psf_path.is_file():
+        return None
+    for line in psf_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        match = re.search(r"PTC_D_LICENSE_FILE[^=]*=(.+)$", line, re.I)
+        if match and not line.lstrip().startswith("#"):
+            return match[1].strip()
+    return None
+
+
 def _launcher(
-    directory: Path, command: list[str], cwd: Path, env: dict[str, str], deadline: float
+    directory: Path,
+    command: list[str],
+    cwd: Path,
+    env: dict[str, str],
+    deadline: float,
+    *,
+    psf_path: Path | None = None,
 ) -> Path:
+    license_psf: str | None = None
     if env.get(LICENSE_KEY) and env[LICENSE_KEY] != os.environ.get(LICENSE_KEY):
-        raise DesktopUnavailable("Desktop launch cannot transfer a different license environment")
+        psf_license = _read_psf_license(psf_path)
+        if psf_license and env[LICENSE_KEY] == psf_license and psf_path is not None:
+            license_psf = str(psf_path)
+        else:
+            raise DesktopUnavailable(
+                "Desktop launch cannot transfer a different license environment"
+            )
+    payload: dict[str, object] = {
+        "command": command,
+        "cwd": str(cwd),
+        "env": {key: env[key] for key in ENV_KEYS if env.get(key)},
+        "deadline": deadline,
+    }
+    if license_psf is not None:
+        payload["license_psf"] = license_psf
     request = directory / "request.json"
-    request.write_text(
-        json.dumps(
-            {
-                "command": command,
-                "cwd": str(cwd),
-                "env": {key: env[key] for key in ENV_KEYS if env.get(key)},
-                "deadline": deadline,
-            }
-        ),
-        encoding="utf-8",
-    )
+    request.write_text(json.dumps(payload), encoding="utf-8")
     return request
 
 
@@ -167,6 +190,11 @@ def _run_request(request: Path) -> None:
     if remaining <= 0:
         return
     try:
+        child_env = {**os.environ, **value["env"]}
+        if not child_env.get(LICENSE_KEY) and isinstance(value.get("license_psf"), str):
+            psf_license = _read_psf_license(Path(value["license_psf"]))
+            if psf_license:
+                child_env[LICENSE_KEY] = psf_license
         with (
             (directory / "stdout.txt").open("wb") as stdout,
             (directory / "stderr.txt").open("wb") as stderr,
@@ -174,7 +202,7 @@ def _run_request(request: Path) -> None:
             process = subprocess.run(
                 value["command"],
                 cwd=value["cwd"],
-                env={**os.environ, **value["env"]},
+                env=child_env,
                 stdout=stdout,
                 stderr=stderr,
                 timeout=remaining,
@@ -216,6 +244,8 @@ def run(
     env: dict[str, str],
     timeout: float,
     parent: Path,
+    *,
+    psf_path: Path | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """Start the worker hidden via Explorer and return its captured process result."""
     if os.name != "nt" or not command:
@@ -225,7 +255,7 @@ def run(
         parent.mkdir(parents=True, exist_ok=True)
         directory = Path(tempfile.mkdtemp(dir=parent))
         deadline = time.monotonic() + timeout
-        request = _launcher(directory, command, cwd, env, deadline)
+        request = _launcher(directory, command, cwd, env, deadline, psf_path=psf_path)
         with _explorer_shell() as shell:
             shell.ShellExecute(
                 sys.executable,
