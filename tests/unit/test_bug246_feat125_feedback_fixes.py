@@ -155,6 +155,89 @@ class Bug246FeedbackTests(unittest.TestCase):
         self.assertIn("sketch", capability_pages.session_verified_ops())
         self.assertIn("sheetmetal_flange", capability_pages.session_verified_ops())
 
+    def test_capability_pages_reads_persisted_ops_from_separate_runner(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "session_verified_ops.json"
+            session_start = 1_700_000_000.0
+            # Stale op from an earlier server session must not be counted.
+            capability_pages.record_session_verified_ops(
+                ["revolve"],
+                persist=True,
+                state_file=state_file,
+                recorded_at=session_start - 10.0,
+            )
+            # Current-session ops persisted by a detached runner subprocess.
+            capability_pages.record_session_verified_ops(
+                ["sketch", "sheetmetal_flange"],
+                persist=True,
+                state_file=state_file,
+                recorded_at=session_start + 5.0,
+            )
+
+            # Simulate the MCP server process with empty in-memory set.
+            payload = {
+                "server": "MCP_CREO_MechDog",
+                "families": {
+                    "sketch": {
+                        "enabled": True,
+                        "runtime_ready": True,
+                        "tool": "creo_create_sketch",
+                        "operations": ["sketch"],
+                    },
+                    "sheetmetal": {
+                        "enabled": True,
+                        "runtime_ready": True,
+                        "tool": "creo_sheetmetal_flange",
+                        "operations": ["sheetmetal_wall", "sheetmetal_flange"],
+                    },
+                    "revolve": {
+                        "enabled": True,
+                        "runtime_ready": True,
+                        "tool": "creo_revolve",
+                        "operations": ["revolve"],
+                    },
+                },
+            }
+            with (
+                mock.patch.object(capability_pages, "_SESSION_VERIFIED_OPS", set()),
+                mock.patch.object(capability_pages, "_SESSION_STARTED_AT", session_start),
+                mock.patch.object(
+                    capability_pages, "_session_verified_path", return_value=state_file
+                ),
+                mock.patch.object(capability_pages, "_snapshot", None),
+            ):
+                compact = capability_pages.capabilities_response(lambda: payload, detail="compact")
+            summary = compact["runtime_callable_summary"]
+            # "sheetmetal" matches via raw family's operations=["sheetmetal_flange"],
+            # "sketch" matches directly, and stale "revolve" is excluded.
+            self.assertEqual(summary["verified_in_session_families"], ["sheetmetal", "sketch"])
+            self.assertEqual(summary["verified_in_session_count"], 2)
+            self.assertEqual(summary["verification_coverage"]["verified_in_session"], 2)
+
+    def test_capability_pages_ignores_corrupt_persisted_state(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "session_verified_ops.json"
+            state_file.write_text("{not valid json", encoding="utf-8")
+            with mock.patch.object(capability_pages, "_SESSION_VERIFIED_OPS", set()):
+                self.assertEqual(
+                    capability_pages.session_verified_ops(since=0.0, state_file=state_file), []
+                )
+                capability_pages.record_session_verified_ops(
+                    ["extrude"], persist=True, state_file=state_file, recorded_at=100.0
+                )
+                self.assertEqual(
+                    capability_pages.session_verified_ops(since=50.0, state_file=state_file),
+                    ["extrude"],
+                )
+
 
 class Feat125SheetmetalAndEdgeFilterTests(unittest.TestCase):
     def test_flange_bend_position_validation(self):

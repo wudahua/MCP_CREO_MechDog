@@ -10,9 +10,12 @@ previous process or an expired snapshot are rejected with a clear message.
 
 from __future__ import annotations
 
+import json
+import os
 import threading
 import time
 import uuid
+from pathlib import Path
 
 from creo_mechdog.model_queries import decode_cursor, encode_cursor, fingerprint
 
@@ -39,19 +42,104 @@ COMPACT_LIMITS_CHARS = 160
 
 _LOCK = threading.Lock()
 _SESSION_VERIFIED_OPS: set[str] = set()
+_SESSION_STARTED_AT: float = time.time()
+_SESSION_VERIFIED_FILENAME = "session_verified_ops.json"
 
 
-def record_session_verified_ops(ops: list[str] | set[str]) -> None:
-    """BUG-246 (MCP-9): record operation names that succeeded in the live session."""
-    with _LOCK:
+def _session_verified_path(state_file: Path | None = None) -> Path | None:
+    if state_file is not None:
+        return Path(state_file)
+    try:
+        from creo_mechdog import bridge
+
+        return Path(bridge.BUILD) / _SESSION_VERIFIED_FILENAME
+    except Exception:
+        return None
+
+
+def _read_persisted_verified_ops(path: Path | None, since: float) -> set[str]:
+    if path is None or not path.is_file():
+        return set()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    entries = raw.get("ops") if isinstance(raw, dict) else None
+    if not isinstance(entries, dict):
+        return set()
+    result: set[str] = set()
+    for op, recorded in entries.items():
+        if not isinstance(op, str) or not op:
+            continue
+        if isinstance(recorded, (int, float)) and recorded >= since:
+            result.add(op)
+    return result
+
+
+def _persist_verified_ops(ops: list[str], path: Path | None, recorded_at: float) -> None:
+    if path is None or not ops:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        existing: dict[str, float] = {}
+        if path.is_file():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                raw_ops = raw.get("ops") if isinstance(raw, dict) else None
+                if isinstance(raw_ops, dict):
+                    for k, v in raw_ops.items():
+                        if isinstance(k, str) and k and isinstance(v, (int, float)):
+                            existing[k] = float(v)
+            except (OSError, ValueError):
+                existing = {}
         for op in ops:
-            if isinstance(op, str) and op:
-                _SESSION_VERIFIED_OPS.add(op)
+            prev = existing.get(op, 0.0)
+            if recorded_at > prev:
+                existing[op] = recorded_at
+        payload = {"schema_version": 1, "ops": existing}
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+        tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
 
 
-def session_verified_ops() -> list[str]:
+def record_session_verified_ops(
+    ops: list[str] | set[str],
+    *,
+    persist: bool = False,
+    state_file: Path | None = None,
+    recorded_at: float | None = None,
+) -> None:
+    """BUG-246 (MCP-9): record operation names that succeeded in the live session.
+
+    When ``persist=True`` (used by detached job runners) or ``state_file`` is
+    explicitly given, records are atomically merged into
+    ``build/session_verified_ops.json`` with a wall-clock timestamp so the
+    long-lived MCP server process observes operations verified by separate
+    runner subprocesses during the current server session.
+    """
+    cleaned = [op for op in ops if isinstance(op, str) and op]
+    if not cleaned:
+        return
     with _LOCK:
-        return sorted(_SESSION_VERIFIED_OPS)
+        for op in cleaned:
+            _SESSION_VERIFIED_OPS.add(op)
+        if persist or state_file is not None:
+            ts = time.time() if recorded_at is None else float(recorded_at)
+            _persist_verified_ops(cleaned, _session_verified_path(state_file), ts)
+
+
+def session_verified_ops(
+    *,
+    since: float | None = None,
+    state_file: Path | None = None,
+) -> list[str]:
+    threshold = _SESSION_STARTED_AT if since is None else float(since)
+    with _LOCK:
+        ops = set(_SESSION_VERIFIED_OPS)
+    ops.update(_read_persisted_verified_ops(_session_verified_path(state_file), threshold))
+    return sorted(ops)
 
 
 _SECTION_BY_KEY = {
@@ -220,14 +308,19 @@ def _compact(snapshot: dict) -> dict:
         verdict = "coverage_incomplete"
     else:
         verdict = "ready"
-    with _LOCK:
-        verified_ops = set(_SESSION_VERIFIED_OPS)
+    verified_ops = set(session_verified_ops())
+    raw_families = snapshot["payload"].get("families", {})
+    if not isinstance(raw_families, dict):
+        raw_families = {}
     verified_in_session = sorted(
         name
-        for name, entry in families_summary.items()
+        for name in families_summary
         if (
             name in verified_ops
-            or any(op in verified_ops for op in (entry.get("operations") or ()))
+            or (
+                isinstance(raw_families.get(name), dict)
+                and any(op in verified_ops for op in (raw_families[name].get("operations") or ()))
+            )
         )
     )
     overview.update(

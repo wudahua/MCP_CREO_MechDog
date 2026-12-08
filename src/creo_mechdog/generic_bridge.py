@@ -2361,7 +2361,8 @@ def run_generic_job(job_id: str, manifest: dict):
                                 str(op.get("op"))
                                 for op in (request.get("operations") or ())
                                 if isinstance(op, dict) and op.get("op")
-                            ]
+                            ],
+                            persist=True,
                         )
                     else:
                         from creo_mechdog.reconciliation import admission_failure_message

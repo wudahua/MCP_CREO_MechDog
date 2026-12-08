@@ -233,6 +233,9 @@ def _run_job_dispatch(runtime: BridgeRuntime, job_id: str) -> None:
                         stage="verified",
                         message="Native PRT saved, reloaded and verified; sketch/extrude/round/hole features are editable",
                     )
+                    from creo_mechdog.capability_pages import record_session_verified_ops
+
+                    record_session_verified_ops(["plate"], persist=True)
                 else:
                     manifest.update(
                         status="failed",
