@@ -131,7 +131,7 @@ def _capabilities_payload(tool_entries: list[dict[str, Any]]) -> dict[str, Any]:
             "includes registered_but_unavailable_operations which cannot be invoked."
         ),
         "extrude_modes": ["add", "cut", "surface"],
-        "extrude_depth_types": ["blind", "through_all"],
+        "extrude_depth_types": ["blind", "through_all", "to_next"],
         "extrude_directions": ["positive", "negative", "symmetric"],
         "extrude_symmetric_depth_semantics": "total_span",
         "extrude_symmetric_depth_note": (

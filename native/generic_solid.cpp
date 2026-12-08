@@ -1359,22 +1359,28 @@ J extrude_or_revolve(const J &op, bool revolve) {
         ProElement dep = node(root, PRO_E_STD_EXT_DEPTH), from = node(dep, PRO_E_EXT_DEPTH_FROM),
                    to = node(dep, PRO_E_EXT_DEPTH_TO);
         bool through_all = op.value("depth_type", "blind") == "through_all";
-        bool has_depth2 = !through_all && direction != "symmetric" && op.contains("depth2") &&
-                          op["depth2"].is_number();
+        bool to_next = op.value("depth_type", "blind") == "to_next";
+        bool depth2_to_next = !through_all && direction != "symmetric" &&
+                              op.contains("depth2_type") && op["depth2_type"].is_string() &&
+                              op["depth2_type"].get<std::string>() == "to_next";
+        bool has_depth2 = !through_all && !depth2_to_next && direction != "symmetric" &&
+                          op.contains("depth2") && op["depth2"].is_number();
         // A symmetric through-all cut must pierce both directions; TO_ALL with
         // FROM_NONE only removes material on one side (measured as half the
         // expected volume in the T05 acceptance matrix).
         integer(from, PRO_E_EXT_DEPTH_FROM_TYPE,
                 through_all && direction == "symmetric" ? PRO_EXT_DEPTH_FROM_ALL
+                : depth2_to_next                        ? PRO_EXT_DEPTH_FROM_NEXT
                 : has_depth2                            ? PRO_EXT_DEPTH_FROM_BLIND
                                                         : PRO_EXT_DEPTH_FROM_NONE);
         if (has_depth2)
             real(from, PRO_E_EXT_DEPTH_FROM_VALUE, op["depth2"].get<double>());
         integer(to, PRO_E_EXT_DEPTH_TO_TYPE,
                 through_all                ? PRO_EXT_DEPTH_TO_ALL
+                : to_next                  ? PRO_EXT_DEPTH_TO_NEXT
                 : direction == "symmetric" ? PRO_EXT_DEPTH_SYMMETRIC
                                            : PRO_EXT_DEPTH_TO_BLIND);
-        if (!through_all)
+        if (!through_all && !to_next)
             real(to, PRO_E_EXT_DEPTH_TO_VALUE, op.value("depth", 1.0));
         if (!through_all && op.contains("draft_angle") && op["draft_angle"].is_number()) {
             double draft_deg = op["draft_angle"].get<double>();

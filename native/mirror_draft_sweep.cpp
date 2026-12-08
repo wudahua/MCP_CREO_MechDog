@@ -463,7 +463,30 @@ J generic_sweep(const J &op) {
     ProElement sk = get_path(root, path);
     ProSection section;
     CK(ProElementSpecialvalueGet(sk, nullptr, (ProAppData *)&section));
-    J extra = populate_profile(section, op);
+    J extra;
+    try {
+        extra = populate_profile(section, op);
+    } catch (ProError code) {
+        ProFeatureElemtreeFree(&f, root);
+        const std::string traj = op.contains("trajectory") ? op["trajectory"].dump() : "unknown";
+        const size_t prof_count =
+            op.contains("profile") && op["profile"].is_array() ? op["profile"].size() : 0;
+        throw std::runtime_error(
+            "Sweep section solve failed on trajectory " + traj + " (profile entities=" +
+            std::to_string(prof_count) + ", toolkit_code=" + std::to_string((int)code) +
+            "). Verify the trajectory sketch is a continuous, non-self-intersecting chain "
+            "without reversed >180 deg arcs (check arc_direction_resolved and dir=-1 vs dir=1).");
+    } catch (const std::exception &exc) {
+        ProFeatureElemtreeFree(&f, root);
+        const std::string traj = op.contains("trajectory") ? op["trajectory"].dump() : "unknown";
+        const size_t prof_count =
+            op.contains("profile") && op["profile"].is_array() ? op["profile"].size() : 0;
+        throw std::runtime_error(
+            "Sweep section solve failed on trajectory " + traj + " (profile entities=" +
+            std::to_string(prof_count) + ", cause=" + std::string(exc.what()) +
+            "). Verify the trajectory sketch is a continuous, non-self-intersecting chain "
+            "without reversed >180 deg arcs (check arc_direction_resolved and dir=-1 vs dir=1).");
+    }
     CK(ProElementSpecialvalueSet(sk, (ProAppData)section));
     redefine(&f, root);
     CK(ProFeatureElemtreeFree(&f, root));

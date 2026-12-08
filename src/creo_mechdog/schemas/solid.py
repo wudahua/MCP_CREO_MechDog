@@ -159,8 +159,19 @@ class ExtrudeOp(StrictModel):
         default=None,
         description=(
             "Optional blind length in mm along the opposite of direction for a two-sided "
-            "asymmetric blind extrusion; blind only and not with direction='symmetric' "
-            "(use depth as the total length there)."
+            "asymmetric extrusion (PRO_EXT_DEPTH_FROM_BLIND); mutually exclusive with "
+            "depth2_type='to_next' and direction='symmetric' (use depth as the total length there)."
+        ),
+    )
+    #: FEAT-126: optional second-side termination type ('blind' or 'to_next')
+    #: opposite to ``direction`` (PRO_EXT_DEPTH_FROM_NEXT when 'to_next').
+    depth2_type: Literal["blind", "to_next"] | None = Field(
+        default=None,
+        description=(
+            "Optional second-side termination type opposite to direction: 'blind' (requires depth2) "
+            "or 'to_next' (PRO_EXT_DEPTH_FROM_NEXT, extends the opposite side up to the next "
+            "intersecting solid face; solid add/cut only, not with direction='symmetric' or "
+            "depth_type='through_all')."
         ),
     )
     mode: Literal["add", "cut", "surface"] = Field(
@@ -201,13 +212,13 @@ class ExtrudeOp(StrictModel):
             "recipe and does not depend on the material side."
         ),
     )
-    depth_type: Literal["blind", "through_all"] = Field(
+    depth_type: Literal["blind", "through_all", "to_next"] = Field(
         default="blind",
         description=(
-            "blind uses depth (and optional depth2); through_all is supported for cuts only "
-            "(mode='cut') and ignores depth. An add or surface extrusion with through_all is "
-            "refused before any job exists: use blind with the known total length, or "
-            "direction='symmetric' with depth equal to the total length for a both-sides boss."
+            "blind uses depth (and optional depth2 / depth2_type); through_all is supported for "
+            "cuts only (mode='cut') and ignores depth; to_next (PRO_EXT_DEPTH_TO_NEXT) extends "
+            "solid add/cut extrusions up to the next intersecting surface and ignores depth "
+            "(not with direction='symmetric' or mode='surface')."
         ),
     )
     new_body: bool = False
@@ -276,6 +287,32 @@ class ExtrudeOp(StrictModel):
                 "direction='symmetric' with depth equal to the total length for a "
                 "both-sides boss"
             )
+        if self.depth_type == "to_next":
+            if self.mode == "surface":
+                raise ValueError(
+                    "depth_type='to_next' is supported for solid add/cut extrusions only"
+                )
+            if self.direction == "symmetric":
+                raise ValueError(
+                    "depth_type='to_next' cannot be combined with direction='symmetric'; use "
+                    "direction='positive' or 'negative' (with optional depth2_type='to_next')"
+                )
+        if self.depth2_type is not None:
+            if self.mode == "surface":
+                raise ValueError("depth2_type is supported for solid add/cut extrusions only")
+            if self.direction == "symmetric":
+                raise ValueError(
+                    "depth2_type cannot be combined with direction='symmetric'; use "
+                    "direction='positive' or 'negative'"
+                )
+            if self.depth_type == "through_all":
+                raise ValueError("depth2_type cannot be combined with depth_type='through_all'")
+            if self.depth2_type == "to_next" and self.depth2 is not None:
+                raise ValueError(
+                    "depth2_type='to_next' cannot be combined with a blind depth2 value"
+                )
+            if self.depth2_type == "blind" and self.depth2 is None:
+                raise ValueError("depth2_type='blind' requires a positive depth2 value")
         if self.draft_angle is not None:
             if self.mode == "surface":
                 raise ValueError("draft_angle is supported for solid add/cut extrusions only")
@@ -286,7 +323,7 @@ class ExtrudeOp(StrictModel):
         if self.b_spline_cut_approximation_segments is not None and self.mode != "cut":
             raise ValueError("b_spline_cut_approximation_segments is only valid when mode='cut'")
         if self.depth2 is not None:
-            if self.depth_type != "blind":
+            if self.depth_type == "through_all":
                 raise ValueError("depth2 requires depth_type='blind'")
             if self.direction == "symmetric":
                 raise ValueError(

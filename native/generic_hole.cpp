@@ -640,9 +640,10 @@ J extrude_depth_report(ProFeature &f, const J &op) {
     if (path_code == PRO_TK_NO_ERROR && type_elem &&
         !ProElementIntegerGet(type_elem, nullptr, &type)) {
         block["effective_depth_type"] = type == PRO_EXT_DEPTH_TO_ALL      ? "through_all"
+                                        : type == PRO_EXT_DEPTH_TO_NEXT   ? "to_next"
                                         : type == PRO_EXT_DEPTH_SYMMETRIC ? "symmetric"
                                                                           : "blind";
-        if (type != PRO_EXT_DEPTH_TO_ALL) {
+        if (type != PRO_EXT_DEPTH_TO_ALL && type != PRO_EXT_DEPTH_TO_NEXT) {
             ProElement value_elem = get_optional(
                 tree, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_TO, PRO_E_EXT_DEPTH_TO_VALUE},
                 &path_code);
@@ -659,20 +660,26 @@ J extrude_depth_report(ProFeature &f, const J &op) {
             &from_code);
         int from_type = 0;
         if (from_code == PRO_TK_NO_ERROR && from_type_elem &&
-            !ProElementIntegerGet(from_type_elem, nullptr, &from_type) &&
-            from_type == PRO_EXT_DEPTH_FROM_BLIND) {
-            block["requested_depth2_mm"] =
-                op.contains("depth2") && op["depth2"].is_number() ? op["depth2"] : J(nullptr);
-            ProElement from_val_elem = get_optional(
-                tree, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_FROM, PRO_E_EXT_DEPTH_FROM_VALUE},
-                &from_code);
-            double from_val = 0;
-            if (from_code == PRO_TK_NO_ERROR && from_val_elem &&
-                !ProElementDoubleGet(from_val_elem, nullptr, &from_val)) {
-                block["effective_depth2_mm"] = from_val;
-                if (block["effective_depth_mm"].is_number())
-                    block["effective_total_depth_mm"] =
-                        block["effective_depth_mm"].get<double>() + from_val;
+            !ProElementIntegerGet(from_type_elem, nullptr, &from_type)) {
+            if (from_type == PRO_EXT_DEPTH_FROM_NEXT) {
+                block["effective_depth2_type"] = "to_next";
+                if (op.contains("depth2_type") && op["depth2_type"].is_string())
+                    block["requested_depth2_type"] = op["depth2_type"];
+            } else if (from_type == PRO_EXT_DEPTH_FROM_BLIND) {
+                block["effective_depth2_type"] = "blind";
+                block["requested_depth2_mm"] =
+                    op.contains("depth2") && op["depth2"].is_number() ? op["depth2"] : J(nullptr);
+                ProElement from_val_elem = get_optional(
+                    tree, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_FROM, PRO_E_EXT_DEPTH_FROM_VALUE},
+                    &from_code);
+                double from_val = 0;
+                if (from_code == PRO_TK_NO_ERROR && from_val_elem &&
+                    !ProElementDoubleGet(from_val_elem, nullptr, &from_val)) {
+                    block["effective_depth2_mm"] = from_val;
+                    if (block["effective_depth_mm"].is_number())
+                        block["effective_total_depth_mm"] =
+                            block["effective_depth_mm"].get<double>() + from_val;
+                }
             }
         }
         // MCP-P10-05 (2026-12-05): both_sides=true / direction='symmetric' means
@@ -690,6 +697,10 @@ J extrude_depth_report(ProFeature &f, const J &op) {
                 span["source"] = "not_applicable";
                 span["depth_meaning"] = "not_applicable";
                 span["reason"] = "through_all_has_no_blind_span";
+            } else if (type == PRO_EXT_DEPTH_TO_NEXT) {
+                span["source"] = "not_applicable";
+                span["depth_meaning"] = "not_applicable";
+                span["reason"] = "to_next_has_no_blind_span";
             } else if (block["effective_depth_mm"].is_number()) {
                 double value = block["effective_depth_mm"].get<double>();
                 if (symmetric) {

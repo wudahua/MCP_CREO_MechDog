@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.61.3
+# MCP_CREO_MechDog 0.61.4
 
-![version](https://img.shields.io/badge/version-0.61.3-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.61.4-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.61.3**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复 WorkBuddy 受限宿主下同步只读通道报 `-4`（`desktop_worker` 支持经 `parametric.psf` 路径安全恢复许可而不落盘秘钥、`session_probe` 传 `psf_path`、`session_models`/`session_assembly`/`session_erase` 报 `-4` 自动经 Explorer 重试）、启动循环中途拉起新 Creo 后未顺延连接预算导致即刻 `probe_timeout`、首次 `creo_new_loft_part` 窗口激活 `-8` 竞态（等待窗延长至 5000 ms + 500 ms 温和重试），以及零去料切除的 B 样条与缺失目标实体诊断。[BUG-247](docs/work-items/BUG-247.md) · [BUG-248](docs/work-items/BUG-248.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.61.3.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.3)
+当前正式版 **0.61.4**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版为拉伸（`extrude` / `creo_extrude`）新增原生 `depth_type="to_next"` 与方向二 `depth2_type="to_next"`（支持一侧盲拉带拔模、另一侧自动贴合下一个相交面，未指定 `scope` 的 `to_next` 切除自动绑定默认实体，并在特征树回读与 `creo_capabilities` 中声明 `"to_next"`），同时增强 `creo_sweep` 截面求解/自动标注失败时的轨迹与反绕弧（`dir=-1` vs `dir=1`）诊断。[FEAT-126](docs/work-items/FEAT-126.md) · [BUG-249](docs/work-items/BUG-249.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.61.4.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.4)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 

@@ -421,7 +421,17 @@ def annotate_cut_volume_check(
             bsplines = rec_native_sec["b_spline_entities"]
         elif isinstance(sketch_ref, str):
             bsplines = sketch_bsplines.get(sketch_ref, 0)
-        prism_expected = depth_type in ("blind", "symmetric") and depth is not None and depth > 0
+        depth2_type = (
+            depth_block.get("effective_depth2_type")
+            if isinstance(depth_block, dict)
+            else source.get("depth2_type")
+        )
+        prism_expected = (
+            depth_type in ("blind", "symmetric")
+            and depth2_type != "to_next"
+            and depth is not None
+            and depth > 0
+        )
         if prism_expected:
             expected = area * depth
             if expected <= 0 or not math.isfinite(expected):
@@ -816,7 +826,8 @@ EXTRUDE_DEPTH_FIELDS = (
 )
 
 
-EXTRUDE_DEPTH_TYPES = ("blind", "through_all", "symmetric")
+EXTRUDE_DEPTH_TYPES = ("blind", "through_all", "symmetric", "to_next")
+EXTRUDE_DEPTH2_TYPES = ("blind", "to_next")
 
 
 EXTRUDE_DEPTH_SOURCES = ("feature_tree", "unknown")
@@ -861,6 +872,10 @@ def normalize_extrude_depth(block: Any) -> dict[str, Any]:
         val = _finite_scalar(block.get(extra_key))
         if val is not None:
             entry[extra_key] = val
+    for depth2_type_key in ("requested_depth2_type", "effective_depth2_type"):
+        val_str = block.get(depth2_type_key)
+        if val_str in EXTRUDE_DEPTH2_TYPES:
+            entry[depth2_type_key] = val_str
     if isinstance(block.get("draft_enabled"), bool):
         entry["draft_enabled"] = block["draft_enabled"]
     defaulted = block.get("defaulted_fields")

@@ -166,11 +166,12 @@ async def creo_extrude(
     depth: float | None = None,
     mode: Literal["add", "cut", "surface"] = "add",
     direction: Literal["positive", "negative", "symmetric"] = "positive",
-    depth_type: Literal["blind", "through_all"] | None = None,
+    depth_type: Literal["blind", "through_all", "to_next"] | None = None,
     new_body: bool = False,
     thin: float | None = None,
     scope: dict[str, Any] | None = None,
     depth2: float | None = None,
+    depth2_type: Literal["blind", "to_next"] | None = None,
     into_material: bool = False,
     both_sides: bool = False,
     draft_angle: Annotated[
@@ -244,6 +245,8 @@ async def creo_extrude(
         op["depth"] = depth
     if depth2 is not None:
         op["depth2"] = depth2
+    if depth2_type is not None:
+        op["depth2_type"] = depth2_type
     if depth_type is not None:
         op["depth_type"] = depth_type
     if thin is not None:

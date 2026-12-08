@@ -524,6 +524,17 @@ void body_options(ProElement root, const J &op) {
                 CK(ProElementReferencesSet(node(b, PRO_E_BODY_SELECT), values));
                 ProArrayFree((ProArray *)&values);
             }
+        } else if ((op.value("depth_type", "blind") == "to_next" ||
+                    (op.contains("depth2_type") && op["depth2_type"].is_string() &&
+                     op["depth2_type"].get<std::string>() == "to_next")) &&
+                   model_has_solid()) {
+            // FEAT-126: Creo multibody cuts with PRO_BODY_USE_ALL do not resolve
+            // PRO_EXT_DEPTH_TO_NEXT / PRO_EXT_DEPTH_FROM_NEXT (they create a 0-volume cut).
+            // Binding PRO_BODY_USE_SELECTED to the default body makes unscoped to_next cuts work.
+            integer(b, PRO_E_BODY_USE, PRO_BODY_USE_SELECTED);
+            ProSelection s = resolve({{"kind", "body"}});
+            ref(b, PRO_E_BODY_SELECT, s);
+            ProSelectionFree(&s);
         } else
             integer(b, PRO_E_BODY_USE, PRO_BODY_USE_ALL);
         return;
