@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `8d7b6fd5e8ea03f745c067eb9c63b32fc25363ceb167eaae2c5c945d32a9d1c7`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.5)
 
+### v0.61.5 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-08T13:54:25Z`（北京时间 `2026-12-08T21:54:25+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.5) 为 Release `473809657`，发布于 `2026-12-08T13:54:00Z`（北京时间 `2026-12-08T21:54:00+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `562bd254183226bd0b060beb6c8222940a4e0d67` 解引用为发布时远端 `main` 的提交 `717c1839eab5e6d538b9626c8ce8f5073b283da5`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.61.5`，退出码 0，输出 `v0.61.5: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.61.5-source.zip` | 6,597,153 | `9e05e174d63f5b9fe8abf0304df7cf9e4ac5ea4cc668f256e80fa9173e6dd3ae` |
+| `MCP_CREO_MechDog-0.61.5-source.zip.sha256` | 101 | `84acf594ad610b3d97aaa21ee3d2f36f406d4a240211a6aa3a910dca0f51a296` |
+| `MCP_CREO_MechDog-0.61.5-seed-library.zip` | 672,494 | `8d7b6fd5e8ea03f745c067eb9c63b32fc25363ceb167eaae2c5c945d32a9d1c7` |
+| `MCP_CREO_MechDog-0.61.5-seed-library.zip.sha256` | 107 | `affc13af6d279d47750697207e616b61edfe35b99456b555e720b4c2020dd6a0` |
+
+工作树 `717c1839` 上 `tools/test_unit.py`（run_id `75c1631aa3954d0495909cf7e731e89f`）共登记 5189 项，其中 14 项跳过，失败与错误均为 0。已复核 [FEAT-127](../work-items/FEAT-127.md)、[FEAT-128](../work-items/FEAT-128.md)、[BUG-250](../work-items/BUG-250.md)、[BUG-251](../work-items/BUG-251.md) 与 [BUG-252](../work-items/BUG-252.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 五步纯黑盒验收）。FEAT-128 冷启动实机及 Creo 9 / Creo 12.4 实机仍按工作卡跟踪。
+
 ## v0.61.4（2026-12-08，打包时点）
 
 拉伸新增原生 `depth_type="to_next"` 与方向二 `depth2_type="to_next"`（未指定 `scope` 切除自动绑定默认实体、特征树回读与能力声明同步）及 `creo_sweep` 截面求解/自动标注失败轨迹与反绕弧诊断。[版本说明](../release-notes/RELEASE_NOTES_0.61.4.md) · [发布记录](../validation/RELEASE-0.61.4.md)
