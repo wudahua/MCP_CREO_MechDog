@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `12bd55c56f5d5a621a68a0edd3ee16f7414adeb9f72976394b2c1fed8348ca68`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.4)
 
+### v0.61.4 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-08T12:15:53Z`（北京时间 `2026-12-08T20:15:53+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.4) 为 Release `473686047`，发布于 `2026-12-08T12:14:55Z`（北京时间 `2026-12-08T20:14:55+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `28d85215e96ef70cbf088a2493c544e4638be44a` 解引用为发布时远端 `main` 的提交 `5673f68a686d2b25ee93ddc95a653d6a0536e4d3`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.61.4`，退出码 0，输出 `v0.61.4: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.61.4-source.zip` | 6,578,770 | `da5f5ba0477e4e43ba6d8e930609cb17945e1943603e9bb11045cad91336339a` |
+| `MCP_CREO_MechDog-0.61.4-source.zip.sha256` | 101 | `c8bf14b9e7530ded1ea62cd45be49264cafcf573ea7625419778fa742c628196` |
+| `MCP_CREO_MechDog-0.61.4-seed-library.zip` | 672,494 | `12bd55c56f5d5a621a68a0edd3ee16f7414adeb9f72976394b2c1fed8348ca68` |
+| `MCP_CREO_MechDog-0.61.4-seed-library.zip.sha256` | 107 | `0765fc0bd9652ae2bbc50783573bed90354bf1f04761de9f144a579596638931` |
+
+工作树 `5673f68a` 上 `tools/test_unit.py`（run_id `eee7385296324fe0ad03495dd2346113`）共登记 5179 项，其中 14 项跳过，失败与错误均为 0。已复核 [FEAT-126](../work-items/FEAT-126.md) 与 [BUG-249](../work-items/BUG-249.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 四步纯黑盒验收）。Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。
+
 ## v0.61.3（2026-12-08，打包时点）
 
 修复启动循环中途拉起新 Creo 后未顺延连接预算导致即刻 `probe_timeout`、WorkBuddy 受限宿主下同步只读通道报 `-4`、首次 `creo_new_loft_part` 窗口激活 `-8` 竞态及零去料切除 B 样条/缺失目标实体诊断。[版本说明](../release-notes/RELEASE_NOTES_0.61.3.md) · [发布记录](../validation/RELEASE-0.61.3.md)

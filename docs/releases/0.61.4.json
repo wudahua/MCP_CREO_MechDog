@@ -4,7 +4,7 @@
   "previous_version": "0.61.3",
   "previous_release_tag": "v0.61.3",
   "previous_release_commit": "7fdd058f6374f36a04f09fe63f054237a3068bd5",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "FEAT-126",
     "BUG-249"
