@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `41d0fd75c228e78a2055f4350d682b85ad367291b2decda900cc3195919ddc69`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.62.1)
 
+### v0.62.1 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-09T07:58:11Z`（北京时间 `2026-12-09T15:58:11+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.62.1) 为 Release `474844726`，发布于 `2026-12-09T07:57:23Z`（北京时间 `2026-12-09T15:57:23+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `5d0b6ac4c3015a35bb677588d24d6e159d169870` 解引用为发布时远端 `main` 的提交 `ec88cc10dbe70cbe7ea42874bf860b3859a2380f`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.62.1`，退出码 0，输出 `v0.62.1: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.62.1-source.zip` | 6,671,059 | `f3fe9881e7930c9a03b3493c50971b90507b0d8f8da4917e14ed4a206194b1bc` |
+| `MCP_CREO_MechDog-0.62.1-source.zip.sha256` | 101 | `bc0a14c21d9a78b470dc76df278b12ef7120433de7b52c749b6d51c340d2c7dd` |
+| `MCP_CREO_MechDog-0.62.1-seed-library.zip` | 672,494 | `41d0fd75c228e78a2055f4350d682b85ad367291b2decda900cc3195919ddc69` |
+| `MCP_CREO_MechDog-0.62.1-seed-library.zip.sha256` | 107 | `7afccd27aeba817790fb57af3e2b70a23ec73c57541d9acab552133388e90a3e` |
+
+工作树 `ec88cc10` 上 `tools/test_unit.py`（run_id `39b82e22bc864edeb1d93f0e3f88ef2f`）共登记 5215 项，其中 14 项跳过，失败与错误均为 0。已复核 [BUG-260](../work-items/BUG-260.md)、[BUG-261](../work-items/BUG-261.md) 与 [BUG-262](../work-items/BUG-262.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 纯黑盒验收）。Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。
+
 ## v0.62.0（2026-12-09，打包时点）
 
 新增只读点在实体内与射线材料区间探测工具 `creo_probe_points`（公开工具 120→121），修复 `extrude cut` 必填元素树、内核再生失败透传与对称切建议、`feature_state` 同计划新建特征操作，以及 `poll` 视图去重、section 引导、更新文案与工具描述对齐。[版本说明](../release-notes/RELEASE_NOTES_0.62.0.md) · [发布记录](../validation/RELEASE-0.62.0.md)
