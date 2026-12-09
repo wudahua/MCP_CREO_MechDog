@@ -434,6 +434,28 @@ static ProError inspect_edge(ProEdge edge, ProError status, ProAppData) {
         }
         ProGeomitemdataFree(&data);
     }
+    // BUG-266: measured edge size in millimetres, using the same convention as
+    // the edge_filter selector (selector_edge_length in geometry_selectors.cpp):
+    // straight edges report the scaled endpoint distance, circular edges the
+    // radius*sweep arc length. Both keys stay absent when the model length unit
+    // is unknown, and curve_radius_mm only exists on circular edges.
+    if (inspect_mm_scale_known) {
+        if (item.contains("start") && item.contains("end")) {
+            const J &a = item["start"];
+            const J &b = item["end"];
+            const double dx = (b[0].get<double>() - a[0].get<double>()) * inspect_mm_scale;
+            const double dy = (b[1].get<double>() - a[1].get<double>()) * inspect_mm_scale;
+            const double dz = (b[2].get<double>() - a[2].get<double>()) * inspect_mm_scale;
+            item["length_mm"] = std::sqrt(dx * dx + dy * dy + dz * dz);
+        } else if (item.contains("arc")) {
+            const J &arc = item["arc"];
+            const double radius_mm = arc.at("radius").get<double>() * inspect_mm_scale;
+            const double sweep_rad =
+                std::fabs(arc.at("end_angle").get<double>() - arc.at("start_angle").get<double>());
+            item["curve_radius_mm"] = radius_mm;
+            item["length_mm"] = radius_mm * sweep_rad;
+        }
+    }
     // The index contains complete finite polylines only. Keep it separate from
     // edge topology so older checkpoints remain comparable during recovery.
     if (inspect_mm_scale_known && !item.contains("start") && !item.contains("arc") &&
