@@ -22,6 +22,15 @@ from creo_mechdog.model_queries import decode_cursor, encode_cursor, fingerprint
 SNAPSHOT_SECONDS = 600
 PAGE_BYTES = 32 * 1024
 ENTRY_BUDGET = PAGE_BYTES - 2048
+# DEV-121: the references section carries the whole reference-syntax catalog
+# (~11 entries of several KiB each); 32 KiB pages forced three round trips for
+# a catalog a client reads as one unit. References pages get a 4x budget; every
+# other section keeps the default page budget and cursor contract.
+SECTION_PAGE_BYTES = {"references": 4 * PAGE_BYTES}
+
+
+def _page_bytes(section: str) -> int:
+    return SECTION_PAGE_BYTES.get(section, PAGE_BYTES)
 SECTIONS = (
     "overview",
     "tools",
@@ -304,7 +313,7 @@ def _section_summary(payload: dict) -> dict:
     return summary
 
 
-def _metadata(snapshot: dict) -> dict:
+def _metadata(snapshot: dict, section: str | None = None) -> dict:
     return {
         "sections": dict(_SECTION_DESCRIPTIONS),
         "section_counts": {
@@ -312,7 +321,7 @@ def _metadata(snapshot: dict) -> dict:
         },
         "snapshot_fingerprint": snapshot["fingerprint"],
         "snapshot_expires_in_seconds": int(_snapshot_age(snapshot)),
-        "page_bytes": PAGE_BYTES,
+        "page_bytes": _page_bytes(section) if section else PAGE_BYTES,
     }
 
 
@@ -485,6 +494,9 @@ def capabilities_response(
             )
         offset = page["offset"]
     entries = _section_entries(snapshot["payload"], section)
+    # DEV-121: the page budget follows the requested section so references can
+    # return the whole catalog in one request; oversize semantics are unchanged.
+    entry_budget = _page_bytes(section) - 2048
     if offset > len(entries):
         raise ValueError("Capabilities cursor offset is out of range; query again")
     selected: list[dict] = []
@@ -494,7 +506,7 @@ def capabilities_response(
         key, value = entries[index]
         entry = {"key": key, "value": value}
         encoded = len(repr(entry).encode("utf-8", errors="replace"))
-        if encoded > ENTRY_BUDGET:
+        if encoded > entry_budget:
             entry = {
                 "key": key,
                 "oversize": True,
@@ -505,7 +517,7 @@ def capabilities_response(
                 ),
             }
             encoded = len(repr(entry).encode("utf-8", errors="replace"))
-        if selected and size + encoded > ENTRY_BUDGET:
+        if selected and size + encoded > entry_budget:
             break
         selected.append(entry)
         size += encoded
@@ -513,7 +525,7 @@ def capabilities_response(
     response = {
         "detail": "full",
         "section": section,
-        **_metadata(snapshot),
+        **_metadata(snapshot, section),
         "offset": offset,
         "returned": len(selected),
         "total": len(entries),

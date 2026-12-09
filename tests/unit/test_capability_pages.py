@@ -142,6 +142,39 @@ class CapabilityPageRules(unittest.TestCase):
         self.assertTrue(entry["oversize"])
         self.assertNotIn("value", entry)
 
+    def test_references_section_returns_whole_catalog_in_one_request_dev121(self):
+        # Real references entries are a few KiB each; five of them exceed one
+        # default page but must fit a single references request (DEV-121).
+        catalog = {
+            f"syntax_{index}": {"tool": f"tool_{index}", "syntax": "y" * (12 * 1024)}
+            for index in range(5)
+        }
+        payload = {**PAYLOAD, "references": catalog}
+        page = pages.capabilities_response(
+            lambda: payload, detail="full", section="references", limit=50
+        )
+        self.assertEqual(page["returned"], 5)
+        self.assertEqual(page["total"], 5)
+        self.assertTrue(page["complete"])
+        self.assertNotIn("next_cursor", page)
+        # The enlarged budget is advertised and actually used.
+        self.assertEqual(page["page_bytes"], pages.SECTION_PAGE_BYTES["references"])
+        self.assertGreater(len(str(page).encode("utf-8")), pages.PAGE_BYTES)
+
+    def test_other_sections_keep_default_page_budget_dev121(self):
+        payload = {
+            **PAYLOAD,
+            "verified_evidence": {
+                f"record_{index}": {"note": "x" * (12 * 1024)} for index in range(5)
+            },
+        }
+        page = pages.capabilities_response(
+            lambda: payload, detail="full", section="evidence", limit=50
+        )
+        self.assertEqual(page["page_bytes"], pages.PAGE_BYTES)
+        self.assertFalse(page["complete"])
+        self.assertIn("next_cursor", page)
+
     def test_invalid_section_and_cursor_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unknown section"):
             self._response(detail="full", section="nope")
