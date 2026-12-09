@@ -31,6 +31,8 @@ SECTION_PAGE_BYTES = {"references": 4 * PAGE_BYTES}
 
 def _page_bytes(section: str) -> int:
     return SECTION_PAGE_BYTES.get(section, PAGE_BYTES)
+
+
 SECTIONS = (
     "overview",
     "tools",

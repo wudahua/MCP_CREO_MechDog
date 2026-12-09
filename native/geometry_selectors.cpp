@@ -1453,9 +1453,9 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
             "edge_filter expected_count_mode must be 'exact', 'at_least', or 'closest' (got '" +
             count_mode + "')");
     }
-    const bool has_near =
-        filter.contains("near_point_mm") && filter.at("near_point_mm").is_array() &&
-        filter.at("near_point_mm").size() == 3;
+    const bool has_near = filter.contains("near_point_mm") &&
+                          filter.at("near_point_mm").is_array() &&
+                          filter.at("near_point_mm").size() == 3;
     if (count_mode == "closest" && !has_near) {
         throw std::runtime_error(
             "edge_filter expected_count_mode='closest' requires near_point_mm:[x,y,z] to rank "
@@ -1720,19 +1720,18 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
         if (count_mode == "closest") {
             if ((int)matches.size() < expected) {
                 throw std::runtime_error(
-                    "edge_filter matched " + std::to_string(matches.size()) +
-                    " edges (ids " + selector_id_list(matches) +
+                    "edge_filter matched " + std::to_string(matches.size()) + " edges (ids " +
+                    selector_id_list(matches) +
                     "), but expected_count=" + std::to_string(expected) +
                     " (mode=closest) needs at least that many candidates; matched edges: " +
                     summaries_json(12).dump() +
                     "; widen the filter or tolerance_mm before using mode=closest");
             }
-            std::stable_sort(rows.begin(), rows.end(),
-                             [](const MatchRow &a, const MatchRow &b) {
-                                 if (a.distance_mm != b.distance_mm)
-                                     return a.distance_mm < b.distance_mm;
-                                 return a.id < b.id;
-                             });
+            std::stable_sort(rows.begin(), rows.end(), [](const MatchRow &a, const MatchRow &b) {
+                if (a.distance_mm != b.distance_mm)
+                    return a.distance_mm < b.distance_mm;
+                return a.id < b.id;
+            });
             rows.resize((size_t)expected);
             matches.clear();
             for (const MatchRow &row : rows)
@@ -1743,12 +1742,11 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
         } else if (count_mode == "at_least") {
             if ((int)matches.size() < expected) {
                 throw std::runtime_error(
-                    "edge_filter matched " + std::to_string(matches.size()) +
-                    " edges (ids " + selector_id_list(matches) + "), but expected_count=" +
-                    std::to_string(expected) +
+                    "edge_filter matched " + std::to_string(matches.size()) + " edges (ids " +
+                    selector_id_list(matches) +
+                    "), but expected_count=" + std::to_string(expected) +
                     " (mode=at_least) requires at least that many; matched edges: " +
-                    summaries_json(12).dump() +
-                    "; widen the filter ranges or tolerance_mm");
+                    summaries_json(12).dump() + "; widen the filter ranges or tolerance_mm");
             }
         } else if ((int)matches.size() != expected) {
             throw std::runtime_error(

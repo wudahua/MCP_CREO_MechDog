@@ -780,8 +780,8 @@ J generic_round(const J &op, bool chamfer) {
                 // caller receives carries the per-edge evidence instead of losing it.
                 std::vector<int> matched_ids;
                 try {
-                    matched_ids =
-                        expand_edge_filter_ids(refs.at("edge"), state, filter_mm_scale, filter_diag);
+                    matched_ids = expand_edge_filter_ids(refs.at("edge"), state, filter_mm_scale,
+                                                         filter_diag);
                 } catch (const std::exception &ex) {
                     if (filter_diag.is_object())
                         edge_filter_receipts.push_back(filter_diag);
@@ -997,8 +997,8 @@ J generic_round(const J &op, bool chamfer) {
                         msg += "; individual probes: " +
                                std::to_string(resolved_refs.size() - removable.size()) + " of " +
                                std::to_string(resolved_refs.size()) +
-                               " references succeed; failing edge ids " +
-                               int_list(removable_ids) + " (indices " + int_list(J(removable)) +
+                               " references succeed; failing edge ids " + int_list(removable_ids) +
+                               " (indices " + int_list(J(removable)) +
                                ") — remove those references, or rerun with "
                                "on_reference_failure='skip_failed' to keep the surviving edges";
                     } else {
@@ -1053,13 +1053,12 @@ J generic_round(const J &op, bool chamfer) {
             details["degraded"] = true;
             details["skipped_reference_count"] = (int)failed_per_ref.size();
             details["failed_references"] = failed_per_ref;
-            stage_operation_result(
-                {{"round_degradation",
-                  {{"reference_mode", "sequential"},
-                   {"on_reference_failure", "skip_failed"},
-                   {"created_reference_count", (int)seq_ids.size()},
-                   {"skipped_reference_count", (int)failed_per_ref.size()},
-                   {"failed_references", failed_per_ref}}}});
+            stage_operation_result({{"round_degradation",
+                                     {{"reference_mode", "sequential"},
+                                      {"on_reference_failure", "skip_failed"},
+                                      {"created_reference_count", (int)seq_ids.size()},
+                                      {"skipped_reference_count", (int)failed_per_ref.size()},
+                                      {"failed_references", failed_per_ref}}}});
         }
         if (curvature_continuous)
             details["curvature_continuous"] = true;
@@ -1132,12 +1131,11 @@ J generic_round(const J &op, bool chamfer) {
             } else {
                 if (rf.id > 0)
                     delete_feature_quiet(rf.id);
-                J failure = {{"index", (int)i},
-                             {"reference", resolved_refs[i]},
-                             {"status", "failed"},
-                             {"error", rf_err.empty()
-                                           ? "round reference failed regeneration"
-                                           : rf_err}};
+                J failure = {
+                    {"index", (int)i},
+                    {"reference", resolved_refs[i]},
+                    {"status", "failed"},
+                    {"error", rf_err.empty() ? "round reference failed regeneration" : rf_err}};
                 try {
                     J ed = diagnose_round_edges(J::array({resolved_refs[i]}), mm_scale);
                     if (!ed.empty())
@@ -1161,14 +1159,13 @@ J generic_round(const J &op, bool chamfer) {
                          {"created_surface_area_mm2", salvage_area}};
             if (curvature_continuous)
                 details["curvature_continuous"] = true;
-            stage_operation_result(
-                {{"round_degradation",
-                  {{"reference_mode", "single_feature"},
-                   {"on_reference_failure", "skip_failed"},
-                   {"degraded_to_per_edge", true},
-                   {"created_reference_count", (int)salvage_ids.size()},
-                   {"skipped_reference_count", (int)salvage_failed.size()},
-                   {"failed_references", salvage_failed}}}});
+            stage_operation_result({{"round_degradation",
+                                     {{"reference_mode", "single_feature"},
+                                      {"on_reference_failure", "skip_failed"},
+                                      {"degraded_to_per_edge", true},
+                                      {"created_reference_count", (int)salvage_ids.size()},
+                                      {"skipped_reference_count", (int)salvage_failed.size()},
+                                      {"failed_references", salvage_failed}}}});
             return details;
         }
         // Nothing survived: fall through to the full failure classification below with
