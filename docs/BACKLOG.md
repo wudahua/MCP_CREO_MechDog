@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.61.5**（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。交付 [FEAT-127](work-items/FEAT-127.md)（`extrude` 原生薄壁偏移侧 `thin_side`）、[FEAT-128](work-items/FEAT-128.md)（常驻回调 opt-in `allow_resident_callback_autostart`）、[BUG-250](work-items/BUG-250.md)（薄壁多条开放链预检与原生单链诊断）、[BUG-251](work-items/BUG-251.md)（`[near_tolerance]` 与 `endpoint_policy="weld"` 线-弧吸附一致性）与 [BUG-252](work-items/BUG-252.md)（`F08_SCOPE_RESOLVE_FAILED` 回传 `available_body_ids`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.61.6**（2026-12-09 PATCH，公开工具 120，内置种子 12 枚）。交付 [BUG-253](work-items/BUG-253.md)（`mirror_plane` 与特征镜像二维反射自动翻转 `thin_side`）、[BUG-254](work-items/BUG-254.md)（`creo_new_loft_part`/放样失败附带实测 Z 区间与 `>180°` 反绕弧定位诊断）、[BUG-255](work-items/BUG-255.md)（`creo_capabilities` 会话已验证能力路径与家族映射修复）与 [BUG-256](work-items/BUG-256.md)（多操作计划校验报错统一附带 `[label='...']`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **374**（BUG **198**、FEAT **125**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **378**（BUG **202**、FEAT **125**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 170 |
+| 已有修复但待验收 | 174 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,10 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-253](work-items/BUG-253.md) | P1 | 已有修复但待验收 | 0.61.6 | `plan_mirror.py` 在 `adapt_mirrored_extrudes`/`adapt_feature_mirrors` 发生二维反射（`flip_u ^ flip_v`）时自动互换 `thin_side`（`side_one` ↔ `side_two`）并记录 `flipped_thin_side=true`；Creo 10 实机（`5ee8f673…`/`f9801a20…`）、WorkBuddy 黑盒（`e08abb44…`/`440eb60e…`，Y `[-6900,+6900]`、`4,000,000→3,600,000 mm³`，重载 true）与单测通过，待 Creo 9/12.4 验收。 |
+| [BUG-254](work-items/BUG-254.md) | P3 | 已有修复但待验收 | 0.61.6 | `native/generic_verify.cpp` 在种子放样端面未到达报错附带实测/请求 Z 区间，`generic_bridge._loft_arc_failure_diagnostics()` 在放样失败时扫描 `loft_seed`/`seed_binding`/`loft` 截面 `>180°` 反绕弧并输出截面/实体/扫角与 `dir=-1 vs dir=1` 提示；WorkBuddy 黑盒（job `96d541f0…`，`measured Z=[-5.33e-15, 30]` + `bow_arc2 348.0 deg`）与单测通过，待 Creo 9/12.4 验收。 |
+| [BUG-255](work-items/BUG-255.md) | P3 | 已有修复但待验收 | 0.61.6 | 修复 `capability_pages._session_verified_path()` 改用 `Path(bridge.ROOT) / "build"`、补充 `_FAMILY_OPERATION_ALIASES` 操作→家族映射并在 `runtime_callable_summary` 暴露 `verified_in_session_ops`；Creo 10 实机与 WorkBuddy 黑盒（job `5f25dd08…` 后返回 `verified_in_session_count=2`、`["sketch_dimensioning", "surface_solid"]`、`["extrude", "sketch"]`）及单测通过，待 Creo 9/12.4 验收。 |
+| [BUG-256](work-items/BUG-256.md) | P2 | 已有修复但待验收 | 0.61.6 | `validation_errors.py`（`ValidationMCPServer.call_tool` + `operation_validation_error`）与 `schema.validate_operations()` 在多操作计划校验报错行末尾追加 `[label='...']`；WorkBuddy 黑盒（精确返回 `operations[1]... [label='wing_pos']` 且未创建作业）与单测通过，待 Creo 9/12.4 验收。 |
 | [BUG-250](work-items/BUG-250.md) | P1 | 已有修复但待验收 | 0.61.5 | 薄壁拉伸（`thin`）多条开放链在 Python 预检（`THIN_MULTIPLE_OPEN_CONTOURS`）与原生诊断（`native/generic_sketch.cpp`）中均明确提示单链要求与拆分方法，不再误报“非闭合轮廓”；Creo 10 实机（job `b8cfed70…`）、WorkBuddy 黑盒（job `2d1a4b85…`）与单测通过，待 Creo 9/12.4 验收。 |
 | [BUG-251](work-items/BUG-251.md) | P2 | 已有修复但待验收 | 0.61.5 | `validate_operations()` 对 `endpoint_policy="weld"` 同步预演可焊缝隙并在 `prepare_operations()` 中补齐 `line-arc` 受限吸附，消除 `[near_tolerance]` 拒绝与 weld 建议自相矛盾（保留不同圆心 `arc-arc` 须显式 `snap_endpoints=true`）；Creo 10 实机（job `881b0e8b…`）、WorkBuddy 黑盒（job `87301982…`，体积 `78,539.816 mm³`，重载 true）与单测通过，待 Creo 9/12.4 验收。 |
 | [BUG-252](work-items/BUG-252.md) | P3 | 已有修复但待验收 | 0.61.5 | `native/generic_refs.cpp` `require_scopable_body()` 在 `F08_SCOPE_RESOLVE_FAILED` 报错中直接回传请求 ID 与 `available_body_ids=[...]`；Creo 10 实机（job `3e407662…`）与 WorkBuddy 黑盒（job `384663f9…`，回传 `available_body_ids=[51]`）通过，待 Creo 9/12.4 验收。 |

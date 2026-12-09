@@ -70,7 +70,10 @@ class OperationValidationError(ValidationError):
 
 
 def operation_validation_error(
-    error: ValidationError, *, single_operation: bool | None
+    error: ValidationError,
+    *,
+    single_operation: bool | None,
+    operations: list[Any] | None = None,
 ) -> OperationValidationError:
     """Preserve structured errors without rendering inputs or the union title.
 
@@ -79,16 +82,31 @@ def operation_validation_error(
     interpreted as template fields. Original inputs remain available to internal
     ``errors()`` callers; public ``str()`` never requests them.
     """
-    lines = [
-        {
-            "type": PydanticCustomError(
-                item["type"], "{message}", {**item.get("ctx", {}), "message": item["msg"]}
-            ),
-            "loc": item["loc"],
-            "input": item.get("input"),
-        }
-        for item in error.errors(include_url=False)
-    ]
+    lines = []
+    for item in error.errors(include_url=False):
+        msg = item["msg"]
+        if single_operation is not True and isinstance(operations, list) and len(operations) > 1:
+            loc = item.get("loc") or ()
+            op_idx = None
+            if loc and type(loc[0]) is int:
+                op_idx = loc[0]
+            elif len(loc) >= 2 and loc[0] == "operations" and type(loc[1]) is int:
+                op_idx = loc[1]
+            if op_idx is not None and 0 <= op_idx < len(operations):
+                raw_op = operations[op_idx]
+                if isinstance(raw_op, dict) and isinstance(raw_op.get("label"), str):
+                    label = raw_op["label"]
+                    if label and f"label={label!r}" not in msg:
+                        msg = f"{msg} [label={label!r}]"
+        lines.append(
+            {
+                "type": PydanticCustomError(
+                    item["type"], "{message}", {**item.get("ctx", {}), "message": msg}
+                ),
+                "loc": item["loc"],
+                "input": item.get("input"),
+            }
+        )
     return OperationValidationError.from_exception_data(
         "arguments" if single_operation is None else "operation" if single_operation else "plan",
         lines,
@@ -135,6 +153,13 @@ class ValidationMCPServer(MCPServer):
             raise
         except ToolError as exc:
             if isinstance(exc.__cause__, ValidationError):
-                safe = operation_validation_error(exc.__cause__, single_operation=None)
+                raw_ops = (
+                    arguments.get("operations")
+                    if isinstance(arguments, dict) and isinstance(arguments.get("operations"), list)
+                    else None
+                )
+                safe = operation_validation_error(
+                    exc.__cause__, single_operation=None, operations=raw_ops
+                )
                 raise ToolError(f"Error executing tool {name}: {safe}") from None
             raise

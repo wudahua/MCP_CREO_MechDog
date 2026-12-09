@@ -51,10 +51,16 @@ J verify_seed_solid(const J &binding, const J &state) {
         max_z = std::max(max_z, z);
     }
     const double tolerance = std::max(0.01, (max_z - min_z) * 1e-6);
-    if (bounds["min"][2].get<double>() > min_z + tolerance ||
-        bounds["max"][2].get<double>() < max_z - tolerance)
-        throw std::runtime_error(
-            "Rebound seed Blend solid does not reach the requested end planes");
+    const double measured_min_z = bounds["min"][2].get<double>();
+    const double measured_max_z = bounds["max"][2].get<double>();
+    if (measured_min_z > min_z + tolerance || measured_max_z < max_z - tolerance) {
+        char buf[256];
+        std::snprintf(buf, sizeof(buf),
+                      "Rebound seed Blend solid does not reach the requested end planes "
+                      "(measured Z=[%.6g, %.6g] mm vs requested section Z=[%.6g, %.6g] mm)",
+                      measured_min_z, measured_max_z, min_z, max_z);
+        throw std::runtime_error(buf);
+    }
     return {{"volume_mm3", volume}, {"bbox_mm", bounds}, {"section_z_mm", {min_z, max_z}}};
 }
 // FEAT-067: the total area of a part, summed over every face the kernel reports.

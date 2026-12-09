@@ -188,6 +188,15 @@ def _flip_direction(direction: str) -> str:
     return direction
 
 
+def _flip_thin_side(side: str) -> str:
+    """Reverse one-sided thin offset when a 2D reflection reverses sketch handedness."""
+    if side == "side_one":
+        return "side_two"
+    if side == "side_two":
+        return "side_one"
+    return side
+
+
 def _mirror_mapping(sketch_plane: str, mirror_plane: str) -> tuple[bool, bool, bool, bool]:
     """Return (flip_offset, flip_direction, flip_u, flip_v) for principal planes."""
     if sketch_plane == mirror_plane:
@@ -280,6 +289,17 @@ def adapt_mirrored_extrudes(
             mir_ext["sketch"] = mir_sketch_label
             if flip_dir:
                 mir_ext["direction"] = _flip_direction(orig_ext.get("direction", "positive"))
+            # BUG-253: a 2D reflection (flip_u ^ flip_v) reverses curve left/right
+            # handedness, so one-sided thin walls must swap side_one <-> side_two
+            # to stay on the mirrored side of the profile instead of flipping outward.
+            flipped_thin_side = False
+            if (
+                bool(flip_u) != bool(flip_v)
+                and orig_ext.get("thin") is not None
+                and orig_ext.get("thin_side") in ("side_one", "side_two")
+            ):
+                mir_ext["thin_side"] = _flip_thin_side(orig_ext["thin_side"])
+                flipped_thin_side = True
 
             out.append(mir_sketch)
             out.append(mir_ext)
@@ -292,6 +312,7 @@ def adapt_mirrored_extrudes(
                     "mirrored_extrude": mir_ext_label,
                     "flipped_offset": flip_offset,
                     "flipped_direction": flip_dir,
+                    "flipped_thin_side": flipped_thin_side,
                 }
             )
             continue
@@ -605,6 +626,14 @@ def adapt_feature_mirrors(
                                 mir_ext["direction"] = _flip_direction(
                                     src_ext.get("direction", "positive")
                                 )
+                            flipped_thin_side = False
+                            if (
+                                bool(flip_u) != bool(flip_v)
+                                and src_ext.get("thin") is not None
+                                and src_ext.get("thin_side") in ("side_one", "side_two")
+                            ):
+                                mir_ext["thin_side"] = _flip_thin_side(src_ext["thin_side"])
+                                flipped_thin_side = True
                             sketches_by_label[mir_sk_label] = mir_sketch
                             extrudes_by_label[target_label] = mir_ext
                             same_plan_ops_by_label[target_label] = "extrude"
@@ -621,6 +650,7 @@ def adapt_feature_mirrors(
                                     "mirrored_extrude": target_label,
                                     "flipped_offset": flip_offset,
                                     "flipped_direction": flip_dir,
+                                    "flipped_thin_side": flipped_thin_side,
                                 }
                             )
                         elif ref_label in edge_ops_by_label:

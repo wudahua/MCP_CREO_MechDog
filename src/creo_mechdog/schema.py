@@ -406,7 +406,9 @@ def validate_operations(operations: list[dict]) -> list[dict]:
     try:
         result = OPERATIONS.validate_python(operations)
     except ValidationError as exc:
-        raise operation_validation_error(exc, single_operation=len(operations) == 1) from None
+        raise operation_validation_error(
+            exc, single_operation=len(operations) == 1, operations=operations
+        ) from None
     labels = [x.label for x in result if hasattr(x, "label")]
     if len(labels) != len(set(labels)):
         raise ValueError("Feature labels must be unique within a plan")
@@ -817,7 +819,9 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         arc_audit=source.get("arc_input_audit"),
                     )
                 except ValueError as error:
-                    raise ValueError(f"operations[{index}]: {error}") from error
+                    lbl = operation.get("label")
+                    suffix = f" [label={lbl!r}]" if isinstance(lbl, str) and lbl else ""
+                    raise ValueError(f"operations[{index}]: {error}{suffix}") from error
         # BUG-250: thin extrude with open contours supports a single continuous
         # open chain per sketch. Reject multi-chain open sketches before dispatch
         # instead of letting Creo fail with a misleading "not a closed profile".

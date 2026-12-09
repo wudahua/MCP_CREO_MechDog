@@ -2372,6 +2372,19 @@ def run_generic_job(job_id: str, manifest: dict):
                             "message", f"Toolkit code {result.get('toolkit_code')}"
                         )
                         hinted = admission_failure_message(native_message)
+                        loft_arc_diags = _loft_arc_failure_diagnostics(request)
+                        if loft_arc_diags:
+                            result["loft_arc_diagnostics"] = loft_arc_diags
+                            summary_items = "; ".join(
+                                f"section '{d['section']}' arc '{d['entity']}' "
+                                f"(sweep={d['resolved_sweep_deg']:.1f} deg, dir={d['dir']})"
+                                for d in loft_arc_diags[:4]
+                            )
+                            hinted = (
+                                f"{hinted} Large-sweep arc(s) detected in loft section(s): "
+                                f"{summary_items}. Verify dir=-1 vs dir=1 or swap "
+                                "start_angle/end_angle if a shorter arc was intended."
+                            )
                         if hinted != native_message:
                             result["native_message"] = native_message
                             result["message"] = hinted
@@ -2484,3 +2497,57 @@ def run_generic_job(job_id: str, manifest: dict):
         )
     manifest["finished_at"] = bridge.now()
     bridge.write_json(directory / "job.json", manifest)
+
+
+def _loft_arc_failure_diagnostics(request: dict) -> list[dict]:
+    """BUG-254: scan loft / loft_seed / seed_binding section sketches for >180 deg arcs on failure."""
+    ops = request.get("operations")
+    if not isinstance(ops, list):
+        return []
+    section_labels: list[str] = []
+    for seed_key in ("loft_seed", "seed_binding"):
+        seed_info = request.get(seed_key)
+        if isinstance(seed_info, dict) and isinstance(seed_info.get("sections"), list):
+            section_labels.extend(str(s) for s in seed_info["sections"] if isinstance(s, str))
+    for op in ops:
+        if isinstance(op, dict) and op.get("op") in ("loft", "surface_loft"):
+            for s in op.get("sections") or ():
+                if isinstance(s, str):
+                    section_labels.append(s)
+                elif isinstance(s, dict) and isinstance(s.get("label"), str):
+                    section_labels.append(s["label"])
+    if not section_labels:
+        return []
+    label_set = set(section_labels)
+    section_order = {lbl: idx for idx, lbl in enumerate(section_labels)}
+    diags: list[dict] = []
+    for op in ops:
+        if not isinstance(op, dict) or op.get("op") != "sketch":
+            continue
+        lbl = op.get("label")
+        if not isinstance(lbl, str) or lbl not in label_set:
+            continue
+        for idx, ent in enumerate(op.get("entities") or ()):
+            if not isinstance(ent, dict) or ent.get("type") != "arc":
+                continue
+            sa = ent.get("start_angle")
+            ea = ent.get("end_angle")
+            if not isinstance(sa, (int, float)) or not isinstance(ea, (int, float)):
+                continue
+            d = int(ent.get("dir", 1))
+            sweep = (float(ea) - float(sa)) % 360.0 if d >= 0 else (float(sa) - float(ea)) % 360.0
+            if sweep <= 1e-12:
+                sweep = 360.0
+            if sweep > 180.0 + 1e-6:
+                diags.append(
+                    {
+                        "section_index": section_order.get(lbl, -1),
+                        "section": lbl,
+                        "entity": str(ent.get("name") or f"arc_{idx}"),
+                        "dir": d,
+                        "start_angle": float(sa),
+                        "end_angle": float(ea),
+                        "resolved_sweep_deg": round(sweep, 6),
+                    }
+                )
+    return diags

@@ -45,6 +45,62 @@ _SESSION_VERIFIED_OPS: set[str] = set()
 _SESSION_STARTED_AT: float = time.time()
 _SESSION_VERIFIED_FILENAME = "session_verified_ops.json"
 
+#: BUG-255: map recorded operation names to capability family names whose
+#: manifest entries do not carry an explicit ``operations`` list.
+_FAMILY_OPERATION_ALIASES: dict[str, tuple[str, ...]] = {
+    "sketch_dimensioning": ("sketch",),
+    "sketch_geometry_edit": ("update_sketch_geometry",),
+    "surface_solid": (
+        "extrude",
+        "revolve",
+        "hole",
+        "round",
+        "chamfer",
+        "shell",
+        "linear_pattern",
+        "axis_pattern",
+        "dimension_pattern",
+        "surface_fill",
+        "thicken",
+        "solidify",
+    ),
+    "surface_chain": ("surface_trim", "quilt_merge"),
+    "spatial_curves": ("project_curve", "curve_from_points", "curve_two_projections"),
+    "datums": ("datum_plane", "datum_axis", "datum_csys", "datum_points"),
+    "feature_lifecycle": ("feature_state", "group_features", "reorder_features"),
+    "placement": (
+        "assemble_component",
+        "component_placement",
+        "component_constraints",
+        "remove_component",
+    ),
+    "sheetmetal": (
+        "sheetmetal_wall",
+        "sheetmetal_planar_wall",
+        "sheetmetal_attached_wall",
+        "sheetmetal_base_flange",
+        "sheetmetal_flange",
+        "sheetmetal_unbend",
+        "sheetmetal_flat_pattern",
+        "sheetmetal_bend_back",
+        "resize_sheetmetal_planar_wall",
+    ),
+    "drawing": (
+        "drawing_view",
+        "drawing_projection",
+        "drawing_note",
+        "drawing_table",
+        "drawing_dimension",
+        "drawing_sheet",
+        "drawing_view_update",
+        "drawing_note_update",
+        "drawing_table_cell",
+        "drawing_delete",
+    ),
+    "airfoil": ("airfoil_sketch", "airfoil_blade"),
+    "assembly_appearance": ("recolor_assembly", "recolor_part"),
+}
+
 
 def _session_verified_path(state_file: Path | None = None) -> Path | None:
     if state_file is not None:
@@ -52,7 +108,7 @@ def _session_verified_path(state_file: Path | None = None) -> Path | None:
     try:
         from creo_mechdog import bridge
 
-        return Path(bridge.BUILD) / _SESSION_VERIFIED_FILENAME
+        return Path(bridge.ROOT) / "build" / _SESSION_VERIFIED_FILENAME
     except Exception:
         return None
 
@@ -317,9 +373,15 @@ def _compact(snapshot: dict) -> dict:
         for name in families_summary
         if (
             name in verified_ops
+            or any(op in verified_ops for op in _FAMILY_OPERATION_ALIASES.get(name, ()))
             or (
                 isinstance(raw_families.get(name), dict)
-                and any(op in verified_ops for op in (raw_families[name].get("operations") or ()))
+                and (
+                    raw_families[name].get("op") in verified_ops
+                    or any(
+                        op in verified_ops for op in (raw_families[name].get("operations") or ())
+                    )
+                )
             )
         )
     )
@@ -338,6 +400,7 @@ def _compact(snapshot: dict) -> dict:
                 "callable_family_count": confirmed,
                 "verified_in_session_count": len(verified_in_session),
                 "verified_in_session_families": verified_in_session,
+                "verified_in_session_ops": sorted(verified_ops),
                 "blocked_families": blocked,
                 "enabled_but_not_callable": [
                     name for name in blocked if families_summary[name].get("enabled") is True
