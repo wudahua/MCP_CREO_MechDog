@@ -1443,6 +1443,64 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
     const bool has_z = filter.contains("z_range_mm") && filter.at("z_range_mm").is_array();
     const bool has_adj =
         filter.contains("adjacent_surface_ids") && filter.at("adjacent_surface_ids").is_array();
+
+    // BUG-263: expected_count_mode decides how expected_count compares to the matched
+    // set — exact (default, refuse a mismatch), at_least (refuse only when fewer), or
+    // closest (rank by distance to near_point_mm and keep the expected_count nearest).
+    const std::string count_mode = filter.value("expected_count_mode", std::string("exact"));
+    if (count_mode != "exact" && count_mode != "at_least" && count_mode != "closest") {
+        throw std::runtime_error(
+            "edge_filter expected_count_mode must be 'exact', 'at_least', or 'closest' (got '" +
+            count_mode + "')");
+    }
+    const bool has_near =
+        filter.contains("near_point_mm") && filter.at("near_point_mm").is_array() &&
+        filter.at("near_point_mm").size() == 3;
+    if (count_mode == "closest" && !has_near) {
+        throw std::runtime_error(
+            "edge_filter expected_count_mode='closest' requires near_point_mm:[x,y,z] to rank "
+            "matched edges by distance");
+    }
+    if (has_near && count_mode != "closest") {
+        throw std::runtime_error(
+            "edge_filter near_point_mm is only meaningful with expected_count_mode='closest'");
+    }
+    if (count_mode == "closest" &&
+        (!filter.contains("expected_count") || filter.at("expected_count").is_null())) {
+        throw std::runtime_error(
+            "edge_filter expected_count_mode='closest' requires expected_count (how many "
+            "nearest edges to keep)");
+    }
+    V near_point{};
+    if (has_near)
+        near_point = vec(filter.at("near_point_mm"));
+
+    // BUG-263: per-match summaries (id/curve_type/length_mm/endpoints_mm/distance_mm)
+    // surfaced in the receipt and in count-mismatch refusals so callers can rewrite a
+    // rejected filter as explicit edge id references without another inspection round.
+    struct MatchRow {
+        int id;
+        std::string curve_type;
+        double length_mm;
+        double distance_mm;
+        J endpoints_mm;
+    };
+    std::vector<MatchRow> rows;
+
+    auto point_to_segment_mm = [&](const V &p0, const V &p1) {
+        V d = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
+        const double dd = dot(d, d);
+        double t = 0.0;
+        if (dd > 1e-12) {
+            V w = {near_point[0] - p0[0], near_point[1] - p0[1], near_point[2] - p0[2]};
+            t = dot(w, d) / dd;
+            t = std::max(0.0, std::min(1.0, t));
+        }
+        V proj = {p0[0] + t * d[0], p0[1] + t * d[1], p0[2] + t * d[2]};
+        V diff = {near_point[0] - proj[0], near_point[1] - proj[1], near_point[2] - proj[2]};
+        return selector_vector_norm(diff);
+    };
+
     std::vector<int> matches;
     int scanned = 0;
 
@@ -1539,8 +1597,47 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
                 continue;
         }
         const int eid = edge.value("id", -1);
-        if (eid >= 0)
+        if (eid >= 0) {
             matches.push_back(eid);
+            MatchRow row;
+            row.id = eid;
+            row.curve_type = is_arc ? "arc" : (is_line ? "line" : "other");
+            row.length_mm = selector_edge_length(edge, mm_scale);
+            row.distance_mm = std::numeric_limits<double>::infinity();
+            J endpoints = J::array();
+            if (is_line && has_start_end) {
+                const V p0 = scale(vec(edge["start"]), mm_scale);
+                const V p1 = scale(vec(edge["end"]), mm_scale);
+                endpoints.push_back(J::array({p0[0], p0[1], p0[2]}));
+                endpoints.push_back(J::array({p1[0], p1[1], p1[2]}));
+            } else if (is_arc) {
+                const J &arc = edge.at("arc");
+                const V c = scale(vec(arc.at("origin")), mm_scale);
+                const V x = normalized(vec(arc.at("v1")));
+                const V y = normalized(vec(arc.at("v2")));
+                const double r = arc.at("radius").get<double>() * mm_scale;
+                const double a0 = arc.at("start_angle").get<double>();
+                const double a1 = arc.at("end_angle").get<double>();
+                auto arc_pt = [&](double a) {
+                    return J::array({c[0] + r * (x[0] * std::cos(a) + y[0] * std::sin(a)),
+                                     c[1] + r * (x[1] * std::cos(a) + y[1] * std::sin(a)),
+                                     c[2] + r * (x[2] * std::cos(a) + y[2] * std::sin(a))});
+                };
+                endpoints.push_back(arc_pt(a0));
+                endpoints.push_back(arc_pt(a1));
+            }
+            row.endpoints_mm = endpoints;
+            if (has_near) {
+                if (is_line && has_start_end) {
+                    const V p0 = scale(vec(edge["start"]), mm_scale);
+                    const V p1 = scale(vec(edge["end"]), mm_scale);
+                    row.distance_mm = point_to_segment_mm(p0, p1);
+                } else if (is_arc) {
+                    row.distance_mm = selector_arc_distance(edge.at("arc"), near_point, mm_scale);
+                }
+            }
+            rows.push_back(std::move(row));
+        }
     }
 
     // Deduplicate complementary split arcs of the same full circle when curve_type=='circle'.
@@ -1577,12 +1674,42 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
             }
         }
         matches = std::move(deduped);
+        // Keep the BUG-263 summaries aligned with the deduplicated id list.
+        std::vector<MatchRow> kept;
+        kept.reserve(rows.size());
+        for (MatchRow &row : rows) {
+            for (int eid : matches) {
+                if (eid == row.id) {
+                    kept.push_back(std::move(row));
+                    break;
+                }
+            }
+        }
+        rows = std::move(kept);
     }
+
+    auto summaries_json = [&](size_t cap) {
+        J arr = J::array();
+        for (size_t i = 0; i < rows.size() && i < cap; ++i) {
+            J record = {{"id", rows[i].id}, {"curve_type", rows[i].curve_type}};
+            if (rows[i].length_mm >= 0.0)
+                record["length_mm"] = rows[i].length_mm;
+            if (rows[i].endpoints_mm.size() == 2)
+                record["endpoints_mm"] = rows[i].endpoints_mm;
+            if (has_near && std::isfinite(rows[i].distance_mm))
+                record["distance_mm"] = rows[i].distance_mm;
+            arr.push_back(std::move(record));
+        }
+        return arr;
+    };
 
     diag_out = {{"kind", "edge_filter"},
                 {"scanned_edges", scanned},
                 {"matched_count", (int)matches.size()},
-                {"matched_edge_ids", J(matches)}};
+                {"matched_edge_ids", J(matches)},
+                {"expected_count_mode", count_mode}};
+    if (!rows.empty())
+        diag_out["matched_edge_summaries"] = summaries_json(200);
     if (matches.empty()) {
         throw std::runtime_error(
             "edge_filter matched 0 of " + std::to_string(scanned) +
@@ -1590,10 +1717,47 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
     }
     if (filter.contains("expected_count") && !filter.at("expected_count").is_null()) {
         const int expected = filter.at("expected_count").get<int>();
-        if ((int)matches.size() != expected) {
-            throw std::runtime_error("edge_filter matched " + std::to_string(matches.size()) +
-                                     " edges (ids " + selector_id_list(matches) +
-                                     "), but expected_count=" + std::to_string(expected));
+        if (count_mode == "closest") {
+            if ((int)matches.size() < expected) {
+                throw std::runtime_error(
+                    "edge_filter matched " + std::to_string(matches.size()) +
+                    " edges (ids " + selector_id_list(matches) +
+                    "), but expected_count=" + std::to_string(expected) +
+                    " (mode=closest) needs at least that many candidates; matched edges: " +
+                    summaries_json(12).dump() +
+                    "; widen the filter or tolerance_mm before using mode=closest");
+            }
+            std::stable_sort(rows.begin(), rows.end(),
+                             [](const MatchRow &a, const MatchRow &b) {
+                                 if (a.distance_mm != b.distance_mm)
+                                     return a.distance_mm < b.distance_mm;
+                                 return a.id < b.id;
+                             });
+            rows.resize((size_t)expected);
+            matches.clear();
+            for (const MatchRow &row : rows)
+                matches.push_back(row.id);
+            diag_out["selected_edge_ids"] = J(matches);
+            diag_out["selected_count"] = expected;
+            diag_out["matched_edge_summaries"] = summaries_json(200);
+        } else if (count_mode == "at_least") {
+            if ((int)matches.size() < expected) {
+                throw std::runtime_error(
+                    "edge_filter matched " + std::to_string(matches.size()) +
+                    " edges (ids " + selector_id_list(matches) + "), but expected_count=" +
+                    std::to_string(expected) +
+                    " (mode=at_least) requires at least that many; matched edges: " +
+                    summaries_json(12).dump() +
+                    "; widen the filter ranges or tolerance_mm");
+            }
+        } else if ((int)matches.size() != expected) {
+            throw std::runtime_error(
+                "edge_filter matched " + std::to_string(matches.size()) + " edges (ids " +
+                selector_id_list(matches) + "), but expected_count=" + std::to_string(expected) +
+                " (mode=exact); matched edges: " + summaries_json(12).dump() +
+                "; rewrite references as explicit {kind:'edge',id:N} entries chosen from these "
+                "endpoints, or set expected_count_mode='closest' with near_point_mm to keep the " +
+                std::to_string(expected) + " nearest");
         }
     }
     return matches;

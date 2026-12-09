@@ -64,6 +64,7 @@ from typing import Any
 GEOMETRY_SELECTOR_KIND = "geometry_selector"
 EDGE_FILTER_KIND = "edge_filter"
 EDGE_FILTER_CURVE_TYPES = ("arc", "circle", "line", "any")
+EDGE_FILTER_COUNT_MODES = ("exact", "at_least", "closest")
 _EDGE_FILTER_KEYS = frozenset(
     {
         "kind",
@@ -78,6 +79,8 @@ _EDGE_FILTER_KEYS = frozenset(
         "on_face",
         "adjacent_surface_ids",
         "expected_count",
+        "expected_count_mode",
+        "near_point_mm",
         "tolerance_mm",
     }
 )
@@ -247,6 +250,35 @@ def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any
         if isinstance(ec, bool) or type(ec) is not int or not 1 <= ec <= 200:
             raise ValueError(f"{path}.expected_count must be an integer between 1 and 200")
         normalized["expected_count"] = ec
+
+    # BUG-263: how expected_count is compared against the matched edge set.
+    mode = value.get("expected_count_mode", "exact")
+    if mode not in EDGE_FILTER_COUNT_MODES:
+        raise ValueError(
+            f"{path}.expected_count_mode must be one of {list(EDGE_FILTER_COUNT_MODES)}; "
+            f"got {mode!r}"
+        )
+    normalized["expected_count_mode"] = mode
+
+    # BUG-263: closest mode ranks matched edges by distance to this model-space point
+    # and keeps the expected_count nearest ones instead of refusing a larger hit set.
+    if "near_point_mm" in value:
+        normalized["near_point_mm"] = _point(value["near_point_mm"], f"{path}.near_point_mm")
+    if mode == "closest":
+        if "expected_count" not in normalized:
+            raise ValueError(
+                f"{path}.expected_count_mode='closest' requires expected_count (the number of "
+                "nearest edges to keep)"
+            )
+        if "near_point_mm" not in normalized:
+            raise ValueError(
+                f"{path}.expected_count_mode='closest' requires near_point_mm:[x,y,z] to rank "
+                "matched edges by distance"
+            )
+    elif "near_point_mm" in normalized:
+        raise ValueError(
+            f"{path}.near_point_mm is only meaningful with expected_count_mode='closest'"
+        )
 
     if not has_criterion:
         raise ValueError(

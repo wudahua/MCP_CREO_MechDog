@@ -361,6 +361,63 @@ class Feat125SheetmetalAndEdgeFilterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             geometry_selectors.validate_edge_filter({"kind": "edge_filter"})
 
+    def test_edge_filter_count_modes_bug263(self):
+        base = {"kind": "edge_filter", "curve_type": "line", "length_range_mm": [2.5, 2.6]}
+
+        # closest mode requires expected_count and near_point_mm
+        with self.assertRaises(ValueError):
+            geometry_selectors.validate_edge_filter(
+                {**base, "expected_count_mode": "closest", "expected_count": 4}
+            )
+        with self.assertRaises(ValueError):
+            geometry_selectors.validate_edge_filter(
+                {**base, "expected_count_mode": "closest", "near_point_mm": [1.0, 2.0, 3.0]}
+            )
+        # near_point_mm is only meaningful with closest
+        with self.assertRaises(ValueError):
+            geometry_selectors.validate_edge_filter(
+                {**base, "near_point_mm": [1.0, 2.0, 3.0]}
+            )
+        # unknown mode is refused
+        with self.assertRaises(ValueError):
+            geometry_selectors.validate_edge_filter({**base, "expected_count_mode": "batch"})
+        # malformed near_point_mm is refused
+        with self.assertRaises(ValueError):
+            geometry_selectors.validate_edge_filter(
+                {**base, "expected_count_mode": "closest", "expected_count": 4,
+                 "near_point_mm": [1.0, 2.0]}
+            )
+
+        closest = geometry_selectors.validate_edge_filter(
+            {**base, "expected_count_mode": "closest", "expected_count": 4,
+             "near_point_mm": [1.0, 2.0, 3.0]}
+        )
+        self.assertEqual(closest["expected_count_mode"], "closest")
+        self.assertEqual(closest["expected_count"], 4)
+        self.assertEqual(closest["near_point_mm"], [1.0, 2.0, 3.0])
+
+        at_least = geometry_selectors.validate_edge_filter(
+            {**base, "expected_count_mode": "at_least", "expected_count": 4}
+        )
+        self.assertEqual(at_least["expected_count_mode"], "at_least")
+
+        # default stays exact for backward compatibility
+        exact = geometry_selectors.validate_edge_filter({**base, "expected_count": 8})
+        self.assertEqual(exact["expected_count_mode"], "exact")
+
+        # plan admission path accepts the closest-mode filter inside a round op
+        ops = schema.validate_operations(
+            [
+                {
+                    "op": "round",
+                    "label": "rnd_closest",
+                    "radius": 3.81,
+                    "references": [{"edge": closest}],
+                }
+            ]
+        )
+        self.assertEqual(ops[0]["references"][0]["edge"]["expected_count_mode"], "closest")
+
 
 if __name__ == "__main__":
     unittest.main()

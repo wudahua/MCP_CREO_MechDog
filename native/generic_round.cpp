@@ -775,8 +775,19 @@ J generic_round(const J &op, bool chamfer) {
                 refs.at("edge").value("kind", "") == "edge_filter") {
                 const J &state = sel_cache.owned;
                 J filter_diag;
-                const std::vector<int> matched_ids =
-                    expand_edge_filter_ids(refs.at("edge"), state, filter_mm_scale, filter_diag);
+                // BUG-263: stage the matched-edge diagnostics even when the filter
+                // refuses (zero matches or a count mismatch), so the receipt the
+                // caller receives carries the per-edge evidence instead of losing it.
+                std::vector<int> matched_ids;
+                try {
+                    matched_ids =
+                        expand_edge_filter_ids(refs.at("edge"), state, filter_mm_scale, filter_diag);
+                } catch (const std::exception &ex) {
+                    if (filter_diag.is_object())
+                        edge_filter_receipts.push_back(filter_diag);
+                    stage_operation_result({{"edge_filter_matches", edge_filter_receipts}});
+                    throw;
+                }
                 edge_filter_receipts.push_back(filter_diag);
                 for (int eid : matched_ids) {
                     resolved_refs.push_back(J{{"edge", J{{"kind", "edge"}, {"id", eid}}}});
