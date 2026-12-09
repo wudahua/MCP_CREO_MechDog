@@ -375,22 +375,28 @@ class Feat125SheetmetalAndEdgeFilterTests(unittest.TestCase):
             )
         # near_point_mm is only meaningful with closest
         with self.assertRaises(ValueError):
-            geometry_selectors.validate_edge_filter(
-                {**base, "near_point_mm": [1.0, 2.0, 3.0]}
-            )
+            geometry_selectors.validate_edge_filter({**base, "near_point_mm": [1.0, 2.0, 3.0]})
         # unknown mode is refused
         with self.assertRaises(ValueError):
             geometry_selectors.validate_edge_filter({**base, "expected_count_mode": "batch"})
         # malformed near_point_mm is refused
         with self.assertRaises(ValueError):
             geometry_selectors.validate_edge_filter(
-                {**base, "expected_count_mode": "closest", "expected_count": 4,
-                 "near_point_mm": [1.0, 2.0]}
+                {
+                    **base,
+                    "expected_count_mode": "closest",
+                    "expected_count": 4,
+                    "near_point_mm": [1.0, 2.0],
+                }
             )
 
         closest = geometry_selectors.validate_edge_filter(
-            {**base, "expected_count_mode": "closest", "expected_count": 4,
-             "near_point_mm": [1.0, 2.0, 3.0]}
+            {
+                **base,
+                "expected_count_mode": "closest",
+                "expected_count": 4,
+                "near_point_mm": [1.0, 2.0, 3.0],
+            }
         )
         self.assertEqual(closest["expected_count_mode"], "closest")
         self.assertEqual(closest["expected_count"], 4)
@@ -542,13 +548,40 @@ class Feat131RoundChamferInventoryTests(unittest.TestCase):
         self.assertEqual(r508[0]["feature_ids"], [401, 402])
         # The suppressed 0.5 inch round must not appear in any aggregate.
         self.assertFalse([entry for entry in round_entries if entry["size_mm"] == 12.7])
-        chamfer_entries = [
-            entry for entry in aggregates if entry["kind"] == "chamfer"
-        ]
+        chamfer_entries = [entry for entry in aggregates if entry["kind"] == "chamfer"]
         self.assertEqual(len(chamfer_entries), 1)
         self.assertEqual(chamfer_entries[0]["size_mm"], 2.54)
         self.assertEqual(chamfer_entries[0]["angle_deg"], 45.0)
         self.assertEqual(chamfer_entries[0]["feature_count"], 1)
+
+    def test_inventory_chamfer_multi_set_angle_aggregated(self):
+        from creo_mechdog.model_queries import inspection_summary
+
+        # A two-edge chamfer carries one linear + one angle dim per set.
+        state = {
+            "model_type": "part",
+            "length_unit": {"name": "mm", "scale_to_mm": 1.0},
+            "features": [
+                self._feature(
+                    410,
+                    "chamfer",
+                    "C_two_edges",
+                    dims=[(9, 2.54), (21, 45.0), (9, 2.54), (21, 45.0)],
+                    geometry_items=(1, 2),
+                )
+            ],
+        }
+        inventory = inspection_summary(state)["round_chamfer_inventory"]
+        aggregates = inventory["aggregate_by_size_mm"]
+        self.assertEqual(len(aggregates), 1)
+        self.assertEqual(aggregates[0]["kind"], "chamfer")
+        self.assertEqual(aggregates[0]["size_mm"], 2.54)
+        self.assertEqual(aggregates[0]["angle_deg"], 45.0)
+        self.assertEqual(aggregates[0]["feature_count"], 1)
+        # Disagreeing angles per set must drop the angle from the aggregate.
+        state["features"][0]["dimensions"][3]["value"] = 30.0
+        inventory = inspection_summary(state)["round_chamfer_inventory"]
+        self.assertIsNone(inventory["aggregate_by_size_mm"][0]["angle_deg"])
 
     def test_inventory_assembly_and_missing_features(self):
         from creo_mechdog.model_queries import inspection_summary

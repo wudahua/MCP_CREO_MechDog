@@ -421,9 +421,7 @@ def round_chamfer_inventory(state: dict[str, Any]) -> dict[str, Any] | None:
     scale_raw = length_unit.get("scale_to_mm") if isinstance(length_unit, dict) else None
     scale = (
         float(scale_raw)
-        if isinstance(scale_raw, (int, float))
-        and not isinstance(scale_raw, bool)
-        and scale_raw > 0
+        if isinstance(scale_raw, (int, float)) and not isinstance(scale_raw, bool) and scale_raw > 0
         else None
     )
     items: list[dict[str, Any]] = []
@@ -486,9 +484,13 @@ def round_chamfer_inventory(state: dict[str, Any]) -> dict[str, Any] | None:
         if status != 0 or feature.get("incomplete") is True:
             continue
         for size in radius_raw if kind == "round" else linear_raw:
-            angle_key = (
-                round(angle_raw[0], 6) if kind == "chamfer" and len(angle_raw) == 1 else None
-            )
+            # A chamfer set carries one angle dim per referenced edge; keep the
+            # aggregate angle when every set agrees, else drop the dimension.
+            angle_key = None
+            if kind == "chamfer" and angle_raw:
+                distinct_angles = {round(value, 6) for value in angle_raw}
+                if len(distinct_angles) == 1:
+                    angle_key = distinct_angles.pop()
             key = (kind, round(size * scale, 6) if scale is not None else size, angle_key)
             entry = aggregates.setdefault(
                 key,
