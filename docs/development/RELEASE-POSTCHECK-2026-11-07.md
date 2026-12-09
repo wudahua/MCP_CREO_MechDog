@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `8394710b484d4273004704e80eaf7c7db12a22e520278454b8e7f6df0b227368`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.7)
 
+### v0.61.7 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-09T02:51:46Z`（北京时间 `2026-12-09T10:51:46+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.7) 为 Release `474614266`，发布于 `2026-12-09T02:51:36Z`（北京时间 `2026-12-09T10:51:36+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `edf43a5f773a0d96c449b954f29cb9e47dda53e6` 解引用为发布时远端 `main` 的提交 `ce20baa680c541a652f3bc8e0044532c82f53f37`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.61.7`，退出码 0，输出 `v0.61.7: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.61.7-source.zip` | 6,613,432 | `8c145cfa57a6a5f52098d752d69029ec4989b9e23cbbad8e01c39977bbb46572` |
+| `MCP_CREO_MechDog-0.61.7-source.zip.sha256` | 101 | `cd62101f3b651ab1b6c9d7cd655134f246605971e99045b1a69c31f1ffcdeef6` |
+| `MCP_CREO_MechDog-0.61.7-seed-library.zip` | 672,494 | `8394710b484d4273004704e80eaf7c7db12a22e520278454b8e7f6df0b227368` |
+| `MCP_CREO_MechDog-0.61.7-seed-library.zip.sha256` | 107 | `de195343446ddb89c005d54c8e5043f79b5103553e3ec7b2f1b711f20486c34f` |
+
+工作树 `ce20baa6` 上 `tools/test_unit.py`（run_id `2d8c60192bd7466a836ad8ced36e6c23`）共登记 5199 项，其中 14 项跳过，失败与错误均为 0。已复核 [BUG-253](../work-items/BUG-253.md)、[BUG-254](../work-items/BUG-254.md)、[BUG-255](../work-items/BUG-255.md) 与 [BUG-256](../work-items/BUG-256.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 四项纯黑盒验收）。Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。
+
 ## v0.61.5（2026-12-08，打包时点）
 
 拉伸薄壁新增显式偏移侧 `thin_side`（`both`/`side_one`/`side_two`）、薄壁多条开放链预检与原生单链诊断、`[near_tolerance]` 与 `endpoint_policy="weld"` 线-弧吸附一致性、`F08_SCOPE_RESOLVE_FAILED` 回传 `available_body_ids` 及常驻回调 opt-in `allow_resident_callback_autostart`。[版本说明](../release-notes/RELEASE_NOTES_0.61.5.md) · [发布记录](../validation/RELEASE-0.61.5.md)
