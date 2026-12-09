@@ -8,7 +8,7 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **385**（BUG **208**、FEAT **126**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **392**（BUG **212**、FEAT **128**、DEV **52**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -17,7 +17,7 @@
 | 已有修复但待验收 | 181 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
-| 开发中 | 0 |
+| 开发中 | 7 |
 | 部分交付，剩余待验收 | 64 |
 | 部分交付，剩余待规划 | 22 |
 | 待规划 | 58 |
@@ -297,7 +297,13 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| （当前无） | — | — | — | — |
+| [BUG-263](work-items/BUG-263.md) | P1 | 开发中 | 0.62.2（候选） | `edge_filter` 新增 `expected_count.mode=exact/at_least/closest`（closest 配 `near_point_mm`）、不匹配错误补逐边长度/端点摘要、展开失败时 matches 落盘；来源 2026-12-09 反馈 P1-b/P1-c。 |
+| [BUG-264](work-items/BUG-264.md) | P1 | 开发中 | 0.62.2（候选） | round/chamfer sequential 失败补逐 reference 探测与剔除候选（对齐 single_feature 已有诊断）；来源同上 P1-b。 |
+| [FEAT-130](work-items/FEAT-130.md) | P1 | 开发中 | 0.62.2（候选） | round/chamfer 新增 `on_reference_failure="skip_failed"` 逐边降级（默认 fail_all；跳过后作业仍成功并标注失败清单）；来源同上 P1-b 建议 2。 |
+| [BUG-265](work-items/BUG-265.md) | P2 | 开发中 | 0.62.2（候选） | ops 校验按 `op` 字段判别分支消除整屏 oneOf 噪声；`reference_mode` 接受 `batch` 别名（=single_feature）；来源同上 P2-a。 |
+| [FEAT-131](work-items/FEAT-131.md) | P2 | 开发中 | 0.62.2（候选） | `inspection_summary` 新增 `round_chamfer_inventory`（特征级半径/尺寸清单+聚合计数）；来源同上 P2-b。 |
+| [BUG-266](work-items/BUG-266.md) | P3 | 开发中 | 0.62.2（候选） | `creo_inspect_model(section="edges")` 边记录补 `length_mm`/`curve_radius_mm`；来源同上 P3。 |
+| [DEV-121](work-items/DEV-121.md) | P3 | 开发中 | 0.62.2（候选） | `creo_capabilities(section="references")` 分页上限放宽，一页取全引用语法；来源同上 P3。 |
 
 ## 部分交付，剩余待验收
 
