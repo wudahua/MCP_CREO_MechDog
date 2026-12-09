@@ -985,8 +985,61 @@ J generic_round(const J &op, bool chamfer) {
             delete_feature_quiet(f.id);
         }
         J edge_diags = diagnose_round_edges(resolved_refs, mm_scale);
-        if (!edge_diags.empty())
-            diag["edge_diagnostics"] = std::move(edge_diags);
+        if (!edge_diags.empty()) {
+            diag["edge_diagnostics"] = edge_diags;
+            double req_size = 0.0;
+            if (op.contains("size") && op["size"].is_number())
+                req_size = op["size"].get<double>();
+            else if (op.contains("distance_1") && op["distance_1"].is_number())
+                req_size = op["distance_1"].get<double>();
+            std::string failure_class = "kernel_rejected";
+            std::string guidance;
+            J adj_surf_ids = J::array();
+            for (const auto &ed : edge_diags) {
+                if (ed.contains("adjacent_surfaces") && ed["adjacent_surfaces"].is_array()) {
+                    for (const auto &sf : ed["adjacent_surfaces"])
+                        if (sf.is_object() && sf.contains("id") && sf["id"].is_number_integer())
+                            adj_surf_ids.push_back(sf["id"].get<int>());
+                }
+                if (ed.contains("dihedral_angle_deg") && ed["dihedral_angle_deg"].is_number()) {
+                    double dih = ed["dihedral_angle_deg"].get<double>();
+                    if (dih < 1.0 || dih > 179.0) {
+                        failure_class = "tangent_intersection";
+                        guidance =
+                            "Adjacent faces meet tangentially (dihedral_deg ~ 0 or 180), so a "
+                            "constant-radius solid round is geometrically not applicable here; "
+                            "use surface_trim + surface_round + solidify, a sweep, or bake the "
+                            "blend into the driving sketch.";
+                        break;
+                    }
+                }
+                double min_adj = -1.0;
+                for (const char *vk : {"start_vertex", "end_vertex"}) {
+                    if (ed.contains(vk) && ed[vk].is_object() &&
+                        ed[vk].contains("min_adjacent_edge_mm") &&
+                        ed[vk]["min_adjacent_edge_mm"].is_number()) {
+                        double v = ed[vk]["min_adjacent_edge_mm"].get<double>();
+                        if (min_adj < 0.0 || v < min_adj)
+                            min_adj = v;
+                    }
+                }
+                if (req_size > 0.0 && min_adj > 0.0 && req_size >= min_adj) {
+                    failure_class = "radius_too_large";
+                    char buf[256];
+                    std::snprintf(
+                        buf, sizeof(buf),
+                        "Requested size (%.4g mm) meets or exceeds min_adjacent_edge_mm (%.4g mm); "
+                        "reduce size below %.4g mm or split high-risk edges into separate ops.",
+                        req_size, min_adj, min_adj);
+                    guidance = buf;
+                }
+            }
+            diag["failure_class"] = failure_class;
+            if (!guidance.empty())
+                diag["guidance"] = guidance;
+            if (!adj_surf_ids.empty())
+                diag["adjacent_surface_ids"] = adj_surf_ids;
+        }
         if (multi_ref) {
             J probe = probe_round_references(resolved_refs, op.at("references"), build_round_tree);
             diag.update(probe);
@@ -1021,8 +1074,12 @@ J generic_round(const J &op, bool chamfer) {
                     ", length_mm=" + std::to_string(e0.value("length_mm", 0.0));
             if (e0.contains("dihedral_angle_deg"))
                 base += ", dihedral_deg=" + std::to_string(e0["dihedral_angle_deg"].get<double>());
+            if (diag.contains("failure_class") && diag["failure_class"].is_string())
+                base += ", failure_class=" + diag["failure_class"].get<std::string>();
             base += "; see operations[" + std::to_string(operation_position) +
                     "].round_failure.edge_diagnostics in native_result.json)";
+            if (diag.contains("guidance") && diag["guidance"].is_string())
+                base += " " + diag["guidance"].get<std::string>();
         }
         throw std::runtime_error(base);
     }

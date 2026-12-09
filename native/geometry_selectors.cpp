@@ -857,6 +857,30 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
     if (full_circle_opt_in && (matches.size() == 1 || same_circle) && !circle_is_full) {
         const double expected_circ =
             2.0 * 3.14159265358979323846 * selector["radius_mm"].get<double>();
+        J arc_endpoints = J::array();
+        std::string endpoints_hint;
+        for (const auto &cand : matched) {
+            const int cid = cand.at("id").get<int>();
+            ProEdge edge_h = nullptr;
+            ProVector p0 = {}, p1 = {}, d1 = {}, d2 = {}, dir = {};
+            if (ProEdgeInit((ProSolid)board, cid, &edge_h) != PRO_TK_NO_ERROR ||
+                ProEdgeXyzdataEval(edge_h, 0.0, p0, d1, d2, dir) != PRO_TK_NO_ERROR ||
+                ProEdgeXyzdataEval(edge_h, 1.0, p1, d1, d2, dir) != PRO_TK_NO_ERROR)
+                continue;
+            const V s_mm = {p0[0] * mm_scale, p0[1] * mm_scale, p0[2] * mm_scale};
+            const V e_mm = {p1[0] * mm_scale, p1[1] * mm_scale, p1[2] * mm_scale};
+            arc_endpoints.push_back({{"id", cid},
+                                     {"sweep_deg", cand.value("sweep_deg", 0.0)},
+                                     {"start_mm", J::array({s_mm[0], s_mm[1], s_mm[2]})},
+                                     {"end_mm", J::array({e_mm[0], e_mm[1], e_mm[2]})}});
+            if (endpoints_hint.size() < 240) {
+                char ebuf[160];
+                snprintf(ebuf, sizeof(ebuf), "%s#%d [%.3f,%.3f,%.3f]->[%.3f,%.3f,%.3f]",
+                         endpoints_hint.empty() ? "" : "; ", cid, s_mm[0], s_mm[1], s_mm[2],
+                         e_mm[0], e_mm[1], e_mm[2]);
+                endpoints_hint += ebuf;
+            }
+        }
         outcome.matched = false;
         outcome.diagnostic = {{"target", "edge"},
                               {"form", form},
@@ -869,15 +893,17 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                               {"is_full_circle", false},
                               {"total_sweep_deg", total_sweep_deg},
                               {"total_length_mm", total_length_mm},
-                              {"expected_full_circumference_mm", expected_circ}};
-        char buf[384];
+                              {"expected_full_circumference_mm", expected_circ},
+                              {"partial_arc_endpoints_mm", arc_endpoints}};
+        char buf[640];
         snprintf(buf, sizeof(buf),
                  "geometry_selector edge circular with full_circle=true found only partial "
                  "arc(s) (ids %s, total_sweep_deg=%.2f, total_length_mm=%.3f vs full "
-                 "circumference %.3f mm); the circle is trimmed or interrupted by adjacent "
+                 "circumference %.3f mm%s%s); the circle is trimmed or interrupted by adjacent "
                  "geometry. Omit full_circle (or set full_circle=false) or pass "
                  "{kind:'edge',id:%d} directly if you want the partial arc",
                  selector_id_list(matches).c_str(), total_sweep_deg, total_length_mm, expected_circ,
+                 endpoints_hint.empty() ? "" : "; arc endpoints_mm: ", endpoints_hint.c_str(),
                  *std::min_element(matches.begin(), matches.end()));
         outcome.error = buf;
         return outcome;
@@ -950,6 +976,71 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                           {"candidate_count", candidates},
                           {"matched_ids", J(matches)}};
     outcome.error = selector_edge_error(form, matches, candidates, tolerance, same_circle);
+    if (matches.empty() && selector.contains("point_mm")) {
+        const V qpt = vec(selector.at("point_mm"));
+        struct NearCand {
+            int id;
+            double dist_mm;
+            std::string type;
+        };
+        std::vector<NearCand> near_list;
+        for (const auto &edge : state.value("edges", J::array())) {
+            const int eid = edge.value("id", -1);
+            if (eid < 0)
+                continue;
+            double best = std::numeric_limits<double>::infinity();
+            if (edge.contains("start") && edge.contains("end")) {
+                const V a = scale(vec(edge["start"]), mm_scale);
+                const V b = scale(vec(edge["end"]), mm_scale);
+                const double da =
+                    selector_vector_norm({qpt[0] - a[0], qpt[1] - a[1], qpt[2] - a[2]});
+                const double db =
+                    selector_vector_norm({qpt[0] - b[0], qpt[1] - b[1], qpt[2] - b[2]});
+                best = std::min(best, std::min(da, db));
+                const V ab = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+                const double ab2 = dot(ab, ab);
+                if (ab2 > 1e-18) {
+                    const double t = std::clamp(
+                        dot({qpt[0] - a[0], qpt[1] - a[1], qpt[2] - a[2]}, ab) / ab2, 0.0, 1.0);
+                    const V proj = {a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]};
+                    best = std::min(best, selector_vector_norm({qpt[0] - proj[0], qpt[1] - proj[1],
+                                                                qpt[2] - proj[2]}));
+                }
+            }
+            if (edge.contains("center") && edge.contains("radius") && edge.contains("normal")) {
+                const V c = scale(vec(edge["center"]), mm_scale);
+                const double r = edge["radius"].get<double>() * mm_scale;
+                const V n = normalized(vec(edge["normal"]));
+                const V d = {qpt[0] - c[0], qpt[1] - c[1], qpt[2] - c[2]};
+                const double axial = dot(d, n);
+                const V rad = {d[0] - axial * n[0], d[1] - axial * n[1], d[2] - axial * n[2]};
+                const double r_dist = fabs(selector_vector_norm(rad) - r);
+                best = std::min(best, std::sqrt(axial * axial + r_dist * r_dist));
+            }
+            if (std::isfinite(best))
+                near_list.push_back({eid, best, edge.value("type_name", std::string("edge"))});
+        }
+        std::sort(near_list.begin(), near_list.end(),
+                  [](const NearCand &x, const NearCand &y) { return x.dist_mm < y.dist_mm; });
+        if (!near_list.empty()) {
+            const size_t keep = std::min<size_t>(near_list.size(), 3);
+            J top = J::array();
+            std::string hint = "; nearest edge(s): ";
+            for (size_t k = 0; k < keep; ++k) {
+                top.push_back({{"id", near_list[k].id},
+                               {"distance_mm", near_list[k].dist_mm},
+                               {"type", near_list[k].type}});
+                char hbuf[96];
+                snprintf(hbuf, sizeof(hbuf), "%s#%d (%.3f mm, %s)", k == 0 ? "" : ", ",
+                         near_list[k].id, near_list[k].dist_mm, near_list[k].type.c_str());
+                hint += hbuf;
+            }
+            outcome.diagnostic["nearest_distance_mm"] = near_list[0].dist_mm;
+            outcome.diagnostic["nearest_candidates"] = top;
+            outcome.error += hint + "; widen tolerance_mm or pass {kind:'edge',id:" +
+                             std::to_string(near_list[0].id) + "}";
+        }
+    }
     if (matches.size() > 1 && !same_circle) {
         std::string adj_hint;
         int first_surface_id = -1;

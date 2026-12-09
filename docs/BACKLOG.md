@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.62.0**（2026-12-09 MINOR，公开工具 121，内置种子 12 枚）。交付 [FEAT-129](work-items/FEAT-129.md)（只读点在实体内与射线材料区间探测工具 `creo_probe_points`）、[BUG-257](work-items/BUG-257.md)（`extrude cut` 补齐 Solid Cut 必填元素树、内核再生失败透传与 `direction="symmetric"` 建议修复）、[BUG-258](work-items/BUG-258.md)（同计划 `feature_state` 删除/抑制/恢复本次新建特征）与 [BUG-259](work-items/BUG-259.md)（`poll` 视图去重、section 引导、更新文案与工具能力描述对齐）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.62.1**（2026-12-09 PATCH，公开工具 121，内置种子 12 枚）。交付 [BUG-260](work-items/BUG-260.md)（`creo_session_status` 与 `creo_callback_status` 共用源码变更判定源消除互斥指引）、[BUG-261](work-items/BUG-261.md)（`creo_round` 失败分类与 `geometry_selector` 部分圆弧端点/空匹配最近边诊断）与 [BUG-262](work-items/BUG-262.md)（草图坐标偏差提示 `geometry_tolerance_mm`、主轴平面三元组声明与 `creo_boolean_bodies` 文档对齐）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **382**（BUG **205**、FEAT **126**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **385**（BUG **208**、FEAT **126**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 178 |
+| 已有修复但待验收 | 181 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,9 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-260](work-items/BUG-260.md) | P1 | 已有修复但待验收 | 0.62.1 | `blend_callback.py` 保留 `service_source_changed` 专属重启指引并为 `callback_advisory(..., source_changed=True)` 收敛为 `unknown/service_source_changed/restart_mcp_service`，`tools_service.creo_session_status()` 与 `creo_callback_status()` 共用 `_source_fingerprints() != _LOADED_FINGERPRINTS` 判定源；单测、WorkBuddy 黑盒一致性核验与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
+| [BUG-261](work-items/BUG-261.md) | P1 | 已有修复但待验收 | 0.62.1 | `native/generic_round.cpp` 失败诊断新增 `failure_class`（`tangent_intersection`/`radius_too_large`/`kernel_rejected`）、`adjacent_surface_ids` 与替代建议；`native/geometry_selectors.cpp` 为 `full_circle=true` 部分圆弧补充 `ProEdgeXyzdataEval` 精确端点坐标、为 `point_mm` 空匹配补充 `nearest_distance_mm` 与最近 3 条候选边；Creo 10 实机（job `2bb24c3d…`/`14a76996…`/`82f1a037…`）、WorkBuddy 黑盒（job `88609365…`/`3286d08b…`）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
+| [BUG-262](work-items/BUG-262.md) | P2 | 已有修复但待验收 | 0.62.1 | `native/sketch_coordinates.cpp` 坐标偏差拒绝追加 `geometry_tolerance_mm` 提示、`capabilities` 在 `sketch_dimensioning.principal_planes` 集中暴露 `XY`/`XZ`(`normal=[0,-1,0]`)/`YZ` 三元组、`creo_boolean_bodies` 文档明确无 `union_keep_bodies` 模式；单测、WorkBuddy 黑盒与全量 `dev_check` 通过。 |
 | [BUG-257](work-items/BUG-257.md) | P1 | 已有修复但待验收 | 0.62.0 | `native/generic_solid.cpp` 补齐 Solid Cut 必填 `PRO_E_FEAT_FORM_IS_THIN`/`PRO_E_STD_MATRLSIDE`，零去料时回读 `ProFeatureStatusGet` 区分内核再生失败（`feature_regeneration_failed`/`created_feature_status`）与普通空切，`cut_geometry_context.py` 修正 `direction="symmetric"` 自相矛盾建议与 `depth_type="symmetric"` 笔误；Creo 10 实机（job `048c9f16…`、`1510b62c…`）、WorkBuddy 黑盒（job `2f11105c…`、`cfe1b081…`）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
 | [FEAT-129](work-items/FEAT-129.md) | P1 | 已有修复但待验收 | 0.62.0 | 新增只读点在实体内与射线材料区间探测工具 `creo_probe_points`（`native/point_probe.cpp`，基于 `ProSolidRayIntersectionCompute`，1–64 点三倾斜射线多数投票 + 可选 `direction` 输出 `material_intervals_mm`），公开工具 120→121；Creo 10 实机（job `c6e1f02c…`、`e83bf0ec…`）、WorkBuddy 黑盒（job `8d11a96e…`）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
 | [BUG-258](work-items/BUG-258.md) | P2 | 已有修复但待验收 | 0.62.0 | `feature_state.py` `validate_plan()` 追踪同 plan 更早 op 创建的标签及其状态，放行同 plan 创建+删除/抑制/恢复（仍拦截重复删除与直接恢复未抑制特征）；Creo 10 实机（job `fc1dd04e…`）、WorkBuddy 黑盒（job `c7efac6e…`，体积恢复 `1,000,000.000 mm³`，重载 true）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |

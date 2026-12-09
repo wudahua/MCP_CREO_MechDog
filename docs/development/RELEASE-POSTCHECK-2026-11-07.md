@@ -2,6 +2,17 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.62.1（2026-12-09，打包时点）
+
+统一 `creo_session_status` 与 `creo_callback_status` 的源码变更判定源、新增 `creo_round` 失败分类与 `geometry_selector` 部分圆弧端点/空匹配最近候选边诊断，并补齐草图坐标容差提示、主轴平面三元组声明与多体并集文档对齐。[版本说明](../release-notes/RELEASE_NOTES_0.62.1.md) · [发布记录](../validation/RELEASE-0.62.1.md)
+
+- `MCP_CREO_MechDog-0.62.1-source.zip`
+- `MCP_CREO_MechDog-0.62.1-source.zip.sha256`
+- `MCP_CREO_MechDog-0.62.1-seed-library.zip`
+- `MCP_CREO_MechDog-0.62.1-seed-library.zip.sha256`
+
+种子包 SHA256 为 `41d0fd75c228e78a2055f4350d682b85ad367291b2decda900cc3195919ddc69`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.62.1)
+
 ## v0.62.0（2026-12-09，打包时点）
 
 新增只读点在实体内与射线材料区间探测工具 `creo_probe_points`（公开工具 120→121），修复 `extrude cut` 必填元素树、内核再生失败透传与对称切建议、`feature_state` 同计划新建特征操作，以及 `poll` 视图去重、section 引导、更新文案与工具描述对齐。[版本说明](../release-notes/RELEASE_NOTES_0.62.0.md) · [发布记录](../validation/RELEASE-0.62.0.md)

@@ -657,6 +657,15 @@ def callback_guidance(payload: dict) -> dict:
             "Select the registered MCP_CREO_MechDog application and click Start (approve the DLL prompt).",
             "Call creo_callback_status and confirm readiness='ready' and reason='live_identity_verified'.",
         ]
+    instruction = (
+        "Restart this MCP service (reconnect the MCP client) to load the deployed code on disk "
+        "before trusting callback readiness or registering/starting the Creo Auxiliary Application. "
+        "Preserve any unknown jobs/models across the restart."
+        if reason == "service_source_changed"
+        else "This probe did not reach Creo Toolkit, so the callback state is unknown "
+        "and nothing was learned about registration. Confirm the session with "
+        "creo_session_status, then query again. Modeling admission is not affected."
+    )
     return {
         "affected_operations": [
             "loft (creo_loft)",
@@ -668,8 +677,8 @@ def callback_guidance(payload: dict) -> dict:
                 "callback_required": False,
                 "note": (
                     "Creates a NEW solid Blend part using verified bundled seeds "
-                    "(2/3/4/6 straight, 2/3/4/5/6 smooth) or an explicit seed_file; "
-                    "cannot append to an existing part."
+                    "(2/3/4/5/6 straight, 2/3/4/5/6/7/8 smooth) or an explicit seed_file; "
+                    "cannot append to an existing part and does not expose end-tangent constraints."
                 ),
             }
         },
@@ -677,11 +686,7 @@ def callback_guidance(payload: dict) -> dict:
         **(
             {
                 "next_action": next_action,
-                "instruction": (
-                    "This probe did not reach Creo Toolkit, so the callback state is unknown "
-                    "and nothing was learned about registration. Confirm the session with "
-                    "creo_session_status, then query again. Modeling admission is not affected."
-                ),
+                "instruction": instruction,
             }
             if next_action
             else {}
@@ -689,9 +694,12 @@ def callback_guidance(payload: dict) -> dict:
     }
 
 
-def callback_advisory(admission: dict | None) -> dict:
+def callback_advisory(admission: dict | None, *, source_changed: bool = False) -> dict:
     """Non-blocking read-only callback summary for startup_status without a 9s probe."""
-    if not isinstance(admission, dict) or not admission:
+    if source_changed:
+        readiness = "unknown"
+        reason = "service_source_changed"
+    elif not isinstance(admission, dict) or not admission:
         readiness = "unknown"
         reason = "callback_status_unavailable"
     else:
@@ -716,13 +724,21 @@ def callback_advisory(admission: dict | None) -> dict:
         "check_tool": "creo_callback_status",
     }
     if not ready:
-        advisory["next_action"] = (
-            admission.get("next_action") if isinstance(admission, dict) else None
-        ) or "query creo_callback_status"
-        advisory["note"] = (
-            "The selected session has no active callback from this deployment. Start the application "
-            "in Creo Auxiliary Applications and confirm readiness with creo_callback_status."
-            if readiness == "not_loaded"
-            else "Verify the callback in the selected session with creo_callback_status."
-        )
+        if source_changed:
+            advisory["next_action"] = "restart_mcp_service"
+            advisory["note"] = (
+                "The running MCP server process is older than the deployed source on disk. "
+                "Restart this MCP service (reconnect the client) first, then re-query "
+                "creo_callback_status before registering or starting the Creo Auxiliary Application."
+            )
+        else:
+            advisory["next_action"] = (
+                admission.get("next_action") if isinstance(admission, dict) else None
+            ) or "query creo_callback_status"
+            advisory["note"] = (
+                "The selected session has no active callback from this deployment. Start the application "
+                "in Creo Auxiliary Applications and confirm readiness with creo_callback_status."
+                if readiness == "not_loaded"
+                else "Verify the callback in the selected session with creo_callback_status."
+            )
     return advisory

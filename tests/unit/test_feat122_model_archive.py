@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from creo_mechdog import generic_bridge, model_archive, model_registry
+from creo_mechdog import bridge, generic_bridge, model_archive, model_registry
 from creo_mechdog.model_queries import model_summary
 
 
@@ -46,9 +46,12 @@ class ModelArchiveTests(unittest.TestCase):
         self.model_id = "a" * 32
         self.record = write_model(self.root, self.model_id)
         self.patch = mock.patch.object(generic_bridge, "MODELS", self.root)
+        self.lock_patch = mock.patch.object(bridge, "ROOT", self.root)
         self.patch.start()
+        self.lock_patch.start()
 
     def tearDown(self):
+        self.lock_patch.stop()
         self.patch.stop()
         self.temp.cleanup()
 

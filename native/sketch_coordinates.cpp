@@ -530,6 +530,8 @@ J verify_coordinate_plan(ProSection section, const J &targets, int origin,
                 top.push_back(shift_sample[i]);
             message += "; shifted_sample=" + top.dump();
         }
+        message += "; if this rounding drift is acceptable, retry with geometry_tolerance_mm "
+                   "(e.g. 0.001)";
         message += "; hint: this sketch used coordinates; spline/arc quantization alone can "
                    "exceed 1e-5 mm. Pass dimensioning='autodim' to accept with a 1e-3 mm warning, "
                    "or geometry_tolerance_mm=<cap> to set an explicit acceptance threshold";

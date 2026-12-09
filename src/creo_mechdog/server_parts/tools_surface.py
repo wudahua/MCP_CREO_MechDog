@@ -655,6 +655,10 @@ async def creo_boolean_bodies(
 ) -> dict[str, Any]:
     """Create a parametric multi-body Boolean feature using {kind:'body',id:...}.
 
+    operation='union' merges tool bodies into the target body (there is no 'union_keep_bodies'
+    mode; pass keep_tools=true only to retain copies of the tool bodies alongside the merged
+    target, or keep separate overlapping bodies via new_body=true without running union).
+
     Active primary/legacy body id=-5778 reported by creo_inspect_model is supported when active;
     empty bodies (-5778 with zero volume/surfaces) and all other negative body IDs are rejected.
     Sheetmetal-to-solid fusion is refused by the Creo kernel (tested both sides):

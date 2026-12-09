@@ -68,6 +68,27 @@ async def creo_session_status(detail: Literal["full", "compact"] = "full") -> di
             },
         }
     payload = {**result, "server_version": _facade.VERSION, "session_health": health}
+    try:
+        source_changed = _facade._source_fingerprints() != _facade._LOADED_FINGERPRINTS
+    except Exception:  # noqa: BLE001
+        source_changed = False
+    if source_changed:
+        from creo_mechdog.blend_callback import callback_advisory
+
+        if isinstance(payload.get("callback_advisory"), dict):
+            payload["callback_advisory"] = callback_advisory(
+                payload["callback_advisory"], source_changed=True
+            )
+        startup_block = payload.get("startup")
+        if isinstance(startup_block, dict) and isinstance(
+            startup_block.get("callback_advisory"), dict
+        ):
+            payload["startup"] = {
+                **startup_block,
+                "callback_advisory": callback_advisory(
+                    startup_block["callback_advisory"], source_changed=True
+                ),
+            }
     return (
         compact_status_response(payload, tool_name="creo_session_status")
         if detail == "compact"
