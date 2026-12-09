@@ -33,7 +33,13 @@
 
 ## 版本约定
 
-当前版本为 0.61.3（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复启动循环中途拉起新 Creo 后未顺延连接预算导致探针即刻超时、WorkBuddy 受限宿主下同步只读通道报 `-4`、首次 `creo_new_loft_part` 窗口激活 `-8` 竞态，以及零去料切除的 B 样条与缺失目标实体诊断。[BUG-247](../work-items/BUG-247.md)、[BUG-248](../work-items/BUG-248.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.3.md) · [发布记录](../validation/RELEASE-0.61.3.md)
+当前版本为 0.62.2（2026-12-09 PATCH，公开工具 121，内置种子 12 枚）。本版增强圆角/倒角边选择与失败诊断：`edge_filter` 新增 `expected_count_mode`（`exact`/`at_least`/`closest`，配 `near_point_mm`）与命中数不符时逐边长度/端点摘要，`round`/`chamfer` 新增 `on_reference_failure="skip_failed"` 逐边降级与 sequential 失败逐 reference 探测，`reference_mode` 接受 `batch` 别名，`inspection_summary` 新增 `round_chamfer_inventory`，`creo_inspect_model(edges)` 补边长与圆弧半径，references 能力页分页预算放宽。[BUG-263](../work-items/BUG-263.md)、[BUG-264](../work-items/BUG-264.md)、[BUG-265](../work-items/BUG-265.md)、[BUG-266](../work-items/BUG-266.md)、[FEAT-130](../work-items/FEAT-130.md)、[FEAT-131](../work-items/FEAT-131.md)、[DEV-121](../work-items/DEV-121.md) · [版本说明](../release-notes/RELEASE_NOTES_0.62.2.md) · [发布记录](../validation/RELEASE-0.62.2.md)
+
+此前的 0.62.1（2026-12-09 PATCH，公开工具 121，内置种子 12 枚）。本版统一 `creo_session_status` 与 `creo_callback_status` 的源码变更判定源、补充 `creo_round` 失败分类与 `geometry_selector` 部分圆弧端点/空匹配最近候选边诊断，并补齐草图坐标容差提示、主轴平面三元组声明与多体并集文档对齐。[BUG-260](../work-items/BUG-260.md)、[BUG-261](../work-items/BUG-261.md)、[BUG-262](../work-items/BUG-262.md) · [版本说明](../release-notes/RELEASE_NOTES_0.62.1.md) · [发布记录](../validation/RELEASE-0.62.1.md)
+
+此前的 0.62.0（2026-12-09 PATCH，公开工具 121，内置种子 12 枚）。本版新增只读点在实体内与射线材料区间探测工具 `creo_probe_points`，修复 `extrude cut` 必填元素树、内核再生失败透传与对称切建议、`feature_state` 同计划新建特征操作，以及 `poll` 视图去重与 section 引导。[FEAT-129](../work-items/FEAT-129.md)、[BUG-257](../work-items/BUG-257.md)、[BUG-258](../work-items/BUG-258.md)、[BUG-259](../work-items/BUG-259.md) · [版本说明](../release-notes/RELEASE_NOTES_0.62.0.md) · [发布记录](../validation/RELEASE-0.62.0.md)
+
+此前的 0.61.3（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复启动循环中途拉起新 Creo 后未顺延连接预算导致探针即刻超时、WorkBuddy 受限宿主下同步只读通道报 `-4`、首次 `creo_new_loft_part` 窗口激活 `-8` 竞态，以及零去料切除的 B 样条与缺失目标实体诊断。[BUG-247](../work-items/BUG-247.md)、[BUG-248](../work-items/BUG-248.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.3.md) · [发布记录](../validation/RELEASE-0.61.3.md)
 
 此前的 0.61.2（2026-12-08 PATCH，公开工具 120，内置种子 12 枚）。本版修复 `creo_capabilities` 会话已验证族统计 `verified_in_session_count` / `verified_in_session_families` 在分离 runner 下恒为 0 及非同名族无法按 `operations` 匹配的问题（MCP-9）。[BUG-246](../work-items/BUG-246.md) · [版本说明](../release-notes/RELEASE_NOTES_0.61.2.md) · [发布记录](../validation/RELEASE-0.61.2.md)
 
