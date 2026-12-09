@@ -194,6 +194,7 @@ class SessionVerifiedPathTests(unittest.TestCase):
 
     def test_compact_capabilities_maps_verified_ops_to_families(self):
         orig_started = capability_pages._SESSION_STARTED_AT
+        capability_pages.reset_snapshot()
         try:
             capability_pages._SESSION_STARTED_AT = 0.0
             capability_pages.record_session_verified_ops(["extrude", "sketch"])
@@ -205,6 +206,7 @@ class SessionVerifiedPathTests(unittest.TestCase):
             self.assertIn("extrude", rcs["verified_in_session_ops"])
         finally:
             capability_pages._SESSION_STARTED_AT = orig_started
+            capability_pages.reset_snapshot()
 
 
 class ValidationErrorLabelTests(unittest.TestCase):

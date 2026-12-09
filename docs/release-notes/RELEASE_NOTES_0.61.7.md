@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.61.6
+# MCP_CREO_MechDog 0.61.7
 
-2026-12-09 PATCH，公开工具 120，内置种子 12 枚。上一版本：0.61.5。
+2026-12-09 PATCH，公开工具 120，内置种子 12 枚。上一版本：0.61.5（`v0.61.6` 标签因单测快照隔离修复未发布 GitHub Release，本版承接全部内容并补齐测试隔离）。
 
 ## 修复内容
 
@@ -13,4 +13,4 @@
 
 本版包含原生 C++ 改动（`native/generic_verify.cpp`），从 0.61.5 升级后需重启 MCP 服务并在首次运行时自动增量重编译 `build/creo_worker.exe`；常驻回调 loader/callback DLL 无变更，无需重新注册。公开工具数为 120。
 
-本版在 Windows x64 / Python 3.12.10 / Creo 10.0.0.0（release 42）上通过全量单元测试、离线门禁、Creo 10 实机几何验收与 WorkBuddy 纯黑盒四项复验；Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。[本版发布记录](../validation/RELEASE-0.61.6.md)
+本版在 Windows x64 / Python 3.12.10 / Creo 10.0.0.0（release 42）上通过全量单元测试、离线门禁、Creo 10 实机几何验收与 WorkBuddy 纯黑盒四项复验；Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。[本版发布记录](../validation/RELEASE-0.61.7.md)

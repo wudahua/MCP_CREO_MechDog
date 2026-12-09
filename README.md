@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.61.6
+# MCP_CREO_MechDog 0.61.7
 
-![version](https://img.shields.io/badge/version-0.61.6-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.61.7-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.61.6**（2026-12-09 PATCH，公开工具 120，内置种子 12 枚）。本版修复四项护卫舰三轮实建缺陷：`mirror_plane` 与特征镜像发生二维反射时自动翻转单侧薄壁 `thin_side`（防止镜像薄壁静默外扩及镜像盲切切空）、`creo_new_loft_part` / 放样失败附带实测 Z 区间与截面 `>180°` 反绕弧定位诊断、`creo_capabilities` 会话已验证能力持久化路径与家族映射修复，以及多操作计划校验报错统一附带 `[label='...']`。[BUG-253](docs/work-items/BUG-253.md) · [BUG-254](docs/work-items/BUG-254.md) · [BUG-255](docs/work-items/BUG-255.md) · [BUG-256](docs/work-items/BUG-256.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.61.6.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.6)
+当前正式版 **0.61.7**（2026-12-09 PATCH，公开工具 120，内置种子 12 枚）。本版修复四项护卫舰三轮实建缺陷：`mirror_plane` 与特征镜像发生二维反射时自动翻转单侧薄壁 `thin_side`（防止镜像薄壁静默外扩及镜像盲切切空）、`creo_new_loft_part` / 放样失败附带实测 Z 区间与截面 `>180°` 反绕弧定位诊断、`creo_capabilities` 会话已验证能力持久化路径与家族映射修复，以及多操作计划校验报错统一附带 `[label='...']`。[BUG-253](docs/work-items/BUG-253.md) · [BUG-254](docs/work-items/BUG-254.md) · [BUG-255](docs/work-items/BUG-255.md) · [BUG-256](docs/work-items/BUG-256.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.61.7.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.61.7)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 
