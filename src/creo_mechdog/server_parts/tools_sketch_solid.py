@@ -380,6 +380,13 @@ async def creo_round(
                 "where A/B are two existing faces of the current model that share the "
                 "edge to round (example: [{'surfaces':[{'kind':'surface','id':11},"
                 "{'kind':'surface','id':13}]}]). Bare edge objects are not sets. "
+                "Batch filter form (BUG-263): [{'edge':{'kind':'edge_filter','curve_type':'line',"
+                "'length_range_mm':[2.5,2.6],'expected_count':4,'expected_count_mode':'exact'}}] — "
+                "expected_count_mode 'exact' (default) refuses a mismatch, 'at_least' refuses "
+                "only when fewer match, 'closest' ranks matched edges by distance to "
+                "near_point_mm:[x,y,z] and keeps the expected_count nearest; an exact/at_least "
+                "refusal lists every matched edge's id/length/endpoints so it can be rewritten "
+                "as explicit edge ids. "
                 "All references in one round op are solved together as a single continuous set "
                 "(solving_mode='single_set_chain') with automatic spherical/swept corner "
                 "transitions; splitting adjacent edges into separate round ops produces "
@@ -409,7 +416,21 @@ async def creo_round(
                 "Multi-reference execution mode (BUG-231): 'single_feature' (default) creates "
                 "one round feature with all sets; 'sequential' creates one round feature per "
                 "reference in order, avoiding cross-set interaction conflicts while keeping "
-                "atomic rollback if any reference fails."
+                "atomic rollback if any reference fails. 'batch' is accepted as an alias of "
+                "'single_feature' (BUG-265)."
+            ),
+        ),
+    ] = None,
+    on_reference_failure: Annotated[
+        Literal["fail_all", "skip_failed"] | None,
+        Field(
+            default=None,
+            description=(
+                "FEAT-130: 'fail_all' (default) rolls the whole op back when any reference "
+                "fails. 'skip_failed' keeps every reference that regenerates on its own: the "
+                "receipt flags degraded=true with skipped_reference_count and "
+                "failed_references, so a partly viable batch still lands (single_feature "
+                "falls back to per-edge features; sequential skips only the failing ones)."
             ),
         ),
     ] = None,
@@ -444,6 +465,8 @@ async def creo_round(
         op["expected_material_delta_sign"] = expected_material_delta_sign
     if reference_mode is not None:
         op["reference_mode"] = reference_mode
+    if on_reference_failure is not None:
+        op["on_reference_failure"] = on_reference_failure
     return await _facade.invoke(
         general.submit,
         [op],
@@ -471,7 +494,12 @@ async def creo_chamfer(
                 "[{'surfaces':[{'kind':'surface','id':A},{'kind':'surface','id':B}]}] "
                 "where A/B are two existing faces of the current model that share the "
                 "edge to chamfer (example: [{'surfaces':[{'kind':'surface','id':11},"
-                "{'kind':'surface','id':13}]}]). Bare edge objects are not sets."
+                "{'kind':'surface','id':13}]}]). Bare edge objects are not sets. "
+                "Batch filter form (BUG-263): [{'edge':{'kind':'edge_filter','curve_type':'line',"
+                "'length_range_mm':[2.5,2.6],'expected_count':4,'expected_count_mode':'exact'}}] — "
+                "expected_count_mode 'exact' (default) refuses a mismatch, 'at_least' refuses "
+                "only when fewer match, 'closest' ranks matched edges by distance to "
+                "near_point_mm:[x,y,z] and keeps the expected_count nearest."
             )
         ),
     ],
@@ -483,6 +511,19 @@ async def creo_chamfer(
     distance_1: float | None = None,
     distance_2: float | None = None,
     reference_surface: dict[str, Any] | None = None,
+    on_reference_failure: Annotated[
+        Literal["fail_all", "skip_failed"] | None,
+        Field(
+            default=None,
+            description=(
+                "FEAT-130: 'fail_all' (default) rolls the whole op back when any reference "
+                "fails. 'skip_failed' keeps every reference that regenerates on its own: the "
+                "receipt flags degraded=true with skipped_reference_count and "
+                "failed_references, so a partly viable batch still lands (per-edge salvage "
+                "features)."
+            ),
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Create equal-distance, distance-angle or two-distance native chamfer sets.
 
@@ -516,6 +557,8 @@ async def creo_chamfer(
         "reference_surface": reference_surface,
     }
     operation.update({name: value for name, value in optional.items() if value is not None})
+    if on_reference_failure is not None:
+        operation["on_reference_failure"] = on_reference_failure
     return await _facade.invoke(general.submit, [operation], model_id, None, expected_revision)
 
 

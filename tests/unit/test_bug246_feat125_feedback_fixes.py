@@ -418,6 +418,64 @@ class Feat125SheetmetalAndEdgeFilterTests(unittest.TestCase):
         )
         self.assertEqual(ops[0]["references"][0]["edge"]["expected_count_mode"], "closest")
 
+    def test_round_reference_mode_batch_alias_and_skip_failed_bug265_feat130(self):
+        # BUG-265: reference_mode='batch' is normalized to 'single_feature' instead of
+        # being refused as an invalid literal.
+        ops = schema.validate_operations(
+            [
+                {
+                    "op": "round",
+                    "label": "r_batch",
+                    "radius": 3.81,
+                    "references": [{"edge": {"kind": "edge", "id": 134}}],
+                    "reference_mode": "batch",
+                }
+            ]
+        )
+        self.assertEqual(ops[0]["reference_mode"], "single_feature")
+
+        # An unknown reference_mode value still refuses with a branch-scoped message.
+        with self.assertRaises(ValueError) as ctx:
+            schema.validate_operations(
+                [
+                    {
+                        "op": "round",
+                        "label": "r_bad",
+                        "radius": 3.81,
+                        "references": [{"edge": {"kind": "edge", "id": 134}}],
+                        "reference_mode": "per_edge",
+                    }
+                ]
+            )
+        self.assertIn("single_feature", str(ctx.exception))
+
+        # FEAT-130: on_reference_failure is accepted for round and chamfer ops.
+        for op_name, size_field in (("round", "radius"), ("chamfer", "size")):
+            ops = schema.validate_operations(
+                [
+                    {
+                        "op": op_name,
+                        "label": f"{op_name}_skip",
+                        size_field: 2.0,
+                        "references": [{"edge": {"kind": "edge", "id": 134}}],
+                        "on_reference_failure": "skip_failed",
+                    }
+                ]
+            )
+            self.assertEqual(ops[0]["on_reference_failure"], "skip_failed")
+        with self.assertRaises(ValueError):
+            schema.validate_operations(
+                [
+                    {
+                        "op": "round",
+                        "label": "r_bad_mode",
+                        "radius": 2.0,
+                        "references": [{"edge": {"kind": "edge", "id": 134}}],
+                        "on_reference_failure": "retry",
+                    }
+                ]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

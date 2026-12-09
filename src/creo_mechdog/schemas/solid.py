@@ -629,10 +629,33 @@ class RoundOp(StrictModel):
                 "Multi-reference execution mode (BUG-231): 'single_feature' (default) creates "
                 "one round feature with all sets; 'sequential' creates one round feature per "
                 "reference in order, avoiding cross-set interaction conflicts while keeping "
-                "atomic rollback if any reference fails."
+                "atomic rollback if any reference fails. BUG-265: 'batch' is accepted as an "
+                "alias of 'single_feature'."
             ),
         ),
     ] = None
+    on_reference_failure: Annotated[
+        Literal["fail_all", "skip_failed"] | None,
+        Field(
+            default=None,
+            description=(
+                "FEAT-130: 'fail_all' (default) rolls the whole op back when any reference "
+                "fails. 'skip_failed' keeps every reference that regenerates on its own and "
+                "reports the failures: the op result carries degraded=true, "
+                "skipped_reference_count and failed_references (single_feature falls back to "
+                "per-edge features, sequential skips only the failing ones)."
+            ),
+        ),
+    ] = None
+
+    @field_validator("reference_mode", mode="before")
+    @classmethod
+    def normalize_reference_mode(cls, value: Any) -> Any:
+        # BUG-265: 'batch' is an alias of 'single_feature' (all references solved
+        # together as one feature set).
+        if value == "batch":
+            return "single_feature"
+        return value
 
     @field_validator("curvature_continuous", mode="before")
     @classmethod
@@ -772,6 +795,18 @@ class ChamferOp(StrictModel):
             "PRO_CURVCOLL_ADD_TANGENT_INSTR to follow the full tangent chain.",
         ),
     ]
+    on_reference_failure: Annotated[
+        Literal["fail_all", "skip_failed"] | None,
+        Field(
+            default=None,
+            description=(
+                "FEAT-130: 'fail_all' (default) rolls the whole op back when any reference "
+                "fails. 'skip_failed' keeps every reference that regenerates on its own and "
+                "reports the failures: the op result carries degraded=true, "
+                "skipped_reference_count and failed_references (per-edge salvage features)."
+            ),
+        ),
+    ] = None
 
     @field_validator("angle_deg", mode="before")
     @classmethod

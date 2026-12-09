@@ -819,6 +819,15 @@ J generic_round(const J &op, bool chamfer) {
     const std::string reference_mode =
         !chamfer ? op.value("reference_mode", std::string("single_feature"))
                  : std::string("single_feature");
+    // FEAT-130: skip_failed keeps individually viable references instead of rolling the
+    // whole op back when one reference fails; fail_all (default) preserves old behavior.
+    const std::string on_ref_fail = op.value("on_reference_failure", std::string("fail_all"));
+    if (on_ref_fail != "fail_all" && on_ref_fail != "skip_failed") {
+        throw std::runtime_error("round/chamfer on_reference_failure must be 'fail_all' or "
+                                 "'skip_failed' (got '" +
+                                 on_ref_fail + "')");
+    }
+    const bool skip_failed = on_ref_fail == "skip_failed";
     const bool multi_ref = resolved_refs.size() > 1;
     const MillimeterScale rnd_scale =
         length_scale_to_mm((ProMdl)board, inspect_length_units(board));
@@ -886,6 +895,7 @@ J generic_round(const J &op, bool chamfer) {
         const std::string base_label = op.at("label").get<std::string>();
         J seq_ids = J::array();
         J per_ref = J::array();
+        J failed_per_ref = J::array();
         ProFeature first_feat = {};
         int total_created_surfaces = 0;
         double total_created_area_mm2 = 0.0;
@@ -915,8 +925,9 @@ J generic_round(const J &op, bool chamfer) {
             }
             if (!sf_healthy) {
                 J diag = {{"reference_mode", "sequential"},
+                          {"on_reference_failure", on_ref_fail},
                           {"failed_reference_index", (int)i},
-                          {"failed_reference", op.at("references")[i]},
+                          {"failed_reference", resolved_refs[i]},
                           {"per_reference_results", per_ref}};
                 if (sf.id > 0) {
                     ProFeatStatus st = PRO_FEAT_INVALID;
@@ -929,16 +940,80 @@ J generic_round(const J &op, bool chamfer) {
                 J edge_diags = diagnose_round_edges(J::array({resolved_refs[i]}), mm_scale);
                 if (!edge_diags.empty())
                     diag["edge_diagnostics"] = std::move(edge_diags);
-                stage_operation_result({{"round_failure", diag},
-                                        {"failed_reference_index", (int)i},
-                                        {"failed_reference", op.at("references")[i]}});
                 std::string base =
                     sf_err.empty() ? "round sequential reference failed regeneration" : sf_err;
-                throw std::runtime_error(base +
-                                         " at sequential reference_index=" + std::to_string(i) +
-                                         " of " + std::to_string(resolved_refs.size()));
+                std::string msg = base + " at sequential reference_index=" + std::to_string(i) +
+                                  " of " + std::to_string(resolved_refs.size());
+                if (skip_failed) {
+                    // FEAT-130: record the failure and continue with the next reference
+                    // instead of rolling back the features already created.
+                    J failure = {{"index", (int)i},
+                                 {"reference", resolved_refs[i]},
+                                 {"status", "failed"},
+                                 {"error", msg}};
+                    if (diag.contains("feature_status_name"))
+                        failure["feature_status_name"] = diag["feature_status_name"];
+                    if (diag.contains("edge_diagnostics"))
+                        failure["edge_diagnostics"] = diag["edge_diagnostics"];
+                    failed_per_ref.push_back(std::move(failure));
+                    continue;
+                }
+                // BUG-264: probe every not-yet-attempted reference (the failed one
+                // included) so the refusal names each edge that fails individually and
+                // proves the remaining ones succeed without them. Sequential features
+                // are per-edge, so per_ref entries already succeeded individually.
+                try {
+                    J rest = J::array();
+                    for (size_t k = i; k < resolved_refs.size(); ++k)
+                        rest.push_back(resolved_refs[k]);
+                    J probe = probe_round_references(rest, rest, build_round_tree);
+                    diag["reference_probe"] = probe;
+                    std::vector<int> removable = {(int)i};
+                    if (probe.contains("failed_indices") && probe.at("failed_indices").is_array()) {
+                        for (const auto &fi : probe.at("failed_indices")) {
+                            const int abs_idx = fi.get<int>() + (int)i;
+                            if (abs_idx != (int)i)
+                                removable.push_back(abs_idx);
+                        }
+                    }
+                    auto int_list = [](const J &arr) {
+                        std::string s;
+                        for (const auto &v : arr) {
+                            if (!s.empty())
+                                s += ",";
+                            s += std::to_string(v.get<int>());
+                        }
+                        return s.empty() ? std::string("(none)") : s;
+                    };
+                    if (removable.size() > 1) {
+                        diag["removable_reference_indices"] = J(removable);
+                        J removable_ids = J::array();
+                        for (int idx : removable) {
+                            const J &rr = resolved_refs[(size_t)idx];
+                            if (rr.contains("edge") && rr.at("edge").is_object() &&
+                                rr.at("edge").contains("id"))
+                                removable_ids.push_back(rr.at("edge").at("id"));
+                        }
+                        msg += "; individual probes: " +
+                               std::to_string(resolved_refs.size() - removable.size()) + " of " +
+                               std::to_string(resolved_refs.size()) +
+                               " references succeed; failing edge ids " +
+                               int_list(removable_ids) + " (indices " + int_list(J(removable)) +
+                               ") — remove those references, or rerun with "
+                               "on_reference_failure='skip_failed' to keep the surviving edges";
+                    } else {
+                        msg += "; individual probes confirm this is the only failing reference — "
+                               "rerun with on_reference_failure='skip_failed' to keep the other " +
+                               std::to_string(resolved_refs.size() - 1) + " edges";
+                    }
+                } catch (...) {
+                }
+                stage_operation_result({{"round_failure", diag},
+                                        {"failed_reference_index", (int)i},
+                                        {"failed_reference", resolved_refs[i]}});
+                throw std::runtime_error(msg);
             }
-            if (i == 0)
+            if (seq_ids.empty())
                 first_feat = sf;
             seq_ids.push_back(sf.id);
             J metrics = collect_created_surface_metrics(sf, mm_scale, false);
@@ -953,6 +1028,19 @@ J generic_round(const J &op, bool chamfer) {
                  {"status", "succeeded"},
                  {"created_surface_count", metrics.value("created_surface_count", 0)}});
         }
+        if (skip_failed && !failed_per_ref.empty() && seq_ids.empty()) {
+            // FEAT-130: nothing survived the skip_failed pass — fail the op with the
+            // full per-reference evidence instead of silently returning an empty set.
+            J diag = {{"reference_mode", "sequential"},
+                      {"on_reference_failure", on_ref_fail},
+                      {"failed_references", failed_per_ref},
+                      {"per_reference_results", per_ref}};
+            stage_operation_result({{"round_failure", diag}});
+            throw std::runtime_error(
+                "round sequential references all failed (" + std::to_string(failed_per_ref.size()) +
+                "/" + std::to_string(resolved_refs.size()) +
+                "); see operations[...].round_failure.failed_references for per-edge evidence");
+        }
         remember(op, first_feat, {{"sequential_feature_ids", seq_ids}});
         J details = {{"size", op.at("size")},
                      {"reference_mode", "sequential"},
@@ -960,6 +1048,19 @@ J generic_round(const J &op, bool chamfer) {
                      {"per_reference_results", per_ref},
                      {"created_surface_count", total_created_surfaces},
                      {"created_surface_area_mm2", total_created_area_mm2}};
+        if (skip_failed && !failed_per_ref.empty()) {
+            details["on_reference_failure"] = "skip_failed";
+            details["degraded"] = true;
+            details["skipped_reference_count"] = (int)failed_per_ref.size();
+            details["failed_references"] = failed_per_ref;
+            stage_operation_result(
+                {{"round_degradation",
+                  {{"reference_mode", "sequential"},
+                   {"on_reference_failure", "skip_failed"},
+                   {"created_reference_count", (int)seq_ids.size()},
+                   {"skipped_reference_count", (int)failed_per_ref.size()},
+                   {"failed_references", failed_per_ref}}}});
+        }
         if (curvature_continuous)
             details["curvature_continuous"] = true;
         return details;
@@ -981,6 +1082,97 @@ J generic_round(const J &op, bool chamfer) {
     if (!healthy && created_ok) {
         ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
         healthy = feature_is_healthy_active(&f);
+    }
+    if (!healthy && skip_failed && multi_ref) {
+        // FEAT-130: the combined single-feature set failed with on_reference_failure=
+        // 'skip_failed' — salvage by rebuilding the set edge-by-edge and keeping every
+        // reference that regenerates on its own.
+        if (f.id > 0)
+            delete_feature_quiet(f.id);
+        f = {};
+        const std::string base_label = op.at("label").get<std::string>();
+        J salvage_ids = J::array();
+        J salvage_failed = J::array();
+        ProFeature salvage_first = {};
+        int salvage_surfaces = 0;
+        double salvage_area = 0.0;
+        for (size_t i = 0; i < resolved_refs.size(); ++i) {
+            generic_substage("round_salvage_" + std::to_string(i + 1) + "_of_" +
+                             std::to_string(resolved_refs.size()));
+            const std::string feat_name =
+                i == 0 ? base_label : base_label + "_" + std::to_string(i + 1);
+            ProElement s_root = build_round_tree(feat_name, J::array({resolved_refs[i]}));
+            ProFeature rf = {};
+            bool rf_ok = false;
+            std::string rf_err;
+            try {
+                rf = create(s_root);
+                rf_ok = true;
+            } catch (const std::exception &ex) {
+                rf_err = ex.what();
+            } catch (ProError code) {
+                rf_err =
+                    "ProFeatureWithoptionsCreate failed with code " + std::to_string((int)code);
+            }
+            ProElementFree(&s_root);
+            bool rf_healthy = rf_ok && feature_is_healthy_active(&rf);
+            if (!rf_healthy && rf_ok) {
+                ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
+                rf_healthy = feature_is_healthy_active(&rf);
+            }
+            if (rf_healthy) {
+                if (salvage_ids.empty())
+                    salvage_first = rf;
+                salvage_ids.push_back(rf.id);
+                J metrics = collect_created_surface_metrics(rf, mm_scale, false);
+                salvage_surfaces += metrics.value("created_surface_count", 0);
+                if (metrics.contains("created_surface_area_mm2") &&
+                    metrics["created_surface_area_mm2"].is_number())
+                    salvage_area += metrics["created_surface_area_mm2"].get<double>();
+            } else {
+                if (rf.id > 0)
+                    delete_feature_quiet(rf.id);
+                J failure = {{"index", (int)i},
+                             {"reference", resolved_refs[i]},
+                             {"status", "failed"},
+                             {"error", rf_err.empty()
+                                           ? "round reference failed regeneration"
+                                           : rf_err}};
+                try {
+                    J ed = diagnose_round_edges(J::array({resolved_refs[i]}), mm_scale);
+                    if (!ed.empty())
+                        failure["edge_diagnostics"] = std::move(ed);
+                } catch (...) {
+                }
+                salvage_failed.push_back(std::move(failure));
+            }
+        }
+        if (!salvage_ids.empty()) {
+            remember(op, salvage_first, {{"sequential_feature_ids", salvage_ids}});
+            J details = {{"size", op.contains("size") ? op.at("size") : J(nullptr)},
+                         {"reference_mode", "single_feature"},
+                         {"on_reference_failure", "skip_failed"},
+                         {"degraded", true},
+                         {"degraded_to_per_edge", true},
+                         {"sequential_feature_ids", salvage_ids},
+                         {"skipped_reference_count", (int)salvage_failed.size()},
+                         {"failed_references", salvage_failed},
+                         {"created_surface_count", salvage_surfaces},
+                         {"created_surface_area_mm2", salvage_area}};
+            if (curvature_continuous)
+                details["curvature_continuous"] = true;
+            stage_operation_result(
+                {{"round_degradation",
+                  {{"reference_mode", "single_feature"},
+                   {"on_reference_failure", "skip_failed"},
+                   {"degraded_to_per_edge", true},
+                   {"created_reference_count", (int)salvage_ids.size()},
+                   {"skipped_reference_count", (int)salvage_failed.size()},
+                   {"failed_references", salvage_failed}}}});
+            return details;
+        }
+        // Nothing survived: fall through to the full failure classification below with
+        // the original combined-feature error context.
     }
     if (!healthy) {
         J diag = J::object();
