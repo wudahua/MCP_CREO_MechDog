@@ -117,7 +117,7 @@ class CallbackAdmission(unittest.TestCase):
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
         # 120 adds creo_set_model_archived (FEAT-122).
-        self.assertEqual(len(tools), 120)
+        self.assertEqual(len(tools), 121)
         self.assertIn("creo_reconcile_model", tools)
         self.assertTrue(tools["creo_callback_status"].annotations.read_only_hint)
         with (

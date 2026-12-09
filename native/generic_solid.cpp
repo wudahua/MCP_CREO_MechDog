@@ -486,10 +486,20 @@ static J cut_geometry_context(const J &op, bool revolve, int direction_sign, dou
 }
 // The text stays a readable summary; the structured block is the receipt.
 static std::string cut_no_material_failure(bool revolve, const J &context) {
-    std::string message =
-        std::string(revolve ? "Revolve" : "Extrude") + " cut removes no material.";
+    const bool regen_failed = context.value("feature_regeneration_failed", false);
+    std::string message = std::string(revolve ? "Revolve" : "Extrude") +
+                          (regen_failed ? " cut failed to regenerate and removed no material."
+                                        : " cut removes no material.");
     const J &section = context["native_section"];
-    if (section.value("b_spline_entities", 0) > 0 && section.value("closed_contours", 0) > 0)
+    if (regen_failed) {
+        int st = context.value("created_feature_status", -1);
+        message +=
+            " Creo left the cut feature in non-active status (ProFeatStatus=" + std::to_string(st) +
+            "); this indicates a kernel boolean/regeneration failure (such as a tangent "
+            "end cap, coplanar boundary, or complex fillet intersection) rather than "
+            "necessarily missing material. Adjust the sketch offset or cut depth slightly "
+            "so the cut cleanly enters and exits the solid.";
+    } else if (section.value("b_spline_entities", 0) > 0 && section.value("closed_contours", 0) > 0)
         message += " The solved section contains a closed contour and B-splines. Creo can report "
                    "zero removal for this combination. If an approximation is acceptable, create "
                    "the B-spline with approximation_segments or provide a sampled polyline.";
@@ -1302,6 +1312,11 @@ J extrude_or_revolve(const J &op, bool revolve) {
         else if (thin_side == "side_two")
             side_val = revolve ? PRO_REV_MATERIAL_SIDE_TWO : PRO_EXT_MATERIAL_SIDE_TWO;
         integer(root, PRO_E_STD_MATRLSIDE, side_val);
+    } else if (!revolve && cut) {
+        // ProExtrude.h Table 4.2 marks PRO_E_STD_MATRLSIDE mandatory for Solid Cut
+        // alongside PRO_E_FEAT_FORM_IS_THIN = PRO_EXT_FEAT_FORM_NO_THIN.
+        integer(root, PRO_E_FEAT_FORM_IS_THIN, PRO_EXT_FEAT_FORM_NO_THIN);
+        integer(root, PRO_E_STD_MATRLSIDE, PRO_EXT_MATERIAL_SIDE_TWO);
     }
     // FEAT-008/T09B: keep the resolved axis identity for the result report.
     int revolve_axis_id = -1;
@@ -1427,10 +1442,11 @@ J extrude_or_revolve(const J &op, bool revolve) {
         throw;
     }
     CK(ProElementFree(&root));
+    ProFeatStatus created_status = PRO_FEAT_ACTIVE;
     {
-        ProFeatStatus created_status = PRO_FEAT_ACTIVE;
         if (ProFeatureStatusGet(&f, &created_status) == PRO_TK_NO_ERROR &&
             created_status != PRO_FEAT_ACTIVE) {
+            log("CREATED_FEATURE_STATUS=%d feature_id=%d\n", (int)created_status, f.id);
             J section = capture_failed_section();
             if (section.value("available", false) && section.value("open_ends", 0) > 0)
                 throw std::runtime_error(
@@ -1495,10 +1511,14 @@ J extrude_or_revolve(const J &op, bool revolve) {
         log("CUT_MATERIAL_REMOVED_MM3=%.12f\n", removed);
         double threshold = std::max(1e-9, fabs(before_volume) * 1e-12);
         if (removed <= threshold) {
+            ProFeatStatus post_status = created_status;
+            ProFeatureStatusGet(&f, &post_status);
             J depth_report = revolve ? J::object() : details["extrude_depth"];
             J context =
                 cut_geometry_context(op, revolve, sign, before_volume, after_volume, removed,
                                      threshold, depth_report, sketch_f, applied_direction);
+            context["created_feature_status"] = (int)post_status;
+            context["feature_regeneration_failed"] = (post_status != PRO_FEAT_ACTIVE);
             J staged = has_staged_operation_result ? staged_operation_result : J::object();
             staged["cut_geometry_context"] = context;
             stage_operation_result(staged);

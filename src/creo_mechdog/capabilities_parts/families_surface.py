@@ -28,11 +28,14 @@ def surface_families() -> dict:
             "scope": "whole-part, geometry or datum references; the receipt names the native "
             "implementation path and the reference kinds",
             "limits": "PRO_E_MIRROR_REF_ITEMS (ProMirror.h) takes curves, axes, quilts, datum "
-            "planes, coordinate systems, points or the whole part, so a feature reference is "
-            "refused by the contract and again natively before creation: a feature item hung "
-            "Creo's main thread twice on 2026-11-21 (10.0.0.0). Mirror the part with "
-            "kind=part, or a surface feature's quilt with kind=quilt; feature subtrees are not "
-            "expanded by Python and no geometry is synthesised",
+            "planes, coordinate systems, points or the whole part, so a raw feature reference "
+            "against previously saved solid features is refused natively (a raw feature item "
+            "hung Creo's main thread twice on 2026-11-21 on 10.0.0.0). For same-plan solid "
+            "feature mirroring inside creo_execute_plan, referencing a same-plan coordinate "
+            "extrude (or ExtrudeOp.mirror_plane) is automatically expanded into a mirrored "
+            "sketch + extrude across principal planes (XY/XZ/YZ), including chained mirrors; "
+            "for previously saved features, use kind=part, explicit sketch/extrude, or quilt "
+            "mirror + solidify/boolean_bodies",
         },
         "surface_offset": {
             "enabled": True,

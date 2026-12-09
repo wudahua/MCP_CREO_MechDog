@@ -92,6 +92,7 @@ INSPECTION_ONLY_OPERATIONS = (
     "surface_curvature",
     "surface_quality_inspect",
     "edge_nearest",
+    "probe_points",
 )
 
 
@@ -568,6 +569,54 @@ def measure_edge_nearest(
             payload.update(entry.get("edge_nearest") or {})
             return payload
     raise RuntimeError(f"Edge nearest-point measurement returned no reading: job {job_id}")
+
+
+def probe_points(
+    model_id: str,
+    points: list[list[float]],
+    direction: list[float] | None = None,
+) -> dict:
+    """P1-6 / FEAT-129: read-only point-in-solid and ray-material-interval probe.
+
+    Runs as a read-only job through the single Toolkit channel using
+    ``ProSolidRayIntersectionCompute`` against active solid body surfaces.
+    Returns ``inside_solid``, ``on_boundary``, ray voting counts, and (when
+    ``direction`` is supplied) ``ray_hits_mm`` / ``material_intervals_mm`` along
+    the requested direction.
+    """
+    operation: dict = {
+        "op": "probe_points",
+        "points": [list(pt) for pt in points],
+    }
+    if direction is not None:
+        operation["direction"] = list(direction)
+    accepted = submit([operation], model_id=model_id, readonly=True)
+    job_id = accepted["job_id"]
+    deadline = time.monotonic() + MASS_PROPERTIES_TIMEOUT_SECONDS
+    record: dict = {}
+    while True:
+        path = bridge.job_path(job_id) / "job.json"
+        if path.exists():
+            record = bridge.read_json(path)
+            if record.get("status") in _MASS_PROPERTIES_TERMINAL:
+                break
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"Point probe did not finish: job {job_id}")
+        time.sleep(0.25)
+    if record.get("status") != "succeeded":
+        message = record.get("message") or f"Point probe failed: job {job_id}"
+        raise RuntimeError(str(message))
+    for entry in (record.get("result") or {}).get("operations") or []:
+        if isinstance(entry, dict) and entry.get("op") == "probe_points":
+            payload: dict = {
+                "job_id": job_id,
+                "model_id": model_id,
+                "revision": record.get("revision"),
+                "readonly": True,
+            }
+            payload.update(entry.get("probe_points") or {})
+            return payload
+    raise RuntimeError(f"Point probe returned no reading: job {job_id}")
 
 
 def inspect_model(

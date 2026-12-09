@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.61.7**（2026-12-09 PATCH，公开工具 120，内置种子 12 枚）。交付 [BUG-253](work-items/BUG-253.md)（`mirror_plane` 与特征镜像二维反射自动翻转 `thin_side`）、[BUG-254](work-items/BUG-254.md)（`creo_new_loft_part`/放样失败附带实测 Z 区间与 `>180°` 反绕弧定位诊断）、[BUG-255](work-items/BUG-255.md)（`creo_capabilities` 会话已验证能力路径与家族映射修复）与 [BUG-256](work-items/BUG-256.md)（多操作计划校验报错统一附带 `[label='...']`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.62.0**（2026-12-09 MINOR，公开工具 121，内置种子 12 枚）。交付 [FEAT-129](work-items/FEAT-129.md)（只读点在实体内与射线材料区间探测工具 `creo_probe_points`）、[BUG-257](work-items/BUG-257.md)（`extrude cut` 补齐 Solid Cut 必填元素树、内核再生失败透传与 `direction="symmetric"` 建议修复）、[BUG-258](work-items/BUG-258.md)（同计划 `feature_state` 删除/抑制/恢复本次新建特征）与 [BUG-259](work-items/BUG-259.md)（`poll` 视图去重、section 引导、更新文案与工具能力描述对齐）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **378**（BUG **202**、FEAT **125**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **382**（BUG **205**、FEAT **126**、DEV **51**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 174 |
+| 已有修复但待验收 | 178 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,10 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-257](work-items/BUG-257.md) | P1 | 已有修复但待验收 | 0.62.0 | `native/generic_solid.cpp` 补齐 Solid Cut 必填 `PRO_E_FEAT_FORM_IS_THIN`/`PRO_E_STD_MATRLSIDE`，零去料时回读 `ProFeatureStatusGet` 区分内核再生失败（`feature_regeneration_failed`/`created_feature_status`）与普通空切，`cut_geometry_context.py` 修正 `direction="symmetric"` 自相矛盾建议与 `depth_type="symmetric"` 笔误；Creo 10 实机（job `048c9f16…`、`1510b62c…`）、WorkBuddy 黑盒（job `2f11105c…`、`cfe1b081…`）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
+| [FEAT-129](work-items/FEAT-129.md) | P1 | 已有修复但待验收 | 0.62.0 | 新增只读点在实体内与射线材料区间探测工具 `creo_probe_points`（`native/point_probe.cpp`，基于 `ProSolidRayIntersectionCompute`，1–64 点三倾斜射线多数投票 + 可选 `direction` 输出 `material_intervals_mm`），公开工具 120→121；Creo 10 实机（job `c6e1f02c…`、`e83bf0ec…`）、WorkBuddy 黑盒（job `8d11a96e…`）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
+| [BUG-258](work-items/BUG-258.md) | P2 | 已有修复但待验收 | 0.62.0 | `feature_state.py` `validate_plan()` 追踪同 plan 更早 op 创建的标签及其状态，放行同 plan 创建+删除/抑制/恢复（仍拦截重复删除与直接恢复未抑制特征）；Creo 10 实机（job `fc1dd04e…`）、WorkBuddy 黑盒（job `c7efac6e…`，体积恢复 `1,000,000.000 mm³`，重载 true）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
+| [BUG-259](work-items/BUG-259.md) | P2 | 已有修复但待验收 | 0.62.0 | `poll_job()` 去重重复 `inspection`/`inspection_summary`、`compact_sections` 对 `operations_result` 引导至 `sections=["operations"]`、`update_check` 本地超前文案列出双版本号，并对齐 `creo_execute_plan`/`creo_round`/`creo_new_loft_part`/`creo_inspect_model` 文档描述；WorkBuddy 黑盒（poll 去重、section 引导与 4 处描述）与全量 `dev_check` 通过。 |
 | [BUG-253](work-items/BUG-253.md) | P1 | 已有修复但待验收 | 0.61.7 | `plan_mirror.py` 在 `adapt_mirrored_extrudes`/`adapt_feature_mirrors` 发生二维反射（`flip_u ^ flip_v`）时自动互换 `thin_side`（`side_one` ↔ `side_two`）并记录 `flipped_thin_side=true`；Creo 10 实机（`5ee8f673…`/`f9801a20…`）、WorkBuddy 黑盒（`e08abb44…`/`440eb60e…`，Y `[-6900,+6900]`、`4,000,000→3,600,000 mm³`，重载 true）与单测通过，待 Creo 9/12.4 验收。 |
 | [BUG-254](work-items/BUG-254.md) | P3 | 已有修复但待验收 | 0.61.7 | `native/generic_verify.cpp` 在种子放样端面未到达报错附带实测/请求 Z 区间，`generic_bridge._loft_arc_failure_diagnostics()` 在放样失败时扫描 `loft_seed`/`seed_binding`/`loft` 截面 `>180°` 反绕弧并输出截面/实体/扫角与 `dir=-1 vs dir=1` 提示；WorkBuddy 黑盒（job `96d541f0…`，`measured Z=[-5.33e-15, 30]` + `bow_arc2 348.0 deg`）与单测通过，待 Creo 9/12.4 验收。 |
 | [BUG-255](work-items/BUG-255.md) | P3 | 已有修复但待验收 | 0.61.7 | 修复 `capability_pages._session_verified_path()` 改用 `Path(bridge.ROOT) / "build"`、补充 `_FAMILY_OPERATION_ALIASES` 操作→家族映射并在 `runtime_callable_summary` 暴露 `verified_in_session_ops`；Creo 10 实机与 WorkBuddy 黑盒（job `5f25dd08…` 后返回 `verified_in_session_count=2`、`["sketch_dimensioning", "surface_solid"]`、`["extrude", "sketch"]`）及单测通过，待 Creo 9/12.4 验收。 |

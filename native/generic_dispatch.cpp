@@ -432,11 +432,14 @@ static void execute_operation_body(const J &op) {
         stage_operation_result({{"op", kind}, {"mass_properties", mass_properties_json(op)}});
     } else if (kind == "edge_nearest") {
         stage_operation_result({{"op", kind}, {"edge_nearest", generic_edge_nearest(op)}});
+    } else if (kind == "probe_points") {
+        stage_operation_result({{"op", kind}, {"probe_points", generic_probe_points(op)}});
     } else if (kind != "regenerate" && kind != "save")
         throw std::runtime_error("Operation is not implemented: " + kind);
     if (kind != "export" && kind != "dump_tree" && kind != "udf_inspect" &&
         kind != "mass_properties" && kind != "surface_group_measure" &&
-        kind != "surface_curvature" && kind != "surface_quality_inspect" && kind != "edge_nearest")
+        kind != "surface_curvature" && kind != "surface_quality_inspect" &&
+        kind != "edge_nearest" && kind != "probe_points")
         CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
     const bool needs_full_post_state =
         has_staged_operation_result &&

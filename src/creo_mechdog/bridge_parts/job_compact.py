@@ -222,6 +222,17 @@ def poll_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | None 
     summary.pop("full_detail_hint", None)
     if sections is not None:
         summary.pop("omitted_sections", None)
+    else:
+        # P2-1: avoid duplicating identical inspection and inspection_summary blocks
+        # in the lightweight poll view when the caller did not explicitly select sections.
+        projected = summary.get("result")
+        if (
+            isinstance(projected, dict)
+            and "inspection_summary" in projected
+            and "inspection" in projected
+            and projected["inspection"] == projected["inspection_summary"]
+        ):
+            projected.pop("inspection", None)
     budgets = summary.get("budgets")
     if isinstance(budgets, dict):
         stripped = {key: value for key, value in budgets.items() if key != "watch_files"}

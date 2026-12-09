@@ -314,7 +314,13 @@ def resolve_sections(sections: Any) -> list[str]:
             raise ValueError("sections entries must be non-empty block names; " + _KNOWN_MESSAGE)
         name = item.strip()
         if name not in _KNOWN_SECTIONS:
-            raise ValueError(f"Unknown compact section {name!r}; {_KNOWN_MESSAGE}")
+            hint = ""
+            if name in ("operations_result", "operations_input", "result_entries"):
+                hint = (
+                    f' (note: "{name}" is a detail="full" pagination section; for '
+                    'detail="compact"/"poll" without inspection dumps, use sections=["operations"])'
+                )
+            raise ValueError(f"Unknown compact section {name!r}{hint}; {_KNOWN_MESSAGE}")
         if name not in normalized:
             normalized.append(name)
     return normalized

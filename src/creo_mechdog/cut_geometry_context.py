@@ -274,6 +274,15 @@ def _suggestions(entry: dict[str, Any]) -> list[str]:
             "removal on closed cuts; retry with b_spline_cut_approximation_segments (e.g. 48) "
             "or sample the curve into a closed polyline"
         )
+    if entry.get("feature_regeneration_failed") is True:
+        status_code = entry.get("created_feature_status")
+        status_note = f" (ProFeatStatus={status_code})" if type(status_code) is int else ""
+        suggestions.append(
+            f"the cut feature did not regenerate cleanly{status_note}, so it removed 0 mm3 even if "
+            "material lies inside the swept interval; check for tangent/coplanar end caps, zero-"
+            "thickness slivers, or adjust the depth/sketch plane offset slightly so the cut "
+            "cleanly enters and exits the solid"
+        )
     direction = entry["direction"]
     opposite = {"positive": "negative", "negative": "positive"}.get(direction)
     if opposite is not None:
@@ -281,20 +290,32 @@ def _suggestions(entry: dict[str, Any]) -> list[str]:
             f'retry with direction="{opposite}": the cut travelled in the {direction} sense '
             "along the sketch normal and removed no material"
         )
+    elif direction == "symmetric":
+        suggestions.append(
+            'direction="symmetric" already sweeps both sides of the sketch plane; if no material '
+            "was removed, increase depth, reposition the sketch plane, or probe points to verify "
+            "solid material exists in the sketched band"
+        )
     else:
         suggestions.append(
-            "the recorded direction is not positive or negative; set direction explicitly or use "
-            'depth_type="symmetric" so the cut reaches both sides of the sketch plane'
+            "the recorded direction is not positive, negative or symmetric; set direction "
+            'explicitly ("positive", "negative", or "symmetric") so the cut reaches the material'
         )
     interval = entry["depth_interval_mm"]
     start = _scalar(interval.get("start_offset_mm"))
     end = _scalar(interval.get("end_offset_mm"))
     if start is not None and end is not None:
-        suggestions.append(
-            f"the cut covered [{start:.6f}, {end:.6f}] mm along the sketch normal; the material "
-            "has to lie inside that interval, so extend the depth, move the start offset or use "
-            'depth_type="symmetric"'
-        )
+        if direction == "symmetric":
+            suggestions.append(
+                f"the symmetric cut covered [{start:.6f}, {end:.6f}] mm along the sketch normal; "
+                "confirm material lies inside that interval, or increase depth / move the sketch plane"
+            )
+        else:
+            suggestions.append(
+                f"the cut covered [{start:.6f}, {end:.6f}] mm along the sketch normal; the material "
+                "has to lie inside that interval, so extend the depth, move the start offset or use "
+                'direction="symmetric"'
+            )
     frame = entry["sketch_frame"]
     if frame.get("available") is True and frame.get("normal") is not None:
         normal = ", ".join(f"{component:.6f}" for component in frame["normal"])
@@ -367,6 +388,10 @@ def normalize_cut_geometry_context(block: Any) -> dict[str, Any]:
     entry["volume_mm3"] = _normalize_volume(block.get("volume_mm3"))
     entry["volume_change"] = _classify_volume_change(entry["volume_mm3"])
     entry["diagnosis"] = _diagnosis(entry["volume_change"], entry["volume_mm3"])
+    if type(block.get("feature_regeneration_failed")) is bool:
+        entry["feature_regeneration_failed"] = block["feature_regeneration_failed"]
+    if type(block.get("created_feature_status")) is int:
+        entry["created_feature_status"] = block["created_feature_status"]
     section = block.get("native_section")
     solved_area = _scalar(block.get("solved_section_area_mm2"))
     if isinstance(section, dict):

@@ -1307,6 +1307,59 @@ class EdgeNearestOp(StrictModel):
         return self
 
 
+PROBE_POINTS_MAX_POINTS = 64
+
+
+class ProbePointsOp(StrictModel):
+    """Read-only point-in-solid and ray-material-interval probe (P1-6 / FEAT-129)."""
+
+    op: Literal["probe_points"]
+    points: Annotated[list[Point3], Field(min_length=1, max_length=PROBE_POINTS_MAX_POINTS)]
+    direction: Point3 | None = None
+
+    @field_validator("points", mode="before")
+    @classmethod
+    def points_are_finite(cls, value: Any) -> Any:
+        if not isinstance(value, (list, tuple)) or not value:
+            raise ValueError("probe_points points must be a non-empty list of [x, y, z] mm points")
+        if len(value) > PROBE_POINTS_MAX_POINTS:
+            raise ValueError(
+                f"probe_points accepts at most {PROBE_POINTS_MAX_POINTS} points per call"
+            )
+        cleaned = []
+        for index, pt in enumerate(value):
+            if (
+                not isinstance(pt, (list, tuple))
+                or len(pt) != 3
+                or any(
+                    isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                    for v in pt
+                )
+            ):
+                raise ValueError(f"probe_points points[{index}] must be three finite numbers in mm")
+            cleaned.append([float(v) for v in pt])
+        return cleaned
+
+    @field_validator("direction", mode="before")
+    @classmethod
+    def direction_is_nonzero(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if (
+            not isinstance(value, (list, tuple))
+            or len(value) != 3
+            or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                for v in value
+            )
+        ):
+            raise ValueError("probe_points direction must be three finite numbers [dx, dy, dz]")
+        dx, dy, dz = float(value[0]), float(value[1]), float(value[2])
+        if math.sqrt(dx * dx + dy * dy + dz * dz) <= 1e-12:
+            raise ValueError("probe_points direction must be a non-zero vector")
+        return [dx, dy, dz]
+
+
 SURFACE_QUALITY_MIN_DENSITY = 5
 SURFACE_QUALITY_MAX_DENSITY = 50
 

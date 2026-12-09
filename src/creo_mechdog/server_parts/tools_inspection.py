@@ -237,6 +237,33 @@ async def creo_measure_edge_nearest(
     )
 
 
+async def creo_probe_points(
+    model_id: str,
+    points: Annotated[list[list[float]], Field(min_length=1, max_length=64)],
+    direction: Annotated[
+        list[float] | None,
+        Field(
+            default=None,
+            description=(
+                "Optional [dx, dy, dz] ray direction vector. When provided, each point result "
+                "also includes signed ray_hits_mm and paired material_intervals_mm [[t0, t1], ...] "
+                "showing where solid material exists along that ray relative to the point."
+            ),
+        ),
+    ] = None,
+) -> dict[str, Any]:
+    """Probe whether 3D points (mm) lie inside the active solid and optionally find material intervals along a ray (read-only).
+
+    Uses Creo's ProSolidRayIntersectionCompute against active solid body surfaces
+    (excluding datum planes and open quilts). Three non-axis-aligned rays vote on
+    inside_solid and on_boundary for each point. Pass direction=[dx, dy, dz] to
+    measure exact signed material_intervals_mm along a planned cut or drill axis
+    without submitting trial cuts. Read-only: writes nothing and does not advance
+    the revision.
+    """
+    return await _facade.invoke(general.probe_points, model_id, points, direction)
+
+
 async def creo_inspect_surface_quality(
     model_id: str,
     edges: Annotated[list[dict[str, Any]], Field(min_length=2, max_length=2)] | None = None,
@@ -357,10 +384,12 @@ async def creo_inspect_model(
 ) -> dict[str, Any]:
     """Read a saved verified snapshot, compact by default (identity/revision/status/volume/total_surface_area_mm2/bounding_box_mm/counts/merged_counts).
 
-    bounding_box_mm uses the tessellated_solid_union basis (approximating trimmed solid faces
-    in the model or assembly frame), which can differ from CAD BodyBox corner unions or
-    point-cloud tight envelopes. bounding_box_source and bounding_box_status disclose the
-    basis, source, query_code and sampling target.
+    bounding_box_mm uses the tessellated_solid_union basis (an inward approximation of trimmed
+    solid faces in the model or assembly frame, so curved extremes can sit ~0.001-0.03 mm
+    inward from the exact CAD surface). Compare with native_outline_mm (the kernel's
+    regeneration outline) and outline_vs_tessellation when verifying overall envelopes;
+    bounding_box_source and bounding_box_status disclose the basis, source, query_code and
+    sampling target.
     For older snapshots missing 0.41.0+ fields (total_surface_area_mm2, bounding_box_mm,
     merged_counts, per-surface area_mm2), snapshot.stale_fields and snapshot.refresh_hint
     appear: call creo_refresh_model(model_id, write_back_snapshot=True) to backfill the
@@ -538,6 +567,7 @@ TOOLS = (
     (creo_measure_surface_group, READ),
     (creo_measure_surface_curvature, READ),
     (creo_measure_edge_nearest, READ),
+    (creo_probe_points, READ),
     (creo_inspect_surface_quality, READ),
     (creo_inspect_model, READ),
     (creo_refresh_model, READ),

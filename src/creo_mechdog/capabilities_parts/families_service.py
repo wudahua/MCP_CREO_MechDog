@@ -75,6 +75,20 @@ def service_families() -> dict:
             ],
             "units": "point and all results in mm; unknown unit scale keeps every mm value null",
         },
+        "probe_points": {
+            "enabled": True,
+            "tool": "creo_probe_points",
+            "scope": (
+                "Read-only point-in-solid and ray-material-interval probe using "
+                "ProSolidRayIntersectionCompute against active solid body surfaces; "
+                "three non-axis-aligned rays vote on inside_solid and on_boundary, and an "
+                "optional direction reports signed material_intervals_mm along that ray"
+            ),
+            "limits": (
+                "active solid bodies only (datum planes and open quilts are excluded); "
+                "up to 64 points per call"
+            ),
+        },
         "job_reporting": {
             "failed_stage": "Terminal failed jobs prefer the native failed_stage when reported; otherwise retain the last known stage",
             "busy": "Busy requests are rejected without a job; blocking owner fields are preserved",

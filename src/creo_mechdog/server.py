@@ -240,6 +240,7 @@ _SOURCE_NAMES = (
     "native/surface_quality.cpp",
     "native/spatial_curve.cpp",
     "native/edge_nearest.cpp",
+    "native/point_probe.cpp",
     "native/surface_round.cpp",
     "native/udf.cpp",
     "native/loft_mode.cpp",

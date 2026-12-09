@@ -384,27 +384,33 @@ def validate_plan(model: dict | None, operations: list[dict]) -> None:
     ]
     if not feature_ops:
         return
-    if model is None:
-        raise ValueError("feature_state requires an existing managed model")
-    model_type = (model or {}).get("model_type", "part")
-    if model_type not in ("part", "sheetmetal"):
-        raise ValueError(
-            "feature_state supports managed part/sheetmetal models only; assembly components "
-            "are changed with remove_component and drawings are out of scope"
-        )
-    features = _features(model)
-    if features is None:
-        raise ValueError(
-            "feature_state requires the model's saved inspection with dependency evidence; "
-            "no inspection is available for this model"
-        )
-    issues = registry_issues(model)
-    if issues:
-        raise ValueError(
-            "feature_state refused: the recorded intentional suppression set does not match "
-            f"the saved model ({'; '.join(issues)})"
-        )
-    for index, operation in feature_ops:
+    if model is not None:
+        model_type = (model or {}).get("model_type", "part")
+        if model_type not in ("part", "sheetmetal"):
+            raise ValueError(
+                "feature_state supports managed part/sheetmetal models only; assembly components "
+                "are changed with remove_component and drawings are out of scope"
+            )
+    features = _features(model) if model is not None else None
+    if model is not None:
+        issues = registry_issues(model)
+        if issues:
+            raise ValueError(
+                "feature_state refused: the recorded intentional suppression set does not match "
+                f"the saved model ({'; '.join(issues)})"
+            )
+    # P2-5: track labels created by earlier operations in this same plan so a
+    # plan can create a probe feature and delete/suppress it in one job without
+    # failing admission against the pre-plan saved snapshot.
+    prior_plan_labels: set[str] = set()
+    prior_deleted_labels: set[str] = set()
+    prior_suppressed_labels: set[str] = set()
+    for index, operation in enumerate(operations):
+        if operation.get("op") != "feature_state":
+            lbl = operation.get("label")
+            if isinstance(lbl, str) and lbl:
+                prior_plan_labels.add(lbl)
+            continue
         path = f"operations[{index}]"
         action = operation.get("action")
         if action not in ACTIONS:
@@ -416,27 +422,65 @@ def validate_plan(model: dict | None, operations: list[dict]) -> None:
             raise _error(path, f"feature_state supports at most {MAX_TARGETS} targets")
         seen = set()
         resolved = []
+        same_plan_targets: list[str] = []
         for position, raw in enumerate(targets):
             target = normalize_target(raw, f"{path}.targets[{position}]")
             key = target_key(target)
             if key in seen:
                 raise _error(path, f"duplicate target {target!r}")
             seen.add(key)
+            if isinstance(target, str) and target in prior_plan_labels:
+                if target in prior_deleted_labels:
+                    raise _error(
+                        f"{path}.targets[{position}]",
+                        f"label {target!r} was already deleted by an earlier feature_state "
+                        "operation in this plan",
+                    )
+                if action == "resume" and target not in prior_suppressed_labels:
+                    raise _error(
+                        f"{path}.targets[{position}]",
+                        f"label {target!r} is created active earlier in this plan and is not "
+                        "suppressed; resume only applies to suppressed features",
+                    )
+                if action == "suppress" and target in prior_suppressed_labels:
+                    raise _error(
+                        f"{path}.targets[{position}]",
+                        f"label {target!r} is already suppressed earlier in this plan",
+                    )
+                same_plan_targets.append(target)
+                continue
+            if model is None:
+                raise ValueError("feature_state requires an existing managed model")
+            if features is None:
+                raise ValueError(
+                    "feature_state requires the model's saved inspection with dependency evidence; "
+                    "no inspection is available for this model"
+                )
             resolved.append(_resolve_target(model, features, target, f"{path}.targets[{position}]"))
-        for item in resolved:
-            _validate_target_rules(model, item, action, features, path)
         include_deps = operation.get("include_dependencies", True)
         if type(include_deps) is not bool:
             raise _error(path, "include_dependencies must be true or false")
-        _check_dependencies(
-            model,
-            action,
-            resolved,
-            features,
-            path,
-            include_dependencies=include_deps,
-            raw_targets=targets,
-        )
+        if resolved:
+            assert features is not None
+            for item in resolved:
+                _validate_target_rules(model, item, action, features, path)
+            _check_dependencies(
+                model,
+                action,
+                resolved,
+                features,
+                path,
+                include_dependencies=include_deps,
+                raw_targets=targets,
+            )
+        for lbl in same_plan_targets:
+            if action == "delete":
+                prior_deleted_labels.add(lbl)
+                prior_suppressed_labels.discard(lbl)
+            elif action == "suppress":
+                prior_suppressed_labels.add(lbl)
+            elif action == "resume":
+                prior_suppressed_labels.discard(lbl)
 
 
 REFERENCE_KINDS = {

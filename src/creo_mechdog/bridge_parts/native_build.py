@@ -47,6 +47,7 @@ NATIVE_TUS = (
     "surface_quality.cpp",
     "spatial_curve.cpp",
     "edge_nearest.cpp",
+    "point_probe.cpp",
     "surface_loft.cpp",
     "surface_round.cpp",
     "surface_boundary_fill.cpp",

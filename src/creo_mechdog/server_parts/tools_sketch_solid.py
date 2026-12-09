@@ -416,6 +416,12 @@ async def creo_round(
 ) -> dict[str, Any]:
     """Create a native constant-radius fillet on edges or face pairs. Each set is {edge:reference} or {surfaces:[reference,reference]}.
 
+    Full-circle edges: Creo splits a full circular edge into 2 semicircular arcs (plus a seam edge);
+    pass only ONE arc edge ID per circle (passing both halves of the same circle is rejected as a
+    duplicate circular reference). When filleting multiple edges across differing local topologies,
+    split high-risk sets into separate round operations so one constrained edge does not roll back
+    the whole batch.
+
     radius is in mm and maps to the plan-operation field `size` (op="round"):
     the submitted job echoes it as operations[].size, and the finished job's
     result.operations[].size repeats the value the native feature applied.

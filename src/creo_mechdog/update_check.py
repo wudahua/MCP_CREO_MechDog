@@ -138,7 +138,7 @@ def select_release(releases: list[dict[str, Any]], current: str) -> dict[str, An
             "更新源码并使用目标 Creo 对应的 SDK 重新运行 setup.ps1，然后重启 MCP 服务。"
         )
     elif latest < local:
-        message = "当前版本高于最高公开版本，无需降级。"
+        message = f"当前本地版本 {current} 高于线上最高公开版本 {latest.text}，无需降级。"
     else:
         message = "当前版本已是最高可比较的公开版本。"
     return {

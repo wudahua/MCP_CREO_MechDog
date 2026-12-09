@@ -65,8 +65,10 @@ async def creo_new_loft_part(
     External Creo 9 reported the tested seeds failing with -16 and Creo 10
     bundled combinations are verified against this build; call creo_list_seeds
     for the exact verified matrix.
-    It does not increase the seed's section count or append to an existing part
-    (use creo_loft with a ready resident callback for existing parts).
+    It does not increase the seed's section count, append to an existing part, or
+    expose start/end tangent constraints (use creo_loft with a ready resident callback
+    for existing parts; tangent end conditions are only available on creo_surface_loft
+    with boundary_conditions).
     Poll the returned job_id and use the resulting model_id for later features.
     """
     return await _facade.invoke(
@@ -179,7 +181,10 @@ async def creo_execute_plan(
     size is rejected instead of silently preferring one.
     reorder_features is supported inside operations alongside datum_axis,
     axis_pattern and linear_pattern. mirror supports geometry/whole-part references
-    only (ProMirror.h disallows feature references).
+    natively (ProMirror.h disallows raw PRO_FEATURE items), while inside
+    creo_execute_plan a mirror op referencing same-plan coordinate extrude(s) (or
+    ExtrudeOp.mirror_plane) is automatically expanded into mirrored sketch + extrude
+    across principal planes (XY/XZ/YZ), including chained mirrors.
     Quick field examples for common plan-only/lifecycle ops:
     - feature_state: {"op":"feature_state","action":"delete"|"suppress"|"resume","targets":["label_or_id",...],"include_dependencies":true}
     - linear_pattern: {"op":"linear_pattern","label":"pat","leader":"feat_label","direction":[1,0,0],"spacing":20.0,"count":4}
