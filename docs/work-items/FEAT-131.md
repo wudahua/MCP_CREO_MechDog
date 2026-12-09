@@ -4,7 +4,7 @@
 
 优先级：P2
 
-状态：开发中
+状态：已有修复但待验收
 
 目标版本：0.62.2（候选）
 
@@ -33,4 +33,11 @@
 
 ## 实现与证据
 
-待实现后回填。
+实现：`model_queries.py` 新增 `round_chamfer_inventory`——从 inspection payload 逐特征提取 round/chamfer 的尺寸维（type 3=radius / 9=linear / 21=angle）与状态、owned geometry 计数，按 (kind, size, angle) 聚合计数；倒角双边（同一 set 两个角度维同值）时角度入聚合键，异值置 null；挂载于 `inspection_summary()`。存量 payload 已逐特征携带 dimensions，原生无需改动（与范围声明的差异：识别与提取在 Python 侧完成）。变更：提交 `e2b128d1` + `1630bf5d`（双边倒角角度聚合修正，单测 `test_inventory_sizes_mm_and_aggregates` / `test_inventory_chamfer_multi_set_angle_aggregated` / `test_inventory_assembly_and_missing_features` / `test_inventory_unknown_unit_scale_keeps_model_units`）。
+
+验收：
+
+- Windows / Python：上述单测通过；全量 `tools/test_unit.py` 5,222 项通过（`1630bf5d` 树）。
+- 本机 Creo 10（live 脚本步骤 8）：compact `creo_inspect_model` 响应 `inspection.round_chamfer_inventory` 列出 4 特征（3 round + 1 chamfer 全 active），聚合 `chamfer 2.54×45°×1 / round 2.0×1 / round 3.0×2`，与建模输入一致；存量模型 sidecar（`jobs/00066f02…/inspection-verified-729ac77a5be18fea.json`）同口径复核。
+- 读取口径：摘要位于 inspect 响应 `inspection` 键（`model_summary()` → `result["inspection"]`）；序列化超 32KiB 的 `detail="full"` 走分页路径、无 `inspection_summary` 键，需用 compact 读取。
+- 未测范围：Creo 9/12.4 未验；TXT 自动比对不在范围（见范围声明）；WorkBuddy 黑盒未做。

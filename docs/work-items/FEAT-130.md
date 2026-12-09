@@ -4,7 +4,7 @@
 
 优先级：P1
 
-状态：开发中
+状态：已有修复但待验收
 
 目标版本：0.62.2（候选）
 
@@ -33,4 +33,10 @@
 
 ## 实现与证据
 
-待实现后回填。
+实现：round/chamfer op 新增 `on_reference_failure: "fail_all"（默认，行为不变）| "skip_failed"`；skip_failed 下逐条尝试、失败跳过，作业整体成功并标注降级——回执 op 级 `degraded=true`、`skipped_reference_count`、`failed_references`（含逐条失败位置与原因）；`schemas/solid.py` 校验、`server_parts/tools_sketch_solid.py` 注解与文档、`native/generic_round.cpp` 执行语义同步。变更：提交 `36e5b2cd`（单测与 BUG-265 共用）。
+
+验收：
+
+- Windows / Python：round/chamfer 接受 `skip_failed`、`fail_all`，其他值拒绝（单测）；全量 `tools/test_unit.py` 5,222 项通过（`1630bf5d` 树）。
+- 本机 Creo 10（live 脚本步骤 5/6 对照）：同场景默认模式整单失败回滚；`skip_failed` 建成 2 条边、跳过 1 条，`degraded=true`、`skipped_reference_count=1`、`failed_references` 1 条，`saved_file_reloaded_and_verified=true`。
+- 未测范围：≥2 条跳过的多失败场景未实机触发；chamfer 的 skip_failed 未实机触发（实机仅验 round，chamfer 共用同一原生路径）；Creo 9/12.4 未验；WorkBuddy 黑盒未做。

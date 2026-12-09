@@ -14,10 +14,10 @@
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 181 |
+| 已有修复但待验收 | 188 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
-| 开发中 | 7 |
+| 开发中 | 0 |
 | 部分交付，剩余待验收 | 64 |
 | 部分交付，剩余待规划 | 22 |
 | 待规划 | 58 |
@@ -76,6 +76,13 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
 | [BUG-260](work-items/BUG-260.md) | P1 | 已有修复但待验收 | 0.62.1 | `blend_callback.py` 保留 `service_source_changed` 专属重启指引并为 `callback_advisory(..., source_changed=True)` 收敛为 `unknown/service_source_changed/restart_mcp_service`，`tools_service.creo_session_status()` 与 `creo_callback_status()` 共用 `_source_fingerprints() != _LOADED_FINGERPRINTS` 判定源；单测、WorkBuddy 黑盒一致性核验与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
+| [BUG-263](work-items/BUG-263.md) | P1 | 已有修复但待验收 | 0.62.2（候选） | `edge_filter` 新增 `expected_count_mode=closest`（配 `near_point_mm`，exact 保持默认）与不匹配逐边长度/端点摘要、matches 落盘回执；单测与 Creo 10 实机（exact mismatch 摘要 + closest 近点选 4 顶孔口）通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [BUG-264](work-items/BUG-264.md) | P1 | 已有修复但待验收 | 0.62.2（候选） | `native/generic_round.cpp` sequential 失败复用逐 reference 探测：错误消息指明失败 `reference_index`、确认唯一失败边并给 `skip_failed` 重试指引，`round_failure` diag 带 `reference_probe`；Creo 10 实机（接缝圆 R3 失败 + 探测文案）通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [FEAT-130](work-items/FEAT-130.md) | P1 | 已有修复但待验收 | 0.62.2（候选） | round/chamfer 新增 `on_reference_failure="skip_failed"`（默认 `fail_all` 不变）：sequential 逐条尝试保留成功边，回执 `degraded=true` + `skipped_reference_count` + `failed_references`，全部失败仍整单失败；Creo 10 实机（1 跳过 2 保留、重载 true）与单测通过，待 WorkBuddy 黑盒与 Creo 9/12.4 验收。 |
+| [BUG-265](work-items/BUG-265.md) | P2 | 已有修复但待验收 | 0.62.2（候选） | ops 校验按 `op` 字段判别分支（discriminated union）消除整屏 oneOf 噪声；round `reference_mode` 接受 `"batch"` 别名归一化为 `single_feature`；单测与 Creo 10 实机（batch 建成 R2）通过，待 WorkBuddy 黑盒验收。 |
+| [FEAT-131](work-items/FEAT-131.md) | P2 | 已有修复但待验收 | 0.62.2（候选） | `inspection_summary` 新增 `round_chamfer_inventory`（`model_queries.py` 从 native features dimensions 派生：特征级半径/距离/角度、`scale_to_mm` 换算、active 聚合计数、装配 not_applicable、400 项截断）；单测与 Creo 10 实机（R2×1/R3×2/chamfer 2.54×45 聚合）通过，待 WorkBuddy 黑盒验收。 |
+| [BUG-266](work-items/BUG-266.md) | P3 | 已有修复但待验收 | 0.62.2（候选） | `native/generic_inspection.cpp` `inspect_edge()` 补 `length_mm`（直线=端点距、弧=r×扫角，与 selector 口径一致）与圆弧 `curve_radius_mm`，单位未知不输出；Creo 10 实机（圆弧 25.13/8.00、直边 120.00）与单测通过，待 WorkBuddy 黑盒验收。 |
+| [DEV-121](work-items/DEV-121.md) | P3 | 已有修复但待验收 | 0.62.2（候选） | `capability_pages.py` 分页预算 section 感知（`SECTION_PAGE_BYTES` references=4×32KiB，其余 32KiB 不变），`_metadata` 按 section 广告 `page_bytes`；单测与离线整读（11 条引用语法单页 complete）通过，待 WorkBuddy 黑盒验收。 |
 | [BUG-261](work-items/BUG-261.md) | P1 | 已有修复但待验收 | 0.62.1 | `native/generic_round.cpp` 失败诊断新增 `failure_class`（`tangent_intersection`/`radius_too_large`/`kernel_rejected`）、`adjacent_surface_ids` 与替代建议；`native/geometry_selectors.cpp` 为 `full_circle=true` 部分圆弧补充 `ProEdgeXyzdataEval` 精确端点坐标、为 `point_mm` 空匹配补充 `nearest_distance_mm` 与最近 3 条候选边；Creo 10 实机（job `2bb24c3d…`/`14a76996…`/`82f1a037…`）、WorkBuddy 黑盒（job `88609365…`/`3286d08b…`）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
 | [BUG-262](work-items/BUG-262.md) | P2 | 已有修复但待验收 | 0.62.1 | `native/sketch_coordinates.cpp` 坐标偏差拒绝追加 `geometry_tolerance_mm` 提示、`capabilities` 在 `sketch_dimensioning.principal_planes` 集中暴露 `XY`/`XZ`(`normal=[0,-1,0]`)/`YZ` 三元组、`creo_boolean_bodies` 文档明确无 `union_keep_bodies` 模式；单测、WorkBuddy 黑盒与全量 `dev_check` 通过。 |
 | [BUG-257](work-items/BUG-257.md) | P1 | 已有修复但待验收 | 0.62.0 | `native/generic_solid.cpp` 补齐 Solid Cut 必填 `PRO_E_FEAT_FORM_IS_THIN`/`PRO_E_STD_MATRLSIDE`，零去料时回读 `ProFeatureStatusGet` 区分内核再生失败（`feature_regeneration_failed`/`created_feature_status`）与普通空切，`cut_geometry_context.py` 修正 `direction="symmetric"` 自相矛盾建议与 `depth_type="symmetric"` 笔误；Creo 10 实机（job `048c9f16…`、`1510b62c…`）、WorkBuddy 黑盒（job `2f11105c…`、`cfe1b081…`）与全量 `dev_check` 通过，待 Creo 9/12.4 验收。 |
@@ -297,13 +304,6 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [BUG-263](work-items/BUG-263.md) | P1 | 开发中 | 0.62.2（候选） | `edge_filter` 新增 `expected_count.mode=exact/at_least/closest`（closest 配 `near_point_mm`）、不匹配错误补逐边长度/端点摘要、展开失败时 matches 落盘；来源 2026-12-09 反馈 P1-b/P1-c。 |
-| [BUG-264](work-items/BUG-264.md) | P1 | 开发中 | 0.62.2（候选） | round/chamfer sequential 失败补逐 reference 探测与剔除候选（对齐 single_feature 已有诊断）；来源同上 P1-b。 |
-| [FEAT-130](work-items/FEAT-130.md) | P1 | 开发中 | 0.62.2（候选） | round/chamfer 新增 `on_reference_failure="skip_failed"` 逐边降级（默认 fail_all；跳过后作业仍成功并标注失败清单）；来源同上 P1-b 建议 2。 |
-| [BUG-265](work-items/BUG-265.md) | P2 | 开发中 | 0.62.2（候选） | ops 校验按 `op` 字段判别分支消除整屏 oneOf 噪声；`reference_mode` 接受 `batch` 别名（=single_feature）；来源同上 P2-a。 |
-| [FEAT-131](work-items/FEAT-131.md) | P2 | 开发中 | 0.62.2（候选） | `inspection_summary` 新增 `round_chamfer_inventory`（特征级半径/尺寸清单+聚合计数）；来源同上 P2-b。 |
-| [BUG-266](work-items/BUG-266.md) | P3 | 开发中 | 0.62.2（候选） | `creo_inspect_model(section="edges")` 边记录补 `length_mm`/`curve_radius_mm`；来源同上 P3。 |
-| [DEV-121](work-items/DEV-121.md) | P3 | 开发中 | 0.62.2（候选） | `creo_capabilities(section="references")` 分页上限放宽，一页取全引用语法；来源同上 P3。 |
 
 ## 部分交付，剩余待验收
 
