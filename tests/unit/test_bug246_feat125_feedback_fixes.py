@@ -477,5 +477,121 @@ class Feat125SheetmetalAndEdgeFilterTests(unittest.TestCase):
             )
 
 
+class Feat131RoundChamferInventoryTests(unittest.TestCase):
+    @staticmethod
+    def _feature(feature_id, kind, name, status=0, dims=(), geometry_items=(), incomplete=False):
+        return {
+            "id": feature_id,
+            "type": 79 if kind == "round" else 76,
+            "type_name": kind,
+            "status": status,
+            "incomplete": incomplete,
+            "name": name,
+            "dimensions": [
+                {"id": 1000 + index, "value": value, "symbol": f"D{index}", "type": dim_type}
+                for index, (dim_type, value) in enumerate(dims)
+            ],
+            "geometry_items": [{"id": index, "type": 65} for index in geometry_items],
+        }
+
+    def test_inventory_sizes_mm_and_aggregates(self):
+        from creo_mechdog.model_queries import inspection_summary
+
+        state = {
+            "model_type": "part",
+            "length_unit": {"name": "inch", "scale_to_mm": 25.4},
+            "features": [
+                # R5.08 (0.2 inch) on 4 edges -> one feature, 4 owned faces
+                self._feature(
+                    401, "round", "R_outer", dims=[(3, 0.2)], geometry_items=(1, 2, 3, 4)
+                ),
+                self._feature(402, "round", "R_outer2", dims=[(3, 0.2)], geometry_items=(5, 6)),
+                # Suppressed round: listed but never counted in aggregates.
+                self._feature(
+                    403, "round", "R_missing", status=5, dims=[(3, 0.5)], geometry_items=(7,)
+                ),
+                # Chamfer 0.1 x 45 deg
+                self._feature(
+                    404, "chamfer", "C_edge", dims=[(9, 0.1), (21, 45.0)], geometry_items=(8, 9)
+                ),
+                # Unrelated feature must be ignored.
+                self._feature(405, "cut", "pocket", dims=[(9, 1.0)], geometry_items=(10,)),
+            ],
+        }
+        summary = inspection_summary(state)
+        inventory = summary["round_chamfer_inventory"]
+        self.assertEqual(inventory["applicability"], "part_only")
+        self.assertEqual(inventory["feature_count"], 4)
+        self.assertFalse(inventory["truncated"])
+        self.assertAlmostEqual(inventory["unit_scale_to_mm"], 25.4)
+        by_id = {item["feature_id"]: item for item in inventory["items"]}
+        self.assertEqual(by_id[401]["radius_mm"], [5.08])
+        self.assertEqual(by_id[401]["owned_geometry_count"], 4)
+        self.assertEqual(by_id[403]["status"], "suppressed")
+        self.assertNotIn(405, by_id)
+        chamfer = by_id[404]
+        self.assertEqual(chamfer["distance_mm"], [2.54])
+        self.assertEqual(chamfer["angle_deg"], [45.0])
+        self.assertIsNone(chamfer.get("radius_mm"))
+        aggregates = inventory["aggregate_by_size_mm"]
+        round_entries = [entry for entry in aggregates if entry["kind"] == "round"]
+        # Two active R5.08 features -> feature_count 2; the suppressed one is out.
+        r508 = [entry for entry in round_entries if entry["size_mm"] == 5.08]
+        self.assertEqual(len(r508), 1)
+        self.assertEqual(r508[0]["feature_count"], 2)
+        self.assertEqual(r508[0]["feature_ids"], [401, 402])
+        # The suppressed 0.5 inch round must not appear in any aggregate.
+        self.assertFalse([entry for entry in round_entries if entry["size_mm"] == 12.7])
+        chamfer_entries = [
+            entry for entry in aggregates if entry["kind"] == "chamfer"
+        ]
+        self.assertEqual(len(chamfer_entries), 1)
+        self.assertEqual(chamfer_entries[0]["size_mm"], 2.54)
+        self.assertEqual(chamfer_entries[0]["angle_deg"], 45.0)
+        self.assertEqual(chamfer_entries[0]["feature_count"], 1)
+
+    def test_inventory_assembly_and_missing_features(self):
+        from creo_mechdog.model_queries import inspection_summary
+
+        assembly = inspection_summary({"model_type": "assembly"})
+        inventory = assembly["round_chamfer_inventory"]
+        self.assertEqual(inventory["applicability"], "not_applicable_for_assembly")
+        self.assertNotIn("items", inventory)
+
+        # An old stored inspection without a features section stays summary-only.
+        legacy = inspection_summary({"model_type": "part", "counts": {}})
+        self.assertNotIn("round_chamfer_inventory", legacy)
+
+        # A part without any round/chamfer feature reports an explicit zero.
+        plain = inspection_summary(
+            {
+                "model_type": "part",
+                "length_unit": {"name": "mm", "scale_to_mm": 1.0},
+                "features": [self._feature(1, "protrusion", "base")],
+            }
+        )
+        inventory = plain["round_chamfer_inventory"]
+        self.assertEqual(inventory["feature_count"], 0)
+        self.assertEqual(inventory["items"], [])
+        self.assertEqual(inventory["aggregate_by_size_mm"], [])
+
+    def test_inventory_unknown_unit_scale_keeps_model_units(self):
+        from creo_mechdog.model_queries import inspection_summary
+
+        state = {
+            "model_type": "part",
+            "length_unit": {"name": None, "scale_to_mm": None},
+            "features": [self._feature(9, "round", "R1", dims=[(3, 0.2)])],
+        }
+        inventory = inspection_summary(state)["round_chamfer_inventory"]
+        self.assertEqual(inventory["sizes_state"], "model_units_only")
+        self.assertIsNone(inventory["unit_scale_to_mm"])
+        self.assertIsNone(inventory["aggregate_by_size_mm"])
+        item = inventory["items"][0]
+        self.assertIsNone(item["radius_mm"])
+        self.assertEqual(item["radius_model_units"], [0.2])
+        self.assertIn("hint", inventory)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -370,6 +370,168 @@ def normalize_summary(summary: Any) -> Any:
     return projected
 
 
+# FEAT-131: ProFeatStatus names (ProFeature.h). Unknown future codes keep
+# their raw integer in the inventory instead of being guessed.
+FEAT_STATUS_NAMES = {
+    0: "active",
+    1: "inactive",
+    2: "family_table_suppressed",
+    3: "simplified_rep_suppressed",
+    4: "program_suppressed",
+    5: "suppressed",
+    6: "unregenerated",
+}
+# ProDimensiontype values a round/chamfer feature uses for its own sizes
+# (ProDimension.h). Radius dims are what a round reports; a chamfer reports
+# linear distances plus optional angles. Angle values are degrees and are
+# never scaled by the length unit.
+_DIM_TYPE_RADIUS = 3
+_DIM_TYPE_DIAMETER = 4
+_DIM_TYPE_LINEAR = 9
+_DIM_TYPE_ANGLE = 21
+# Summary budget: the per-feature list is capped like component_bounds; the
+# counts and aggregates stay complete regardless.
+_ROUND_CHAMFER_MAX_ITEMS = 400
+
+
+def round_chamfer_inventory(state: dict[str, Any]) -> dict[str, Any] | None:
+    """FEAT-131: per-feature round/chamfer sizes plus by-size aggregates.
+
+    Evidence for a "R45.72x4" style cross-check against a build sheet; it never
+    verdicts modeling correctness on its own. Dimension values arrive in model
+    units, so mm sizes require ``length_unit.scale_to_mm``; without a known
+    scale only raw model-unit sizes are listed and the aggregates are omitted.
+    Aggregates count active, regenerated features only (status and incomplete
+    stay visible per item). Assembly features describe component placement, so
+    the inventory is not applicable there.
+    """
+    if not isinstance(state, dict) or state.get("model_type") == "assembly":
+        return {
+            "source": "inspection_features",
+            "applicability": "not_applicable_for_assembly",
+            "items_hint": (
+                "assembly features describe component placement, not solid rounds; "
+                "inspect each part model for its round/chamfer inventory"
+            ),
+        }
+    features = state.get("features")
+    if not isinstance(features, list):
+        return None
+    length_unit = state.get("length_unit")
+    scale_raw = length_unit.get("scale_to_mm") if isinstance(length_unit, dict) else None
+    scale = (
+        float(scale_raw)
+        if isinstance(scale_raw, (int, float))
+        and not isinstance(scale_raw, bool)
+        and scale_raw > 0
+        else None
+    )
+    items: list[dict[str, Any]] = []
+    aggregates: dict[tuple[Any, ...], dict[str, Any]] = {}
+
+    def scaled(values: list[float]) -> list[float]:
+        return [round(value * scale, 6) for value in values] if scale is not None else []
+
+    for feature in features:
+        if not isinstance(feature, dict) or feature.get("type_name") not in ("round", "chamfer"):
+            continue
+        kind = feature["type_name"]
+        radius_raw: list[float] = []
+        diameter_raw: list[float] = []
+        linear_raw: list[float] = []
+        angle_raw: list[float] = []
+        dims = feature.get("dimensions")
+        for dim in dims if isinstance(dims, list) else ():
+            if not isinstance(dim, dict):
+                continue
+            value = dim.get("value")
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                continue
+            dim_type = dim.get("type")
+            if dim_type == _DIM_TYPE_RADIUS:
+                radius_raw.append(float(value))
+            elif dim_type == _DIM_TYPE_DIAMETER:
+                diameter_raw.append(float(value))
+            elif dim_type == _DIM_TYPE_LINEAR:
+                linear_raw.append(float(value))
+            elif dim_type == _DIM_TYPE_ANGLE:
+                angle_raw.append(float(value))
+        status = feature.get("status")
+        item: dict[str, Any] = {
+            "kind": kind,
+            "feature_id": feature.get("id"),
+            "name": feature.get("name"),
+            "status": (
+                FEAT_STATUS_NAMES.get(status, status) if isinstance(status, int) else status
+            ),
+            "incomplete": feature.get("incomplete"),
+            "owned_geometry_count": (
+                len(feature["geometry_items"])
+                if isinstance(feature.get("geometry_items"), list)
+                else None
+            ),
+        }
+        if kind == "round":
+            item["radius_mm"] = scaled(radius_raw) or None
+            item["diameter_mm"] = scaled(diameter_raw) or None
+            item["radius_model_units"] = radius_raw or None
+            item["diameter_model_units"] = diameter_raw or None
+        else:
+            item["distance_mm"] = scaled(linear_raw) or None
+            item["angle_deg"] = [round(value, 6) for value in angle_raw] or None
+            item["distance_model_units"] = linear_raw or None
+        items.append(item)
+        # Aggregates answer "R45.72 x N" over healthy geometry only: a
+        # suppressed or failed feature must not be counted as present.
+        if status != 0 or feature.get("incomplete") is True:
+            continue
+        for size in radius_raw if kind == "round" else linear_raw:
+            angle_key = (
+                round(angle_raw[0], 6) if kind == "chamfer" and len(angle_raw) == 1 else None
+            )
+            key = (kind, round(size * scale, 6) if scale is not None else size, angle_key)
+            entry = aggregates.setdefault(
+                key,
+                {
+                    "kind": kind,
+                    "size_mm": key[1],
+                    "angle_deg": angle_key,
+                    "feature_count": 0,
+                    "feature_ids": [],
+                },
+            )
+            feature_id = feature.get("id")
+            if feature_id not in entry["feature_ids"]:
+                entry["feature_ids"].append(feature_id)
+                entry["feature_count"] += 1
+    ordered_aggregates = sorted(
+        aggregates.values(),
+        key=lambda entry: (
+            entry["kind"],
+            entry["size_mm"] if entry["size_mm"] is not None else -1.0,
+            entry["angle_deg"] if entry["angle_deg"] is not None else -1.0,
+        ),
+    )
+    inventory: dict[str, Any] = {
+        "source": "inspection_features",
+        "applicability": "part_only",
+        "feature_count": len(items),
+        "returned_count": min(len(items), _ROUND_CHAMFER_MAX_ITEMS),
+        "truncated": len(items) > _ROUND_CHAMFER_MAX_ITEMS,
+        "unit_scale_to_mm": scale,
+        "sizes_state": "mm_converted" if scale is not None else "model_units_only",
+        "aggregate_scope": "active_features_only",
+        "aggregate_by_size_mm": ordered_aggregates if scale is not None else None,
+        "items": items[:_ROUND_CHAMFER_MAX_ITEMS],
+    }
+    if scale is None:
+        inventory["hint"] = (
+            "length unit scale unknown; sizes listed in model units "
+            "(*_model_units) and aggregate_by_size_mm omitted"
+        )
+    return inventory
+
+
 def inspection_summary(inspection: Any) -> dict[str, Any]:
     """Summarize an inspection payload without changing its meaning.
 
@@ -468,6 +630,11 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
             "detail='full' (or section='component_cylindrical_axes') returns surface_id, "
             "radius_mm, axis_world, origin_mm and span_mm per cylinder face"
         )
+    # FEAT-131: per-feature round/chamfer sizes plus by-size aggregates for the
+    # "R45.72x4" style build-sheet comparison. Evidence only; never a verdict.
+    inventory = round_chamfer_inventory(state)
+    if inventory is not None:
+        summary["round_chamfer_inventory"] = inventory
     merged = None if is_assembly else _merged_topology_counts(state)
     if merged is not None:
         summary["merged_counts"] = merged
