@@ -13,6 +13,21 @@
 
 种子包 SHA256 为 `b6ff583b15b2ddc68394bdd83f29fd37bc83e47827e28acbf9d815858ef566e2`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.62.0)
 
+### v0.62.0 发布后核对
+
+GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-09T05:49:51Z`（北京时间 `2026-12-09T13:49:51+08:00`）。[正式 Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.62.0) 为 Release `474739486`，发布于 `2026-12-09T05:49:28Z`（北京时间 `2026-12-09T13:49:28+08:00`）。API 确认为公开正式版，非草稿、非 Pre-release。远端附注标签 `63e4f380be4e22186502927ddf3333f59663294e` 解引用为发布时远端 `main` 的提交 `2a427c50ef01808b7d83addf3a8a90e7b7bdee80`，与本地标签及源码包来源一致。
+
+在 Windows 的 UTF-8 模式下运行 `tools/check_release_assets.py --tag v0.62.0`，退出码 0，输出 `v0.62.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。另用 GitHub REST API 核对四个附件的大小与 digest，与本地发布物逐项一致。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.62.0-source.zip` | 6,646,499 | `baa3c278e344130415209310cec35b3443ce72d66066d7bce1cf7606636d3212` |
+| `MCP_CREO_MechDog-0.62.0-source.zip.sha256` | 101 | `07f1cd7fd6e0d12e9ac302f535cedd8e6cbdb27da294ac3456056168501d5f00` |
+| `MCP_CREO_MechDog-0.62.0-seed-library.zip` | 672,494 | `b6ff583b15b2ddc68394bdd83f29fd37bc83e47827e28acbf9d815858ef566e2` |
+| `MCP_CREO_MechDog-0.62.0-seed-library.zip.sha256` | 107 | `01e3a0f9157a4abab47c903a0bfd6eff339344abd4a39cb0337ceb8da3951ad1` |
+
+工作树 `2a427c50` 上 `tools/test_unit.py`（run_id `c81ac5c9e3ab41cd83d39d263c97b544`）共登记 5210 项，其中 14 项跳过，失败与错误均为 0。已复核 [FEAT-129](../work-items/FEAT-129.md)、[BUG-257](../work-items/BUG-257.md)、[BUG-258](../work-items/BUG-258.md) 与 [BUG-259](../work-items/BUG-259.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 全套纯黑盒验收）。Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。
+
 ## v0.61.7（2026-12-09，打包时点）
 
 修复 `mirror_plane` 与特征镜像二维反射未翻转 `thin_side`、放样失败缺少实测 Z 区间与 `>180°` 反绕弧诊断、`creo_capabilities` 会话已验证能力路径与家族映射，以及多操作计划校验报错附带 `[label='...']`（补齐 `v0.61.6` 标签单测快照隔离后正式发版）。[版本说明](../release-notes/RELEASE_NOTES_0.61.7.md) · [发布记录](../validation/RELEASE-0.61.7.md)
