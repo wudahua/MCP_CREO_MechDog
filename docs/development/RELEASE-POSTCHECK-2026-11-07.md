@@ -13,6 +13,24 @@
 
 种子包 SHA256 为 `645962590f3645fa61f27f005de1b890ad922faa2447aa19c573640df5cc30d2`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.64.0)
 
+### v0.64.0 发布后核对
+
+2026-12-10（UTC `2026-12-10T12:58:08Z` / 北京时间 `2026-12-10T20:58:08+08:00`）核对 GitHub Release（Release `476672037`，发布于 `2026-12-10T12:57:12Z`，非草稿、非 Pre-release，标签 `v0.64.0`，目标提交 `2169c642775324a6903327ec3fbd8ad040329a71`）：四附件均已逐个下载复核，`tools/check_release_assets.py --tag v0.64.0` 退出码 0，输出 `v0.64.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.64.0-source.zip` | 6,873,510 | `29ca2878cfd5602958a05c96a13b65acb75e59633c7598e62fa6c910e247e226` |
+| `MCP_CREO_MechDog-0.64.0-source.zip.sha256` | 101 | `e74e2e41e7abc161e05d7b47916fa0089402a6c44deb77728cd7db77fc15f415` |
+| `MCP_CREO_MechDog-0.64.0-seed-library.zip` | 672,494 | `645962590f3645fa61f27f005de1b890ad922faa2447aa19c573640df5cc30d2` |
+| `MCP_CREO_MechDog-0.64.0-seed-library.zip.sha256` | 107 | `8381e2230b0d5941424ee5212fc6052a7444c40d3d24773d6af00d3dd08c9194` |
+
+- `MCP_CREO_MechDog-0.64.0-source.zip`
+- `MCP_CREO_MechDog-0.64.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.64.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.64.0-seed-library.zip.sha256`
+
+工作树 `2169c642` 上 `tools/test_unit.py`（run_id `0b113d79ee1043a48b22aebce3383316`）共登记 5307 项，其中 14 项跳过，失败与错误均为 0。
+
 ## v0.63.0（2026-12-10，打包时点）
 
 交付 23 份跨软件建模规格书能力缺口补齐（Wave 1–3：草图型值点样条/多边形/旋转椭圆、拉伸双向 `to_surface`、`helical_sweep` 螺旋扫描、2D 线性阵列与 `curve_array_extrude`、`body_pattern`、放样防扭曲与 `edge_filter.feature`、3D `composite_curve`、180° 钣金折弯、`assembly_pattern`/`replace_component`/`check_interference`/`set_material` 与 `angle`/`tangent`/`perpendicular` 约束）及 2026-12-10 反馈批次（`full_round` 边对/面组全圆圆角、退化全圆诊断、包络弦高容差、`circle_policy="largest_arc"`、输入精度容差、`discard_new`、`summary` 与装配包围盒分页、引用文档补齐）。[版本说明](../release-notes/RELEASE_NOTES_0.63.0.md) · [发布记录](../validation/RELEASE-0.63.0.md)
