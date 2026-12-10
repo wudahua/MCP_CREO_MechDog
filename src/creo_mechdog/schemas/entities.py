@@ -585,7 +585,13 @@ class BSpline(StrictModel):
     type: Literal["b_spline"]
     name: Label
     degree: Annotated[int, Field(ge=1, le=10)] = 3
-    control_points: Annotated[list[Point2], Field(min_length=2, max_length=200)]
+    control_points: Annotated[list[Point2], Field(min_length=2, max_length=200)] | None = None
+    # FEAT-138: optional 2D interpolant points (chord-length global B-spline
+    # interpolation, Piegl & Tiller Algorithm A9.1). Normalized to exact
+    # control_points + clamped knots and excluded from native serialization.
+    through_points: Annotated[
+        list[Point2] | None, Field(default=None, min_length=2, max_length=200, exclude=True)
+    ] = None
     knots: list[float] | None = None
     weights: list[float] | None = None
     approximation_segments: Annotated[int, Field(strict=True, ge=2, le=199)] | None = None
@@ -600,6 +606,31 @@ class BSpline(StrictModel):
 
     @model_validator(mode="after")
     def valid_nurbs_data(self):
+        if self.through_points is not None:
+            if self.control_points is not None:
+                raise ValueError(
+                    "Provide either control_points or through_points for a b_spline, not both"
+                )
+            if self.knots is not None or self.weights is not None:
+                raise ValueError(
+                    "b_spline through_points derives knots automatically and cannot be combined "
+                    "with explicit knots or weights"
+                )
+            pts = list(self.through_points)
+            if any(math.dist(a, b) < 1e-8 for a, b in zip(pts, pts[1:])):
+                raise ValueError("Consecutive b_spline through_points must be distinct")
+            if "degree" not in self.model_fields_set and self.degree >= len(pts):
+                self.degree = len(pts) - 1
+            if self.degree >= len(pts):
+                raise ValueError(
+                    f"b_spline degree {self.degree} needs at least {self.degree + 1} "
+                    f"through_points (got {len(pts)})"
+                )
+            from creo_mechdog.sketch_primitives import interpolate_bspline_through_points
+
+            self.control_points, self.knots = interpolate_bspline_through_points(pts, self.degree)
+        elif self.control_points is None:
+            raise ValueError("b_spline requires either control_points or through_points")
         count = len(self.control_points)
         if self.degree >= count:
             raise ValueError(
@@ -677,7 +708,45 @@ class Ellipse(StrictModel):
     center: Point2
     x_radius: Dimension
     y_radius: Dimension
+    # FEAT-138: optional CCW rotation in degrees. 0 (or multiples of 180 deg)
+    # stays a native axis-aligned PRO_2D_ELLIPSE; non-zero angles expand into
+    # 4 exact rational quadratic NURBS quarter-arcs before submission.
+    rotation_deg: float = 0.0
     construction: bool = False
+
+    @field_validator("rotation_deg")
+    @classmethod
+    def finite_rotation(cls, value: float) -> float:
+        if isinstance(value, bool) or not math.isfinite(value):
+            raise ValueError("Ellipse rotation_deg must be a finite number of degrees")
+        return float(value)
+
+
+class Polygon(StrictModel):
+    """Regular N-sided polygon primitive (FEAT-138).
+
+    Expands deterministically into ``sides`` CCW ``line`` entities
+    (``<name>_0``..``<name>_{sides-1}``) before submission.
+    ``inscribed=True`` (default) treats ``radius`` as circumradius (vertex
+    distance from center); ``inscribed=False`` treats ``radius`` as inradius
+    / apothem (half across-flats distance, e.g. 8 mm for an M10 16 mm hex).
+    """
+
+    type: Literal["polygon"]
+    name: Label
+    center: Point2
+    radius: Dimension
+    sides: Annotated[int, Field(strict=True, ge=3, le=64)]
+    inscribed: bool = True
+    rotation_deg: float = 0.0
+    construction: bool = False
+
+    @field_validator("rotation_deg")
+    @classmethod
+    def finite_rotation(cls, value: float) -> float:
+        if isinstance(value, bool) or not math.isfinite(value):
+            raise ValueError("Polygon rotation_deg must be a finite number of degrees")
+        return float(value)
 
 
 class RoundedRectangle(StrictModel):
@@ -730,7 +799,9 @@ class Slot(StrictModel):
 
 
 Entity = Annotated[
-    Union[Line, Circle, Arc, Polyline, BSpline, Rectangle, Ellipse, RoundedRectangle, Slot],
+    Union[
+        Line, Circle, Arc, Polyline, BSpline, Rectangle, Ellipse, RoundedRectangle, Slot, Polygon
+    ],
     Field(discriminator="type"),
 ]
 

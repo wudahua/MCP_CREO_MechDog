@@ -193,7 +193,11 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
 
             native["recolor"] = compact_recolor(result["recolor"])
         for key in list(native):
-            if key != "operations":
+            # DEV-122: explicitly selected component audit blocks are bounded by
+            # the 32 KiB response budget in enforce_compact_budget rather than
+            # the generic 20-item SAMPLE_LIMIT, so a 24-instance assembly returns
+            # all 24 component boxes intact inside detail="compact"/"poll".
+            if key not in ("operations", "component_bounds", "component_cylindrical_axes"):
                 native[key] = bounded_summary(native[key])
         summary["result"] = native
     if "native_progress" in summary:
@@ -311,8 +315,6 @@ def summary_job(manifest: dict) -> dict:
             ):
                 if key in source and key not in projected:
                     projected[key] = source[key]
-            if "saved_file_reloaded_and_verified" not in projected and "success" in result:
-                projected["saved_file_reloaded_and_verified"] = result.get("success")
         summary["result"] = bounded_summary(projected)
     summary["full_detail_hint"] = (
         'Use detail="compact" for operation outcomes or detail="full" for the complete result.'

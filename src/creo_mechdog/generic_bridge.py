@@ -1626,6 +1626,7 @@ def submit(
             "component_constraints",
             "remove_component",
             "recolor_assembly",
+            "check_interference",
         }
         for op in operations:
             if op["op"].startswith("drawing_") and actual_type != "drawing":

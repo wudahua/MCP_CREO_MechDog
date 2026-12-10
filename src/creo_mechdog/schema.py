@@ -52,9 +52,13 @@ from creo_mechdog.schema_base import Label, Point2, Point3, Positive, StrictMode
 from creo_mechdog.schemas.assembly import (  # noqa: F401
     AssembleOp,
     AssemblyConstraint,
+    AssemblyPatternOp,
+    CheckInterferenceOp,
     ComponentConstraintsOp,
     ComponentPlacementOp,
     RemoveComponentOp,
+    ReplaceComponentOp,
+    SetMaterialOp,
 )
 from creo_mechdog.schemas.assertions import (  # noqa: F401
     AssertionBbox,
@@ -105,6 +109,7 @@ from creo_mechdog.schemas.entities import (  # noqa: F401
     Entity,
     EntityRef,
     Line,
+    Polygon,
     Polyline,
     Rectangle,
     RoundedRectangle,
@@ -142,6 +147,10 @@ from creo_mechdog.schemas.feature_ops import (  # noqa: F401
 from creo_mechdog.schemas.pattern import (  # noqa: F401
     NON_SOLID_PATTERN_LEADER_OPS,
     AxisPatternOp,
+    BodyPatternOp,
+    CompositeCurveOp,
+    CurveArrayExtrudeOp,
+    CurvePatternOp,
     FeatureGroupOp,
     LinearPatternOp,
     MirrorOp,
@@ -209,11 +218,13 @@ from creo_mechdog.schemas.solid import (  # noqa: F401
     REVOLVE_FULL_CIRCLE_CLAMP_DEG,
     BooleanOp,
     ChamferOp,
+    CosmeticThreadOp,
     Counterbore,
     Countersink,
     DraftOp,
     ExtrudeOp,
     ExtrudeScope,
+    HelicalSweepOp,
     HoleOp,
     LoftOp,
     RevolveOp,
@@ -269,6 +280,10 @@ Operation = Annotated[
         ReorderOp,
         AxisPatternOp,
         LinearPatternOp,
+        CurvePatternOp,
+        CurveArrayExtrudeOp,
+        BodyPatternOp,
+        CompositeCurveOp,
         GeometryTransformOp,
         TransformUpdateOp,
         AirfoilSketchOp,
@@ -292,6 +307,8 @@ Operation = Annotated[
         PatternOp,
         MirrorOp,
         SweepOp,
+        HelicalSweepOp,
+        CosmeticThreadOp,
         LoftOp,
         DraftOp,
         SheetmetalWallOp,
@@ -308,6 +325,10 @@ Operation = Annotated[
         SheetmetalRipOp,
         SheetmetalSplitAreaOp,
         AssembleOp,
+        AssemblyPatternOp,
+        ReplaceComponentOp,
+        CheckInterferenceOp,
+        SetMaterialOp,
         ComponentPlacementOp,
         ComponentConstraintsOp,
         RemoveComponentOp,
@@ -859,4 +880,6 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                 problem = first_wall_section_problem(source["entities"])
                 if problem:
                     raise ValueError(f"operations[{index}]: {problem}")
-    return dumped
+    from creo_mechdog.sketch_primitives import expand_plan_helical_sweeps
+
+    return expand_plan_helical_sweeps(dumped)

@@ -192,6 +192,52 @@ static LinearPatternDirection bind_linear_pattern_direction(const V &requested) 
     return result;
 }
 
+static J suppress_pattern_skip_instances(const J &op, ProPattern &pattern, int member_count) {
+    J skipped_ids = J::array();
+    if (!op.contains("skip_instances") || !op["skip_instances"].is_array() ||
+        op["skip_instances"].empty())
+        return skipped_ids;
+    ProFeature *members = nullptr;
+    if (ProPatternMembersGet(&pattern, &members) != PRO_TK_NO_ERROR || !members)
+        return skipped_ids;
+    int actual = 0;
+    ProArraySizeGet((ProArray)members, &actual);
+    std::vector<int> ids_to_suppress;
+    for (const auto &v : op["skip_instances"]) {
+        int idx = v.get<int>();
+        if (idx < 2 || idx > actual) {
+            ProArrayFree((ProArray *)&members);
+            throw std::runtime_error("skip_instances index " + std::to_string(idx) +
+                                     " out of range [2, " + std::to_string(actual) + "]");
+        }
+        int fid = members[idx - 1].id;
+        if (std::find(ids_to_suppress.begin(), ids_to_suppress.end(), fid) == ids_to_suppress.end())
+            ids_to_suppress.push_back(fid);
+    }
+    ProArrayFree((ProArray *)&members);
+    if (!ids_to_suppress.empty()) {
+        int *list = nullptr;
+        CK(ProArrayAlloc((int)ids_to_suppress.size(), sizeof(int), 1, (ProArray *)&list));
+        for (size_t i = 0; i < ids_to_suppress.size(); ++i)
+            list[i] = ids_to_suppress[i];
+        ProFeatureDeleteOptions *options = nullptr;
+        CK(ProArrayAlloc(1, sizeof(ProFeatureDeleteOptions), 1, (ProArray *)&options));
+        options[0] = PRO_FEAT_DELETE_INDIV_GP_MEMBERS;
+        ProError sc =
+            ProFeatureWithoptionsSuppress((ProSolid)board, list, options, PRO_REGEN_NO_FLAGS);
+        ProArrayFree((ProArray *)&options);
+        ProArrayFree((ProArray *)&list);
+        check(sc, "PatternSkipInstancesSuppress");
+        for (int fid : ids_to_suppress) {
+            suppressed_features["#" + std::to_string(fid)] = {{"feature_id", fid},
+                                                              {"reason", "pattern_skip_instance"}};
+            skipped_ids.push_back(fid);
+        }
+    }
+    (void)member_count;
+    return skipped_ids;
+}
+
 void generic_linear_pattern(const J &op) {
     ProFeature leader = feature(op["leader"]);
     ProFeattype leader_type;
@@ -280,6 +326,32 @@ void generic_linear_pattern(const J &op) {
     integer(settings, PRO_E_DIR_PAT_DIR1_FLIP, tree_flip ? 1 : 0);
     real(settings, PRO_E_GENPAT_DIR1_INC, spacing);
     integer(settings, PRO_E_GENPAT_DIM_FIRST_DIR_NUM_INST, count);
+    bool has_dir2 = op.contains("direction2") && op["direction2"].is_array() &&
+                    op["direction2"].size() == 3 && op.contains("spacing2") &&
+                    op["spacing2"].is_number() && op.contains("count2") &&
+                    op["count2"].is_number_integer();
+    if (has_dir2) {
+        V req2 = normalized(vec(op["direction2"]));
+        bool flip2 = op.value("flip2", false);
+        V eff2 = {flip2 ? -req2[0] : req2[0], flip2 ? -req2[1] : req2[1],
+                  flip2 ? -req2[2] : req2[2]};
+        LinearPatternDirection bound2 = bind_linear_pattern_direction(eff2);
+        if (!bound2.found) {
+            ProElementFree(&root);
+            throw std::runtime_error(
+                "linear_pattern direction2 could not bind to a model reference parallel to " +
+                op["direction2"].dump());
+        }
+        integer(settings, PRO_E_DIR_PAT_DIR2_OPT, PRO_GENPAT_TRANSLATIONAL);
+        ProElement dir2 = node(node(settings, PRO_E_GENPAT_DIR2), PRO_E_DIRECTION_COMPOUND);
+        ref(dir2, PRO_E_DIRECTION_REFERENCE, bound2.selection);
+        ProSelectionFree(&bound2.selection);
+        integer(dir2, PRO_E_DIRECTION_FLIP, PRO_DIRECTION_FLIP_ALONG);
+        const bool tree_flip2 = dot(bound2.direction, eff2) < 0;
+        integer(settings, PRO_E_DIR_PAT_DIR2_FLIP, tree_flip2 ? 1 : 0);
+        real(settings, PRO_E_GENPAT_DIR2_INC, op["spacing2"].get<double>());
+        integer(settings, PRO_E_GENPAT_DIM_SECOND_DIR_NUM_INST, op["count2"].get<int>());
+    }
     ProPatternClass kind = group ? PRO_GROUP_PATTERN : PRO_FEAT_PATTERN;
     ProError code = ProPatternCreate(&leader, kind, root);
     ProElementFree(&root);
@@ -298,6 +370,7 @@ void generic_linear_pattern(const J &op) {
         CK(ProArraySizeGet((ProArray)members, &member_count));
         ProArrayFree((ProArray *)&members);
     }
+    J skipped_ids = suppress_pattern_skip_instances(op, pattern, member_count);
     log("LINEAR_PATTERN head=%d leader=%d leader_kind=%s leader_surfaces=%d count=%d "
         "member_count=%d spacing=%.6f source=%s reference_id=%d flip=%d\n",
         head.id, leader.id, leader_kind.c_str(), leader_surface_count, count, member_count, spacing,
@@ -330,5 +403,80 @@ void generic_linear_pattern(const J &op) {
          {"tree_flip", tree_flip},
          {"member_count", member_code ? J(nullptr) : J(member_count)},
          {"member_query_code", (int)member_code},
+         {"skipped_feature_ids", skipped_ids},
          {"group_leader", group}});
+}
+
+void generic_curve_pattern(const J &op) {
+    ProFeature leader = feature(op["leader"]);
+    ProFeattype leader_type;
+    CK(ProFeatureTypeGet(&leader, &leader_type));
+    const bool group = leader_type == PRO_FEAT_GROUP_HEAD;
+    const std::string leader_kind = linear_pattern_leader_kind(leader_type);
+    ProFeature curve_feat = feature(op["curve"]);
+    J curve_ids = J::array();
+    ProFeatureGeomitemVisit(&curve_feat, PRO_CURVE, collect_geom_ids, nullptr, &curve_ids);
+    ProModelitem curve_mi = {};
+    if (!curve_ids.empty()) {
+        CK(ProModelitemInit(board, curve_ids[0]["id"].get<int>(), PRO_CURVE, &curve_mi));
+    } else {
+        CK(ProModelitemInit(board, curve_feat.id, PRO_FEATURE, &curve_mi));
+    }
+    ProSelection curve_sel = nullptr;
+    CK(ProSelectionAlloc(nullptr, &curve_mi, &curve_sel));
+
+    const bool by_count = op.contains("count") && op["count"].is_number_integer();
+    const bool flip = op.value("flip", false);
+    const std::string regen_str = op.value("regen_method", "general");
+    const int regen_val = regen_str == "identical" ? PRO_PAT_IDENTICAL
+                          : regen_str == "varying" ? PRO_PAT_VARYING
+                                                   : PRO_PAT_GENERAL;
+
+    ProElement root = node(nullptr, PRO_E_PATTERN_ROOT);
+    integer(root, PRO_E_GENPAT_TYPE, PRO_GENPAT_CRV_DRIVEN);
+    integer(root, PRO_E_GENPAT_REGEN_METHOD, regen_val);
+    ProElement crv = node(root, PRO_E_GENPAT_CURVE);
+    ref(crv, PRO_E_GENPAT_CRV_PNT_REF, curve_sel);
+    ProSelectionFree(&curve_sel);
+    integer(crv, PRO_E_GENPAT_CRV_PLC_TYPE, by_count ? 1 : 0);
+    if (by_count) {
+        integer(crv, PRO_E_GENPAT_CRV_NUMBER, op["count"].get<int>());
+    } else {
+        real(crv, PRO_E_GENPAT_CRV_SPACING, op["spacing"].get<double>());
+    }
+    integer(crv, PRO_E_GENPAT_CRV_FLIP, flip ? 1 : 0);
+
+    ProPatternClass kind = group ? PRO_GROUP_PATTERN : PRO_FEAT_PATTERN;
+    ProError code = ProPatternCreate(&leader, kind, root);
+    ProElementFree(&root);
+    check(code, "CreateNativeCurvePattern");
+
+    ProPattern pattern;
+    ProFeature head;
+    CK(ProFeaturePatternGet(&leader, kind, &pattern));
+    CK(ProPatternHeaderGet(&pattern, &head));
+    ProName name;
+    wcscpy_s(name, wide(op["label"]).c_str());
+    CK(ProModelitemNameSet(&head, name));
+    ProFeature *members = nullptr;
+    ProError member_code = ProPatternMembersGet(&pattern, &members);
+    int member_count = 0;
+    if (!member_code && members) {
+        CK(ProArraySizeGet((ProArray)members, &member_count));
+        ProArrayFree((ProArray *)&members);
+    }
+    J skipped_ids = suppress_pattern_skip_instances(op, pattern, member_count);
+    remember(op, head,
+             {{"leader_id", leader.id},
+              {"curve_feature_id", curve_feat.id},
+              {"member_count", member_count}});
+    stage_operation_result({{"op", "curve_pattern"},
+                            {"feature", op["label"]},
+                            {"feature_id", head.id},
+                            {"leader_id", leader.id},
+                            {"leader_kind", leader_kind},
+                            {"curve_feature_id", curve_feat.id},
+                            {"member_count", member_code ? J(nullptr) : J(member_count)},
+                            {"skipped_feature_ids", skipped_ids},
+                            {"group_leader", group}});
 }

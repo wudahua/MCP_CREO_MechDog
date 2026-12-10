@@ -169,13 +169,15 @@ async def creo_extrude(
     depth: float | None = None,
     mode: Literal["add", "cut", "surface"] = "add",
     direction: Literal["positive", "negative", "symmetric"] = "positive",
-    depth_type: Literal["blind", "through_all", "to_next"] | None = None,
+    depth_type: Literal["blind", "through_all", "to_next", "to_surface"] | None = None,
+    to_surface_ref: dict[str, Any] | None = None,
     new_body: bool = False,
     thin: float | None = None,
     thin_side: Literal["both", "side_one", "side_two"] = "both",
     scope: dict[str, Any] | None = None,
     depth2: float | None = None,
-    depth2_type: Literal["blind", "to_next"] | None = None,
+    depth2_type: Literal["blind", "to_next", "to_surface"] | None = None,
+    depth2_surface_ref: dict[str, Any] | None = None,
     into_material: bool = False,
     both_sides: bool = False,
     draft_angle: Annotated[
@@ -251,8 +253,12 @@ async def creo_extrude(
         op["depth2"] = depth2
     if depth2_type is not None:
         op["depth2_type"] = depth2_type
+    if depth2_surface_ref is not None:
+        op["depth2_surface_ref"] = depth2_surface_ref
     if depth_type is not None:
         op["depth_type"] = depth_type
+    if to_surface_ref is not None:
+        op["to_surface_ref"] = to_surface_ref
     if thin is not None:
         op["thin"] = thin
     if thin_side != "both":
@@ -807,6 +813,8 @@ async def creo_loft(
     mode: Literal["add", "cut", "surface"] = "add",
     interpolation: Literal["straight", "smooth"] = "straight",
     new_body: bool = False,
+    reverse_sections: list[bool] | None = None,
+    start_vertex_indices: list[int] | None = None,
 ) -> dict[str, Any]:
     """Append a native solid Blend using independent MCP-owned XY sketches, ordered by increasing Z.
 
@@ -824,22 +832,19 @@ async def creo_loft(
     sections accepts sketch labels or integer feature IDs; digit-only strings are
     normalized to feature IDs for public-client compatibility. References must be distinct.
     """
-    return await _facade.invoke(
-        general.submit,
-        [
-            {
-                "op": "loft",
-                "label": label,
-                "sections": sections,
-                "mode": mode,
-                "interpolation": interpolation,
-                "new_body": new_body,
-            }
-        ],
-        model_id,
-        None,
-        expected_revision,
-    )
+    op: dict[str, Any] = {
+        "op": "loft",
+        "label": label,
+        "sections": sections,
+        "mode": mode,
+        "interpolation": interpolation,
+        "new_body": new_body,
+    }
+    if reverse_sections is not None:
+        op["reverse_sections"] = reverse_sections
+    if start_vertex_indices is not None:
+        op["start_vertex_indices"] = start_vertex_indices
+    return await _facade.invoke(general.submit, [op], model_id, None, expected_revision)
 
 
 async def creo_draft(

@@ -31,6 +31,10 @@ class AssemblyConstraint(StrictModel):
         "concentric",
         "parallel",
         "distance",
+        # Wave 3 / B5: additional native Creo assembly constraints
+        "angle",
+        "tangent",
+        "perpendicular",
     ]
     assembly_reference: dict[str, Any]
     component_reference: dict[str, Any]
@@ -105,11 +109,11 @@ class AssemblyConstraint(StrictModel):
                 "would be stored but not applied. Use 'mate_offset' or 'align_offset' with the "
                 "same references, or set offset=0"
             )
-        if self.type in ("insert", "csys") and abs(self.offset) > 1e-12:
+        if self.type in ("insert", "csys", "tangent", "perpendicular") and abs(self.offset) > 1e-12:
             raise ValueError(
                 f"Assembly constraint type '{self.type}' has no offset; offset={self.offset} "
                 "would be stored but not applied. Remove the offset or use mate_offset/"
-                "align_offset"
+                "align_offset/angle"
             )
         return self
 
@@ -197,3 +201,58 @@ class RemoveComponentOp(StrictModel):
         if self.component is None:
             self.component = self.component_label
         return self
+
+
+class ReplaceComponentOp(AssemblyPose):
+    """BUG-167: replace an existing assembly component with a new source model."""
+
+    op: Literal["replace_component"]
+    component: str | int
+    label: Label | None = None
+    source_model_id: Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
+    placement: Literal["fixed", "default", "constraints", "packaged"] = "fixed"
+    constraints: list[AssemblyConstraint] = []
+
+
+class AssemblyPatternOp(AssemblyPose):
+    """BUG-164: linear or circular assembly component array expanding to assemble_component ops."""
+
+    op: Literal["assembly_pattern"]
+    label: Label
+    source_model_id: Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
+    mode: Literal["linear", "circular"] = "linear"
+    count: Annotated[int, Field(ge=2, le=200)] = 2
+    direction: list[float] | None = None
+    spacing: Annotated[float | None, Field(default=None, gt=0, le=100000)] = None
+    axis_origin: list[float] = [0.0, 0.0, 0.0]
+    axis: list[float] | None = None
+    increment_deg: float | None = None
+
+    @model_validator(mode="after")
+    def valid_pattern(self):
+        if self.mode == "linear":
+            if self.direction is None or len(self.direction) != 3 or self.spacing is None:
+                raise ValueError("linear assembly_pattern requires direction ([x,y,z]) and spacing")
+        else:
+            if self.axis is None or len(self.axis) != 3 or self.increment_deg is None:
+                raise ValueError(
+                    "circular assembly_pattern requires axis ([x,y,z]) and increment_deg"
+                )
+        return self
+
+
+class CheckInterferenceOp(StrictModel):
+    """Wave 3 / A7: native assembly solid interference check via ProFitGlobalinterferenceCompute."""
+
+    op: Literal["check_interference"]
+    include_subassemblies: bool = False
+
+
+class SetMaterialOp(StrictModel):
+    """Wave 3 / A7 + BUG-147: assign native material & density to a part via ProMaterialCreate."""
+
+    op: Literal["set_material"]
+    name: Annotated[str, Field(min_length=1, max_length=31)]
+    density_g_cm3: Annotated[float, Field(gt=0, le=50.0)]
+    young_modulus_mpa: Annotated[float | None, Field(default=None, gt=0)] = None
+    poisson_ratio: Annotated[float | None, Field(default=None, gt=0, lt=0.5)] = None

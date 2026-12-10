@@ -228,7 +228,9 @@ class ExtrudeEnumContractTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_capabilities_express_depth_and_direction_separately(self):
         payload = server._capabilities_payload([])
-        self.assertEqual(payload["extrude_depth_types"], ["blind", "through_all", "to_next"])
+        self.assertEqual(
+            payload["extrude_depth_types"], ["blind", "through_all", "to_next", "to_surface"]
+        )
         self.assertEqual(payload["extrude_directions"], ["positive", "negative", "symmetric"])
         self.assertEqual(payload["extrude_through_all_modes"], ["cut"])
         self.assertNotIn("extrude_depths", payload)

@@ -131,6 +131,7 @@ class FullRoundContractTests(unittest.TestCase):
             {"curvature_continuous": True},
             {"reference_mode": "sequential"},
             {"on_reference_failure": "fail"},
+            {"expected_round_kind": "convex"},
         ):
             with self.subTest(extra=extra):
                 with self.assertRaises(Exception):
@@ -249,6 +250,8 @@ class DegenerateFullRoundDiagnosticTests(unittest.TestCase):
         for token in (
             "degenerate_full_round",
             "find_degenerate_full_round_pair",
+            "pre_degenerate_full_round",
+            "min_distance <= 1e-6",
             "surface_type='full_round'",
         ):
             with self.subTest(token=token):
@@ -321,6 +324,7 @@ def _manifest(job_id: str, status: str) -> dict:
 class SummaryDetailTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
         self.jobs = Path(self.temporary.name) / "jobs"
         self.jobs.mkdir()
         self.enterContext(mock.patch.object(bridge, "JOBS", self.jobs))
@@ -356,10 +360,30 @@ class SummaryDetailTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge.get_job(manifest["job_id"], detail="summary", cursor="opaque")
 
+    def test_summary_does_not_fabricate_saved_reload_on_readonly_job(self):
+        manifest = {
+            "job_id": "f" * 32,
+            "kind": "inspect",
+            "model_id": "c" * 32,
+            "status": "succeeded",
+            "readonly": True,
+            "result": {
+                "success": True,
+                "inspection_summary": {"volume_mm3": 120.0},
+            },
+        }
+        directory = self.jobs / manifest["job_id"]
+        directory.mkdir()
+        bridge.write_json(directory / "job.json", manifest)
+        summary = bridge.get_job(manifest["job_id"], detail="summary")
+        self.assertEqual(summary["result"]["volume_mm3"], 120.0)
+        self.assertNotIn("saved_file_reloaded_and_verified", summary["result"])
+
 
 class CompactComponentBoundsTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.enterContext(mock.patch.object(bridge, "ROOT", self.root))
 
@@ -404,6 +428,88 @@ class CompactComponentBoundsTests(unittest.TestCase):
         manifest = {"job_id": "e" * 32, "status": "succeeded", "result": result}
         compact = bridge.compact_job(manifest, sections=["component_bounds"])
         self.assertEqual(compact["result"]["component_bounds"]["items"][0]["feature_id"], 1)
+        polled = bridge.poll_job(manifest, sections=["component_bounds"])
+        self.assertEqual(polled["detail"], "poll")
+        self.assertEqual(polled["result"]["component_bounds"]["items"][0]["feature_id"], 1)
+
+    def test_component_bounds_keeps_all_24_items_and_trims_only_over_byte_budget(self):
+        items_24 = [
+            {
+                "feature_id": 40 + i * 3,
+                "path": [40 + i * 3],
+                "bounding_box_mm": {
+                    "min": [float(i), 0.0, 0.0],
+                    "max": [float(i + 1), 1.0, 1.0],
+                },
+                "state": "measured",
+            }
+            for i in range(24)
+        ]
+        manifest_24 = {
+            "job_id": "e" * 32,
+            "status": "succeeded",
+            "result": {
+                "success": True,
+                "inspection": {
+                    "healthy": True,
+                    "component_bounds": {
+                        "component_count": 24,
+                        "measured_component_count": 24,
+                        "items": items_24,
+                    },
+                },
+            },
+        }
+        compact_24 = bridge.compact_job(manifest_24, sections=["component_bounds"])
+        bounds_24 = compact_24["result"]["component_bounds"]
+        self.assertIsInstance(bounds_24["items"], list)
+        self.assertEqual(len(bounds_24["items"]), 24)
+        self.assertFalse(bounds_24.get("truncated", False))
+
+        items_250 = [
+            {
+                "feature_id": 100 + i,
+                "path": [100 + i],
+                "bounding_box_mm": {
+                    "min": [float(i), 0.0, 0.0],
+                    "max": [float(i + 10), 10.0, 10.0],
+                },
+                "faces": 40,
+                "facets": 5000,
+                "state": "measured",
+            }
+            for i in range(250)
+        ]
+        manifest_250 = {
+            "job_id": "f" * 32,
+            "status": "succeeded",
+            "result": {
+                "success": True,
+                "inspection": {
+                    "healthy": True,
+                    "component_bounds": {
+                        "component_count": 250,
+                        "measured_component_count": 250,
+                        "items": items_250,
+                    },
+                },
+            },
+        }
+        compact_250 = bridge.compact_job(manifest_250, sections=["component_bounds"])
+        bounds_250 = compact_250["result"]["component_bounds"]
+        self.assertTrue(bounds_250["truncated"])
+        self.assertEqual(bounds_250["total_count"], 250)
+        self.assertGreater(bounds_250["returned_count"], 20)
+        self.assertLess(bounds_250["returned_count"], 250)
+        self.assertEqual(len(bounds_250["items"]), bounds_250["returned_count"])
+
+    def test_spline_edges_expose_length_and_curve_endpoints(self):
+        inspect_src = read_native("generic_inspection.cpp")
+        for token in ("ProEdgeLengthEval", '"curve_start"', '"curve_midpoint"', '"curve_end"'):
+            with self.subTest(token=token):
+                self.assertIn(token, inspect_src)
+        sel_src = read_native("geometry_selectors.cpp")
+        self.assertIn('edge.contains("length_mm")', sel_src)
 
 
 class DiscardNewActionTests(unittest.TestCase):

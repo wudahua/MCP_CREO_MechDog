@@ -543,8 +543,10 @@ void body_options(ProElement root, const J &op) {
                 ProArrayFree((ProArray *)&values);
             }
         } else if ((op.value("depth_type", "blind") == "to_next" ||
+                    op.value("depth_type", "blind") == "to_surface" ||
                     (op.contains("depth2_type") && op["depth2_type"].is_string() &&
-                     op["depth2_type"].get<std::string>() == "to_next")) &&
+                     (op["depth2_type"].get<std::string>() == "to_next" ||
+                      op["depth2_type"].get<std::string>() == "to_surface"))) &&
                    model_has_solid()) {
             // FEAT-126: Creo multibody cuts with PRO_BODY_USE_ALL do not resolve
             // PRO_EXT_DEPTH_TO_NEXT / PRO_EXT_DEPTH_FROM_NEXT (they create a 0-volume cut).

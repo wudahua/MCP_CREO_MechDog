@@ -3,6 +3,10 @@
 #include "pch.h"
 #include "generic_api.h"
 #include "generic_internal.h"
+#include "inspection_units.h"
+#include "mass_properties.h"
+#include <ProMaterial.h>
+#include <ProThread.h>
 
 static bool hole_plane_normal(ProSelection selection, V &normal, const char *role) {
     ProModelitem item;
@@ -641,9 +645,11 @@ J extrude_depth_report(ProFeature &f, const J &op) {
         !ProElementIntegerGet(type_elem, nullptr, &type)) {
         block["effective_depth_type"] = type == PRO_EXT_DEPTH_TO_ALL      ? "through_all"
                                         : type == PRO_EXT_DEPTH_TO_NEXT   ? "to_next"
+                                        : type == PRO_EXT_DEPTH_TO_REF    ? "to_surface"
                                         : type == PRO_EXT_DEPTH_SYMMETRIC ? "symmetric"
                                                                           : "blind";
-        if (type != PRO_EXT_DEPTH_TO_ALL && type != PRO_EXT_DEPTH_TO_NEXT) {
+        if (type != PRO_EXT_DEPTH_TO_ALL && type != PRO_EXT_DEPTH_TO_NEXT &&
+            type != PRO_EXT_DEPTH_TO_REF) {
             ProElement value_elem = get_optional(
                 tree, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_TO, PRO_E_EXT_DEPTH_TO_VALUE},
                 &path_code);
@@ -663,6 +669,10 @@ J extrude_depth_report(ProFeature &f, const J &op) {
             !ProElementIntegerGet(from_type_elem, nullptr, &from_type)) {
             if (from_type == PRO_EXT_DEPTH_FROM_NEXT) {
                 block["effective_depth2_type"] = "to_next";
+                if (op.contains("depth2_type") && op["depth2_type"].is_string())
+                    block["requested_depth2_type"] = op["depth2_type"];
+            } else if (from_type == PRO_EXT_DEPTH_FROM_REF) {
+                block["effective_depth2_type"] = "to_surface";
                 if (op.contains("depth2_type") && op["depth2_type"].is_string())
                     block["requested_depth2_type"] = op["depth2_type"];
             } else if (from_type == PRO_EXT_DEPTH_FROM_BLIND) {
@@ -701,6 +711,10 @@ J extrude_depth_report(ProFeature &f, const J &op) {
                 span["source"] = "not_applicable";
                 span["depth_meaning"] = "not_applicable";
                 span["reason"] = "to_next_has_no_blind_span";
+            } else if (type == PRO_EXT_DEPTH_TO_REF) {
+                span["source"] = "not_applicable";
+                span["depth_meaning"] = "not_applicable";
+                span["reason"] = "to_surface_has_no_blind_span";
             } else if (block["effective_depth_mm"].is_number()) {
                 double value = block["effective_depth_mm"].get<double>();
                 if (symmetric) {
@@ -751,6 +765,103 @@ J extrude_depth_report(ProFeature &f, const J &op) {
         block["query_code"] = (int)(path_code ? path_code : PRO_TK_GENERAL_ERROR);
     ProFeatureElemtreeFree(&f, tree);
     return block;
+}
+
+J generic_cosmetic_thread(const J &op) {
+    ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
+    integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_THREAD);
+
+    ProSelection surf = resolve(op.at("surface"));
+    ref(root, PRO_E_THRD_SURF_NEW, surf);
+    ProSelectionFree(&surf);
+
+    double diam = op.at("thread_diameter").get<double>();
+    real(root, PRO_E_THRD_DIAM_NEW, diam);
+
+    ProSelection start_sel = resolve(op.at("start_ref"));
+    ref(root, PRO_E_THRD_START_REF_NEW, start_sel);
+    ProSelectionFree(&start_sel);
+
+    ProElement dep = node(root, PRO_E_THRD_DEP_COMP_NEW);
+    bool to_selected = op.contains("end_ref") && !op["end_ref"].is_null();
+    CK(ProElementBooleanSet(node(dep, PRO_E_THRD_DEP_OPT_NEW),
+                            to_selected ? PRO_B_TRUE : PRO_B_FALSE));
+    if (to_selected) {
+        ProSelection end_sel = resolve(op.at("end_ref"));
+        ref(dep, PRO_E_THRD_END_REF, end_sel);
+        ProSelectionFree(&end_sel);
+    } else {
+        integer(dep, PRO_E_THRD_FLIP_OPT_NEW,
+                op.value("flip", false) ? PRO_COSTHREAD_THD_FLIP_OPT_FLIP
+                                        : PRO_COSTHREAD_THD_FLIP_OPT_NORM);
+        real(dep, PRO_E_THRD_DEP_VAL_NEW, op.at("depth").get<double>());
+    }
+
+    ProFeature f = {};
+    try {
+        f = create(root, PRO_FEAT_CR_DEFINE_MISS_ELEMS);
+    } catch (...) {
+        ProElementFree(&root);
+        throw;
+    }
+    ProElementFree(&root);
+    remember(op, f);
+    J details = {
+        {"feature_id", f.id},
+        {"thread_diameter_mm", diam},
+        {"depth_mode", to_selected ? "to_selected" : "blind"},
+    };
+    if (!to_selected)
+        details["depth_mm"] = op.at("depth").get<double>();
+    return details;
+}
+
+J generic_set_material(const J &op) {
+    ProMdlType mdl_type = PRO_MDL_UNUSED;
+    CK(ProMdlTypeGet(board, &mdl_type));
+    if (mdl_type != PRO_MDL_PART)
+        throw std::runtime_error("set_material requires a part model");
+    std::string mat_name = op.at("name").get<std::string>();
+    double density_g_cm3 = op.at("density_g_cm3").get<double>();
+
+    auto len_units = inspect_length_units(board);
+    auto len_scale = length_scale_to_mm(board, len_units);
+    auto mass_reading = inspect_mass_unit(board);
+    double g_per_mass = 1000.0;
+    if (mass_reading.code == PRO_TK_NO_ERROR) {
+        auto known_g = grams_per_mass_unit(mass_reading.unit.name);
+        if (known_g.has_value() && *known_g > 0.0)
+            g_per_mass = *known_g;
+    }
+    double mm_per_len = (len_scale.known && len_scale.scale > 0.0) ? len_scale.scale : 1.0;
+    // density_g_cm3 * 1e-3 g/mm^3 -> native_mass_unit / native_len_unit^3
+    double native_density =
+        (density_g_cm3 * 1e-3) / g_per_mass * (mm_per_len * mm_per_len * mm_per_len);
+
+    ProName wname = {};
+    wcscpy_s(wname, wide(mat_name).c_str());
+    ProMaterialdata mdata = {};
+    mdata.mass_density = native_density;
+    if (op.contains("young_modulus_mpa") && op["young_modulus_mpa"].is_number())
+        mdata.young_modulus = op["young_modulus_mpa"].get<double>();
+    if (op.contains("poisson_ratio") && op["poisson_ratio"].is_number())
+        mdata.poisson_ratio = op["poisson_ratio"].get<double>();
+
+    ProMaterial mat = {};
+    ProError err = ProMaterialCreate((ProSolid)board, wname, &mdata, &mat);
+    if (err == PRO_TK_E_FOUND) {
+        wcscpy_s(mat.matl_name, wname);
+        mat.part = (ProSolid)board;
+        CK(ProMaterialDataSet(&mat, &mdata));
+    } else {
+        check(err, "MaterialCreate");
+    }
+    CK(ProMaterialCurrentSet(&mat));
+    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+    return {{"material_name", mat_name},
+            {"density_g_cm3", density_g_cm3},
+            {"native_mass_density", native_density},
+            {"grams_per_mass_unit", g_per_mass}};
 }
 // FEAT-051: applied_set_count is proven only by the created feature's own
 // element tree; the requested input count is reported separately and never

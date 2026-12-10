@@ -176,6 +176,7 @@ _PANEL_COMPOSITE_TYPES = {
     "rectangle",
     "rounded_rectangle",
     "slot",
+    "polygon",
     "circle",
     "ellipse",
     "closed_spline",
@@ -330,6 +331,14 @@ def _check_draft_collapse(operations: list[dict]) -> None:
                 for pt in (e["start"], e["end"]):
                     us.extend((float(pt[0]) - r, float(pt[0]) + r))
                     vs.extend((float(pt[1]) - r, float(pt[1]) + r))
+            elif etype == "polygon":
+                r = float(e["radius"])
+                sides = int(e.get("sides", 6))
+                if not e.get("inscribed", True) and sides >= 3:
+                    r = r / math.cos(math.pi / sides)
+                cx, cy = float(e["center"][0]), float(e["center"][1])
+                us.extend((cx - r, cx + r))
+                vs.extend((cy - r, cy + r))
             elif etype == "polyline":
                 for pt in e.get("points", []):
                     us.append(float(pt[0]))

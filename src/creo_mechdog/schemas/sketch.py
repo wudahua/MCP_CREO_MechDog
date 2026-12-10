@@ -229,6 +229,7 @@ class SketchOp(_SketchWeldInput):
                 "rectangle",
                 "rounded_rectangle",
                 "slot",
+                "polygon",
                 "polyline",
                 "circle",
                 "arc",
@@ -256,7 +257,8 @@ class SketchOp(_SketchWeldInput):
                     )
                 raise ValueError(
                     "Coordinate dimensioning supports line/centerline/rectangle/"
-                    "rounded_rectangle/slot/polyline/circle/arc/ellipse and exact b_spline; it "
+                    "rounded_rectangle/slot/polygon/polyline/circle/arc/ellipse and exact b_spline "
+                    "(including b_spline with through_points); it "
                     f"does not support: {named}." + hint
                 )
         names = [e.name for e in self.entities]
@@ -271,6 +273,13 @@ class SketchOp(_SketchWeldInput):
             elif entity.type == "rounded_rectangle":
                 expanded += [entity.name + "_" + str(i) for i in range(8)]
             elif entity.type == "slot":
+                expanded += [entity.name + "_" + str(i) for i in range(4)]
+            elif entity.type == "polygon":
+                expanded += [entity.name + "_" + str(i) for i in range(entity.sides)]
+            elif entity.type == "ellipse" and (
+                abs(entity.rotation_deg % 180.0) > 1e-9
+                and abs((entity.rotation_deg % 180.0) - 180.0) > 1e-9
+            ):
                 expanded += [entity.name + "_" + str(i) for i in range(4)]
             elif entity.type == "polyline":
                 expanded += [

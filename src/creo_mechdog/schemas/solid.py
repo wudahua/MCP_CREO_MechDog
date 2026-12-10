@@ -17,7 +17,7 @@ from creo_mechdog import geometry_selectors
 from creo_mechdog import region_selection as _region_selection
 from creo_mechdog.hole_standards import resolve_standard_hole, tip_cone_height_mm
 from creo_mechdog.references import RevolveAxis
-from creo_mechdog.schema_base import Label, Positive, StrictModel
+from creo_mechdog.schema_base import Dimension, Label, Point3, Positive, StrictModel
 from creo_mechdog.schemas.entities import Entity, SketchConstraint, SketchDimension, SketchRef
 from creo_mechdog.schemas.sketch import SketchOp
 
@@ -163,15 +163,23 @@ class ExtrudeOp(StrictModel):
             "depth2_type='to_next' and direction='symmetric' (use depth as the total length there)."
         ),
     )
-    #: FEAT-126: optional second-side termination type ('blind' or 'to_next')
-    #: opposite to ``direction`` (PRO_EXT_DEPTH_FROM_NEXT when 'to_next').
-    depth2_type: Literal["blind", "to_next"] | None = Field(
+    #: FEAT-126 / FEAT-124: optional second-side termination type ('blind', 'to_next', or
+    #: 'to_surface') opposite to ``direction``.
+    depth2_type: Literal["blind", "to_next", "to_surface"] | None = Field(
         default=None,
         description=(
-            "Optional second-side termination type opposite to direction: 'blind' (requires depth2) "
-            "or 'to_next' (PRO_EXT_DEPTH_FROM_NEXT, extends the opposite side up to the next "
-            "intersecting solid face; solid add/cut only, not with direction='symmetric' or "
-            "depth_type='through_all')."
+            "Optional second-side termination type opposite to direction: 'blind' (requires depth2), "
+            "'to_next' (PRO_EXT_DEPTH_FROM_NEXT, solid add/cut only), or 'to_surface' "
+            "(PRO_EXT_DEPTH_FROM_REF, requires depth2_surface_ref; not with direction='symmetric' "
+            "or depth_type='through_all')."
+        ),
+    )
+    #: FEAT-124: terminating surface or datum plane reference for depth2_type='to_surface'.
+    depth2_surface_ref: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Target surface or datum plane reference (surface, datum_plane, datum_feature, or "
+            "geometry_selector) required when depth2_type='to_surface'."
         ),
     )
     mode: Literal["add", "cut", "surface"] = Field(
@@ -212,13 +220,22 @@ class ExtrudeOp(StrictModel):
             "recipe and does not depend on the material side."
         ),
     )
-    depth_type: Literal["blind", "through_all", "to_next"] = Field(
+    depth_type: Literal["blind", "through_all", "to_next", "to_surface"] = Field(
         default="blind",
         description=(
             "blind uses depth (and optional depth2 / depth2_type); through_all is supported for "
             "cuts only (mode='cut') and ignores depth; to_next (PRO_EXT_DEPTH_TO_NEXT) extends "
-            "solid add/cut extrusions up to the next intersecting surface and ignores depth "
-            "(not with direction='symmetric' or mode='surface')."
+            "solid add/cut extrusions up to the next intersecting surface and ignores depth; "
+            "to_surface (PRO_EXT_DEPTH_TO_REF) extends up to an explicit surface or datum plane "
+            "named by to_surface_ref (not with direction='symmetric')."
+        ),
+    )
+    #: FEAT-124: terminating surface or datum plane reference for depth_type='to_surface'.
+    to_surface_ref: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Target surface or datum plane reference (surface, datum_plane, datum_feature, or "
+            "geometry_selector) required when depth_type='to_surface'."
         ),
     )
     new_body: bool = False
@@ -307,8 +324,21 @@ class ExtrudeOp(StrictModel):
                     "depth_type='to_next' cannot be combined with direction='symmetric'; use "
                     "direction='positive' or 'negative' (with optional depth2_type='to_next')"
                 )
+        if self.depth_type == "to_surface":
+            if self.direction == "symmetric":
+                raise ValueError(
+                    "depth_type='to_surface' cannot be combined with direction='symmetric'; use "
+                    "direction='positive' or 'negative' (with optional depth2_type='to_surface')"
+                )
+            if not self.to_surface_ref:
+                raise ValueError(
+                    "depth_type='to_surface' requires to_surface_ref (surface, datum_plane, "
+                    "datum_feature, or geometry_selector)"
+                )
+        elif self.to_surface_ref is not None:
+            raise ValueError("to_surface_ref is only valid when depth_type='to_surface'")
         if self.depth2_type is not None:
-            if self.mode == "surface":
+            if self.mode == "surface" and self.depth2_type != "to_surface":
                 raise ValueError("depth2_type is supported for solid add/cut extrusions only")
             if self.direction == "symmetric":
                 raise ValueError(
@@ -321,8 +351,20 @@ class ExtrudeOp(StrictModel):
                 raise ValueError(
                     "depth2_type='to_next' cannot be combined with a blind depth2 value"
                 )
+            if self.depth2_type == "to_surface":
+                if self.depth2 is not None:
+                    raise ValueError(
+                        "depth2_type='to_surface' cannot be combined with a blind depth2 value"
+                    )
+                if not self.depth2_surface_ref:
+                    raise ValueError(
+                        "depth2_type='to_surface' requires depth2_surface_ref (surface, "
+                        "datum_plane, datum_feature, or geometry_selector)"
+                    )
             if self.depth2_type == "blind" and self.depth2 is None:
                 raise ValueError("depth2_type='blind' requires a positive depth2 value")
+        if self.depth2_surface_ref is not None and self.depth2_type != "to_surface":
+            raise ValueError("depth2_surface_ref is only valid when depth2_type='to_surface'")
         if self.thin_side != "both" and self.thin is None:
             raise ValueError("thin_side requires thin thickness to be set")
         if self.draft_angle is not None:
@@ -706,6 +748,11 @@ class RoundOp(StrictModel):
                 raise ValueError(
                     "surface_type='full_round' is a single set; on_reference_failure does not apply"
                 )
+            if self.expected_round_kind is not None:
+                raise ValueError(
+                    "surface_type='full_round' always produces round_kind='full'; "
+                    "expected_round_kind ('convex'/'concave') does not apply"
+                )
         if self.expected_round_kind is not None and self.expected_material_delta_sign is not None:
             want_sign = "negative" if self.expected_round_kind == "convex" else "positive"
             if self.expected_material_delta_sign != want_sign:
@@ -972,6 +1019,62 @@ class SweepOp(StrictModel):
         return self
 
 
+class HelicalSweepOp(StrictModel):
+    """Helical sweep along a 3D helix trajectory (FEAT-123).
+
+    Expands deterministically into a 3D ``curve_from_points`` helix curve
+    (``<label>_hlx``) plus a native ``sweep`` so springs and real 3D screw
+    threads work in add, cut, and surface modes across Creo 9/10/12.4.
+    """
+
+    op: Literal["helical_sweep"]
+    label: Label
+    origin: Point3 = [0.0, 0.0, 0.0]
+    axis: Point3 = [0.0, 0.0, 1.0]
+    radius: Dimension
+    pitch: Dimension
+    turns: Annotated[float | None, Field(default=None, gt=0, le=200)] = None
+    height: Annotated[float | None, Field(default=None, gt=0, le=100000)] = None
+    start_angle_deg: float = 0.0
+    handedness: Literal["right", "left"] = "right"
+    points_per_turn: Annotated[int, Field(strict=True, ge=8, le=64)] = 16
+    profile: Annotated[list[Entity], Field(min_length=1, max_length=200)]
+    mode: Literal["add", "cut", "surface"] = "add"
+    new_body: bool = False
+    thin: Dimension | None = None
+    capped: bool = False
+
+    @model_validator(mode="after")
+    def valid_helix(self):
+        if (self.turns is None) == (self.height is None):
+            raise ValueError("Provide either turns or height for helical_sweep, not both")
+        if math.sqrt(sum(v * v for v in self.axis)) <= 1e-12:
+            raise ValueError("helical_sweep axis must be non-zero")
+        if isinstance(self.start_angle_deg, bool) or not math.isfinite(self.start_angle_deg):
+            raise ValueError("helical_sweep start_angle_deg must be finite")
+        SketchOp(label=self.label, op="sketch", entities=self.profile)
+        return self
+
+
+class CosmeticThreadOp(StrictModel):
+    """Native Creo cosmetic thread feature via ProThread.h (FEAT-123)."""
+
+    op: Literal["cosmetic_thread"]
+    label: Label
+    surface: dict[str, Any]
+    start_ref: dict[str, Any]
+    thread_diameter: Annotated[float, Field(ge=0.1, le=100000)]
+    depth: Annotated[float | None, Field(default=None, ge=0.1, le=100000)] = None
+    end_ref: dict[str, Any] | None = None
+    flip: bool = False
+
+    @model_validator(mode="after")
+    def valid_depth(self):
+        if (self.depth is None) == (self.end_ref is None):
+            raise ValueError("Provide either depth (blind) or end_ref (to selected), not both")
+        return self
+
+
 class LoftOp(StrictModel):
     op: Literal["loft"]
     label: Label
@@ -979,6 +1082,10 @@ class LoftOp(StrictModel):
     mode: Literal["add", "cut", "surface"] = "add"
     interpolation: Literal["straight", "smooth"] = "straight"
     new_body: bool = False
+    # FEAT-135: optional 1-based section indices to reverse winding/entity order,
+    # and per-section cyclic vertex/entity start index to align vertices cleanly.
+    reverse_sections: list[Annotated[int, Field(ge=1, le=20)]] = []
+    start_vertex_indices: list[Annotated[int, Field(ge=0, le=500)]] | None = None
 
     @field_validator("sections", mode="before")
     @classmethod
@@ -1000,6 +1107,15 @@ class LoftOp(StrictModel):
     def unique_sections(self):
         if len(self.sections) != len(set(self.sections)):
             raise ValueError("Loft sections must be distinct")
+        if self.start_vertex_indices is not None and len(self.start_vertex_indices) != len(
+            self.sections
+        ):
+            raise ValueError(
+                f"loft start_vertex_indices length ({len(self.start_vertex_indices)}) must match "
+                f"sections count ({len(self.sections)})"
+            )
+        if any(idx > len(self.sections) for idx in self.reverse_sections):
+            raise ValueError("loft reverse_sections index exceeds sections count")
         return self
 
 

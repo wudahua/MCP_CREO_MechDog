@@ -192,6 +192,11 @@ static double selector_edge_length(const J &edge, double mm_scale) {
         const double finish = arc.at("end_angle").get<double>();
         return radius * fabs(finish - start);
     }
+    if (edge.contains("length_mm") && edge.at("length_mm").is_number()) {
+        const double len = edge.at("length_mm").get<double>();
+        if (std::isfinite(len) && len >= 0.0)
+            return len;
+    }
     return -1.0;
 }
 
@@ -1559,12 +1564,29 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
         return true;
     };
 
+    std::set<int> allowed_feature_edges;
+    const bool has_feature_filter = filter.contains("feature") && !filter.at("feature").is_null();
+    if (has_feature_filter) {
+        ProFeature feat = feature(filter.at("feature"));
+        J feat_edges = J::array();
+        ProFeatureGeomitemVisit(&feat, PRO_EDGE, collect_geom_ids, nullptr, &feat_edges);
+        for (const auto &item : feat_edges) {
+            if (item.contains("id") && item["id"].is_number_integer())
+                allowed_feature_edges.insert(item["id"].get<int>());
+        }
+    }
+
     const J empty_edges = J::array();
     const J &edges =
         (state.contains("edges") && state.at("edges").is_array()) ? state.at("edges") : empty_edges;
 
     for (const auto &edge : edges) {
         scanned++;
+        if (has_feature_filter) {
+            if (!edge.contains("id") || !edge.at("id").is_number_integer() ||
+                allowed_feature_edges.find(edge.at("id").get<int>()) == allowed_feature_edges.end())
+                continue;
+        }
         if (filter.contains("on_face") && !selector_edge_on_face(filter, edge))
             continue;
         if (has_adj) {

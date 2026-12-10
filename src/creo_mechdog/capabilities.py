@@ -21,6 +21,10 @@ REGISTERED_OPERATIONS = (
     "reorder_features",
     "axis_pattern",
     "linear_pattern",
+    "curve_pattern",
+    "curve_array_extrude",
+    "body_pattern",
+    "composite_curve",
     "geometry_transform",
     "set_geometry_transform",
     "sketch",
@@ -35,6 +39,8 @@ REGISTERED_OPERATIONS = (
     "dimension_pattern",
     "mirror",
     "sweep",
+    "helical_sweep",
+    "cosmetic_thread",
     "loft",
     "draft",
     "sheetmetal_wall",
@@ -53,6 +59,10 @@ REGISTERED_OPERATIONS = (
     "sheetmetal_rip",
     "sheetmetal_split_area",
     "assemble_component",
+    "assembly_pattern",
+    "replace_component",
+    "check_interference",
+    "set_material",
     "component_placement",
     "component_constraints",
     "remove_component",
@@ -128,6 +138,15 @@ SURFACE_TRIM_OFFSET_LIMIT = (
 )
 
 UNAVAILABLE_OPERATIONS: dict[str, str] = {
+    "cosmetic_thread": (
+        "FEAT-123 standalone PRO_FEAT_THREAD stays unregenerated in Creo 10 without a GUI "
+        "reference tree sample; use HoleOp(standard=...) for tapped holes or helical_sweep(mode='cut') "
+        "for real 3D threads"
+    ),
+    "curve_pattern": (
+        "FEAT-032 native PRO_GENPAT_CRV_DRIVEN stays unregenerated without a GUI reference tree; "
+        "use curve_array_extrude for arc-length tangent-aligned curve arrays with skip_instances"
+    ),
     "sheetmetal_corner_relief": (
         "DEV-078 independent three-surface corner relief is an offline candidate only; "
         "a real ripped edge and intersecting bends are prerequisites, not verified inputs"

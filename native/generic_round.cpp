@@ -502,7 +502,7 @@ static bool find_degenerate_full_round_pair(const J &refs, double size_mm, doubl
                     min_distance = std::min(min_distance, std::sqrt(dx * dx + dy * dy + dz * dz));
                 }
             }
-            if (!std::isfinite(min_distance))
+            if (!std::isfinite(min_distance) || min_distance <= 1e-6)
                 continue;
             const double miss = std::fabs(min_distance - target);
             if (miss <= tol && miss < best_miss) {
@@ -1069,6 +1069,12 @@ J generic_round(const J &op, bool chamfer) {
     };
     if (!chamfer && reference_mode == "sequential" && multi_ref) {
         const std::string base_label = op.at("label").get<std::string>();
+        const double seq_req_size =
+            op.contains("size") && op["size"].is_number() ? op["size"].get<double>() : 0.0;
+        // BUG-268: detect 2*size full-round pairs before sequential rounds consume edges.
+        DegenerateRoundPair pre_degenerate;
+        const bool pre_degenerate_full_round =
+            find_degenerate_full_round_pair(resolved_refs, seq_req_size, mm_scale, pre_degenerate);
         J seq_ids = J::array();
         J per_ref = J::array();
         J failed_per_ref = J::array();
@@ -1116,29 +1122,24 @@ J generic_round(const J &op, bool chamfer) {
                 J edge_diags = diagnose_round_edges(J::array({resolved_refs[i]}), mm_scale);
                 if (!edge_diags.empty())
                     diag["edge_diagnostics"] = std::move(edge_diags);
-                // BUG-268: name the real geometric conflict before suggesting
-                // another reference_mode. A radius that consumes 2*size between
-                // two selected edges is a full round, not a fillet.
-                const double req_size =
-                    op.contains("size") && op["size"].is_number() ? op["size"].get<double>() : 0.0;
-                DegenerateRoundPair degenerate;
-                const bool degenerate_full_round =
-                    find_degenerate_full_round_pair(resolved_refs, req_size, mm_scale, degenerate);
+                // BUG-268: report pre-loop 2*size full-round conflict before probing.
                 std::string degenerate_guidance;
-                if (degenerate_full_round) {
-                    degenerate_guidance = degenerate_full_round_guidance(req_size, degenerate);
+                if (pre_degenerate_full_round) {
+                    degenerate_guidance =
+                        degenerate_full_round_guidance(seq_req_size, pre_degenerate);
                     diag["failure_class"] = "degenerate_full_round";
                     diag["guidance"] = degenerate_guidance;
-                    diag["degenerate_full_round"] = {{"edge_id_1", degenerate.a},
-                                                     {"edge_id_2", degenerate.b},
-                                                     {"edge_distance_mm", degenerate.distance_mm},
-                                                     {"requested_size_mm", req_size}};
+                    diag["degenerate_full_round"] = {
+                        {"edge_id_1", pre_degenerate.a},
+                        {"edge_id_2", pre_degenerate.b},
+                        {"edge_distance_mm", pre_degenerate.distance_mm},
+                        {"requested_size_mm", seq_req_size}};
                 }
                 std::string base =
                     sf_err.empty() ? "round sequential reference failed regeneration" : sf_err;
                 std::string msg = base + " at sequential reference_index=" + std::to_string(i) +
                                   " of " + std::to_string(resolved_refs.size());
-                if (degenerate_full_round)
+                if (pre_degenerate_full_round)
                     msg += ", failure_class=degenerate_full_round; " + degenerate_guidance;
                 if (skip_failed) {
                     // FEAT-130: record the failure and continue with the next reference
@@ -1158,7 +1159,7 @@ J generic_round(const J &op, bool chamfer) {
                 // included) so the refusal names each edge that fails individually and
                 // proves the remaining ones succeed without them. Sequential features
                 // are per-edge, so per_ref entries already succeeded individually.
-                if (!degenerate_full_round) {
+                if (!pre_degenerate_full_round) {
                     try {
                         J rest = J::array();
                         for (size_t k = i; k < resolved_refs.size(); ++k)

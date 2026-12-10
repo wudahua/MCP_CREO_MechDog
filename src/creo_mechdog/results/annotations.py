@@ -428,7 +428,7 @@ def annotate_cut_volume_check(
         )
         prism_expected = (
             depth_type in ("blind", "symmetric")
-            and depth2_type != "to_next"
+            and depth2_type not in ("to_next", "to_surface")
             and depth is not None
             and depth > 0
         )
@@ -826,8 +826,8 @@ EXTRUDE_DEPTH_FIELDS = (
 )
 
 
-EXTRUDE_DEPTH_TYPES = ("blind", "through_all", "symmetric", "to_next")
-EXTRUDE_DEPTH2_TYPES = ("blind", "to_next")
+EXTRUDE_DEPTH_TYPES = ("blind", "through_all", "symmetric", "to_next", "to_surface")
+EXTRUDE_DEPTH2_TYPES = ("blind", "to_next", "to_surface")
 
 
 EXTRUDE_DEPTH_SOURCES = ("feature_tree", "unknown")

@@ -78,6 +78,7 @@ _EDGE_FILTER_KEYS = frozenset(
         "z_range_mm",
         "on_face",
         "adjacent_surface_ids",
+        "feature",
         "expected_count",
         "expected_count_mode",
         "near_point_mm",
@@ -246,6 +247,17 @@ def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any
                 f"{path}.adjacent_surface_ids must be a list of 1..64 nonnegative surface IDs"
             )
         normalized["adjacent_surface_ids"] = list(sids)
+        has_criterion = True
+
+    if "feature" in value and value["feature"] is not None:
+        feat = value["feature"]
+        if isinstance(feat, bool) or not isinstance(feat, (str, int)):
+            raise ValueError(f"{path}.feature must be a feature label string or integer feature ID")
+        if isinstance(feat, str) and not feat.strip():
+            raise ValueError(f"{path}.feature label cannot be empty")
+        if isinstance(feat, int) and feat < 0:
+            raise ValueError(f"{path}.feature ID must be nonnegative")
+        normalized["feature"] = feat
         has_criterion = True
 
     if "expected_count" in value:

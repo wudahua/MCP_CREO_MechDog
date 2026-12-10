@@ -309,4 +309,5 @@ void generic_transform_update(const J &op);
 extern J transform_selection;
 double normalized_rotation_deg(double value);
 void generic_linear_pattern(const J &op);
+void generic_curve_pattern(const J &op);
 J generic_feature_state(const J &op);

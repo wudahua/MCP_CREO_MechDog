@@ -454,27 +454,46 @@ static ProError inspect_edge(ProEdge edge, ProError status, ProAppData) {
                 std::fabs(arc.at("end_angle").get<double>() - arc.at("start_angle").get<double>());
             item["curve_radius_mm"] = radius_mm;
             item["length_mm"] = radius_mm * sweep_rad;
+        } else {
+            double edge_len = 0.0;
+            if (ProEdgeLengthEval(edge, &edge_len) == PRO_TK_NO_ERROR && std::isfinite(edge_len) &&
+                edge_len >= 0.0)
+                item["length_mm"] = edge_len * inspect_mm_scale;
         }
     }
     // The index contains complete finite polylines only. Keep it separate from
     // edge topology so older checkpoints remain comparable during recovery.
-    if (inspect_mm_scale_known && !item.contains("start") && !item.contains("arc") &&
-        near_curve_edges_sampled < NEAR_CURVE_EDGE_BUDGET) {
-        ++near_curve_edges_sampled;
-        J points = J::array();
-        for (int i = 0; i <= NEAR_CURVE_SEGMENTS; ++i) {
-            ProVector point = {};
-            const double parameter = static_cast<double>(i) / NEAR_CURVE_SEGMENTS;
-            if (ProEdgeXyzdataEval(edge, parameter, point, nullptr, nullptr, nullptr) !=
-                PRO_TK_NO_ERROR)
-                break;
-            if (!std::all_of(std::begin(point), std::end(point),
-                             [](double value) { return std::isfinite(value); }))
-                break;
-            points.push_back(xyz(point));
+    if (inspect_mm_scale_known && !item.contains("start") && !item.contains("arc")) {
+        if (near_curve_edges_sampled < NEAR_CURVE_EDGE_BUDGET) {
+            ++near_curve_edges_sampled;
+            J points = J::array();
+            for (int i = 0; i <= NEAR_CURVE_SEGMENTS; ++i) {
+                ProVector point = {};
+                const double parameter = static_cast<double>(i) / NEAR_CURVE_SEGMENTS;
+                if (ProEdgeXyzdataEval(edge, parameter, point, nullptr, nullptr, nullptr) !=
+                    PRO_TK_NO_ERROR)
+                    break;
+                if (!std::all_of(std::begin(point), std::end(point),
+                                 [](double value) { return std::isfinite(value); }))
+                    break;
+                points.push_back(xyz(point));
+            }
+            if (points.size() == NEAR_CURVE_SEGMENTS + 1) {
+                item["curve_start"] = points.front();
+                item["curve_midpoint"] = points[NEAR_CURVE_SEGMENTS / 2];
+                item["curve_end"] = points.back();
+                edge_near_polylines[std::to_string(id)] = std::move(points);
+            }
+        } else {
+            ProVector p0 = {}, pm = {}, p1 = {};
+            if (ProEdgeXyzdataEval(edge, 0.0, p0, nullptr, nullptr, nullptr) == PRO_TK_NO_ERROR &&
+                ProEdgeXyzdataEval(edge, 0.5, pm, nullptr, nullptr, nullptr) == PRO_TK_NO_ERROR &&
+                ProEdgeXyzdataEval(edge, 1.0, p1, nullptr, nullptr, nullptr) == PRO_TK_NO_ERROR) {
+                item["curve_start"] = xyz(p0);
+                item["curve_midpoint"] = xyz(pm);
+                item["curve_end"] = xyz(p1);
+            }
         }
-        if (points.size() == NEAR_CURVE_SEGMENTS + 1)
-            edge_near_polylines[std::to_string(id)] = std::move(points);
     }
     ProEdge ea = nullptr, eb = nullptr;
     ProSurface sa = nullptr, sb = nullptr;

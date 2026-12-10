@@ -31,7 +31,7 @@ static void execute_operation_body(const J &op) {
         op.value("mode", "add") == "cut";
     const bool material_op = additive_op || cut_op || kind == "round" || kind == "chamfer" ||
                              kind == "draft" || kind == "surface_round" || kind == "axis_pattern" ||
-                             kind == "linear_pattern";
+                             kind == "linear_pattern" || kind == "curve_pattern";
     const bool had_solid = additive_op && model_has_solid();
     material_probe_active = material_op;
     material_probe_before = VolumeProbe{};
@@ -53,6 +53,8 @@ static void execute_operation_body(const J &op) {
         generic_axis_pattern(op);
     else if (kind == "linear_pattern")
         generic_linear_pattern(op);
+    else if (kind == "curve_pattern")
+        generic_curve_pattern(op);
     else if (kind == "geometry_transform")
         generic_transform(op);
     else if (kind == "set_geometry_transform")
@@ -61,6 +63,12 @@ static void execute_operation_body(const J &op) {
         details = extrude_or_revolve(op, kind == "revolve");
     else if (kind == "hole")
         details = generic_hole(op);
+    else if (kind == "cosmetic_thread")
+        details = generic_cosmetic_thread(op);
+    else if (kind == "set_material")
+        details = generic_set_material(op);
+    else if (kind == "check_interference")
+        details = generic_check_interference(op);
     else if (kind == "round" || kind == "chamfer")
         details = generic_round(op, kind == "chamfer");
     else if (kind == "shell")

@@ -147,6 +147,33 @@ def enforce_compact_budget(summary: dict[str, Any], *, budget: int | None = None
     if serialized_size(summary) <= limit:
         return summary
     result = summary.get("result")
+    # DEV-122: if explicitly selected per-component audit blocks push a large
+    # assembly over the compact byte budget, trim their items to the largest
+    # prefix that fits instead of cutting them at the 20-item SAMPLE_LIMIT.
+    if isinstance(result, dict):
+        for block_key in ("component_cylindrical_axes", "component_bounds"):
+            if serialized_size(summary) <= limit:
+                return summary
+            block = result.get(block_key)
+            if not isinstance(block, dict) or not isinstance(block.get("items"), list):
+                continue
+            items = block["items"]
+            total_items = len(items)
+            lo, hi = 0, total_items
+            block["truncated"] = True
+            block["total_count"] = total_items
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                block["items"] = items[:mid]
+                block["returned_count"] = mid
+                if serialized_size(summary) <= limit:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            block["items"] = items[:lo]
+            block["returned_count"] = lo
+        if serialized_size(summary) <= limit:
+            return summary
     operations = result.get("operations") if isinstance(result, dict) else None
     if not isinstance(operations, list) or not operations:
         # Everything list-shaped is already sample-bounded; whatever is left

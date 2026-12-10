@@ -478,7 +478,7 @@ class SheetmetalFlangeOp(StrictModel):
             "free edge uses height=6.35)."
         )
     )
-    angle: Annotated[float, Field(ge=0, lt=180)] = 90
+    angle: Annotated[float, Field(ge=0, le=180)] = 90
     radius: Positive = 1
     flip: bool = Field(
         default=False,

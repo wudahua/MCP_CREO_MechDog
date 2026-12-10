@@ -1472,7 +1472,7 @@ class CurveFromPointsOp(StrictModel):
 
     op: Literal["curve_from_points"]
     label: Label
-    points: Annotated[list[Point3], Field(min_length=2, max_length=512)]
+    points: Annotated[list[Point3], Field(min_length=2, max_length=2048)]
     closed: bool = False
 
 

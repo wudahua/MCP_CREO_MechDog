@@ -91,7 +91,7 @@ class AdvancedValidation(unittest.TestCase):
                 "label": "flange",
                 "edge": {"kind": "edge", "id": 1},
                 "height": 10,
-                "angle": 180,
+                "angle": 181,
             }
         )
 

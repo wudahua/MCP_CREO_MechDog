@@ -2,6 +2,17 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.63.0（2026-12-10，打包时点）
+
+交付 23 份跨软件建模规格书能力缺口补齐（Wave 1–3：草图型值点样条/多边形/旋转椭圆、拉伸双向 `to_surface`、`helical_sweep` 螺旋扫描、2D 线性阵列与 `curve_array_extrude`、`body_pattern`、放样防扭曲与 `edge_filter.feature`、3D `composite_curve`、180° 钣金折弯、`assembly_pattern`/`replace_component`/`check_interference`/`set_material` 与 `angle`/`tangent`/`perpendicular` 约束）及 2026-12-10 反馈批次（`full_round` 边对/面组全圆圆角、退化全圆诊断、包络弦高容差、`circle_policy="largest_arc"`、输入精度容差、`discard_new`、`summary` 与装配包围盒分页、引用文档补齐）。[版本说明](../release-notes/RELEASE_NOTES_0.63.0.md) · [发布记录](../validation/RELEASE-0.63.0.md)
+
+- `MCP_CREO_MechDog-0.63.0-source.zip`
+- `MCP_CREO_MechDog-0.63.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.63.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.63.0-seed-library.zip.sha256`
+
+种子包 SHA256 为 `b6837b26a0873b4a7df369ba3d2fff56446730568132a385a11a30bdb33d73a5`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.63.0)
+
 ## v0.62.2（2026-12-09，打包时点）
 
 增强圆角/倒角的边选择与失败诊断：`edge_filter` 新增命中数模式（`exact`/`at_least`/`closest`，配 `near_point_mm`）与命中数不符时逐边长度/端点摘要，`round`/`chamfer` 新增 `on_reference_failure="skip_failed"` 逐边降级与 sequential 失败逐 reference 探测，`reference_mode` 接受 `batch` 别名，`inspection_summary` 新增 `round_chamfer_inventory`，`creo_inspect_model(edges)` 补边长与圆弧半径，references 能力页分页预算放宽。[版本说明](../release-notes/RELEASE_NOTES_0.62.2.md) · [发布记录](../validation/RELEASE-0.62.2.md)

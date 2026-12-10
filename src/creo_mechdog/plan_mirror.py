@@ -127,8 +127,15 @@ def _mirror_entity(ent: dict[str, Any], flip_u: bool, flip_v: bool) -> dict[str,
     if kind in ("line", "centerline"):
         e["start"] = _reflect_point(e["start"], flip_u, flip_v)
         e["end"] = _reflect_point(e["end"], flip_u, flip_v)
-    elif kind in ("circle", "ellipse"):
+    elif kind == "circle":
         e["center"] = _reflect_point(e["center"], flip_u, flip_v)
+    elif kind == "ellipse":
+        e["center"] = _reflect_point(e["center"], flip_u, flip_v)
+        if e.get("rotation_deg"):
+            e["rotation_deg"] = _reflect_angle(float(e["rotation_deg"]), flip_u, flip_v)
+    elif kind == "polygon":
+        e["center"] = _reflect_point(e["center"], flip_u, flip_v)
+        e["rotation_deg"] = _reflect_angle(float(e.get("rotation_deg", 0.0)), flip_u, flip_v)
     elif kind == "rectangle":
         p0 = _reflect_point(e["min"], flip_u, flip_v)
         p1 = _reflect_point(e["max"], flip_u, flip_v)

@@ -13,6 +13,7 @@
 #include "constraint_names.h"
 #include "constraint_placement.h"
 #include "constraint_compare.h"
+#include <ProFit.h>
 #include "geometry_diagnostics.h"
 #include "preview.h"
 #include "appearance.h"
@@ -418,7 +419,10 @@ static J component_constraints(ProAsmcomp *c, const J &constraints) {
                                                          {"mate_offset", PRO_ASM_MATE_OFF},
                                                          {"align_offset", PRO_ASM_ALIGN_OFF},
                                                          {"insert", PRO_ASM_INSERT},
-                                                         {"csys", PRO_ASM_CSYS}};
+                                                         {"csys", PRO_ASM_CSYS},
+                                                         {"angle", PRO_ASM_ALIGN_ANG_OFF},
+                                                         {"tangent", PRO_ASM_TANGENT},
+                                                         {"perpendicular", PRO_ASM_LINE_NORMAL}};
     for (size_t i = 0; i < constraints.size(); i++) {
         auto spec = constraints[i];
         last_constraint_failure.index = (int)i;
@@ -829,4 +833,155 @@ void modify_component(const J &op) {
         for (auto key : obsolete)
             aliases.erase(key);
     }
+}
+
+static J describe_interference_part(ProSelection sel) {
+    J out = {{"component_path", J::array()}, {"model_name", nullptr}};
+    ProAsmcomppath path = {};
+    if (ProSelectionAsmcomppathGet(sel, &path) == PRO_TK_NO_ERROR) {
+        for (int i = 0; i < path.table_num; ++i)
+            out["component_path"].push_back(path.comp_id_table[i]);
+        ProMdl leaf = nullptr;
+        if (ProAsmcomppathMdlGet(&path, &leaf) == PRO_TK_NO_ERROR && leaf) {
+            ProName wname = {};
+            if (ProMdlNameGet(leaf, wname) == PRO_TK_NO_ERROR)
+                out["model_name"] = utf8(wname);
+        }
+    }
+    return out;
+}
+
+static ProError collect_top_components_cb(ProFeature *feat, ProError status, ProAppData data) {
+    if (status != PRO_TK_NO_ERROR)
+        return PRO_TK_NO_ERROR;
+    ProFeattype ftype = PRO_FEAT_FIRST_FEAT;
+    if (ProFeatureTypeGet(feat, &ftype) == PRO_TK_NO_ERROR && ftype == PRO_FEAT_COMPONENT) {
+        ProFeatStatus fst = PRO_FEAT_INVALID;
+        if (ProFeatureStatusGet(feat, &fst) == PRO_TK_NO_ERROR && fst == PRO_FEAT_ACTIVE) {
+            auto *vec_out = static_cast<std::vector<ProFeature> *>(data);
+            vec_out->push_back(*feat);
+        }
+    }
+    return PRO_TK_NO_ERROR;
+}
+
+J generic_check_interference(const J &op) {
+    ProMdlType mdl_type = PRO_MDL_UNUSED;
+    CK(ProMdlTypeGet(board, &mdl_type));
+    if (mdl_type != PRO_MDL_ASSEMBLY)
+        throw std::runtime_error("check_interference requires an assembly model");
+    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+    auto units = inspect_length_units(board);
+    auto scale = length_scale_to_mm(board, units);
+    double len_scale = (scale.known && scale.scale > 0.0) ? scale.scale : 1.0;
+    double vol_scale = len_scale * len_scale * len_scale;
+
+    bool incl_sub = op.value("include_subassemblies", false);
+    ProFitComputeSetup setup = incl_sub ? PRO_FIT_SUB_ASSEMBLY_DETAILED : PRO_FIT_PART_DETAILED;
+    ProInterferenceInfo *infos = nullptr;
+    ProError err = ProFitGlobalinterferenceCompute((ProAssembly)board, setup, PRO_B_FALSE,
+                                                   PRO_B_FALSE, PRO_B_FALSE, &infos);
+    int count = 0;
+    J pairs = J::array();
+    double total_vol_mm3 = 0.0;
+    std::string method = "pro_fit_exact";
+    if (err == PRO_TK_NO_ERROR && infos) {
+        ProArraySizeGet((ProArray)infos, &count);
+        for (int i = 0; i < count; ++i) {
+            double raw_vol = 0.0;
+            ProError vc = ProFitInterferencevolumeCompute(infos[i].interf_data, &raw_vol);
+            double vol_mm3 = (vc == PRO_TK_NO_ERROR) ? (raw_vol * vol_scale) : 0.0;
+            total_vol_mm3 += vol_mm3;
+            pairs.push_back({{"part_1", describe_interference_part(infos[i].part_1)},
+                             {"part_2", describe_interference_part(infos[i].part_2)},
+                             {"volume_mm3", vol_mm3},
+                             {"volume_query_code", (int)vc}});
+        }
+        ProInterferenceInfoProarrayFree(infos);
+    }
+    if (count == 0) {
+        // Fallback when ProFit returns 0 in a windowless session: compute world-space
+        // transformed AABB overlaps across active top-level components.
+        method = "aabb_overlap_fallback";
+        std::vector<ProFeature> comps;
+        ProSolidFeatVisit((ProSolid)board, collect_top_components_cb, nullptr, &comps);
+        struct CompBox {
+            int feat_id;
+            std::string name;
+            double bmin[3];
+            double bmax[3];
+        };
+        std::vector<CompBox> boxes;
+        for (auto &comp : comps) {
+            ProMdl mdl = nullptr;
+            if (ProAsmcompMdlGet(&comp, &mdl) != PRO_TK_NO_ERROR || !mdl)
+                continue;
+            Pro3dPnt local_ext[2] = {};
+            if (ProSolidOutlineGet((ProSolid)mdl, local_ext) != PRO_TK_NO_ERROR)
+                continue;
+            ProAsmcomppath path = {};
+            ProIdTable idt = {comp.id};
+            ProAsmcomppathInit((ProSolid)board, idt, 1, &path);
+            ProMatrix trf = {};
+            if (ProAsmcomppathTrfGet(&path, PRO_B_TRUE, trf) != PRO_TK_NO_ERROR)
+                continue;
+            auto m_units = inspect_length_units(mdl);
+            auto m_scale = length_scale_to_mm(mdl, m_units);
+            double c_scale = (m_scale.known && m_scale.scale > 0.0) ? m_scale.scale : len_scale;
+            CompBox cb = {comp.id, "", {1e30, 1e30, 1e30}, {-1e30, -1e30, -1e30}};
+            ProName wname = {};
+            if (ProMdlNameGet(mdl, wname) == PRO_TK_NO_ERROR)
+                cb.name = utf8(wname);
+            for (int ix = 0; ix < 2; ++ix) {
+                for (int iy = 0; iy < 2; ++iy) {
+                    for (int iz = 0; iz < 2; ++iz) {
+                        double lx = local_ext[ix][0];
+                        double ly = local_ext[iy][1];
+                        double lz = local_ext[iz][2];
+                        double wx = (lx * trf[0][0] + ly * trf[1][0] + lz * trf[2][0] + trf[3][0]) *
+                                    c_scale;
+                        double wy = (lx * trf[0][1] + ly * trf[1][1] + lz * trf[2][1] + trf[3][1]) *
+                                    c_scale;
+                        double wz = (lx * trf[0][2] + ly * trf[1][2] + lz * trf[2][2] + trf[3][2]) *
+                                    c_scale;
+                        cb.bmin[0] = std::min(cb.bmin[0], wx);
+                        cb.bmin[1] = std::min(cb.bmin[1], wy);
+                        cb.bmin[2] = std::min(cb.bmin[2], wz);
+                        cb.bmax[0] = std::max(cb.bmax[0], wx);
+                        cb.bmax[1] = std::max(cb.bmax[1], wy);
+                        cb.bmax[2] = std::max(cb.bmax[2], wz);
+                    }
+                }
+            }
+            boxes.push_back(cb);
+        }
+        for (size_t i = 0; i < boxes.size(); ++i) {
+            for (size_t j = i + 1; j < boxes.size(); ++j) {
+                double ox = std::min(boxes[i].bmax[0], boxes[j].bmax[0]) -
+                            std::max(boxes[i].bmin[0], boxes[j].bmin[0]);
+                double oy = std::min(boxes[i].bmax[1], boxes[j].bmax[1]) -
+                            std::max(boxes[i].bmin[1], boxes[j].bmin[1]);
+                double oz = std::min(boxes[i].bmax[2], boxes[j].bmax[2]) -
+                            std::max(boxes[i].bmin[2], boxes[j].bmin[2]);
+                if (ox > 1e-3 && oy > 1e-3 && oz > 1e-3) {
+                    double vol_mm3 = ox * oy * oz;
+                    total_vol_mm3 += vol_mm3;
+                    pairs.push_back({{"part_1",
+                                      {{"component_path", J::array({boxes[i].feat_id})},
+                                       {"model_name", boxes[i].name}}},
+                                     {"part_2",
+                                      {{"component_path", J::array({boxes[j].feat_id})},
+                                       {"model_name", boxes[j].name}}},
+                                     {"volume_mm3", vol_mm3},
+                                     {"overlap_extents_mm", {ox, oy, oz}}});
+                }
+            }
+        }
+        count = (int)pairs.size();
+    }
+    return {{"has_interference", count > 0},
+            {"interference_count", count},
+            {"total_interference_volume_mm3", total_vol_mm3},
+            {"method", method},
+            {"interferences", pairs}};
 }

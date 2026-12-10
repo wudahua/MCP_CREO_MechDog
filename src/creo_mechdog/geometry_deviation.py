@@ -115,7 +115,7 @@ def entity_input_lengths(entities: Any) -> list[float]:
             add(getattr(entity, "x_radius", None))
             add(getattr(entity, "y_radius", None))
         elif kind == "b_spline":
-            add(getattr(entity, "control_points", None))
+            add(getattr(entity, "through_points", None) or getattr(entity, "control_points", None))
         elif kind == "rounded_rectangle":
             add(getattr(entity, "min", None))
             add(getattr(entity, "max", None))
@@ -123,6 +123,9 @@ def entity_input_lengths(entities: Any) -> list[float]:
         elif kind == "slot":
             add(getattr(entity, "start", None))
             add(getattr(entity, "end", None))
+            add(getattr(entity, "radius", None))
+        elif kind == "polygon":
+            add(getattr(entity, "center", None))
             add(getattr(entity, "radius", None))
     return values
 

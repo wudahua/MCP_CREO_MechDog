@@ -174,6 +174,9 @@ void finalize_operation_results(const J &request, bool succeeded, bool rolled_ba
                                 bool cleanup_confirmed);
 int generated_identity_index();
 J generic_hole(const J &op);
+J generic_cosmetic_thread(const J &op);
+J generic_set_material(const J &op);
+J generic_check_interference(const J &op);
 void generic_pattern(const J &op);
 void generic_progress(int index, int total, const J &op, const char *state);
 J generic_redefine_solidify_body(const J &op);
