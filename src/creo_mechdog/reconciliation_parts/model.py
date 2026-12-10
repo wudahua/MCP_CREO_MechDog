@@ -19,6 +19,7 @@ ACTIONS = (
     "accept_saved",
     "accept_live",
     "abandon_new",
+    "discard_new",
     "ack_no_mutation",
     "ack_failure",
     "confirm_panel_closed",

@@ -227,15 +227,15 @@ def _read_job(
     cursor: str | None = None,
     sections: list[str] | None = None,
 ) -> dict:
-    if detail not in ("compact", "poll", "full"):
-        raise ValueError("detail must be compact, poll or full")
+    if detail not in ("compact", "poll", "summary", "full"):
+        raise ValueError("detail must be compact, poll, summary or full")
     if sections is not None:
-        if detail == "full":
+        if detail not in ("compact", "poll"):
             raise ValueError("sections require detail=compact or detail=poll")
         # FEAT-023: reject unknown block names before reading the job directory,
         # so a rejected selection never touches the job (read-only query).
         sections = resolve_sections(sections)
-    if detail in ("compact", "poll") and (section is not None or cursor is not None):
+    if detail != "full" and (section is not None or cursor is not None):
         raise ValueError(
             'section/cursor require detail=full (pass detail="full" alongside section/cursor, '
             'or use sections=[...] with detail="compact" or detail="poll")'
@@ -412,6 +412,8 @@ def _read_job(
         return manifest
     if detail == "poll":
         return runtime.module.poll_job(manifest, sections)
+    if detail == "summary":
+        return runtime.module.summary_job(manifest)
     # FEAT-008/BUG-088: detail=full keeps the whole manifest view when it fits
     # the response budget and pages the rest through the shared query cursor,
     # so a large plan echo is never returned unbounded.

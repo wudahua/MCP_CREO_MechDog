@@ -99,6 +99,10 @@ RESULT_KEYS = (
     "verify_stages",
     "failed_transform",
     "snapshot_write_back",
+    # DEV-122: selectable audit blocks (populated from the full-inspection sidecar
+    # when named); kept in the key order so a legacy inline result also shows them.
+    "component_bounds",
+    "component_cylindrical_axes",
 )
 
 #: Outcome/evidence fields that ``sections`` never removes (failure reason,
@@ -183,6 +187,10 @@ RESULT_SECTIONS = (
     "session_erase",
     "loaded",
     "session_fingerprint",
+    # DEV-122: per-component audit blocks read from the verified full-inspection
+    # sidecar when explicitly selected (compact/poll only).
+    "component_bounds",
+    "component_cylindrical_axes",
 )
 
 #: Per-operation keys of a compact result, in projection order.

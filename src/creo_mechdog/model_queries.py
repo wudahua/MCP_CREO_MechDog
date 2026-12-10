@@ -616,8 +616,9 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
             if key in component_bounds
         }
         summary["component_bounds"]["items_hint"] = (
-            "detail='full' (or section='component_bounds') returns one bounding_box_mm "
-            "per component occurrence"
+            "detail='full' (or section='component_bounds' there), or "
+            "creo_get_job(detail='compact'|'poll', sections=['component_bounds']), returns one "
+            "bounding_box_mm per component occurrence"
         )
     # FEAT-120 range 2: world-space cylinder axes in the full inspection; the
     # summary keeps only counts so a 46-instance assembly stays inside budget.
@@ -629,8 +630,9 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
             if key in component_axes
         }
         summary["component_cylindrical_axes"]["items_hint"] = (
-            "detail='full' (or section='component_cylindrical_axes') returns surface_id, "
-            "radius_mm, axis_world, origin_mm and span_mm per cylinder face"
+            "detail='full' (or section='component_cylindrical_axes' there), or "
+            "creo_get_job(detail='compact'|'poll', sections=['component_cylindrical_axes']), "
+            "returns surface_id, radius_mm, axis_world, origin_mm and span_mm per cylinder face"
         )
     # FEAT-131: per-feature round/chamfer sizes plus by-size aggregates for the
     # "R45.72x4" style build-sheet comparison. Evidence only; never a verdict.

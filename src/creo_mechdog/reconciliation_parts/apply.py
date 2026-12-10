@@ -117,9 +117,10 @@ def apply(
         raise ValueError(
             "idempotency_key must contain 8–80 letters, digits, underscores or hyphens"
         )
+    requested_action = action
     arguments = {
         "model_id": model_id,
-        "action": action,
+        "action": requested_action,
         "expected_revision": expected_revision,
         "expected_pending_job_id": expected_pending_job_id,
         "evidence_token": evidence_token,
@@ -191,6 +192,11 @@ def apply(
             record = _validate_evidence(
                 model_id, evidence_token, expected_revision, expected_pending_job_id, action
             )
+            if action == "discard_new":
+                # FEAT-134: the native erase path is exactly abandon_new; keep the
+                # requested alias in the journal/manifest for traceability while
+                # the executor receives the established action.
+                action = "abandon_new"
             if action in ("restore_baseline", "accept_live"):
                 _facade._check_recovery_session(model_id, action)
             model = record["snapshot"]["model"]
@@ -256,6 +262,8 @@ def apply(
                 "revision": model["revision"],
                 "message": "Recovery accepted; poll this job_id; original plan will not be replayed",
             }
+            if requested_action != action:
+                manifest["requested_action"] = requested_action
             if action in ("ack_no_mutation", "ack_failure"):
                 # Metadata transaction only: no worker, no Toolkit, no file
                 # write. The journal commit is durable before the registry is

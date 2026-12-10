@@ -23,10 +23,110 @@ state instead of fabricating numbers.
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 from typing import Any
 
 #: coordinates keeps the current source rejection threshold (verify_coordinate_plan).
 COORDINATES_DEFAULT_TOLERANCE_MM = 1e-5
+#: FEAT-133: when geometry_tolerance_mm is omitted, coordinates mode derives the
+#: default from the printed precision of the supplied lengths instead of always
+#: demanding 1e-5 mm. A value rounded to three decimals carries up to 0.0005 mm
+#: of input uncertainty, so that becomes the acceptance floor; the count is
+#: clamped to [3, 6] decimals (never looser than 5e-4, never tighter than 1e-5).
+INPUT_PRECISION_MIN_DECIMALS = 3
+INPUT_PRECISION_MAX_DECIMALS = 6
+INPUT_PRECISION_TOLERANCE_SOURCE = "input_precision"
+
+
+def _decimal_places(value: float) -> int:
+    """Printed decimal places of a finite float (Decimal(repr) keeps short forms)."""
+    try:
+        exponent = Decimal(repr(float(value))).as_tuple().exponent
+    except (ArithmeticError, ValueError):
+        return INPUT_PRECISION_MIN_DECIMALS
+    return -exponent if isinstance(exponent, int) else INPUT_PRECISION_MIN_DECIMALS
+
+
+def input_precision_tolerance_mm(lengths: list[float]) -> float:
+    """FEAT-133: tolerance implied by the least precise supplied length.
+
+    Only called when the caller omitted geometry_tolerance_mm. ``repr`` keeps
+    the shortest round-trip form a text export produced (``17.531`` stays three
+    decimals), so the derived threshold absorbs input rounding without accepting
+    a real shape change.
+    """
+    decimals = [
+        min(max(_decimal_places(value), INPUT_PRECISION_MIN_DECIMALS), INPUT_PRECISION_MAX_DECIMALS)
+        for value in lengths
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    ]
+    if not decimals:
+        return COORDINATES_DEFAULT_TOLERANCE_MM
+    return max(COORDINATES_DEFAULT_TOLERANCE_MM, 0.5 * 10.0 ** -min(decimals))
+
+
+def entity_input_lengths(entities: Any) -> list[float]:
+    """Length-bearing inputs of a sketch entity, including input-only arc forms.
+
+    Arc ``three_points`` / ``start`` / ``end`` are kept on the pydantic model
+    after normalization (they are only excluded from the dump), so the original
+    printed precision survives even though the submitted circle is full double
+    precision. Angles are deliberately excluded: an integer degree does not
+    imply millimetre rounding.
+    """
+    values: list[float] = []
+
+    def add(items: Any) -> None:
+        if items is None:
+            return
+        if isinstance(items, (int, float)) and not isinstance(items, bool):
+            values.append(float(items))
+            return
+        for item in items:
+            if isinstance(item, (list, tuple)):
+                values.extend(float(value) for value in item)
+            elif isinstance(item, (int, float)) and not isinstance(item, bool):
+                values.append(float(item))
+
+    for entity in entities or []:
+        kind = getattr(entity, "type", None)
+        if kind in ("line", "centerline"):
+            add(getattr(entity, "start", None))
+            add(getattr(entity, "end", None))
+        elif kind == "circle":
+            add(getattr(entity, "center", None))
+            add(getattr(entity, "radius", None))
+        elif kind == "arc":
+            three_points = getattr(entity, "three_points", None)
+            if three_points:
+                add(three_points)
+            else:
+                add(getattr(entity, "start", None))
+                add(getattr(entity, "end", None))
+                add(getattr(entity, "center", None))
+                add(getattr(entity, "radius", None))
+        elif kind in ("polyline", "spline"):
+            add(getattr(entity, "points", None))
+        elif kind == "rectangle":
+            add(getattr(entity, "min", None))
+            add(getattr(entity, "max", None))
+        elif kind == "ellipse":
+            add(getattr(entity, "center", None))
+            add(getattr(entity, "x_radius", None))
+            add(getattr(entity, "y_radius", None))
+        elif kind == "b_spline":
+            add(getattr(entity, "control_points", None))
+        elif kind == "rounded_rectangle":
+            add(getattr(entity, "min", None))
+            add(getattr(entity, "max", None))
+            add(getattr(entity, "corner_radius", None))
+        elif kind == "slot":
+            add(getattr(entity, "start", None))
+            add(getattr(entity, "end", None))
+            add(getattr(entity, "radius", None))
+    return values
+
+
 #: autodim stays creatable and warns above this deviation.
 AUTODIM_WARNING_THRESHOLD_MM = 1e-3
 #: BUG-108/R13: a *provable* rigid-body translation up to this magnitude is
@@ -43,7 +143,12 @@ _STAGES = ("section_regenerate", "complete_feature")
 #: submitted profile already is from what the caller wrote.
 PYTHON_STAGES = ("parse", "python_profile_check")
 _ALL_STAGES = PYTHON_STAGES + _STAGES
-_TOLERANCE_SOURCES = ("default_coordinates", "default_autodim", "request")
+_TOLERANCE_SOURCES = (
+    "default_coordinates",
+    "default_autodim",
+    "request",
+    INPUT_PRECISION_TOLERANCE_SOURCE,
+)
 _SAMPLE_ENTRY_FIELDS = ("entity", "kind", "measurement", "deviation_mm", "reason")
 
 

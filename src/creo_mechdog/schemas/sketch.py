@@ -12,7 +12,11 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from creo_mechdog.geometry_deviation import validate_tolerance_mm
+from creo_mechdog.geometry_deviation import (
+    entity_input_lengths,
+    input_precision_tolerance_mm,
+    validate_tolerance_mm,
+)
 from creo_mechdog.schema_base import Label, Point2, Positive, StrictModel
 from creo_mechdog.schemas.entities import BSpline, Entity, SketchConstraint, SketchDimension
 
@@ -203,8 +207,17 @@ class SketchOp(_SketchWeldInput):
         # pydantic lax mode would coerce bool to float; the contract rejects it.
         return validate_tolerance_mm(value)
 
+    # FEAT-133: derived when geometry_tolerance_mm is omitted and native auto
+    # selects coordinates. It travels to the executor so the tolerance source
+    # stays "input_precision" instead of masquerading as an explicit request.
+    input_precision_tolerance_mm: Annotated[float, Field(gt=0)] | None = None
+
     @model_validator(mode="after")
     def entities_unique(self):
+        if self.geometry_tolerance_mm is None and self.input_precision_tolerance_mm is None:
+            self.input_precision_tolerance_mm = input_precision_tolerance_mm(
+                entity_input_lengths(self.entities)
+            )
         if self.dimensioning == "coordinates":
             if self.dimensions or self.constraints:
                 raise ValueError(
@@ -378,8 +391,15 @@ class SketchGeometryOp(_SketchWeldInput):
     def _tolerance_is_finite_positive(cls, value):
         return validate_tolerance_mm(value)
 
+    # Same FEAT-133 derived default as SketchOp.
+    input_precision_tolerance_mm: Annotated[float, Field(gt=0)] | None = None
+
     @model_validator(mode="after")
     def supported_entities(self):
+        if self.geometry_tolerance_mm is None and self.input_precision_tolerance_mm is None:
+            self.input_precision_tolerance_mm = input_precision_tolerance_mm(
+                entity_input_lengths(self.entities)
+            )
         if any(
             e.type
             not in {

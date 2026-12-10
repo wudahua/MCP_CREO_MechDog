@@ -148,6 +148,22 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
             native["inspection_summary"] = dict(authoritative)
         if "inspection_ref" in result:
             native["inspection_ref"] = result["inspection_ref"]
+        # DEV-122/BUG-263: the per-component audit lives only in the full
+        # inspection sidecar. A caller that explicitly selects it pays for those
+        # blocks inside the compact budget instead of fetching the whole full result.
+        selected_blocks = set(sections or ())
+        component_blocks = selected_blocks & {"component_bounds", "component_cylindrical_axes"}
+        if component_blocks:
+            from creo_mechdog import inspection_refs
+
+            try:
+                full = inspection_refs.full_inspection(result)
+            except inspection_refs.InspectionRefInvalid:
+                full = None
+            if isinstance(full, dict):
+                for block in component_blocks:
+                    if isinstance(full.get(block), dict):
+                        native[block] = full[block]
         if "aliases_ref" in result:
             # Split job results carry a controlled aliases reference (BUG-077).
             native["aliases_ref"] = result["aliases_ref"]
@@ -198,6 +214,110 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
             bounded_summary(compact_operation(op)) for op in projected_result["operations"]
         ]
     return enforce_compact_budget(summary)
+
+
+#: DEV-122: minimal polling view. Only outcome identity, revision, the measured
+#: scalars (volume/area/envelope), topology counts and save/reload evidence plus
+#: failure/recovery coordinates survive; it never carries operations or aliases.
+SUMMARY_RESULT_KEYS = (
+    "success",
+    "part_file",
+    "sha256",
+    "saved_file_reloaded_and_verified",
+    "volume_mm3",
+    "expected_volume_mm3",
+    "total_surface_area_mm2",
+    "bounding_box_mm",
+    "counts",
+    "body_counts",
+    "envelope_consistency",
+    "code",
+    "toolkit_code",
+    "message",
+    "rollback_succeeded",
+    "rollback_status",
+    "rollback_message",
+    "native_outcome",
+    "model_unchanged",
+)
+
+
+def summary_job(manifest: dict) -> dict:
+    """DEV-122: the `detail="summary"` polling view.
+
+    Field-level fixed shape: identity/status/revision, the measurement scalars,
+    topology counts, save/reload and rollback evidence, and the failure
+    coordinates. It is derived from the already authoritatively summarized
+    inspection (``inspection_summary`` or a legacy inline ``inspection``), so a
+    split result never needs a sidecar read just to answer "how big is it".
+    """
+    from creo_mechdog.operation_results import bounded_summary
+
+    manifest = dict(manifest)
+    keys = (
+        "job_id",
+        "kind",
+        "model_id",
+        "status",
+        "stage",
+        "revision",
+        "readonly",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "message",
+        "reason",
+        "failure_phase",
+        "failed_operation_index",
+        "failed_stage",
+        "native_result_path",
+        "round_failure_summary",
+        "recovery_required",
+        "recovery",
+        "recovery_pending_released",
+        "budgets",
+    )
+    summary = {key: manifest[key] for key in keys if key in manifest}
+    summary["detail"] = "summary"
+    result = manifest.get("result")
+    if isinstance(result, dict):
+        from creo_mechdog.model_queries import (
+            assembly_counts_projection,
+            inspection_summary,
+            normalize_summary,
+        )
+
+        stored = result.get("inspection_summary")
+        stored_summary = normalize_summary(stored) if isinstance(stored, dict) and stored else None
+        inline = result.get("inspection")
+        inline_summary = (
+            assembly_counts_projection(inspection_summary(inline))
+            if isinstance(inline, dict) and inline
+            else None
+        )
+        source = stored_summary or inline_summary
+        if stored_summary is None and inline_summary is None:
+            source = assembly_counts_projection(inspection_summary({}))
+        projected = {key: result[key] for key in SUMMARY_RESULT_KEYS if key in result}
+        if isinstance(source, dict):
+            for key in (
+                "volume_mm3",
+                "total_surface_area_mm2",
+                "bounding_box_mm",
+                "counts",
+                "body_counts",
+                "envelope_consistency",
+                "saved_file_reloaded_and_verified",
+            ):
+                if key in source and key not in projected:
+                    projected[key] = source[key]
+            if "saved_file_reloaded_and_verified" not in projected and "success" in result:
+                projected["saved_file_reloaded_and_verified"] = result.get("success")
+        summary["result"] = bounded_summary(projected)
+    summary["full_detail_hint"] = (
+        'Use detail="compact" for operation outcomes or detail="full" for the complete result.'
+    )
+    return bounded_summary(summary)
 
 
 def poll_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | None = None) -> dict:

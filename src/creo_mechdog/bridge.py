@@ -219,7 +219,7 @@ _DOMAIN_FUNCTIONS: dict[ModuleType, tuple[str, ...]] = {
         "_read_job",
         "list_jobs",
     ),
-    _job_compact: ("compact_job", "poll_job"),
+    _job_compact: ("compact_job", "poll_job", "summary_job"),
     _process_launch: (
         "_process_in_job",
         "spawn_detached_runner",

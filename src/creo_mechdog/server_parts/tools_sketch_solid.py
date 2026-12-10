@@ -37,9 +37,11 @@ async def creo_create_sketch(
         Field(
             description=(
                 "Optional post-solve acceptance threshold in mm. Auto with coordinates enforces "
-                "an absolute cap (enforced=true), including translation. The default is 1e-5 mm. "
-                "Mode autodim enforces a supplied tolerance. Explicit coordinates retains its "
-                "documented rigid-translation allowance."
+                "an absolute cap (enforced=true), including translation. When omitted, the "
+                "coordinates default follows the printed precision of the supplied lengths "
+                "(three decimals -> 0.0005 mm, never below 1e-5 mm) and is reported as "
+                "tolerance_source='input_precision'. Mode autodim enforces a supplied tolerance. "
+                "Explicit coordinates retains its documented rigid-translation allowance."
             )
         ),
     ] = None,
@@ -122,7 +124,8 @@ async def creo_create_sketch(
     geometry_deviation reports the post-solve fidelity at both verification points
     (SectionRegenerate and CompleteFeature): unavailable values are null with a reason,
     never zero. Auto coordinates rejects missing measurements and absolute deviation above
-    1e-5 mm, including translation. A positive geometry_tolerance_mm sets that limit.
+    the input-precision default (three printed decimals -> 0.0005 mm, 1e-5 mm floor),
+    including translation; a positive geometry_tolerance_mm sets that limit explicitly.
     Explicit coordinates retains its rigid-translation allowance. Autodim warns above
     1e-3 mm by default and enforces an explicitly supplied tolerance.
     sketch_shifted states the post-solve movement at the top level (detected, rigid,
@@ -394,6 +397,21 @@ async def creo_round(
             )
         ),
     ],
+    surface_type: Annotated[
+        Literal["circular", "full_round"],
+        Field(
+            default="circular",
+            description=(
+                "BUG-267: 'circular' (default) is the constant-radius round. 'full_round' "
+                "writes PRO_ROUND_TYPE_FULL, where the radius is implicit; pass radius as a "
+                "nominal echo and use exactly one reference set: "
+                "[{'edges':[edge1,edge2]}] for an edge-pair full round, or "
+                "[{'surfaces':[support1,support2,replace_surface]}] for a "
+                "surface-surface-surface full round. Use it when two R add up to the full "
+                "local width (e.g. plate end 2.54 thick with R1.27 + R1.27)."
+            ),
+        ),
+    ] = "circular",
     expected_round_kind: Annotated[
         Literal["convex", "concave"] | None,
         Field(
@@ -452,6 +470,11 @@ async def creo_round(
     query codes; unestablished values are null, a zero delta is reported as 0)
     and reference_application with requested_set_count beside the tree-proven
     applied_set_count (null when the tree cannot prove it).
+    surface_type='full_round' (BUG-267) is the exit when the radius consumes the
+    full local width and ordinary sets fail with an interaction conflict or a
+    sequential reference failure: pass one edge pair or one
+    support/support/replace surface triplet; the receipt reports
+    surface_type='full_round' and round_kind='full' and carries no radius element.
     """
     op: dict[str, Any] = {
         "op": "round",
@@ -459,6 +482,8 @@ async def creo_round(
         "size": radius,
         "references": references,
     }
+    if surface_type == "full_round":
+        op["surface_type"] = "full_round"
     if expected_round_kind is not None:
         op["expected_round_kind"] = expected_round_kind
     if expected_material_delta_sign is not None:

@@ -433,6 +433,101 @@ J diagnose_round_edges(const J &refs, double mm_scale) {
     return diagnostics;
 }
 
+// BUG-268: a constant-radius round whose requested size consumes the whole
+// local width (two selected edges about 2*size apart) is geometrically a full
+// round, not a fillet. Detect that pair so the failure names the real cause
+// instead of bouncing between reference_mode suggestions.
+struct DegenerateRoundPair {
+    int a = -1;
+    int b = -1;
+    double distance_mm = 0.0;
+};
+
+static bool edge_ref_id(const J &ref, int &id) {
+    if (!ref.is_object() || !ref.contains("edge"))
+        return false;
+    const J &edge = ref.at("edge");
+    if (!edge.is_object() || !edge.contains("id") || !edge["id"].is_number_integer())
+        return false;
+    id = edge["id"].get<int>();
+    return id >= 0;
+}
+
+static bool sample_edge_points(int edge_id, double mm_scale,
+                               std::vector<std::array<double, 3>> &out) {
+    ProEdge edge = nullptr;
+    if (ProEdgeInit((ProSolid)board, edge_id, &edge) != PRO_TK_NO_ERROR || !edge)
+        return false;
+    for (int step = 0; step <= 8; ++step) {
+        ProVector p = {}, d1 = {}, d2 = {}, dir = {};
+        if (ProEdgeXyzdataEval(edge, step / 8.0, p, d1, d2, dir) != PRO_TK_NO_ERROR)
+            return false;
+        out.push_back({p[0] * mm_scale, p[1] * mm_scale, p[2] * mm_scale});
+    }
+    return true;
+}
+
+static bool find_degenerate_full_round_pair(const J &refs, double size_mm, double mm_scale,
+                                            DegenerateRoundPair &pair) {
+    if (!(size_mm > 0.0))
+        return false;
+    std::vector<int> ids;
+    for (const auto &ref : refs) {
+        int id = -1;
+        if (edge_ref_id(ref, id))
+            ids.push_back(id);
+    }
+    if (ids.size() < 2)
+        return false;
+    std::vector<std::vector<std::array<double, 3>>> samples(ids.size());
+    for (size_t i = 0; i < ids.size(); ++i)
+        sample_edge_points(ids[i], mm_scale, samples[i]);
+    // Constant-radius edges are parallel curves; a pair whose minimum sampled
+    // separation is 2*size within a construction tolerance is the full-round
+    // condition. Keep the smallest relative miss so the receipt names one pair.
+    const double target = 2.0 * size_mm;
+    const double tol = std::max(0.05, 0.02 * target);
+    bool found = false;
+    double best_miss = std::numeric_limits<double>::infinity();
+    for (size_t i = 0; i < ids.size(); ++i) {
+        if (samples[i].empty())
+            continue;
+        for (size_t j = i + 1; j < ids.size(); ++j) {
+            if (samples[j].empty())
+                continue;
+            double min_distance = std::numeric_limits<double>::infinity();
+            for (const auto &pa : samples[i]) {
+                for (const auto &pb : samples[j]) {
+                    const double dx = pa[0] - pb[0], dy = pa[1] - pb[1], dz = pa[2] - pb[2];
+                    min_distance = std::min(min_distance, std::sqrt(dx * dx + dy * dy + dz * dz));
+                }
+            }
+            if (!std::isfinite(min_distance))
+                continue;
+            const double miss = std::fabs(min_distance - target);
+            if (miss <= tol && miss < best_miss) {
+                best_miss = miss;
+                pair = {ids[i], ids[j], min_distance};
+                found = true;
+            }
+        }
+    }
+    return found;
+}
+
+static std::string degenerate_full_round_guidance(double size_mm, const DegenerateRoundPair &pair) {
+    char buf[640];
+    std::snprintf(
+        buf, sizeof(buf),
+        "edges %d and %d are %.4g mm apart, which is 2*requested size (%.4g mm): the radius "
+        "consumes the full local width, so this is a degenerate full round, not a smaller "
+        "fillet. Re-submit with surface_type='full_round' and "
+        "references=[{\"edges\":[{\"kind\":\"edge\",\"id\":%d},{\"kind\":\"edge\",\"id\":%d}]}], "
+        "or choose a radius below half the edge separation",
+        pair.a, pair.b, pair.distance_mm, size_mm, pair.a, pair.b);
+    return buf;
+}
+
 // BUG-179: measure actual created surface count, total area, and chamfered edge
 // length directly from the created feature's owned surfaces.
 static J collect_created_surface_metrics(ProFeature &f, double mm_scale, bool is_chamfer) {
@@ -740,6 +835,12 @@ J generic_round(const J &op, bool chamfer) {
     for (const auto &refs : op.at("references")) {
         if (refs.contains("edge") && ref_uses_selector(refs.at("edge")))
             has_selector = true;
+        if (refs.contains("edges") && refs.at("edges").is_array()) {
+            // BUG-267: edge-pair full round carries two unwrapped edge refs.
+            for (const auto &er : refs.at("edges"))
+                if (ref_uses_selector(er))
+                    has_selector = true;
+        }
         if (refs.contains("surfaces") && refs.at("surfaces").is_array()) {
             for (const auto &sr : refs.at("surfaces"))
                 if (ref_uses_selector(sr))
@@ -797,11 +898,18 @@ J generic_round(const J &op, bool chamfer) {
             J item = refs;
             if (item.contains("edge"))
                 item["edge"] = resolve_to_concrete(item.at("edge"), "edge");
+            if (item.contains("edges") && item.at("edges").is_array()) {
+                J resolved_edges = J::array();
+                for (const auto &er : item.at("edges"))
+                    resolved_edges.push_back(resolve_to_concrete(er, "edge"));
+                item["edges"] = resolved_edges;
+            }
             if (item.contains("surfaces") && item.at("surfaces").is_array() &&
-                item.at("surfaces").size() == 2) {
-                item["surfaces"] =
-                    J::array({resolve_to_concrete(item.at("surfaces")[0], "surface"),
-                              resolve_to_concrete(item.at("surfaces")[1], "surface")});
+                (item.at("surfaces").size() == 2 || item.at("surfaces").size() == 3)) {
+                J resolved_surfaces = J::array();
+                for (const auto &sr : item.at("surfaces"))
+                    resolved_surfaces.push_back(resolve_to_concrete(sr, "surface"));
+                item["surfaces"] = resolved_surfaces;
             }
             resolved_refs.push_back(std::move(item));
         }
@@ -811,6 +919,46 @@ J generic_round(const J &op, bool chamfer) {
         stage_operation_result({{"edge_filter_matches", edge_filter_receipts}});
     J resolved_op = op;
     resolved_op["references"] = resolved_refs;
+    // BUG-267: a full round is a single set (edge pair or surface triplet); the
+    // radius is implicit and reference_mode does not apply. Refuse malformed
+    // or multi-set requests before any feature tree is built.
+    const std::string surface_type =
+        !chamfer ? op.value("surface_type", std::string("circular")) : std::string("circular");
+    const bool full_round = surface_type == "full_round";
+    if (full_round) {
+        if (resolved_refs.size() != 1) {
+            throw std::runtime_error(
+                "round surface_type='full_round' takes exactly one reference set; use a single "
+                "{'edges':[edge1,edge2]} pair or {'surfaces':[s1,s2,replace_surface]} triplet");
+        }
+        const J &set = resolved_refs[0];
+        const bool has_edges =
+            set.contains("edges") && set.at("edges").is_array() && set.at("edges").size() == 2;
+        const bool has_three_surfaces = set.contains("surfaces") && set.at("surfaces").is_array() &&
+                                        set.at("surfaces").size() == 3;
+        if (!has_edges && !has_three_surfaces) {
+            throw std::runtime_error(
+                "round surface_type='full_round' requires either 2 edges "
+                "({'edges':[edge1,edge2]}) or 3 surfaces "
+                "({'surfaces':[surface1,surface2,replace_surface]}); a circular/2-face set only "
+                "describes a constant-radius round");
+        }
+        if (has_edges) {
+            int first_id = -1, second_id = -1;
+            const J &e0 = set.at("edges")[0], &e1 = set.at("edges")[1];
+            if (e0.is_object() && e0.value("kind", "") == "edge" && e0.contains("id") &&
+                e0["id"].is_number_integer())
+                first_id = e0["id"].get<int>();
+            if (e1.is_object() && e1.value("kind", "") == "edge" && e1.contains("id") &&
+                e1["id"].is_number_integer())
+                second_id = e1["id"].get<int>();
+            if (first_id >= 0 && first_id == second_id) {
+                throw std::runtime_error(
+                    "round surface_type='full_round' edge pair names the same edge twice (id " +
+                    std::to_string(first_id) + "); name the two opposite edges");
+            }
+        }
+    }
     reject_duplicate_round_circles(resolved_op, chamfer);
     const bool angle_chamfer = chamfer && op.contains("angle_deg");
     const bool two_distance_chamfer = chamfer && op.contains("distance_1");
@@ -847,6 +995,13 @@ J generic_round(const J &op, bool chamfer) {
                     dimensional_schema = PRO_CHM_D1_X_D2;
                 integer(set, PRO_E_RNDCH_DIMENSIONAL_SCHEMA, dimensional_schema);
                 integer(set, PRO_E_RNDCH_CHAMFER_SHAPE, PRO_CHM_TANGENT_LEGS);
+            } else if (full_round) {
+                // BUG-267: ProRound.h still requires the conic/spine compounds for a full round.
+                integer(set, PRO_E_RNDCH_SHAPE_OPTIONS, PRO_ROUND_TYPE_FULL);
+                integer(node(set, PRO_E_RNDCH_COMPOUND_CONIC), PRO_E_RNDCH_CONIC_TYPE,
+                        PRO_ROUND_CONIC_DISABLE);
+                integer(node(set, PRO_E_RNDCH_COMPOUND_SPINE), PRO_E_RNDCH_BALL_SPINE,
+                        PRO_ROUND_ROLLING_BALL);
             } else {
                 integer(set, PRO_E_RNDCH_SHAPE_OPTIONS, PRO_ROUND_TYPE_CONSTANT);
                 integer(node(set, PRO_E_RNDCH_COMPOUND_CONIC), PRO_E_RNDCH_CONIC_TYPE,
@@ -855,7 +1010,26 @@ J generic_round(const J &op, bool chamfer) {
                         PRO_ROUND_ROLLING_BALL);
             }
             ProElement r = node(set, PRO_E_RNDCH_REFERENCES);
-            if (refs.contains("surfaces")) {
+            if (full_round) {
+                if (refs.contains("edges")) {
+                    integer(r, PRO_E_RNDCH_REFERENCE_TYPE, PRO_ROUND_REF_EDGE_EDGE);
+                    ProSelection a = resolve(refs["edges"][0]), b = resolve(refs["edges"][1]);
+                    ref(r, PRO_E_RNDCH_REFERENCE_EDGE1, a);
+                    ref(r, PRO_E_RNDCH_REFERENCE_EDGE2, b);
+                    ProSelectionFree(&a);
+                    ProSelectionFree(&b);
+                } else {
+                    integer(r, PRO_E_RNDCH_REFERENCE_TYPE, PRO_ROUND_REF_SURF_SURF);
+                    ProSelection a = resolve(refs["surfaces"][0]), b = resolve(refs["surfaces"][1]),
+                                 c = resolve(refs["surfaces"][2]);
+                    ref(r, PRO_E_RNDCH_REFERENCE_SURFACE1, a);
+                    ref(r, PRO_E_RNDCH_REFERENCE_SURFACE2, b);
+                    ref(r, PRO_E_RNDCH_REPLACE_SURFACE, c);
+                    ProSelectionFree(&a);
+                    ProSelectionFree(&b);
+                    ProSelectionFree(&c);
+                }
+            } else if (refs.contains("surfaces")) {
                 integer(r, PRO_E_RNDCH_REFERENCE_TYPE, PRO_ROUND_REF_SURF_SURF);
                 ProSelection a = resolve(refs["surfaces"][0]), b = resolve(refs["surfaces"][1]);
                 ref(r, PRO_E_RNDCH_REFERENCE_SURFACE1, a);
@@ -867,24 +1041,26 @@ J generic_round(const J &op, bool chamfer) {
                 curve_collection_with_propagation(node(r, PRO_E_STD_CURVE_COLLECTION_APPL),
                                                   J::array({refs.at("edge")}), propagate_chain);
             }
-            if (angle_chamfer || two_distance_chamfer) {
+            if (!full_round && (angle_chamfer || two_distance_chamfer)) {
                 ProSelection face =
                     resolve(op.at(angle_chamfer ? "angle_reference" : "reference_surface"));
                 ref(r, PRO_E_RNDCH_REFERENCE_SURFACE, face);
                 ProSelectionFree(&face);
             }
-            ProElement radius = node(node(set, PRO_E_RNDCH_RADII), PRO_E_RNDCH_RADIUS),
-                       leg = node(radius, PRO_E_RNDCH_LEG1);
-            integer(leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
-            if (two_distance_chamfer)
-                real(leg, PRO_E_RNDCH_LEG_VALUE, op.at("distance_1"));
-            else
-                real(leg, PRO_E_RNDCH_LEG_VALUE, op.at("size"));
-            if (angle_chamfer || two_distance_chamfer) {
-                ProElement second_leg = node(radius, PRO_E_RNDCH_LEG2);
-                integer(second_leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
-                real(second_leg, PRO_E_RNDCH_LEG_VALUE,
-                     op.at(angle_chamfer ? "angle_deg" : "distance_2"));
+            if (!full_round) {
+                ProElement radius = node(node(set, PRO_E_RNDCH_RADII), PRO_E_RNDCH_RADIUS),
+                           leg = node(radius, PRO_E_RNDCH_LEG1);
+                integer(leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
+                if (two_distance_chamfer)
+                    real(leg, PRO_E_RNDCH_LEG_VALUE, op.at("distance_1"));
+                else
+                    real(leg, PRO_E_RNDCH_LEG_VALUE, op.at("size"));
+                if (angle_chamfer || two_distance_chamfer) {
+                    ProElement second_leg = node(radius, PRO_E_RNDCH_LEG2);
+                    integer(second_leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
+                    real(second_leg, PRO_E_RNDCH_LEG_VALUE,
+                         op.at(angle_chamfer ? "angle_deg" : "distance_2"));
+                }
             }
         }
         integer(root, PRO_E_RNDCH_ATTACH_TYPE, PRO_ROUND_ATTACHED);
@@ -940,10 +1116,30 @@ J generic_round(const J &op, bool chamfer) {
                 J edge_diags = diagnose_round_edges(J::array({resolved_refs[i]}), mm_scale);
                 if (!edge_diags.empty())
                     diag["edge_diagnostics"] = std::move(edge_diags);
+                // BUG-268: name the real geometric conflict before suggesting
+                // another reference_mode. A radius that consumes 2*size between
+                // two selected edges is a full round, not a fillet.
+                const double req_size =
+                    op.contains("size") && op["size"].is_number() ? op["size"].get<double>() : 0.0;
+                DegenerateRoundPair degenerate;
+                const bool degenerate_full_round =
+                    find_degenerate_full_round_pair(resolved_refs, req_size, mm_scale, degenerate);
+                std::string degenerate_guidance;
+                if (degenerate_full_round) {
+                    degenerate_guidance = degenerate_full_round_guidance(req_size, degenerate);
+                    diag["failure_class"] = "degenerate_full_round";
+                    diag["guidance"] = degenerate_guidance;
+                    diag["degenerate_full_round"] = {{"edge_id_1", degenerate.a},
+                                                     {"edge_id_2", degenerate.b},
+                                                     {"edge_distance_mm", degenerate.distance_mm},
+                                                     {"requested_size_mm", req_size}};
+                }
                 std::string base =
                     sf_err.empty() ? "round sequential reference failed regeneration" : sf_err;
                 std::string msg = base + " at sequential reference_index=" + std::to_string(i) +
                                   " of " + std::to_string(resolved_refs.size());
+                if (degenerate_full_round)
+                    msg += ", failure_class=degenerate_full_round; " + degenerate_guidance;
                 if (skip_failed) {
                     // FEAT-130: record the failure and continue with the next reference
                     // instead of rolling back the features already created.
@@ -962,51 +1158,55 @@ J generic_round(const J &op, bool chamfer) {
                 // included) so the refusal names each edge that fails individually and
                 // proves the remaining ones succeed without them. Sequential features
                 // are per-edge, so per_ref entries already succeeded individually.
-                try {
-                    J rest = J::array();
-                    for (size_t k = i; k < resolved_refs.size(); ++k)
-                        rest.push_back(resolved_refs[k]);
-                    J probe = probe_round_references(rest, rest, build_round_tree);
-                    diag["reference_probe"] = probe;
-                    std::vector<int> removable = {(int)i};
-                    if (probe.contains("failed_indices") && probe.at("failed_indices").is_array()) {
-                        for (const auto &fi : probe.at("failed_indices")) {
-                            const int abs_idx = fi.get<int>() + (int)i;
-                            if (abs_idx != (int)i)
-                                removable.push_back(abs_idx);
+                if (!degenerate_full_round) {
+                    try {
+                        J rest = J::array();
+                        for (size_t k = i; k < resolved_refs.size(); ++k)
+                            rest.push_back(resolved_refs[k]);
+                        J probe = probe_round_references(rest, rest, build_round_tree);
+                        diag["reference_probe"] = probe;
+                        std::vector<int> removable = {(int)i};
+                        if (probe.contains("failed_indices") &&
+                            probe.at("failed_indices").is_array()) {
+                            for (const auto &fi : probe.at("failed_indices")) {
+                                const int abs_idx = fi.get<int>() + (int)i;
+                                if (abs_idx != (int)i)
+                                    removable.push_back(abs_idx);
+                            }
                         }
+                        auto int_list = [](const J &arr) {
+                            std::string s;
+                            for (const auto &v : arr) {
+                                if (!s.empty())
+                                    s += ",";
+                                s += std::to_string(v.get<int>());
+                            }
+                            return s.empty() ? std::string("(none)") : s;
+                        };
+                        if (removable.size() > 1) {
+                            diag["removable_reference_indices"] = J(removable);
+                            J removable_ids = J::array();
+                            for (int idx : removable) {
+                                const J &rr = resolved_refs[(size_t)idx];
+                                if (rr.contains("edge") && rr.at("edge").is_object() &&
+                                    rr.at("edge").contains("id"))
+                                    removable_ids.push_back(rr.at("edge").at("id"));
+                            }
+                            msg += "; individual probes: " +
+                                   std::to_string(resolved_refs.size() - removable.size()) +
+                                   " of " + std::to_string(resolved_refs.size()) +
+                                   " references succeed; failing edge ids " +
+                                   int_list(removable_ids) + " (indices " + int_list(J(removable)) +
+                                   ") — remove those references, or rerun with "
+                                   "on_reference_failure='skip_failed' to keep the surviving edges";
+                        } else {
+                            msg +=
+                                "; individual probes confirm this is the only failing reference — "
+                                "rerun with on_reference_failure='skip_failed' to keep the other " +
+                                std::to_string(resolved_refs.size() - 1) + " edges";
+                        }
+                    } catch (...) {
                     }
-                    auto int_list = [](const J &arr) {
-                        std::string s;
-                        for (const auto &v : arr) {
-                            if (!s.empty())
-                                s += ",";
-                            s += std::to_string(v.get<int>());
-                        }
-                        return s.empty() ? std::string("(none)") : s;
-                    };
-                    if (removable.size() > 1) {
-                        diag["removable_reference_indices"] = J(removable);
-                        J removable_ids = J::array();
-                        for (int idx : removable) {
-                            const J &rr = resolved_refs[(size_t)idx];
-                            if (rr.contains("edge") && rr.at("edge").is_object() &&
-                                rr.at("edge").contains("id"))
-                                removable_ids.push_back(rr.at("edge").at("id"));
-                        }
-                        msg += "; individual probes: " +
-                               std::to_string(resolved_refs.size() - removable.size()) + " of " +
-                               std::to_string(resolved_refs.size()) +
-                               " references succeed; failing edge ids " + int_list(removable_ids) +
-                               " (indices " + int_list(J(removable)) +
-                               ") — remove those references, or rerun with "
-                               "on_reference_failure='skip_failed' to keep the surviving edges";
-                    } else {
-                        msg += "; individual probes confirm this is the only failing reference — "
-                               "rerun with on_reference_failure='skip_failed' to keep the other " +
-                               std::to_string(resolved_refs.size() - 1) + " edges";
-                    }
-                } catch (...) {
                 }
                 stage_operation_result({{"round_failure", diag},
                                         {"failed_reference_index", (int)i},
@@ -1240,6 +1440,29 @@ J generic_round(const J &op, bool chamfer) {
             if (!adj_surf_ids.empty())
                 diag["adjacent_surface_ids"] = adj_surf_ids;
         }
+        // BUG-268: override the generic classification when the requested size
+        // consumes the full width between two selected edges. That is a
+        // geometric full round; telling the caller to shrink the radius or
+        // switch reference_mode sends them in circles.
+        DegenerateRoundPair degenerate;
+        double degenerate_size = 0.0;
+        if (op.contains("size") && op["size"].is_number())
+            degenerate_size = op["size"].get<double>();
+        else if (op.contains("distance_1") && op["distance_1"].is_number())
+            degenerate_size = op["distance_1"].get<double>();
+        const bool degenerate_full_round =
+            !chamfer &&
+            find_degenerate_full_round_pair(resolved_refs, degenerate_size, mm_scale, degenerate);
+        if (degenerate_full_round) {
+            const std::string degenerate_guidance =
+                degenerate_full_round_guidance(degenerate_size, degenerate);
+            diag["failure_class"] = "degenerate_full_round";
+            diag["guidance"] = degenerate_guidance;
+            diag["degenerate_full_round"] = {{"edge_id_1", degenerate.a},
+                                             {"edge_id_2", degenerate.b},
+                                             {"edge_distance_mm", degenerate.distance_mm},
+                                             {"requested_size_mm", degenerate_size}};
+        }
         if (multi_ref) {
             J probe = probe_round_references(resolved_refs, op.at("references"), build_round_tree);
             diag.update(probe);
@@ -1251,11 +1474,16 @@ J generic_round(const J &op, bool chamfer) {
                 suffix = "; isolated failed_reference_index=" +
                          std::to_string(probe["failed_reference_index"].get<int>()) +
                          ", failed_indices=" + probe["failed_indices"].dump();
+            } else if (degenerate_full_round) {
+                suffix = "; all " + std::to_string(probe["probed_count"].get<int>()) +
+                         " references succeeded individually";
             } else {
                 suffix = "; all " + std::to_string(probe["probed_count"].get<int>()) +
                          " references succeeded individually (interaction conflict between sets" +
                          (chamfer ? ")" : "; retry with reference_mode='sequential')");
             }
+            if (degenerate_full_round && diag.contains("guidance") && diag["guidance"].is_string())
+                suffix += "; " + diag["guidance"].get<std::string>();
             stage_operation_result(staged);
             std::string base =
                 create_err.empty()
@@ -1295,7 +1523,14 @@ J generic_round(const J &op, bool chamfer) {
         details["distance_1"] = op.at("distance_1");
         details["distance_2"] = op.at("distance_2");
     } else {
-        details["size"] = op.at("size");
+        // BUG-267: a full round has no radius element; the optional size is an
+        // echo only (and may be absent from plan operations).
+        if (op.contains("size") && op["size"].is_number())
+            details["size"] = op["size"];
+        if (full_round) {
+            details["surface_type"] = "full_round";
+            details["round_kind"] = "full";
+        }
         if (angle_chamfer) {
             details["chamfer_type"] = "distance_angle";
             details["angle_deg"] = op.at("angle_deg");

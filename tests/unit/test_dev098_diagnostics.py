@@ -236,8 +236,10 @@ class NearestEdgeDiagnosticTests(unittest.TestCase):
 
     def test_nearest_list_never_becomes_the_match(self):
         text = " ".join(self.source().split())
-        # edge once, surface twice (chosen face and unique match), plus on_faces
-        self.assertEqual(text.count("outcome.matched = true"), 4)
+        # edge once, surface twice (chosen face and unique match), plus on_faces,
+        # plus the FEAT-132 largest_arc branch (a full_circle policy, never a
+        # nearest-list promotion)
+        self.assertEqual(text.count("outcome.matched = true"), 5)
         self.assertNotIn('nearest_edges"]; outcome.id', text)
 
     def test_compact_projection_keeps_the_diagnostic_block(self):

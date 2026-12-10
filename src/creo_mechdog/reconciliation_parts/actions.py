@@ -246,6 +246,30 @@ def _actions(snapshot: dict, live: dict | None) -> dict:
         "recovery_job_status": rec_job_status,
         "baseline_hash_verified": baseline.get("verified") if has_saved_file else None,
     }
+    # FEAT-134: when a new, uncommitted model has no safer exit left (no usable
+    # baseline, no saved/live candidate, no acknowledgement), discard_new offers
+    # the one-step erase+release instead of forcing inspect -> apply abandon_new.
+    safer_exit = any(
+        states[name]["available"]
+        for name in (
+            "restore_baseline",
+            "accept_saved",
+            "accept_live",
+            "ack_no_mutation",
+            "ack_failure",
+        )
+    )
+    discard_eligible = uncommitted and not safer_exit
+    states["discard_new"] = {
+        "available": bool(states["abandon_new"]["available"] and discard_eligible),
+        "reason": (
+            "Only a new, uncommitted model with no safer restore/accept/acknowledge exit can be "
+            "discarded in one step"
+            if not discard_eligible
+            else states["abandon_new"]["reason"]
+        ),
+        "same_as": "abandon_new",
+    }
     panel_job_done_or_dead = guard.get("status") in terminal or (
         guard.get("owners_recorded") is True and guard.get("owners_stopped") is True
     )

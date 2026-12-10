@@ -29,9 +29,11 @@ async def creo_update_sketch_geometry(
         Field(
             description=(
                 "Optional post-solve acceptance threshold in mm. Auto with coordinates enforces "
-                "an absolute cap (enforced=true), including translation. The default is 1e-5 mm. "
-                "Mode autodim enforces a supplied tolerance. Explicit coordinates retains its "
-                "documented rigid-translation allowance."
+                "an absolute cap (enforced=true), including translation. When omitted, the "
+                "coordinates default follows the printed precision of the supplied lengths "
+                "(three decimals -> 0.0005 mm, never below 1e-5 mm). Mode autodim enforces a "
+                "supplied tolerance. Explicit coordinates retains its documented "
+                "rigid-translation allowance."
             )
         ),
     ] = None,
@@ -43,7 +45,7 @@ async def creo_update_sketch_geometry(
     max_arc_reseat_mm: float | None = None,
 ) -> dict[str, Any]:
     """Replace native sketch geometry in place, preserving the sketch feature ID. Expanded entity names/types must match. The replacement clears old named dimensions/constraints. Arc and ellipse editing need local validation. Changing an interpolating spline's points in place is not supported: Creo cannot coordinate-dimension spline interpolation points, and the rebuilt autodim section stays unregenerated. Submit identical geometry (verified, no re-solve) or create a new sketch feature with dimensioning="autodim" and an explicit geometry_tolerance_mm such as 0.001.
-    On any valid sketch plane, auto selects coordinates for supported line, centerline, rectangle, polyline, circle and arc profiles. The default absolute deviation limit is 1e-5 mm, including rigid translation. A positive geometry_tolerance_mm sets that limit. Spline and ellipse use autodim. An explicit autodim edit may use the existing coordinate upgrade on compatible sections; the solver reports requested and used modes.
+    On any valid sketch plane, auto selects coordinates for supported line, centerline, rectangle, polyline, circle and arc profiles. The default absolute deviation limit follows the printed precision of the supplied lengths (three decimals -> 0.0005 mm, 1e-5 mm floor), including rigid translation; a positive geometry_tolerance_mm sets that limit explicitly. Spline and ellipse use autodim. An explicit autodim edit may use the existing coordinate upgrade on compatible sections; the solver reports requested and used modes.
     Set snap_endpoints=true (optionally with max_endpoint_move_mm and closure_tolerance_mm) to snap near-coincident line/arc endpoints (including different-center arc-arc seams) into shared coordinates before submission; the receipt reports every shift and radius delta.
     arc_reseat="fit_endpoints" (with max_arc_reseat_mm) keeps arcs' requested endpoints fixed and moves each centre onto its chord's perpendicular bisector when the declared circle misses them; the receipt reports every centre shift, its direction and the radius change.
     geometry_deviation reports both solver and completed-feature measurements. An identical geometry verified against its actual section can skip re-solving. Missing measurements carry a reason. The explicit coordinates mode retains its rigid-translation allowance. Failed replacement rolls back to the saved model."""

@@ -595,6 +595,22 @@ class RoundOp(StrictModel):
         ),
     ]
     references: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=100)]
+    surface_type: Annotated[
+        Literal["circular", "full_round"] | None,
+        Field(
+            default=None,
+            description=(
+                "BUG-267: omitted (or 'circular') keeps the constant-radius round tree. "
+                "'full_round' writes PRO_ROUND_TYPE_FULL (radius implicit): references must be "
+                "exactly one set, either {'edges': [edge_ref, edge_ref]} (edge-pair full round, "
+                "PRO_ROUND_REF_EDGE_EDGE) or "
+                "{'surfaces': [surface1, surface2, replace_surface]} (surface-surface-surface "
+                "full round, PRO_ROUND_REF_SURF_SURF + REPLACE_SURFACE). size/radius is optional "
+                "and echoed only; curvature_continuous, reference_mode and on_reference_failure "
+                "are not applicable."
+            ),
+        ),
+    ] = None
     curvature_continuous: Annotated[
         bool | None,
         Field(
@@ -675,9 +691,21 @@ class RoundOp(StrictModel):
         if self.size is not None and getattr(self, alias) is not None:
             raise ValueError(f"Provide either '{alias}' or 'size' for op '{self.op}', not both")
         if self.size is None:
-            if getattr(self, alias) is None:
+            if getattr(self, alias) is not None:
+                self.size = getattr(self, alias)
+            elif self.surface_type != "full_round":
                 raise ValueError(f"Provide 'size' or '{alias}' for op '{self.op}'")
-            self.size = getattr(self, alias)
+        if self.surface_type == "full_round":
+            if self.curvature_continuous is not None:
+                raise ValueError("surface_type='full_round' does not accept curvature_continuous")
+            if self.reference_mode is not None:
+                raise ValueError(
+                    "surface_type='full_round' is a single set; reference_mode does not apply"
+                )
+            if self.on_reference_failure is not None:
+                raise ValueError(
+                    "surface_type='full_round' is a single set; on_reference_failure does not apply"
+                )
         if self.expected_round_kind is not None and self.expected_material_delta_sign is not None:
             want_sign = "negative" if self.expected_round_kind == "convex" else "positive"
             if self.expected_material_delta_sign != want_sign:
@@ -688,7 +716,11 @@ class RoundOp(StrictModel):
         # DEV-089 T1: a reference may be a geometric anchor selector instead of
         # a rebuild-unstable id. Validate the frozen selector shape here so the
         # executor never receives a malformed filter.
-        geometry_selectors.validate_reference_list(self.references, f"{self.op}.references")
+        geometry_selectors.validate_reference_list(
+            self.references,
+            f"{self.op}.references",
+            full_round=self.surface_type == "full_round",
+        )
         return self
 
 

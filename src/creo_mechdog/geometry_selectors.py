@@ -106,6 +106,7 @@ _ALLOWED_KEYS = frozenset(
         "coordinate_space",
         "coaxial",
         "full_circle",
+        "circle_policy",
         "feature",
         "on_face",
         "on_faces",
@@ -121,7 +122,9 @@ DESCRIPTION = (
     "optional point_mm filter, point_mm alone for one finite straight or circular arc edge "
     "(resolving a shared seam endpoint between two arcs of the same circle to the smallest id), "
     "or center_mm+radius_mm (+axis, +point_mm on the arc span, or full_circle:true to pick one "
-    "deterministic arc of a split full circle for round/chamfer propagation) for a circular edge; "
+    "deterministic arc of a split full circle for round/chamfer propagation; when the circle is "
+    "trimmed/interrupted, add circle_policy:'largest_arc' to take the longest remaining arc and "
+    "receive selected_sweep_deg plus total_sweep_deg instead of a refusal) for a circular edge; "
     "surfaces take points_mm on the "
     "surface and/or center_mm/radius_mm/axis with axis_tolerance_deg for the direction. "
     "It must match exactly one current model item (or one split circle when full_circle:true or "
@@ -528,6 +531,21 @@ def validate_geometry_selector(value: Any, path: str = "selector") -> dict[str, 
                 if type(value["full_circle"]) is not bool:
                     raise ValueError(f"{path}.full_circle must be a boolean (true or false)")
                 normalized["full_circle"] = value["full_circle"]
+            if "circle_policy" in value:
+                # FEAT-132: only meaningful with full_circle=true. "strict"
+                # (the default) keeps BUG-232's refusal of trimmed circles;
+                # "largest_arc" selects the longest remaining arc and reports
+                # the interrupted total sweep instead of failing.
+                if normalized.get("full_circle") is not True:
+                    raise ValueError(
+                        f"{path}.circle_policy requires full_circle=true on a circular edge selector"
+                    )
+                policy = value["circle_policy"]
+                if policy not in ("strict", "largest_arc"):
+                    raise ValueError(
+                        f"{path}.circle_policy must be 'strict' or 'largest_arc'; got {policy!r}"
+                    )
+                normalized["circle_policy"] = policy
             return normalized
         if "full_circle" in value:
             raise ValueError(
@@ -609,7 +627,9 @@ def _reject_coaxial_anchor(selector: Any, where: str) -> None:
         )
 
 
-def validate_reference_list(references: list[dict[str, Any]], path: str) -> None:
+def validate_reference_list(
+    references: list[dict[str, Any]], path: str, *, full_round: bool = False
+) -> None:
     """Validate the shape of a round/chamfer reference list before dispatch.
 
     A reference is a wrapper, never a bare selector: the native executor reads
@@ -617,7 +637,13 @@ def validate_reference_list(references: list[dict[str, Any]], path: str) -> None
     mixed wrapper or a two-face set of the wrong length used to pass admission
     and then fail (or silently drop entries) inside the feature tree. Only the
     structure is checked here; the selector filters are validated as before.
+
+    BUG-267: ``full_round=True`` switches to the single-set full-round shape
+    (two edges or three surfaces); the circular/chamfer forms above are refused.
     """
+    if full_round:
+        _validate_full_round_reference_list(references, path)
+        return
     for index, reference in enumerate(references):
         where = f"{path}[{index}]"
         if not isinstance(reference, dict):
@@ -646,6 +672,74 @@ def validate_reference_list(references: list[dict[str, Any]], path: str) -> None
             _validate_surface_set(reference["surfaces"], f"{where}.surfaces")
             continue
         _validate_edge_reference(reference["edge"], f"{where}.edge")
+
+
+def _validate_full_round_reference_list(references: list[dict[str, Any]], path: str) -> None:
+    """BUG-267: one full-round set is either an edge pair or a surface triplet."""
+    if len(references) != 1:
+        raise ValueError(
+            f"{path} with surface_type='full_round' must contain exactly one set; got "
+            f"{len(references)}. Use [{{'edges':[edge1,edge2]}}] or "
+            "[{'surfaces':[support1,support2,replace_surface]}]"
+        )
+    reference = references[0]
+    if not isinstance(reference, dict):
+        raise ValueError(f"{path}[0] must be an object, got {type(reference).__name__}")
+    if is_geometry_selector(reference):
+        raise ValueError(
+            f"{path}[0] is a bare geometry selector; a full round needs an explicit set: "
+            "{'edges':[edge1,edge2]} or {'surfaces':[s1,s2,replace_surface]}"
+        )
+    keys = set(reference)
+    if keys == {"edges"}:
+        edges = reference["edges"]
+        if not isinstance(edges, (list, tuple)) or len(edges) != 2:
+            raise ValueError(
+                f"{path}[0].edges must contain exactly 2 edge references (the pair a full "
+                "round joins)"
+            )
+        for slot, edge in enumerate(edges):
+            where = f"{path}[0].edges[{slot}]"
+            if is_edge_filter(edge):
+                raise ValueError(
+                    f"{where} cannot be an edge_filter: a full round names exactly two edges, "
+                    "and a filter would expand to an unknown count"
+                )
+            _validate_edge_reference(edge, where)
+        ids = [
+            edge["id"]
+            for edge in edges
+            if isinstance(edge, dict) and edge.get("kind") == "edge" and type(edge.get("id")) is int
+        ]
+        if len(ids) == 2 and ids[0] == ids[1]:
+            raise ValueError(
+                f"{path}[0].edges names edge id {ids[0]} twice; a full round needs the two "
+                "opposite edges"
+            )
+        return
+    if keys == {"surfaces"}:
+        surfaces = reference["surfaces"]
+        if not isinstance(surfaces, (list, tuple)) or len(surfaces) != 3:
+            raise ValueError(
+                f"{path}[0].surfaces must contain exactly 3 surfaces: the two supports and the "
+                "surface replaced by the full round (REPLACE_SURFACE)"
+            )
+        for slot, surface in enumerate(surfaces):
+            where = f"{path}[0].surfaces[{slot}]"
+            if not is_geometry_selector(surface):
+                continue
+            _reject_coaxial_anchor(surface, where)
+            normalized = validate_geometry_selector(surface, where)
+            if normalized["target"] != "surface":
+                raise ValueError(
+                    f"{where}.target is {normalized['target']!r}; the 'surfaces' slot accepts "
+                    "surface selectors only"
+                )
+        return
+    raise ValueError(
+        f"{path}[0] with surface_type='full_round' must be either {{'edges':[edge1,edge2]}} or "
+        f"{{'surfaces':[s1,s2,replace_surface]}}; got the keys {sorted(keys)}"
+    )
 
 
 def _op_of(path: str) -> str:

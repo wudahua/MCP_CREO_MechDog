@@ -853,8 +853,50 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
         circular && (matches.size() == 1 || same_circle) && total_sweep_deg >= 359.0;
     // BUG-232: full_circle:true must reject trimmed/partial arcs whose total
     // angular sweep does not close a 360 deg circle instead of silently
-    // returning a partial edge.
+    // returning a partial edge. FEAT-132: circle_policy="largest_arc" is the
+    // explicit opt-in that instead takes the longest remaining arc; that is
+    // the documented way to round a rim whose circle is interrupted by a
+    // neighbouring feature. No policy still means "refuse".
     if (full_circle_opt_in && (matches.size() == 1 || same_circle) && !circle_is_full) {
+        const std::string circle_policy = selector.value("circle_policy", std::string("strict"));
+        if (circle_policy == "largest_arc") {
+            int best_id = -1;
+            double best_sweep = -1.0;
+            double best_length = 0.0;
+            for (const auto &cand : matched) {
+                const int cid = cand.value("id", -1);
+                const double sweep = cand.value("sweep_deg", 0.0);
+                if (cid < 0 || !std::isfinite(sweep))
+                    continue;
+                if (sweep > best_sweep + 1e-12 ||
+                    (std::fabs(sweep - best_sweep) <= 1e-12 && best_id >= 0 && cid < best_id)) {
+                    best_id = cid;
+                    best_sweep = sweep;
+                    best_length = cand.value("length_mm", 0.0);
+                }
+            }
+            if (best_id >= 0) {
+                outcome.matched = true;
+                outcome.id = best_id;
+                outcome.diagnostic = {{"target", "edge"},
+                                      {"form", form},
+                                      {"coordinate_space", "model"},
+                                      {"tolerance_mm", tolerance},
+                                      {"candidate_count", candidates},
+                                      {"matched_geometry_id", best_id},
+                                      {"matched_ids", J(matches)},
+                                      {"circle_policy", "largest_arc"},
+                                      {"selected_sweep_deg", best_sweep},
+                                      {"selected_length_mm", best_length},
+                                      {"total_sweep_deg", total_sweep_deg},
+                                      {"total_length_mm", total_length_mm},
+                                      {"is_full_circle", false},
+                                      {"partial_circle", "interrupted"}};
+                if (selector.contains("on_face"))
+                    outcome.diagnostic["on_face"] = selector.at("on_face");
+                return outcome;
+            }
+        }
         const double expected_circ =
             2.0 * 3.14159265358979323846 * selector["radius_mm"].get<double>();
         J arc_endpoints = J::array();

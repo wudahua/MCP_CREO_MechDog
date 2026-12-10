@@ -130,6 +130,26 @@ Creo 10.0.0.0 实测，默认 `flip=false`，`RIGHT` 面起始法向为 `(1, 0, 
   - 历史已保存实体特征：Creo `PRO_E_MIRROR_REF_ITEMS` 不接受裸 `PRO_FEATURE`，可改用整件镜像 `{"kind":"part"}`、独立实体镜像后 `boolean_bodies` 合并，或显式镜像草图重建。
 - **装配插入的物理副本磁盘口径**：每次 `assemble_component` 均在装配目录生成独立的物理副本（`c_<job>_<n>.prt.1`），同一零件插入 N 次会产生 N 份副本文件，源件后续修改不会自动同步到既有装配实例。
 
+### 全圆（surface_type="full_round"，BUG-267）
+
+当两段半径相加正好吃满局部宽度（例如 2.54 mm 厚叶尖两侧各 R1.27，成形后不留平面）时，普通 constant-radius 圆角在几何上是**退化全圆**，多集会报 `interaction conflict between sets`，拆成 `sequential` 又会在相邻边上失败。此时改用显式全圆：
+
+```json
+{"op": "round", "label": "tip_full", "size": 1.27, "surface_type": "full_round",
+ "references": [{"edges": [{"kind": "edge", "id": 345}, {"kind": "edge", "id": 346}]}]}
+```
+
+或面-面-面全圆（第 3 个面是 `REPLACE_SURFACE`）：
+
+```json
+{"op": "round", "label": "tip_full", "surface_type": "full_round",
+ "references": [{"surfaces": [{"kind": "surface", "id": 11},
+                              {"kind": "surface", "id": 12},
+                              {"kind": "surface", "id": 13}]}]}
+```
+
+全圆只允许 **1 个 set**：边对 2 条或面组 3 个；`size`/`radius` 可省略（保留时仅作回执追溯，不写半径元素），`curvature_continuous`、`reference_mode`、`on_reference_failure` 会在提交前拒绝。回执标 `surface_type="full_round"`、`round_kind="full"`。普通 2×R 失败时，错误消息会直接给出 `failure_class="degenerate_full_round"`、两条边的间距与全圆重提样例（BUG-268），不再只提示切换 `reference_mode`。
+
 ## 钣金展开固定面（fixed_surface，P05）
 
 `sheetmetal_unbend`/`sheetmetal_flat_pattern`/`sheetmetal_bend_back` 的 `fixed_surface` 是一个**裸面引用**（与其他引用同一解析语义），如：
@@ -208,7 +228,7 @@ Creo 10 实测：120×120×2 壁 → `split_area`（X 40..80 矩形，位于板�
 
 ## 坐标容差与旋转范围（BUG-108 / BUG-111，R13）
 
-**`geometry_tolerance_mm` 的含义**：它是**验收放行阈值**（判定求解结果是否可接受），不是求解精度设置，也不会让内核"解得更好"。缺省时 `coordinates` 按 1e-5 mm 判定形状、autodim 按 1e-3 mm 只告警不拒绝。
+**`geometry_tolerance_mm` 的含义**：它是**验收放行阈值**（判定求解结果是否可接受），不是求解精度设置，也不会让内核"解得更好"。显式传值时按该值判定；缺省时 `coordinates` 按**输入小数位**推导（FEAT-133）：取输入长度里最少的小数位 d（夹在 3–6 位），容差为 `max(1e-5, 0.5×10^-d)`，即三位小数 → 5e-4 mm，五位及以上仍回落到 1e-5 mm 下限，回执 `tolerance_source="input_precision"`。autodim 缺省按 1e-3 mm 只告警不拒绝。
 
 **显式 `dimensioning="coordinates"` 的形状与平移判据**：坐标求解可能整体移动截面（外部实测 1.6e-5 ~ 4e-3 mm）。显式选择该模式时，按既有的形状残差与平移上限分别验收：
 
@@ -223,7 +243,8 @@ Creo 10 实测：120×120×2 壁 → `split_area`（X 40..80 矩形，位于板�
 
 - 可证刚体平移且平移量 ≤ **1e-2 mm** → 放行，`accepted_rigid=true`，日志 `GEOMETRY_DEVIATION_RIGID_ACCEPTED`；
 - 刚体平移超过 1e-2 mm → 拒绝，错误里同时给平移量与该上限；
-- **真实变形（残差 > 1e-5 mm）仍拒绝**，默认阈值没有放宽；显式 `geometry_tolerance_mm` 仍是收紧/放宽验收的唯一手段。
+- **真实变形（残差超过本次有效容差）仍拒绝**：三位小数输入的缺省容差是 5e-4 mm，而不是 1e-5 mm；显式 `geometry_tolerance_mm` 仍是收紧/放宽验收的唯一手段，回执会同时给出 `effective_tolerance_mm` 与偏差。
+- **三套容差的作用顺序**：端点焊接 1e-9 mm → 闭合轮廓采样 1e-4 mm → 求解后几何偏差（本条，缺省按输入精度）。前两者不能用 `geometry_tolerance_mm` 覆盖。
 
 **`rotation` 范围**：`geometry_transform` 与 `set_geometry_transform` 的每个 `rotation` 分量必须落在 **-180..180 度**。超范围在提交前拒绝并给等价值，例如：
 
@@ -547,16 +568,22 @@ Top 视图的 `v_mcp=-v_txt` 来自 2026-12-04 监视器支架实建（P13–P17
 
 ## 选择性切除作用域（DEV-081/F08）
 
-多实体零件的 `extrude` 切除可以只作用于一个实体：
+多实体零件的 `extrude` 切除可以只作用于指定的一个或多个实体：
 
 | 字段 | 取值 |
 | --- | --- |
 | `scope.kind` | 只接受 `"bodies"` |
-| `scope.body_ids` | 一个实体 ID，取自当前零件的 `creo_inspect_model` → `bodies[].id`。接受 32 位正整数及 Creo 初始实体 ID `-5778`（0.35.8，BUG-150）。 |
+| `scope.body_ids` | 1–100 个实体 ID，取自当前零件的 `creo_inspect_model` → `bodies[].id`；不得重复。接受 32 位正整数及 Creo 初始实体 ID `-5778`（0.35.8，BUG-150）。 |
 
-全量和分页巡检在 `bodies[]` 返回 `cut_scope_id_eligible`，表示原始 `id` 是否满足作用域的格式要求。选择目标时还需核对 `state_name="active"` 和 `material=true`。初始实体在有材料和空体状态下都可能保有 `-5778`，执行器会在目标零件内按该 ID 查找活动实体，并由特征树回读确认实际选中 ID。见 [BUG-150](work-items/BUG-150.md)。
+同一草图切除会作用到 `body_ids` 中的**每个**实体；全量和分页巡检在 `bodies[]` 返回 `cut_scope_id_eligible`，表示原始 `id` 是否满足作用域的格式要求。选择目标时还需核对 `state_name="active"` 和 `material=true`。初始实体在有材料和空体状态下都可能保有 `-5778`，执行器会在目标零件内按该 ID 查找活动实体，并由特征树回读确认实际选中 ID。见 [BUG-150](work-items/BUG-150.md)。
 
-省略 `scope` 时行为不变，切除对全部实体生效。自 0.38.0（[FEAT-075](work-items/FEAT-075.md)）起，单实体 `scope` 同时支持 `depth_type="blind"` 与 `depth_type="through_all"`（含 `positive`、`negative`、`symmetric` 与初始实体 ID `-5778`）。以下组合仍在提交前拒绝，不产生作业：多个实体 ID、`kind` 不是 `bodies`、非 `cut` 模式、`new_body=true`、`revolve` 带 scope。
+省略 `scope` 时行为不变，切除对全部实体生效。自 0.38.0（[FEAT-075](work-items/FEAT-075.md)）起，`scope` 同时支持 `depth_type="blind"` 与 `depth_type="through_all"`（含 `positive`、`negative`、`symmetric` 与初始实体 ID `-5778`）。以下组合仍在提交前拒绝，不产生作业：`kind` 不是 `bodies`、空的或重复的实体 ID、非 `cut` 模式、`new_body=true`、`revolve` 带 scope。多实体同孔示例：
+
+```json
+{"op": "extrude", "label": "bolt_hole", "sketch": "hole_profile", "mode": "cut",
+ "depth_type": "through_all", "direction": "symmetric",
+ "scope": {"kind": "bodies", "body_ids": [52, 90]}}
+```
 
 切除体积口径说明：拉伸切除实际移除的体积为「扫掠体 ∩ 已有实体材料」，而不是无条件等于「草图面积 × 深度」。若草图平面位于实体外部（空切段）或切削穿过曲面壁面，实测 `material_removed_mm3` 只计真正与材料相交的体积。
 
@@ -700,7 +727,11 @@ Creo 10 的部分闭合 B 样条轮廓会生成切除特征但量测去料为零
 - 端点/点形式：`id`、`endpoints_mm`（模型坐标换算后的毫米端点）、`error_mm`；端点形式另有 `endpoint_errors_mm`，带 `point_mm` 时另有 `point_error_mm`。
 - 圆形式：`id`、`center_mm`、`radius_mm`、`radius_error_mm`、`center_error_mm`、`error_mm`；带 `axis` 过滤时另有 `axis_error_deg`。
 
-零命中时的 `nearest_edges` 只供诊断。模型空间边选择器可传 `on_face:{"kind":"surface","id":N}`，使用本次巡检的面 ID，只保留与该面相邻的边。仅含单点锚 `point_mm` 的模型空间边选择器可显式传 `ambiguity:"nearest"`，按点到有限直线或圆弧的距离选取容差内的唯一最近边。第一与第二近的差不超过 1e-6 mm 则拒绝。成功回执 `geometry_selector_resolution` 给出选中的边及消歧信息，失败回执保留 `matched_ids`。特征重建可替换边或面；重新巡检当前几何，再提交当前面 ID 或边 ID。`sheetmetal_flange` 旧 `edge_geometry` 路径继续使用 `edge_geometry_diagnostic`（字段见上文 DEV-074 增量）。
+零命中时的 `nearest_edges` 只供诊断。模型空间边选择器可传 `on_face:{"kind":"surface","id":N}`，使用本次巡检的面 ID，只保留与该面相邻的边。含 `point_mm` 的模型空间边选择器会按点到有限直线、圆弧或 **样条/曲线边的采样折线** 的距离匹配；仅单点锚时可显式传 `ambiguity:"nearest"`，按同一距离选取容差内的唯一最近边（`point_mm` 不是直边专用；曲线边是否可测取决于巡检是否给出采样折线）。第一与第二近的差不超过 1e-6 mm 则拒绝。成功回执 `geometry_selector_resolution` 给出选中的边及消歧信息，失败回执保留 `matched_ids`。特征重建可替换边或面；重新巡检当前几何，再提交当前面 ID 或边 ID。`sheetmetal_flange` 旧 `edge_geometry` 路径继续使用 `edge_geometry_diagnostic`（字段见上文 DEV-074 增量）。
+
+`circular_edge` 选择器加 `full_circle:true` 时默认仍严格拒绝被打断的整圆（BUG-232）。若圆被相邻特征裁掉一小段（如盘缘 331.93°），显式加 `circle_policy:"largest_arc"`（FEAT-132）会选取包角最大的弧，并在回执给出 `selected_sweep_deg`、`total_sweep_deg`、`total_length_mm`、`partial_circle="interrupted"`；不传策略时保持拒绝，避免把残缺圆误当整圆。
+
+`round`/`chamfer` 的 `references` 支持 `{"edge":{"kind":"edge_filter",...}}` 批量取边（按长度区间/曲线类型过滤，命中多条时每条各成一个 set）；全圆 `surface_type="full_round"` 不接受 `edge_filter`，因为全圆必须精确命名两条边。
 
 `{"kind":"geometry_selector","target":"surface",...}` 零匹配时同样给出 `geometry_selector_diagnostic.nearest_surfaces`（最多 5 条，按误差再按 id 升序，只列可命名的 planar/cylindrical 面）：每条含 `id`、`type`（`plane`/`cylinder`）、`origin_mm`、`normal` 或 `axis`、`error_mm`；带 `axis` 过滤时另有 `axis_error_deg`，带 `radius_mm` 时另有 `radius_mm`/`radius_error_mm`，带 `center_mm` 时另有 `center_axis_distance_mm`，带 `points_mm` 时另有 `points_offset_mm`。`radius_mm`/`center_mm` 只适用于圆柱面，方向正确但类型不符的面仍只出现在 `type_rejected_ids`。该列表同样是诊断，不会自动选中。
 

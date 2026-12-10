@@ -399,6 +399,20 @@ def reference_capabilities() -> dict[str, Any]:
             "example_ids": "IDs below are illustrative. Inspect the actual model and replace them; labels must exist in that model",
             "collection_vs_selection": "Round/chamfer sets and sketch supports contain selections; they are not interchangeable with a single selection",
             "plane_by_position": "kind:'plane' resolves by geometric position and is the safe form for a neutral/support plane: {kind:'plane',normal:[0,0,1],offset:N}. kind:'datum_plane' resolves by axis+offset and is refused when several parallel datum planes sit at that offset; pass an explicit plane/surface id when the position is ambiguous",
+            "sketch_tolerance_order": (
+                "Endpoint welding accepts 1e-9 mm; closed-profile detection samples the sketch "
+                "with 1e-4 mm; the post-solve geometry deviation gate then uses "
+                "geometry_tolerance_mm when supplied, otherwise the input precision (three "
+                "printed decimals -> 5e-4 mm, 1e-5 mm floor). A three-decimal TXT arc therefore "
+                "does not need a hand-written tolerance"
+            ),
+            "cut_scope_multi_body": (
+                "extrude(mode='cut', scope={'kind':'bodies','body_ids':[...]}) cuts the same "
+                "profile from every listed body (up to 100 ids, no duplicates, each must carry "
+                "active material). through_all and blind both apply per body; the receipt's "
+                "scope_applied.applied_body_ids must equal the request, and a non-target body "
+                "that changes fails F08_SCOPE_NON_TARGET_CHANGED and rolls back"
+            ),
         },
         "by_tool": {
             "creo_axis_pattern": {
@@ -747,6 +761,59 @@ def reference_capabilities() -> dict[str, Any]:
             "creo_round": {
                 "references": [{"edge": edge}],
                 "surface_pair_alternative": [{"surfaces": [face, {"kind": "surface", "id": 13}]}],
+                "edge_filter_batch": [
+                    {
+                        "edge": {
+                            "kind": "edge_filter",
+                            "min_length_mm": 10,
+                            "max_length_mm": 60,
+                            "edge_types": ["line"],
+                        }
+                    }
+                ],
+                "point_on_curved_edge": {
+                    "edge": {
+                        "kind": "circular_edge",
+                        "center_mm": [0, 0, 0],
+                        "radius_mm": 12.7,
+                        "normal": [0, 0, 1],
+                        "point_mm": [12.7, 0, 0],
+                    },
+                    "requires": (
+                        "point_mm also matches spline/curve edges through the sampled polyline "
+                        "when the inspection provides it; if only a curved edge is available and "
+                        "the tolerance is not met, use edge id or an explicit endpoints/tolerance "
+                        "selector instead of assuming point_mm is line-only"
+                    ),
+                },
+                "full_circle_interrupted": {
+                    "edge": {
+                        "kind": "circular_edge",
+                        "center_mm": [0, 0, 0],
+                        "radius_mm": 12.7,
+                        "normal": [0, 0, 1],
+                        "full_circle": True,
+                        "circle_policy": "largest_arc",
+                    },
+                    "receipt": "selected_sweep_deg, total_sweep_deg, total_length_mm, partial_circle='interrupted'",
+                },
+                "full_round_edge_pair": [{"edges": [edge, {"kind": "edge", "id": 13}]}],
+                "full_round_surface_triplet": [
+                    {
+                        "surfaces": [
+                            face,
+                            {"kind": "surface", "id": 13},
+                            {"kind": "surface", "id": 14},
+                        ]
+                    }
+                ],
+                "full_round_requires": (
+                    "surface_type='full_round' writes PRO_ROUND_TYPE_FULL for the geometrically "
+                    "degenerate case (two R add up to the local width, e.g. a 2.54 mm plate end "
+                    "with R1.27 + R1.27). Pass exactly one set: an edge pair or a "
+                    "support/support/replace-surface triplet; radius is echoed only and "
+                    "reference_mode/curvature_continuous are refused"
+                ),
                 "requires": "A list of sets: each set contains edge or two surfaces. A list of bare edge selections is not a set list",
             },
             "creo_chamfer": {

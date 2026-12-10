@@ -1083,9 +1083,11 @@ J geometry_deviation_report(const J &regenerate_stage, const J &feature_stage, d
 
 // Resolves the FEAT-010/BUG-049 tolerance policy for one sketch operation.
 // An explicit request value is validated (finite, strictly positive, no
-// bool/NaN/Inf) and enforced as a hard cap in any mode; the coordinates
-// default uses 1e-5 mm. Automatic coordinate mode checks absolute positions.
-// The explicit coordinates path retains its rigid-translation policy.
+// bool/NaN/Inf) and enforced as a hard cap in any mode; otherwise coordinates
+// uses the input-precision default derived by the plan validator (FEAT-133),
+// falling back to 1e-5 mm. Automatic coordinate mode checks absolute
+// positions. The explicit coordinates path retains its rigid-translation
+// policy.
 DeviationPolicy resolve_geometry_tolerance(const J &op, const std::string &mode) {
     const bool strict_position =
         mode == "coordinates" && op.value("dimensioning", "auto") == "auto";
@@ -1100,8 +1102,19 @@ DeviationPolicy resolve_geometry_tolerance(const J &op, const std::string &mode)
                 "geometry_tolerance_mm must be a finite positive number of millimeters");
         return {value, true, "request", strict_position};
     }
-    if (mode == "coordinates")
+    if (mode == "coordinates") {
+        // FEAT-133: the plan validator derives this from the printed precision
+        // of the supplied lengths (three decimals -> 5e-4 mm). An explicit
+        // geometry_tolerance_mm above still wins, and the default 1e-5 mm
+        // remains the floor when no numeric input is present.
+        auto derived = op.find("input_precision_tolerance_mm");
+        if (derived != op.end() && derived->is_number()) {
+            const double value = derived->get<double>();
+            if (std::isfinite(value) && value > 0)
+                return {value, true, "input_precision", strict_position};
+        }
         return {DEFAULT_COORDINATE_TOLERANCE_MM, true, "default_coordinates", strict_position};
+    }
     return {0.001, false, "default_autodim", false};
 }
 

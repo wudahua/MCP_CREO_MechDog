@@ -537,7 +537,11 @@ static void execute_operation_body(const J &op) {
                 delta = nullptr;
             }
             std::string round_kind = "unknown";
-            if (delta.is_number()) {
+            // BUG-267: a full round is a distinct shape, not a convex/concave
+            // material verdict; keep the receipt the tree builder published.
+            if (result.value("surface_type", std::string()) == "full_round") {
+                round_kind = "full";
+            } else if (delta.is_number()) {
                 const double dv = delta.get<double>();
                 round_kind = dv < -1e-6 ? "convex" : (dv > 1e-6 ? "concave" : "neutral");
             }
