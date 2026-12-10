@@ -13,6 +13,15 @@
 
 种子包 SHA256 为 `28d7defb01d61cf3eaa0d005a9b951645fa12bf2e4cf414f7b9a9af7ac22d9a0`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.62.2)
 
+### v0.62.2 发布后核对
+
+2026-12-10 核对 GitHub Release（Release `476033515`，标签 `v0.62.2`，目标提交 `2db2fb444868cbbf5649ccf9281be5d20d40bccc`）：四附件均已逐个下载复核，`tools/check_release_assets.py --tag v0.62.2` 退出码 0，两个 sidecar 与 ZIP 的 SHA256 一致（源码包 `7be22f3277d3910b3e4731b7ba849d150cf223513c53a64d019081e72cd534ee`，种子包 `28d7defb01d61cf3eaa0d005a9b951645fa12bf2e4cf414f7b9a9af7ac22d9a0`），Release 正文自校验通过。
+
+- `MCP_CREO_MechDog-0.62.2-source.zip`
+- `MCP_CREO_MechDog-0.62.2-source.zip.sha256`
+- `MCP_CREO_MechDog-0.62.2-seed-library.zip`
+- `MCP_CREO_MechDog-0.62.2-seed-library.zip.sha256`
+
 ## v0.62.1（2026-12-09，打包时点）
 
 统一 `creo_session_status` 与 `creo_callback_status` 的源码变更判定源、新增 `creo_round` 失败分类与 `geometry_selector` 部分圆弧端点/空匹配最近候选边诊断，并补齐草图坐标容差提示、主轴平面三元组声明与多体并集文档对齐。[版本说明](../release-notes/RELEASE_NOTES_0.62.1.md) · [发布记录](../validation/RELEASE-0.62.1.md)
