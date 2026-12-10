@@ -5,6 +5,7 @@
 #include "callback_runtime.h"
 #include "preview.h"
 #include "worker_result_delivery.h"
+#include "operation_guard.h"
 
 std::string utf8(const std::wstring &s) {
     int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0, nullptr, nullptr);
@@ -395,6 +396,8 @@ int wmain(int argc, wchar_t *argv[]) {
     std::wstring saved;
     int preview_code = -1;
     J preview_report;
+    J guard_report;
+    std::string guard_error_code;
     double measured = 0;
     ProError disconnect_code = PRO_TK_NO_ERROR;
     if (!probe) {
@@ -475,9 +478,16 @@ int wmain(int argc, wchar_t *argv[]) {
         return result ? 20 : 0;
     }
     if (connected) {
+        bool guard_lock_acquired = false, guard_lock_abandoned = false;
         try {
+            mechdog::guard::NativeExecutionMutex exec_mutex(2000);
+            guard_lock_acquired = exec_mutex.acquired();
+            guard_lock_abandoned = exec_mutex.abandoned_recovered();
+            auto guard_snap = mechdog::guard::check_sketcher_not_active(false);
             saved = create_plate();
             measured = volume();
+            guard_report = mechdog::guard::build_guard_ok_receipt(guard_snap, guard_lock_acquired,
+                                                                  guard_lock_abandoned);
             // Same shared capture as the generic job preview and the explicit
             // JPEG export (T07). A failed capture is reported beside the saved
             // model instead of failing the build.
@@ -487,6 +497,12 @@ int wmain(int argc, wchar_t *argv[]) {
             preview_report = preview_outcome_json(preview);
             log("PREVIEW=%s\n", preview_report.dump().c_str());
             log("BUILD_SUCCESS=1\n");
+        } catch (const mechdog::guard::GuardFailure &e) {
+            result = PRO_TK_GENERAL_ERROR;
+            guard_error_code = e.code();
+            guard_report =
+                mechdog::guard::build_guard_receipt(e, guard_lock_acquired, guard_lock_abandoned);
+            log("GUARD_FAILED=%s MESSAGE=%s\n", e.code().c_str(), e.what());
         } catch (ProError e) {
             result = e;
             log("BUILD_FAILED=%d\n", e);
@@ -506,6 +522,12 @@ int wmain(int argc, wchar_t *argv[]) {
         << ",\"window_activate_code\":" << window_activate_code
         << ",\"saved_file_reloaded_and_verified\":" << (result ? "false" : "true") << "}";
     J plate_result = J::parse(out.str());
+    if (!guard_error_code.empty()) {
+        plate_result["error_code"] = guard_error_code;
+        plate_result["code"] = guard_error_code;
+    }
+    if (!guard_report.is_null())
+        plate_result["guard"] = guard_report;
     if (!preview_report.is_null()) {
         plate_result["preview"] = preview_report;
         if (preview_report.value("status", "") == "written")

@@ -251,7 +251,15 @@ class PublicSurfaceTests(unittest.TestCase):
                 self.assertIn("'object'", text)
                 self.assertIn("'integer'", text)
                 self.assertIn("'string'", text)
-        description = " ".join(tools["creo_surface_loft"].description.split())
+        from creo_mechdog import recipe_loader
+
+        description = " ".join(
+            (
+                tools["creo_surface_loft"].description
+                + " "
+                + recipe_loader.get_recipe("boundary_blend")["content_markdown"]
+            ).split()
+        )
         self.assertIn("FEAT-065 M3 (Creo 12.4.0.0 live-verified)", description)
         self.assertNotIn("live acceptance pending", description)
         self.assertNotIn("unproven", description)

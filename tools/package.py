@@ -57,7 +57,7 @@ def source_files(root: Path | None = None):
     )
     files = [root / name for name in names]
     for directory, extensions in {
-        "src/creo_mechdog": {".py"},
+        "src/creo_mechdog": {".py", ".json", ".md"},
         "native": {".cpp", ".hpp", ".h"},
         "tools": {".py"},
         "tests": {".py"},

@@ -260,3 +260,63 @@ def normalize_rollback_difference(block: Any) -> dict[str, Any] | None:
         "bodies": bodies,
         "volume_mm3": volume,
     }
+
+
+#: Structured error codes raised by C++ operation_guard before any model mutation.
+PREFLIGHT_GUARD_ERROR_CODES = frozenset(
+    {
+        "ERR_EXECUTION_LOCKED",
+        "ERR_SKETCH_ACTIVE",
+        "ERR_NO_ACTIVE_MODEL",
+        "ERR_WRONG_MODEL_TYPE",
+        "ERR_MODEL_HANDLE_INVALID",
+        "ERR_STATE_GUARD_FAILED",
+    }
+)
+
+
+def normalize_guard_receipt(block: Any) -> dict[str, Any] | None:
+    """Normalize the C++ operation_guard receipt without fabricating missing blocks."""
+    if not isinstance(block, dict):
+        return None
+    error_code = _text_or_none(block.get("error_code"))
+    pre_flight = block.get("pre_flight_rejection") is True
+    mutation_started = block.get("mutation_started") is True
+    # Mirror OperationGuard.cs: once mutation started, a failure is never pre-flight.
+    if mutation_started:
+        pre_flight = False
+    return {
+        "error_code": error_code,
+        "pre_flight_rejection": pre_flight,
+        "mutation_started": mutation_started,
+        "lock_acquired": block.get("lock_acquired") is True,
+        "abandoned_lock_recovered": block.get("abandoned_lock_recovered") is True,
+        "creo_mode": block.get("creo_mode") if type(block.get("creo_mode")) is int else None,
+        "creo_mode_name": _text_or_none(block.get("creo_mode_name")),
+        "mode_query_code": (
+            block.get("mode_query_code") if type(block.get("mode_query_code")) is int else None
+        ),
+        "has_active_model": block.get("has_active_model") is True,
+        "active_model": _text_or_none(block.get("active_model")),
+        "active_model_type": (
+            block.get("active_model_type") if type(block.get("active_model_type")) is int else None
+        ),
+    }
+
+
+def is_preflight_guard_rejection(result: Any) -> bool:
+    """True when the native executor rejected a request before mutating any model."""
+    if not isinstance(result, dict):
+        return False
+    guard = result.get("guard")
+    if isinstance(guard, dict):
+        if guard.get("mutation_started") is True:
+            return False
+        if guard.get("pre_flight_rejection") is True:
+            return True
+    code = result.get("error_code") or result.get("code")
+    return (
+        isinstance(code, str)
+        and code in PREFLIGHT_GUARD_ERROR_CODES
+        and result.get("model_unchanged") is not False
+    )

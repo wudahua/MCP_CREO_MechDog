@@ -338,7 +338,15 @@ class LegacyBehaviourTests(unittest.TestCase):
         tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
         tool = tools["creo_surface_loft"]
         self.assertIn("boundary_conditions", tool.input_schema["properties"])
-        text = " ".join(tool.description.split())
+        from creo_mechdog import recipe_loader
+
+        text = " ".join(
+            (
+                tool.description
+                + " "
+                + recipe_loader.get_recipe("boundary_blend")["content_markdown"]
+            ).split()
+        )
         for phrase in (
             "Only condition='tangent' is published",
             "boundary='first_section' or 'last_section'",

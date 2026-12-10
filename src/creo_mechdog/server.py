@@ -200,7 +200,17 @@ _SOURCE_NAMES = (
     "src/creo_mechdog/loft_mesh_preflight.py",
     "src/creo_mechdog/sheetmetal_candidates.py",
     "src/creo_mechdog/flange_profile.py",
+    "src/creo_mechdog/geometry_selectors.py",
+    "src/creo_mechdog/ir_compiler.py",
+    "src/creo_mechdog/contracts/creo-feature-ir.schema.json",
     "src/creo_mechdog/modeling_recipes.py",
+    "src/creo_mechdog/recipe_loader.py",
+    "src/creo_mechdog/recipes/index.json",
+    "src/creo_mechdog/recipes/boundary_blend.md",
+    "src/creo_mechdog/recipes/variable_section_sweep.md",
+    "src/creo_mechdog/recipes/surface_trim_merge.md",
+    "src/creo_mechdog/recipes/solid_blend_and_seeds.md",
+    "src/creo_mechdog/recipes/ir_and_semantic_refs.md",
     "src/creo_mechdog/profile_checks.py",
     "src/creo_mechdog/profile_diagnostics.py",
     "src/creo_mechdog/airfoil.py",
@@ -233,6 +243,8 @@ _SOURCE_NAMES = (
     "native/generic_session.cpp",
     "native/generic_run.cpp",
     "native/geometry_selectors.cpp",
+    "native/semantic_geom_resolver.h",
+    "native/semantic_geom_resolver.cpp",
     "native/sketch_coordinates.cpp",
     "native/sketch_solver.cpp",
     "native/surfaces.cpp",
@@ -249,6 +261,8 @@ _SOURCE_NAMES = (
     "native/placement.cpp",
     "native/linear_pattern.cpp",
     "native/feature_state.cpp",
+    "native/operation_guard.h",
+    "native/operation_guard.cpp",
     # DEV-004 P3: surface_loft is its own translation unit.
     "native/surface_loft.cpp",
     # FEAT-058: the first-wall implementation and its judgement module are part
@@ -327,31 +341,25 @@ mcp = ValidationMCPServer(
     "MCP_CREO_MechDog",
     version=VERSION,
     lifespan=server_lifespan,
-    instructions="General native parametric modeling in Creo 10. Use mm and degrees. Create parts with creo_new_part "
-    "or a complete creo_execute_plan, create independent sketches, then reference them by feature label "
-    "for extrude/revolve/add/cut, and append subsequent native features. "
-    "Mutation tools return a job_id: poll creo_get_job with detail=compact, then use its model_id and latest revision. "
-    "Inspect surfaces/edges/dimensions before choosing raw references. Always provide expected_revision "
-    "when modifying an existing MCP model. Models and native files persist across clients. "
-    "creo_capabilities defaults to a compact summary page including support_status; "
-    "use detail=full with section=references and follow next_cursor for each "
-    "parameter's kind and container shape. "
-    "Open existing on-disk .prt/.asm read-only with creo_open_file (no managed model); adopt before managed editing. "
-    "Success requires status=succeeded and saved_file_reloaded_and_verified=true for mutations. "
-    "Busy errors mean this request was not accepted; inspect blocking_job_id, blocking_model_id "
-    "and retry_guidance; retry_after_seconds is a suggested interval, not a completion estimate. "
-    "Poll accepted jobs instead of resubmitting them. "
-    "Create sheetmetal/assembly models with the corresponding new-model tools or model_type in execute_plan. "
-    "Use creo_capabilities for enabled and tested operations; reserved unavailable tools reject before native mutation. "
-    "Creo startup detection runs in the background; poll creo_startup_status until ready before modeling. "
-    "Use creo_startup_status(retry=true) to recheck a failed/manual startup; no session is automatically closed. "
-    "On first use call creo_check_update and inspect update in capabilities/startup status. "
-    "If status=update_available and stale=false, tell the user the current/latest versions, prerelease flag, "
-    "release_url and download_url and the manual upgrade steps in message. "
-    "Remind only once per latest_version in the current client session; do not interrupt modeling. "
-    "Failed/unknown/checking/stale update information never proves the installation is up to date. "
-    "Do not retry unknown_outcome without inspection.",
+    instructions="Native parametric modeling in PTC Creo (units: mm, degrees). "
+    "Wait for creo_startup_status ready before modeling. Prefer creo_execute_ir (batch JSON IR with semantic_ref) "
+    "or creo_execute_plan / single-feature tools; pass expected_revision when editing an existing model. "
+    "Mutations return job_id: poll creo_get_job(detail='compact'); success requires status='succeeded' and "
+    "saved_file_reloaded_and_verified=true. Single Toolkit channel: busy/guard pre-flight rejections leave "
+    "the model unchanged; never retry unknown_outcome without inspection. "
+    "Lazy-loaded recipes: before boundary blends, sweeps, surface trim/merge, solid blends, or batch IR, "
+    "call creo_get_recipe(topic=...) to load only the needed rules. "
+    "Use creo_capabilities for tool/runtime boundaries and creo_open_file + adopt for existing on-disk files. "
+    "Check creo_check_update and remind once per latest_version without interrupting modeling.",
 )
+
+
+@mcp.resource("creo://recipes/{topic}")
+def _recipe_resource(topic: str) -> str:
+    """Lazy-load a Creo modeling recipe as an MCP resource."""
+    from creo_mechdog import recipe_loader
+
+    return recipe_loader.get_recipe(topic)["content_markdown"]
 
 
 async def invoke(fn, *args, **kwargs):

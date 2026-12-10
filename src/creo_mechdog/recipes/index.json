@@ -1,0 +1,40 @@
+{
+  "schema_version": "creo-recipes/1.0",
+  "recipes": [
+    {
+      "topic": "boundary_blend",
+      "file": "boundary_blend.md",
+      "title": "Boundary Blend Surface Loft (creo_surface_loft)",
+      "summary": "Rules for 2-32 sections, 2-8 guides, mesh intersection precheck, convergence points, G1 tangent boundary_conditions, and element_tree vs resident_panel routing on Creo 10/12.4.",
+      "applies_to_tools": ["creo_surface_loft", "creo_execute_plan", "creo_execute_ir"]
+    },
+    {
+      "topic": "variable_section_sweep",
+      "file": "variable_section_sweep.md",
+      "title": "Sweep & Variable-Section Surface Workflow (creo_sweep)",
+      "summary": "Trajectory selection, local (u,v) section frame conventions, open/closed surface sweeps, capping/thickening, and multi-section surface loft fallback when section geometry varies.",
+      "applies_to_tools": ["creo_sweep", "creo_surface_loft", "creo_thicken", "creo_solidify"]
+    },
+    {
+      "topic": "surface_trim_merge",
+      "file": "surface_trim_merge.md",
+      "title": "Surface Trim, Quilt Merge & Solidify Repair",
+      "summary": "keep_near_point vs keep_side rules for creo_surface_trim, quilt merge ordering, solidify add/cut, and creo_redefine_solidify_body recovery for stale PRO_E_BODY_SELECT.",
+      "applies_to_tools": ["creo_surface_trim", "creo_quilt_merge", "creo_solidify", "creo_redefine_solidify_body"]
+    },
+    {
+      "topic": "solid_blend_and_seeds",
+      "file": "solid_blend_and_seeds.md",
+      "title": "Solid Blend (creo_loft) & Seed Reuse (creo_new_loft_part)",
+      "summary": "Resident callback requirements for creo_loft on existing parts vs callback-free bundled seed selection in creo_new_loft_part.",
+      "applies_to_tools": ["creo_loft", "creo_new_loft_part", "creo_list_seeds", "creo_validate_seed"]
+    },
+    {
+      "topic": "ir_and_semantic_refs",
+      "file": "ir_and_semantic_refs.md",
+      "title": "Batch Feature Graph IR & Semantic Geometry References",
+      "summary": "How to author creo-ir/1.0 batch graphs for creo_execute_ir and target surfaces/edges/curves with semantic_ref (bbox_mm, normal, adjacent_normals, length_mm) instead of fragile IDs.",
+      "applies_to_tools": ["creo_execute_ir", "creo_execute_plan", "creo_round", "creo_chamfer"]
+    }
+  ]
+}

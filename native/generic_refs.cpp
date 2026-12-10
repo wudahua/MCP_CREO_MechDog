@@ -4,6 +4,8 @@
 #include "generic_api.h"
 #include "generic_internal.h"
 #include "quilt_query.h"
+#include "semantic_geom_resolver.h"
+#include <ProCurve.h>
 
 ProSelection resolve(const J &r) {
     // BUG-094 backstop: fail with a clear message instead of a JSON missing-key error.
@@ -11,6 +13,92 @@ ProSelection resolve(const J &r) {
         throw std::runtime_error("Reference requires a {kind:...} selection object");
     if (r.at("kind") == "default_csys") {
         return selection(find_default_csys_id(), PRO_CSYS);
+    }
+    if (r.at("kind") == "semantic_ref") {
+        MillimeterScale selector_scale =
+            length_scale_to_mm((ProMdl)board, inspect_length_units(board));
+        if (!selector_scale.known)
+            throw std::runtime_error(
+                "semantic_ref cannot convert the model length unit to millimetres; pass an "
+                "explicit geometry id from creo_inspect_model instead");
+        J state = selector_inspection_cache ? *selector_inspection_cache : inspection(false);
+        if (r.contains("feature")) {
+            ProFeature owner = feature(r.at("feature"));
+            const std::string target = r.value("target", "");
+            if (target == "surface" || target == "edge") {
+                J surface_items = J::array();
+                const ProError sc = ProFeatureGeomitemVisit(&owner, PRO_SURFACE, collect_geom_ids,
+                                                            nullptr, &surface_items);
+                if (sc != PRO_TK_E_NOT_FOUND)
+                    check(sc, "ProFeatureGeomitemVisit(semantic_ref owner surfaces)");
+                std::set<int> owned_surfaces;
+                for (const auto &item : surface_items)
+                    owned_surfaces.insert(item.at("id").get<int>());
+                if (target == "surface") {
+                    J filtered = J::array();
+                    for (auto &item : state.at("surfaces"))
+                        if (owned_surfaces.count(item.at("id").get<int>()))
+                            filtered.push_back(std::move(item));
+                    state["surfaces"] = std::move(filtered);
+                } else {
+                    J edge_items = J::array();
+                    const ProError ec = ProFeatureGeomitemVisit(&owner, PRO_EDGE, collect_geom_ids,
+                                                                nullptr, &edge_items);
+                    if (ec != PRO_TK_E_NOT_FOUND)
+                        check(ec, "ProFeatureGeomitemVisit(semantic_ref owner edges)");
+                    std::set<int> owned_edges;
+                    for (const auto &item : edge_items)
+                        owned_edges.insert(item.at("id").get<int>());
+                    J filtered = J::array();
+                    for (auto &item : state.at("edges")) {
+                        bool belongs = owned_edges.count(item.at("id").get<int>()) > 0;
+                        if (!belongs && item.contains("adjacent_surfaces") &&
+                            item["adjacent_surfaces"].is_array()) {
+                            for (const auto &sid : item["adjacent_surfaces"]) {
+                                if (sid.is_number_integer() &&
+                                    owned_surfaces.count(sid.get<int>()) > 0) {
+                                    belongs = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (belongs)
+                            filtered.push_back(std::move(item));
+                    }
+                    state["edges"] = std::move(filtered);
+                }
+            }
+        }
+        auto outcome = mechdog::semantic::resolve_semantic_geomitem(r, state, (ProSolid)board,
+                                                                    selector_scale.scale);
+        if (outcome.status != "RESOLVED") {
+            stage_operation_result({{"semantic_ref_diagnostic", outcome.diagnostic}});
+            throw std::runtime_error(outcome.error);
+        }
+        stage_operation_result({{"semantic_ref_resolution", outcome.diagnostic}});
+        if (outcome.geom_type == PRO_EDGE) {
+            ProEdge edge = nullptr;
+            const ProError code = ProEdgeInit((ProSolid)board, outcome.matched_id, &edge);
+            if (code != PRO_TK_NO_ERROR)
+                throw std::runtime_error("semantic_ref matched edge id " +
+                                         std::to_string(outcome.matched_id) +
+                                         " but ProEdgeInit returned " + std::to_string(code));
+        } else if (outcome.geom_type == PRO_SURFACE) {
+            ProSurface surface = nullptr;
+            const ProError code = ProSurfaceInit((ProSolid)board, outcome.matched_id, &surface);
+            if (code != PRO_TK_NO_ERROR)
+                throw std::runtime_error("semantic_ref matched surface id " +
+                                         std::to_string(outcome.matched_id) +
+                                         " but ProSurfaceInit returned " + std::to_string(code));
+        } else if (outcome.geom_type == PRO_CURVE) {
+            ProCurve curve = nullptr;
+            const ProError code = ProCurveInit((ProSolid)board, outcome.matched_id, &curve);
+            if (code != PRO_TK_NO_ERROR)
+                throw std::runtime_error("semantic_ref matched curve id " +
+                                         std::to_string(outcome.matched_id) +
+                                         " but ProCurveInit returned " + std::to_string(code));
+        }
+        return selection(outcome.matched_id, outcome.geom_type);
     }
     if (r.at("kind") == "geometry_selector") {
         // DEV-089 T1: resolve one physical edge/face by measured geometry so a

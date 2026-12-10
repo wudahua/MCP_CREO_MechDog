@@ -742,6 +742,8 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                     pass
                 elif k == geometry_selectors.GEOMETRY_SELECTOR_KIND:
                     geometry_selectors.validate_geometry_selector(x, path)
+                elif k == geometry_selectors.SEMANTIC_REF_KIND:
+                    geometry_selectors.validate_semantic_ref(x, path)
                 elif k == geometry_selectors.EDGE_FILTER_KIND:
                     geometry_selectors.validate_edge_filter(x, path)
                 elif k == "bodies":

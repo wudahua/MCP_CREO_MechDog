@@ -33,6 +33,7 @@ NATIVE_TUS = (
     "generic_session.cpp",
     "generic_run.cpp",
     "geometry_selectors.cpp",
+    "semantic_geom_resolver.cpp",
     "sketch_coordinates.cpp",
     "sketch_solver.cpp",
     "mirror_draft_sweep.cpp",
@@ -64,6 +65,7 @@ NATIVE_TUS = (
     "placement.cpp",
     "linear_pattern.cpp",
     "feature_state.cpp",
+    "operation_guard.cpp",
     "drawing.cpp",
     "worker.cpp",
 )

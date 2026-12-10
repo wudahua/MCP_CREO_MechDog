@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 import creo_mechdog.server as _facade
-from creo_mechdog import bridge
+from creo_mechdog import bridge, recipe_loader
 from creo_mechdog.capability_pages import capabilities_response
 from creo_mechdog.server_parts.base import READ
 
@@ -59,8 +59,21 @@ async def creo_capabilities(
     )
 
 
+async def creo_get_recipe(topic: str | None = None) -> dict[str, Any]:
+    """Lazy-load engineering process recipes for complex Creo operations (no Creo connection).
+
+    Omit topic to list available recipes with summaries; pass a topic (e.g.
+    'boundary_blend', 'variable_section_sweep', 'surface_trim_merge',
+    'solid_blend_and_seeds', 'ir_and_semantic_refs') to read the full rules on demand.
+    """
+    if topic is None or not topic.strip():
+        return recipe_loader.list_recipes()
+    return recipe_loader.get_recipe(topic.strip())
+
+
 TOOLS = (
     (creo_list_jobs, READ),
     (creo_server_info, READ),
     (creo_capabilities, READ),
+    (creo_get_recipe, READ),
 )

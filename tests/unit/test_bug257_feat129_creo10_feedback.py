@@ -198,7 +198,14 @@ class ToolDocstringAlignmentTests(unittest.TestCase):
     def test_docstrings_cover_round_mirror_loft_and_bbox(self):
         self.assertIn("semicircular arcs", tools_sketch_solid.creo_round.__doc__ or "")
         self.assertIn("automatically expanded", tools_model.creo_execute_plan.__doc__ or "")
-        self.assertIn("tangent", tools_model.creo_new_loft_part.__doc__ or "")
+        from creo_mechdog import recipe_loader
+
+        self.assertIn(
+            "tangent",
+            (tools_model.creo_new_loft_part.__doc__ or "")
+            + "\n"
+            + recipe_loader.get_recipe("solid_blend_and_seeds")["content_markdown"],
+        )
         self.assertIn("native_outline_mm", tools_inspection.creo_inspect_model.__doc__ or "")
         self.assertIn(
             "ProSolidRayIntersectionCompute", tools_inspection.creo_probe_points.__doc__ or ""

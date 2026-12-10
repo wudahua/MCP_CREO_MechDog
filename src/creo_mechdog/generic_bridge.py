@@ -2102,12 +2102,15 @@ def failed_model_status(request: dict, result: dict, model: dict) -> str:
     stays ``failed`` and must be resolved through ``creo_reconcile_model``. A
     model without a checkpoint has nothing to fall back to and also fails.
     """
+    from creo_mechdog.results.errors import is_preflight_guard_rejection
+
     if not model.get("part_file"):
         return "failed"
     if (
         request.get("readonly")
         or result.get("rollback_succeeded")
         or result.get("model_unchanged") is True
+        or is_preflight_guard_rejection(result)
     ):
         return "ready"
     return "failed"
@@ -2438,7 +2441,12 @@ def run_generic_job(job_id: str, manifest: dict):
                         if hinted != native_message:
                             result["native_message"] = native_message
                             result["message"] = hinted
-                        manifest.update(status="failed", message=hinted)
+                        fail_update: dict[str, object] = {"status": "failed", "message": hinted}
+                        if isinstance(result.get("error_code"), str) and result["error_code"]:
+                            fail_update["error_code"] = result["error_code"]
+                        if isinstance(result.get("guard"), dict):
+                            fail_update["guard"] = result["guard"]
+                        manifest.update(**fail_update)
             except subprocess.TimeoutExpired:
                 budget = job_timeout_seconds(request)
                 manifest.update(

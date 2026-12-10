@@ -62,6 +62,29 @@ import re
 from typing import Any
 
 GEOMETRY_SELECTOR_KIND = "geometry_selector"
+SEMANTIC_REF_KIND = "semantic_ref"
+SEMANTIC_REF_TARGETS = ("surface", "edge", "curve")
+SEMANTIC_REF_BBOX_MODES = ("contains", "match")
+SEMANTIC_REF_NORMAL_MODES = ("directed", "undirected")
+_SEMANTIC_REF_KEYS = frozenset(
+    {
+        "kind",
+        "target",
+        "bbox_mm",
+        "bbox_mode",
+        "normal",
+        "normal_mode",
+        "normal_tolerance_deg",
+        "adjacent_normals",
+        "length_mm",
+        "length_tolerance_mm",
+        "length_range_mm",
+        "area_range_mm2",
+        "feature",
+        "tolerance_mm",
+        "hint",
+    }
+)
 EDGE_FILTER_KIND = "edge_filter"
 EDGE_FILTER_CURVE_TYPES = ("arc", "circle", "line", "any")
 EDGE_FILTER_COUNT_MODES = ("exact", "at_least", "closest")
@@ -150,6 +173,140 @@ DESCRIPTION = (
 
 def is_geometry_selector(value: Any) -> bool:
     return isinstance(value, dict) and value.get("kind") == GEOMETRY_SELECTOR_KIND
+
+
+def is_semantic_ref(value: Any) -> bool:
+    return isinstance(value, dict) and value.get("kind") == SEMANTIC_REF_KIND
+
+
+def validate_semantic_ref(value: Any, path: str = "semantic_ref") -> dict[str, Any]:
+    """Validate a {kind:'semantic_ref', target:'surface'|'edge'|'curve', ...} selector."""
+    if not isinstance(value, dict) or value.get("kind") != SEMANTIC_REF_KIND:
+        raise ValueError(f"{path} must be an object with kind='semantic_ref'")
+    unknown = sorted(set(value) - _SEMANTIC_REF_KEYS)
+    if unknown:
+        raise ValueError(f"{path}: unknown semantic_ref field(s) {unknown}")
+
+    target = value.get("target")
+    if target not in SEMANTIC_REF_TARGETS:
+        raise ValueError(
+            f"{path}.target must be one of {list(SEMANTIC_REF_TARGETS)}; got {target!r}"
+        )
+
+    normalized: dict[str, Any] = {"kind": SEMANTIC_REF_KIND, "target": target}
+    tol = _number(value.get("tolerance_mm", 0.05), f"{path}.tolerance_mm")
+    if tol <= 0 or tol > MAX_TOLERANCE_MM:
+        raise ValueError(f"{path}.tolerance_mm must be > 0 and <= {MAX_TOLERANCE_MM} mm")
+    normalized["tolerance_mm"] = tol
+    has_constraint = False
+
+    if "bbox_mm" in value:
+        bbox = value["bbox_mm"]
+        if not isinstance(bbox, dict) or set(bbox) != {"min", "max"}:
+            raise ValueError(f"{path}.bbox_mm must be {{min:[x,y,z], max:[x,y,z]}}")
+        lo = _point(bbox["min"], f"{path}.bbox_mm.min")
+        hi = _point(bbox["max"], f"{path}.bbox_mm.max")
+        for axis_i in range(3):
+            if lo[axis_i] > hi[axis_i]:
+                raise ValueError(
+                    f"{path}.bbox_mm requires min[{axis_i}] <= max[{axis_i}]; "
+                    f"got {lo[axis_i]} > {hi[axis_i]}"
+                )
+        normalized["bbox_mm"] = {"min": lo, "max": hi}
+        has_constraint = True
+
+    if "bbox_mode" in value:
+        mode = value["bbox_mode"]
+        if mode not in SEMANTIC_REF_BBOX_MODES:
+            raise ValueError(
+                f"{path}.bbox_mode must be one of {list(SEMANTIC_REF_BBOX_MODES)}; got {mode!r}"
+            )
+        normalized["bbox_mode"] = mode
+
+    if "normal" in value:
+        vec = _point(value["normal"], f"{path}.normal")
+        norm = math.sqrt(vec[0] ** 2 + vec[1] ** 2 + vec[2] ** 2)
+        if norm < 1e-12:
+            raise ValueError(f"{path}.normal must be a non-zero 3D vector")
+        normalized["normal"] = [c / norm for c in vec]
+        has_constraint = True
+
+    if "normal_mode" in value:
+        nmode = value["normal_mode"]
+        if nmode not in SEMANTIC_REF_NORMAL_MODES:
+            raise ValueError(
+                f"{path}.normal_mode must be one of {list(SEMANTIC_REF_NORMAL_MODES)}; got {nmode!r}"
+            )
+        normalized["normal_mode"] = nmode
+
+    if "normal_tolerance_deg" in value:
+        deg = _number(value["normal_tolerance_deg"], f"{path}.normal_tolerance_deg")
+        if deg <= 0 or deg > MAX_AXIS_TOLERANCE_DEG:
+            raise ValueError(
+                f"{path}.normal_tolerance_deg must be in (0, {MAX_AXIS_TOLERANCE_DEG}]"
+            )
+        normalized["normal_tolerance_deg"] = deg
+
+    if "adjacent_normals" in value:
+        adj = value["adjacent_normals"]
+        if not isinstance(adj, (list, tuple)) or not 1 <= len(adj) <= 32:
+            raise ValueError(f"{path}.adjacent_normals must list 1..32 3D normal vectors")
+        norm_adj = []
+        for idx, item in enumerate(adj):
+            vec = _point(item, f"{path}.adjacent_normals[{idx}]")
+            n = math.sqrt(vec[0] ** 2 + vec[1] ** 2 + vec[2] ** 2)
+            if n < 1e-12:
+                raise ValueError(f"{path}.adjacent_normals[{idx}] must be non-zero")
+            norm_adj.append([c / n for c in vec])
+        normalized["adjacent_normals"] = norm_adj
+        has_constraint = True
+
+    if "length_mm" in value:
+        length = _number(value["length_mm"], f"{path}.length_mm")
+        if length <= 0:
+            raise ValueError(f"{path}.length_mm must be > 0")
+        normalized["length_mm"] = length
+        has_constraint = True
+
+    if "length_tolerance_mm" in value:
+        ltol = _number(value["length_tolerance_mm"], f"{path}.length_tolerance_mm")
+        if ltol < 0 or ltol > MAX_TOLERANCE_MM:
+            raise ValueError(f"{path}.length_tolerance_mm must be in [0, {MAX_TOLERANCE_MM}]")
+        normalized["length_tolerance_mm"] = ltol
+
+    if "length_range_mm" in value:
+        normalized["length_range_mm"] = _range_pair(
+            value["length_range_mm"], f"{path}.length_range_mm", require_nonnegative=True
+        )
+        has_constraint = True
+
+    if "area_range_mm2" in value:
+        if target != "surface":
+            raise ValueError(f"{path}.area_range_mm2 is only valid when target='surface'")
+        normalized["area_range_mm2"] = _range_pair(
+            value["area_range_mm2"], f"{path}.area_range_mm2", require_nonnegative=True
+        )
+        has_constraint = True
+
+    if "feature" in value:
+        feat = value["feature"]
+        if isinstance(feat, bool) or not isinstance(feat, (str, int)):
+            raise ValueError(f"{path}.feature must be a feature label (str) or integer feature id")
+        if isinstance(feat, str) and not feat.strip():
+            raise ValueError(f"{path}.feature label must be non-empty")
+        normalized["feature"] = feat
+
+    if "hint" in value:
+        if not isinstance(value["hint"], str):
+            raise ValueError(f"{path}.hint must be a string")
+        normalized["hint"] = value["hint"]
+
+    if not has_constraint:
+        raise ValueError(
+            f"{path} requires at least one geometric constraint "
+            "(bbox_mm, normal, adjacent_normals, length_mm/length_range_mm, or area_range_mm2)"
+        )
+    return normalized
 
 
 def is_edge_filter(value: Any) -> bool:
@@ -738,6 +895,14 @@ def _validate_full_round_reference_list(references: list[dict[str, Any]], path: 
             )
         for slot, surface in enumerate(surfaces):
             where = f"{path}[0].surfaces[{slot}]"
+            if is_semantic_ref(surface):
+                normalized = validate_semantic_ref(surface, where)
+                if normalized["target"] != "surface":
+                    raise ValueError(
+                        f"{where}.target is {normalized['target']!r}; the 'surfaces' slot accepts "
+                        "surface selectors only"
+                    )
+                continue
             if not is_geometry_selector(surface):
                 continue
             _reject_coaxial_anchor(surface, where)
@@ -761,6 +926,14 @@ def _op_of(path: str) -> str:
 def _validate_edge_reference(edge: Any, where: str) -> None:
     if is_edge_filter(edge):
         validate_edge_filter(edge, where)
+        return
+    if is_semantic_ref(edge):
+        normalized = validate_semantic_ref(edge, where)
+        if normalized["target"] != "edge":
+            raise ValueError(
+                f"{where}.target is {normalized['target']!r}; the 'edge' slot of a round/chamfer "
+                "reference accepts an edge selector only (use the 'surfaces' slot for faces)"
+            )
         return
     if is_geometry_selector(edge):
         _reject_coaxial_anchor(edge, where)
@@ -791,6 +964,14 @@ def _validate_surface_set(surfaces: Any, where: str) -> None:
             "the only surface form the executor can fill, and extra entries would be dropped"
         )
     for slot, surface in enumerate(surfaces):
+        if is_semantic_ref(surface):
+            normalized = validate_semantic_ref(surface, f"{where}[{slot}]")
+            if normalized["target"] != "surface":
+                raise ValueError(
+                    f"{where}[{slot}].target is {normalized['target']!r}; the 'surfaces' slot "
+                    "accepts surface selectors only (use the 'edge' slot for an edge)"
+                )
+            continue
         if not is_geometry_selector(surface):
             continue
         _reject_coaxial_anchor(surface, f"{where}[{slot}]")

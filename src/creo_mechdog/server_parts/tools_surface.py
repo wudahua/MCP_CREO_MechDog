@@ -172,26 +172,10 @@ async def creo_redefine_solidify_body(
     body_strategy: Literal["existing", "body_id", "new"] = "existing",
     body_id: int | None = None,
 ) -> dict[str, Any]:
-    """FEAT-070: rebuild an invalid body reference on an existing solidify/patch (实体化) feature.
+    """Rebuild an invalid body reference (PRO_E_BODY_SELECT) on an existing solidify/patch feature.
 
-    Use this when a solidify feature self-locks because its PRO_E_BODY_SELECT reference is stale
-    (PRO_REF_INVALID): Creo GUI refuses to redefine it and the model will not regenerate. This
-    tool extracts the feature element tree through Toolkit, validates the current body reference,
-    rewrites PRO_E_BODY_USE / PRO_E_BODY_SELECT to a resolvable target body, redefines the feature
-    and regenerates. On any failure the job rolls back to the saved checkpoint, so the model is
-    never left dirty.
-
-    feature is the target solidify feature id (int) or its Creo feature name (str); obtain it from
-    creo_inspect_model. body_strategy selects the replacement body reference:
-      - 'existing' (default): point at the part's current active solid body.
-      - 'body_id': point at body <body_id>; requires an active/scopable body.
-      - 'new': switch PRO_E_BODY_USE to NEW so the feature materializes into a fresh body.
-
-    The finished job echoes the repair receipt in result.operations[0]: old_body (use, ref_type,
-    ref_id, ref_status, valid), new_body (strategy, use, ref_type, ref_id, ref_resolved),
-    redefine_code, regenerate_code, feature_incomplete, body_count/volume before and after. Run
-    creo_get_job to terminal state; success requires status=succeeded and
-    saved_file_reloaded_and_verified=true.
+    body_strategy: 'existing' (active solid body), 'body_id' (explicit body_id), or 'new'.
+    Rolls back to the saved checkpoint on failure. See creo_get_recipe(topic='surface_trim_merge').
     """
     operation = dict(op="redefine_solidify_body", feature=feature, body_strategy=body_strategy)
     if body_id is not None:
@@ -208,23 +192,11 @@ async def creo_surface_trim(
     keep_side: Literal["one", "two"] | None = None,
     keep_near_point: list[float] | None = None,
 ) -> dict[str, Any]:
-    """Trim one quilt with another quilt, a datum plane or a curve.
+    """Trim one quilt with another quilt, a datum plane, or a curve.
 
-    target is one quilt ({kind:'quilt',id:...} or {kind:'quilt_feature',label:...});
-    tool is one quilt, one datum plane or one curve ({kind:'curve',id:...}, which is
-    how a projected curve trims the quilt it was projected onto). Exactly one of
-    keep_side ('one'/'two') or keep_near_point ([x,y,z] in mm, FEAT-102) names the
-    side to keep: the point is projected onto the target quilt, the signed distance
-    of that projection to the tool decides the flag, and the receipt reports
-    keep_near_point.projection_kept plus retained_area_mm2. A projection on or
-    within 0.001 mm of the cut line is refused with "无法判断保留侧" before any
-    feature is built. keep_near_point needs a datum plane or a quilt tool (no
-    curve, no offset); for a quilt tool the side is read at the tool face
-    closest to the projection (keep_near_point.side_basis='tool_quilt_face_normal',
-    tool_face_count/tool_face_id). With keep_side, the physical side is read back
-    through kept_side_basis instead of being named after a GUI view. For a curve
-    tool the two sides follow the curve direction, so kept_side_basis reports
-    side_reference='curve_direction' and no tool_normal.
+    Provide target quilt, tool (quilt/plane/curve), and exactly one of keep_near_point ([x,y,z] mm,
+    plane/quilt tools only) or keep_side ('one'|'two'). Call creo_get_recipe(topic='surface_trim_merge')
+    for side-resolution rules and error boundaries.
     """
     operation = dict(op="surface_trim", label=label, target=target, tool=tool)
     if keep_near_point is not None:
@@ -266,112 +238,11 @@ async def creo_surface_loft(
         ),
     ] = None,
 ) -> dict[str, Any]:
-    """Create a native boundary-blend surface quilt through section sketches.
+    """Create a native boundary-blend surface quilt from 2-32 sections and optional 2-8 guides.
 
-    mode='preflight_references' checks supplied endpoints against the proposed sections
-    and guides. Pass reference_snapshot with the request's model_id and revision.
-    Set reference_snapshot.check_guide_intersections=true to measure intersections of
-    the supplied model-space polylines in mm. guide_mesh identifies pairs by zero-based
-    section_index and guide_index, plus the order of intersections on each guide.
-    The offline report describes the supplied samples, with live_verified=false.
-
-    Requires a Toolkit SDK whose ProElemId.h declares the PRO_E_BNBLN_* boundary-blend
-    element ids. Missing support returns
-    SURFACE_LOFT_SDK_UNAVAILABLE and creates no loft feature.
-
-    sections accepts 2-32 entries in loft order (index 0 is the start section).
-    A sketch label or integer feature ID must own one non-composite curve (two
-    curves only as one closed profile); no entry may repeat. Two sections are
-    ruled, so interpolation='straight' is exact there; three or more are one
-    smooth blend through every section and require 'smooth'.
-
-    FEAT-065 M3 (Creo 12.4.0.0 live-verified): a section may also be one
-    existing curve {kind:'curve',id:N} (e.g. a project_curve curve_id) or edge
-    {kind:'edge',id:N}, and the first or last section may be one convergence
-    point {kind:'point',id:N} or {kind:'datum_point_feature',label:...}. A wrong
-    id fails the job with SURFACE_LOFT_INPUT_REJECTED and a failed_loft_input
-    block.
-
-    guides is the optional second direction: 2-8 distinct sketches (one curve
-    each) or curve/edge references, never points, that the surface is built
-    through as well (a single guide never regenerates). A guide that the precheck
-    lets through but the kernel still refuses fails regeneration instead of being
-    ignored. The result is one open datum-surface quilt (quilt_id, surface_area_mm2,
-    quilt_closed_native, guide_count, section_source_kinds, boundary_conditions); no
-    solid material is created. unverified_input_forms stays in the receipt for
-    compatibility and is always empty. Closed surfaces are refused before a job
-    is queued.
-
-    FEAT-101 3A/3B (both routes, before any feature exists or dialog opens): with
-    guides, the worker samples the resolved sections and guides (curves or edges;
-    a point section keeps its slot) and checks the mesh. Every guide must cross
-    every open section exactly once and all guides must cross the sections in the
-    same order. The verdict is the operation's precheck block (summary, orders,
-    findings, suggested_reverse, closed_unchecked, unverified; pairs in the full
-    record). A blocked mesh fails with SURFACE_LOFT_PRECHECK_REJECTED and
-    findings such as "第 2 条导线漏过第 2 个截面（最近距离 5.00 mm）" or "第 2 条导线与第 2
-    个截面相交 2 次（导线参数 t=0.40, 0.60）". A guide running against the majority is
-    reported, never blocking (blocking=false, e.g. "第 2 条导线方向（reverse）与第 1 条导线
-    （forward）相反，不阻断（放样按截面顺序对齐导线）"): the kernel aligns it by itself -
-    measured on the panel route, a rectangle with guide 2 stored reverse builds the
-    identical face to 0.0 mm - and the finding is informational (a spline's stored
-    direction follows its geometry, not its point order, so redrawing cannot
-    always remove it). A closed section or a curve that cannot be sampled is
-    listed, not judged, and does not block. Tolerance 0.5 mm. Without guides
-    there is no mesh and precheck.status is 'skipped'.
-
-    boundary_conditions (FEAT-065 M4): up to 4 {boundary, condition}, each
-    boundary once. Only condition='tangent' is published, at
-    boundary='first_section' or 'last_section', and that section must be an
-    edge {kind:'edge',id:N} with a single adjacent face (a quilt boundary edge,
-    e.g. from creo_measure_surface_group open_edge_records). The direction is
-    fixed: the surface leaves the boundary continuing the neighbouring face;
-    there is no flip or weight. Example: sections=[{kind:'edge',id:53},
-    {kind:'edge',id:85}], boundary_conditions=[{boundary:'first_section',
-    condition:'tangent'}, {boundary:'last_section', condition:'tangent'}].
-    Measured on Creo 12.4.0.0: two vertical 40x10 mm strips 20 mm apart bridged
-    this way became a 982.5888 mm2 arch with G1 0.0 deg at both seams (the free
-    bridge is the 800 mm2 plane at 90 deg). condition='free' is accepted on any
-    boundary and keeps the kernel default. 'curvature' (the candidate value kept
-    a 90 deg seam), 'normal' (indistinguishable from free on that geometry) and
-    any non-free condition on first_guide/last_guide (not measured) are refused
-    before a job is queued. These conditions are written through the element
-    tree, so they are element_tree only: on a Creo 10 host that route cannot
-    complete the blend (BUG-135), and the panel route has no recorded
-    Constraints-page step (FEAT-101 3C), so tangency is not reachable there; a
-    panel request that asks for boundary_conditions is refused before a job.
-
-    creation_route (BUG-120/D1) chooses the creation path. Omitted or
-    'element_tree' keeps everything above. 'resident_panel' replays recorded Creo UI
-    commands through the resident callback instead of building an element tree. In
-    this version each first-direction position is 2-8 MCP-owned sketches written as
-    {label:'...', open_confirmed:true}: a bare label is refused before a job exists,
-    because this build cannot read whether a standalone curve is closed and must not
-    assume it. Up to 8 guides ({label, open_confirmed} too) may follow as the second
-    direction, and one end may be a convergence point
-    {kind:'datum_point_feature',label:'...'} (a point needs no openness proof). At
-    most 11 positions are selected per run. boundary_conditions and template stay on
-    the element_tree route. A request is refused before a job unless the loaded
-    worker declares a panel backend and a certified UI profile for this release
-    exists; read creo_capabilities(detail="full", section="runtime") for the
-    surface_loft_panel block and both facts. The worker displays the requested model
-    before the dialog opens, so the caller does not have to switch the Creo window
-    first. It never falls back to the element tree.
-
-    accept_unverified_completion (element_tree route only) keeps the created quilt
-    when this Creo release creates the blend but refuses ProFeatureElemtreeExtract
-    with -18. Nothing is silently upgraded: the receipt reports
-    kernel_completion="unsupported", completion_verified_by="geometry" and the
-    measured feature_incomplete value, and the remaining verdict still comes from
-    the feature status, quilt count, area and openness. Because that readback is
-    refused, the worker also tries the deprecated ProFeatureElemtreeCreate, a
-    redefine with the creation tree and ProSolidRegenerate; on a release where the
-    kernel leaves the feature incomplete after all three, the job fails with
-    SURFACE_LOFT_ACCEPT_INCOMPLETE instead of calling an empty feature a success
-    (reported on releases 41 and 42). On those releases, element_tree requests are
-    refused before a job unless the worker has recorded successful kernel completion.
-    The resident_panel route requires a certified profile for the host release and
-    a ready callback. This option also requires omitting boundary_conditions and template.
+    Supports sketches, curve/edge refs, optional end convergence points, tangent boundary_conditions
+    (element_tree), resident_panel routing (required on Creo 10), and offline mode='preflight_references'.
+    Call creo_get_recipe(topic='boundary_blend') before calling for full mesh, tangent, and version rules.
     """
     if mode != "create" or reference_snapshot is not None:
         if mode != "preflight_references" or reference_snapshot is None:

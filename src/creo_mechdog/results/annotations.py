@@ -12,6 +12,7 @@ from typing import Any
 from creo_mechdog.cut_geometry_context import annotate_cut_geometry_context
 from creo_mechdog.results.errors import (
     normalize_feature_errors,
+    normalize_guard_receipt,
     normalize_rollback_difference,
     normalize_save_failure,
 )
@@ -203,6 +204,19 @@ def annotate_material_effect(result: dict[str, Any]) -> None:
         record["material_effect"] = material_effect_from_delta(record.get("material_delta_mm3"))
 
 
+def annotate_guard_result(result: dict[str, Any]) -> dict[str, Any]:
+    """Normalize C++ operation_guard fields and propagate pre-flight unchanged evidence."""
+    if "guard" in result:
+        normalized = normalize_guard_receipt(result.get("guard"))
+        if normalized is not None:
+            result["guard"] = normalized
+            if normalized["error_code"] and not result.get("error_code"):
+                result["error_code"] = normalized["error_code"]
+            if normalized["pre_flight_rejection"] and not normalized["mutation_started"]:
+                result["model_unchanged"] = True
+    return result
+
+
 def annotate_native_result(
     result: dict[str, Any],
     *,
@@ -214,6 +228,7 @@ def annotate_native_result(
     # BUG-097 L2: the error receipt is projected even when no operation list
     # exists (a worker-level failure may still carry the structured block).
     annotate_feature_errors(result)
+    annotate_guard_result(result)
     # BUG-113: the save/rollback diagnostics keep their raw codes and bounded
     # difference visible on the persisted terminal state.
     annotate_save_recovery(result)

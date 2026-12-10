@@ -784,10 +784,10 @@ async def creo_sweep(
     new_body: bool = False,
     capped: bool = False,
 ) -> dict[str, Any]:
-    """Create a native constant-section sweep along sketch curves or selected curve/edge references.
+    """Create a native constant-section sweep along sketch curves or curve/edge references.
 
-    Profile coordinates are local (u,v) in Creo's generated section frame at the path start.
-    Named profile dimensions can be edited using creo_set_sketch_dimensions with this label.
+    Profile uses local (u,v) coordinates at path start; supports add/cut/surface/thin/capped.
+    Call creo_get_recipe(topic='variable_section_sweep') for sweep and variable-section workflows.
     """
     op = {
         "op": "sweep",
@@ -816,21 +816,10 @@ async def creo_loft(
     reverse_sections: list[bool] | None = None,
     start_vertex_indices: list[int] | None = None,
 ) -> dict[str, Any]:
-    """Append a native solid Blend using independent MCP-owned XY sketches, ordered by increasing Z.
+    """Append a native solid Blend using independent XY sketches ordered by increasing Z.
 
-    Straight/smooth, default-body add only. Cut, surface and new_body are rejected.
-    Query creo_callback_status before modeling. Register its registry_file once per
-    loader/SDK generation and start it manually under every loader policy. Payload
-    upgrades normally require restarting Creo and starting the same registration.
-    Missing, mismatched or unverified callbacks reject before model mutation with
-    BLEND_CALLBACK_SETUP_REQUIRED, whose callback_free_route field names the
-    callback-free alternative: creo_new_loft_part creates a NEW part from a
-    published seed instead. Query creo_list_seeds for that route and for the
-    section_count/interpolation/seed_feature_id each seed requires; explicit
-    seed_file plus seed_feature_id are checked for compatibility before a job
-    is submitted. MCP never loads DLLs or changes security policy.
-    sections accepts sketch labels or integer feature IDs; digit-only strings are
-    normalized to feature IDs for public-client compatibility. References must be distinct.
+    Default-body add only; requires a ready resident callback (check creo_callback_status),
+    otherwise use creo_new_loft_part. Call creo_get_recipe(topic='solid_blend_and_seeds') for details.
     """
     op: dict[str, Any] = {
         "op": "loft",

@@ -10,11 +10,13 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 
 import creo_mechdog.server as _facade
 from creo_mechdog import generic_bridge as general
 from creo_mechdog import plan_files, seeds
+from creo_mechdog.ir_compiler import IRValidationError, compile_ir
 from creo_mechdog.schema import (
     AirfoilProfile,
     AirfoilSketchOp,
@@ -42,34 +44,11 @@ async def creo_new_loft_part(
     interpolation: Literal["straight", "smooth"] = "straight",
     response_detail: Literal["full", "compact"] = "full",
 ) -> dict[str, Any]:
-    """Create a NEW part (target_scope='new_part_only') with a native ordinary Blend by rebinding a saved seed.
+    """Create a NEW metric part with a native solid Blend by rebinding a verified seed (2-20 XY sections).
 
-    Omit seed_file and seed_feature_id to automatically select a hash-verified
-    bundled seed matching section count and interpolation. Verified bundled
-    combinations are straight (2, 3, 4, 5, 6 sections) and smooth (2, 3, 4, 5, 6, 7, 8
-    sections). Alternatively supply
-    both explicit values for a local .prt/.prt.N containing one solid Blend with exactly the same
-    number of independent XY sketch sections (2-20), created and selected low Z first,
-    plus its native feature ID. interpolation must match the saved seed's
-    straight/smooth setting: it validates the mode, never converts the seed.
-    Use a dedicated solid seed in mm with one body. The file is
-    snapshotted and never edited. sections must contain 2 to 20 sketch ops
-    on XY with strictly increasing Z offsets; their geometry and dimensions drive the
-    result. This preserves
-    a native parametric Blend; it is seed reuse, not direct element-tree creation.
-    The native mode is checked after creation, edits and saved-file reload.
-    seed_preflight reports any explicit Creo file version stamp and SHA256-bound prior
-    load observations. The accepted snapshot must match the bytes checked at preflight.
-    A failed native load keeps the original API, error code and stage plus the seed
-    identity, SHA256 and the session release; the error alone never names the cause.
-    External Creo 9 reported the tested seeds failing with -16 and Creo 10
-    bundled combinations are verified against this build; call creo_list_seeds
-    for the exact verified matrix.
-    It does not increase the seed's section count, append to an existing part, or
-    expose start/end tangent constraints (use creo_loft with a ready resident callback
-    for existing parts; tangent end conditions are only available on creo_surface_loft
-    with boundary_conditions).
-    Poll the returned job_id and use the resulting model_id for later features.
+    Omit seed_file and seed_feature_id to auto-select a bundled seed matching section count and
+    interpolation ('straight'|'smooth'). Call creo_list_seeds or creo_get_recipe(topic='solid_blend_and_seeds')
+    for verified combinations and limits.
     """
     return await _facade.invoke(
         general.new_loft_part,
@@ -329,6 +308,50 @@ async def creo_set_airfoil_parameters(
     )
 
 
+async def creo_execute_ir(
+    ir: dict[str, Any],
+    model_id: str | None = None,
+    expected_revision: int | None = None,
+    timeout_seconds: int | None = None,
+    response_detail: Literal["full", "compact"] = "full",
+) -> dict[str, Any]:
+    """Validate and execute a declarative Creo Feature Graph JSON IR batch.
+
+    Requires schema_version='creo-ir/1.0', units='mm', and ordered nodes with
+    unique labels and optional semantic_ref selectors (bbox_mm, normal, length_mm).
+    Invalid IR is rejected offline with zero Creo calls. Call
+    creo_get_recipe(topic='ir_and_semantic_refs') for the full IR grammar and examples.
+    """
+    try:
+        compiled = compile_ir(ir, allow_external_refs=model_id is not None)
+    except IRValidationError as exc:
+        return CallToolResult(
+            is_error=True,
+            content=[TextContent(type="text", text=str(exc))],
+            structured_content=exc.payload,
+        )
+    result = await _facade.invoke(
+        general.submit,
+        compiled.operations,
+        model_id,
+        compiled.model_name if model_id is None else None,
+        expected_revision,
+        compiled.assertions,
+        model_type=compiled.model_type,
+        timeout_seconds=timeout_seconds,
+        response_detail=response_detail,
+    )
+    if isinstance(result, dict):
+        result["ir_compilation"] = {
+            "schema_version": compiled.schema_version,
+            "units": compiled.units,
+            "node_count": len(ir.get("nodes") or ()),
+            "operation_count": len(compiled.operations),
+            "node_to_labels": compiled.node_to_labels,
+        }
+    return result
+
+
 TOOLS = (
     (creo_new_part, CREATE),
     (creo_new_loft_part, CREATE),
@@ -336,6 +359,7 @@ TOOLS = (
     (creo_validate_seed, READ),
     (creo_install_seed_library, CREATE),
     (creo_execute_plan, CREATE),
+    (creo_execute_ir, CREATE),
     (creo_create_airfoil_section, CREATE),
     (creo_new_airfoil_blade, CREATE),
     (creo_set_airfoil_parameters, CREATE),

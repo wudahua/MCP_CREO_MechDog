@@ -475,8 +475,14 @@ def case_offline() -> dict:
     )
     check("capability_prefix_unchanged", family["limits"].startswith("2-32 sections and"))
     server = read_server()
+    from creo_mechdog import recipe_loader
+
     tool = server[server.index("async def creo_surface_loft(") :]
-    tool = _flat(tool[: tool.index('"""', tool.index('"""') + 3)])
+    tool = _flat(
+        tool[: tool.index('"""', tool.index('"""') + 3)]
+        + " "
+        + recipe_loader.get_recipe("boundary_blend")["content_markdown"]
+    )
     check(
         "tool_description_publishes_tangent",
         "Only condition='tangent' is published" in tool

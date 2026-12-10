@@ -1,0 +1,96 @@
+{
+  "_meta": {
+    "name": "creo-feature-ir",
+    "version": "creo-ir/1.0",
+    "status": "ACTIVE — Creo-native batch Feature Graph IR for MCP_CREO_MechDog",
+    "role": "Declarative batch feature IR for PTC Creo Pro/TOOLKIT. AI planners emit ordered nodes with stable ids and semantic geometry references; ir_compiler.py deterministically validates and lowers the graph to native operations before touching Creo.",
+    "units_note": "Lengths are millimeters ('mm') and angles are degrees ('deg'), matching MCP_CREO_MechDog's native Creo convention."
+  },
+  "graph": {
+    "schema_version": "string (required — must be in covered_subset.schema_versions, e.g. 'creo-ir/1.0')",
+    "units": "string (required — fixed 'mm')",
+    "angle_units": "string (optional — fixed 'deg', default 'deg')",
+    "model_type": "string (optional — 'part' | 'sheetmetal' | 'assembly', default 'part')",
+    "model_name": "string (optional — valid Creo model name when creating a new model)",
+    "assertions": "object (optional — e.g. {require_solid: true, volume_mm3: ...})",
+    "nodes": "array of >= 1 ordered feature nodes (creation order is authoritative)"
+  },
+  "node_common": {
+    "id": "string (required — unique feature label: ^[a-z][a-z0-9_]{0,27}$)",
+    "type": "string (required — discriminator in covered_subset.node_types)"
+  },
+  "semantic_reference_model": {
+    "_note": "Replaces fragile internal ProGeomitem IDs with deterministic C++ geometric resolution (RESOLVED / AMBIGUOUS / UNRESOLVED; never guesses first candidate on ties).",
+    "kind": "const 'semantic_ref'",
+    "target": "'surface' | 'edge' | 'curve'",
+    "bbox_mm": "{min: [x,y,z], max: [x,y,z]} (optional — millimeter axis-aligned bounding box)",
+    "bbox_mode": "'contains' (default) | 'match'",
+    "normal": "[nx,ny,nz] (optional — surface normal or straight-edge direction)",
+    "normal_mode": "'directed' (default) | 'undirected'",
+    "normal_tolerance_deg": "number in (0, 90] (optional — default 1.0)",
+    "adjacent_normals": "array of [nx,ny,nz] (optional — multiset of adjacent planar face normals)",
+    "length_mm": "number > 0 (optional — target edge/curve length in mm)",
+    "length_tolerance_mm": "number >= 0 (optional — defaults to tolerance_mm)",
+    "length_range_mm": "[min_mm, max_mm] (optional — edge/curve length bounds)",
+    "area_range_mm2": "[min_mm2, max_mm2] (optional — surface area bounds)",
+    "feature": "string | int (optional — restrict candidates to one owning feature)",
+    "tolerance_mm": "number > 0 (optional — spatial tolerance in mm, default 0.05)"
+  },
+  "covered_subset": {
+    "schema_versions": [
+      "creo-ir/1.0"
+    ],
+    "units": [
+      "mm"
+    ],
+    "angle_units": [
+      "deg"
+    ],
+    "model_types": [
+      "part",
+      "sheetmetal",
+      "assembly"
+    ],
+    "node_types": [
+      "box",
+      "datum_plane",
+      "datum_axis",
+      "datum_csys",
+      "datum_points",
+      "sketch",
+      "extrude",
+      "revolve",
+      "hole",
+      "round",
+      "fillet",
+      "chamfer",
+      "shell",
+      "draft",
+      "rib",
+      "mirror",
+      "linear_pattern",
+      "axis_pattern",
+      "sweep",
+      "surface_fill",
+      "surface_offset",
+      "surface_loft",
+      "surface_trim",
+      "surface_round",
+      "quilt_merge",
+      "thicken",
+      "solidify",
+      "project_curve",
+      "curve_from_points",
+      "boolean_bodies"
+    ],
+    "semantic_ref_targets": [
+      "surface",
+      "edge",
+      "curve"
+    ]
+  },
+  "validation_split": {
+    "offline_ir_compiler": "Schema version, units ('mm'/'deg'), unique node labels, valid node types, forward-reference integrity, semantic_ref structural validity, and downstream schema.validate_operations — zero Creo calls on failure.",
+    "native_cpp_executor": "OperationGuard mutex/mode/active-model checks, live ProGeomitem semantic resolution (RESOLVED/AMBIGUOUS/UNRESOLVED), Pro/TOOLKIT feature creation, save/reload verification, and checkpoint rollback."
+  }
+}

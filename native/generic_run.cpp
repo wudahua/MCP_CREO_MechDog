@@ -11,6 +11,7 @@
 #include "quilt_query.h"
 #include "panel_run.h"
 #include "planar_wall.h"
+#include "operation_guard.h"
 
 int run_generic(const std::wstring &job) {
     generic_job = job;
@@ -26,6 +27,9 @@ int run_generic(const std::wstring &job) {
     J request;
     ProProcessHandle process = {};
     bool connected = false, mutated = false;
+    bool guard_lock_acquired = false, guard_lock_abandoned = false;
+    mechdog::guard::GuardSnapshot guard_snapshot;
+    std::unique_ptr<mechdog::guard::NativeExecutionMutex> exec_mutex;
     std::unique_ptr<RecoveryDeadline> recovery_deadline;
     int operation_index = -1;
     J operation_in_flight;
@@ -43,6 +47,10 @@ int run_generic(const std::wstring &job) {
     try {
         std::ifstream input(job + L"\\request.json");
         input >> request;
+        generic_stage("operation_guard_lock");
+        exec_mutex = std::make_unique<mechdog::guard::NativeExecutionMutex>(2000);
+        guard_lock_acquired = exec_mutex->acquired();
+        guard_lock_abandoned = exec_mutex->abandoned_recovered();
         FILETIME created, exited, kernel, user;
         if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user) ||
             !publish_native_json(
@@ -119,24 +127,32 @@ int run_generic(const std::wstring &job) {
                  {"session_fingerprint", report["session_fingerprint"]}}))
             throw std::runtime_error("Cannot persist connected session ownership evidence");
         if (request.contains("reconciliation")) {
+            guard_snapshot = mechdog::guard::capture_guard_snapshot();
             generic_stage("recovery_" + request["reconciliation"]["action"].get<std::string>());
             reconcile_native(request, checkpoint, report);
         } else if (request.contains("session_models")) {
+            guard_snapshot = mechdog::guard::capture_guard_snapshot();
             generic_stage("list_session_models");
             session_models_native(report);
         } else if (request.contains("session_assembly")) {
+            guard_snapshot = mechdog::guard::capture_guard_snapshot();
             generic_stage("inspect_session_assembly");
             session_assembly_native(request, report);
         } else if (request.contains("open_file")) {
+            guard_snapshot = mechdog::guard::check_sketcher_not_active(false);
             generic_stage("open_file_" + request["open_file"]["model_kind"].get<std::string>());
             open_file_native(request, report);
         } else if (request.contains("session_erase")) {
+            guard_snapshot = mechdog::guard::check_sketcher_not_active(false);
             generic_stage("session_erase_" + request["session_erase"]["action"].get<std::string>());
             session_erase_native(request, report);
         } else if (request.contains("adoption")) {
+            guard_snapshot = mechdog::guard::check_sketcher_not_active(false);
             generic_stage("adoption_" + request["adoption"]["action"].get<std::string>());
             adopt_native(request, report);
         } else {
+            generic_stage("operation_guard_preflight");
+            guard_snapshot = mechdog::guard::check_sketcher_not_active(false);
             // Recovery has its own evidence-bound path. Check callback readiness
             // only for a normal plan that will create a direct Blend.
             for (const auto &operation : request.at("operations")) {
@@ -287,6 +303,7 @@ int run_generic(const std::wstring &job) {
                     mutated = true;
                     new_model_evidence.ops_mutated = true;
                 }
+                mechdog::guard::check_target_model_handle(board, mdltype, mutated);
                 execute_operation(op);
                 generic_progress(operation_index + 1, operation_total, op, "done");
                 executing_operation = false;
@@ -427,6 +444,18 @@ int run_generic(const std::wstring &job) {
             }
             log("BUILD_SUCCESS=1\n");
         }
+        report["guard"] = mechdog::guard::build_guard_ok_receipt(
+            guard_snapshot, guard_lock_acquired, guard_lock_abandoned);
+    } catch (const mechdog::guard::GuardFailure &error) {
+        report["error_code"] = error.code();
+        report["code"] = error.code();
+        report["message"] = error.what();
+        report["toolkit_code"] = PRO_TK_GENERAL_ERROR;
+        report["guard"] =
+            mechdog::guard::build_guard_receipt(error, guard_lock_acquired, guard_lock_abandoned);
+        if (error.pre_flight_rejection())
+            report["model_unchanged"] = true;
+        log("GUARD_FAILED=%s MESSAGE=%s\n", error.code().c_str(), error.what());
     } catch (ProError error) {
         report["toolkit_code"] = error;
         // FEAT-012/FEAT-008: this is the failing call's own return code.

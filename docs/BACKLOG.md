@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.62.1**（2026-12-09 PATCH，公开工具 121，内置种子 12 枚）。交付 [BUG-260](work-items/BUG-260.md)（`creo_session_status` 与 `creo_callback_status` 共用源码变更判定源消除互斥指引）、[BUG-261](work-items/BUG-261.md)（`creo_round` 失败分类与 `geometry_selector` 部分圆弧端点/空匹配最近边诊断）与 [BUG-262](work-items/BUG-262.md)（草图坐标偏差提示 `geometry_tolerance_mm`、主轴平面三元组声明与 `creo_boolean_bodies` 文档对齐）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.64.0**（2026-12-10 MINOR，公开工具 123，内置种子 12 枚）。交付 [FEAT-139](work-items/FEAT-139.md)（C++ 执行入口状态守卫：Win32 互斥锁、`ProModeCurrentGet` 草绘挂起拦截、活跃模型与句柄校验及前置拒绝保护）、[FEAT-140](work-items/FEAT-140.md)（独立批量 JSON IR 工具 `creo_execute_ir` 与 C++ `ProGeomitem` 语义解析 `semantic_ref`：包围盒/法向/邻接法向/曲线长度与 `RESOLVED`/`AMBIGUOUS`/`UNRESOLVED` 三态）与 [DEV-124](work-items/DEV-124.md)（复杂自由曲面/扫掠/IR 工艺配方懒加载 `creo_get_recipe` + `creo://recipes/{topic}` 与默认 System Prompt 精简）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **404**（BUG **215**、FEAT **135**、DEV **54**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **407**（BUG **215**、FEAT **137**、DEV **55**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 197 |
+| 已有修复但待验收 | 200 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,9 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-139](work-items/FEAT-139.md) | P1 | 已有修复但待验收 | 0.64.0 | C++ 执行入口状态守卫（Win32 互斥锁、`ProModeCurrentGet` 草绘挂起拦截、活跃模型与句柄校验及前置拒绝保护）；4 项单测与 Creo 10 实机互斥锁拦截（job `2639bea8…`，`ERR_EXECUTION_LOCKED`、`model_unchanged=true`）已通过。剩：Creo GUI 手动草绘态交互复核与 Creo 9/12.4 实机。 |
+| [FEAT-140](work-items/FEAT-140.md) | P1 | 已有修复但待验收 | 0.64.0 | 独立批量 JSON IR 工具 `creo_execute_ir`（`creo-ir/1.0`、离线零副作用门禁）与 C++ `ProGeomitem` 语义解析器 `semantic_ref`（包围盒、法向量、邻接法向多重集合、曲线/边长度与 `RESOLVED`/`AMBIGUOUS`/`UNRESOLVED` 三态）；14 项单测与 Creo 10 实机（无 ID 语义选边倒圆 `79845.4862 mm³` 重载 true + 歧义 `AMBIGUOUS` 拒绝回滚）已通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [DEV-124](work-items/DEV-124.md) | P2 | 已有修复但待验收 | 0.64.0 | 复杂自由曲面/扫掠/IR 工艺配方懒加载（`creo_get_recipe` + `creo://recipes/{topic}` + 5 份独立配方文件）与默认 System Prompt 及工具描述精简；5 项单测、MCP 离线门禁（123 工具）与实机拉取已通过。剩：WorkBuddy 上下文实测。 |
 | [FEAT-138](work-items/FEAT-138.md) | P1 | 已有修复但待验收 | 0.63.0 | `BSpline.through_points`（弦长参数化全局三次 B 样条插值，81 点残差 <1e-9 mm）、`Polygon`（外接/内切 3–64 边形）与 `Ellipse.rotation_deg`（非轴对齐展开为 4 段非有理三次 B 样条，规避 Creo 有理权重齐次缩放歧义）；12 项单测、Creo 10 实机三项（拱板 0.0024%、M10 六角 0.0%、30° 旋转椭圆 0.0068%，均重载 true）与 WorkBuddy 黑盒全通过。剩：Creo 9/12.4 实机。 |
 | [BUG-267](work-items/BUG-267.md) | P1 | 已有修复但待验收 | 0.63.0 | `RoundOp`/`creo_round` 新增 `surface_type="full_round"`（边对 `PRO_ROUND_REF_EDGE_EDGE` 或面组 `PRO_ROUND_REF_SURF_SURF`+`REPLACE_SURFACE`，`PRO_ROUND_TYPE_FULL`，半径仅回显，另写 conic/spine per-set 元素），提交前校验单一 set/2 边/3 面/拒绝 `reference_mode` 等；Creo 10 实机圆头等厚板端头边对全圆通过（job `7521aef5…`，体积 −90.354 mm³、端带消失、重载 true），面组 `[底/顶/端带]` 全圆同报告通过（job `84206f27…`）。剩：变半径/终止条件与更多拓扑、Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-268](work-items/BUG-268.md) | P1 | 已有修复但待验收 | 0.63.0 | `native/generic_round.cpp` 新增 `find_degenerate_full_round_pair`：相邻两条选中边间距≈2×size 时 `failure_class="degenerate_full_round"`，错误消息与 `round_failure.guidance` 直接给全圆重提样例；Creo 10 实机 2.54 厚圆头叶尖的 single_feature/sequential 两种模式均按预期失败并回滚（job `34a5531d…`/`2243e3c4…`）。剩：原始 P02/P03 模型、Creo 9/12.4 与 WorkBuddy 黑盒。 |

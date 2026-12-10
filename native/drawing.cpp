@@ -3,6 +3,7 @@
 #include "worker_core.h"
 #include "worker_result_delivery.h"
 #include "preview.h"
+#include "operation_guard.h"
 #include <ProDrawing.h>
 #include <ProDrawingView.h>
 #include <ProDtlnote.h>
@@ -713,6 +714,9 @@ int run_drawing(const std::wstring &job) {
       request;
     ProProcessHandle process = {};
     bool connected = false, mutated = false;
+    bool guard_lock_acquired = false, guard_lock_abandoned = false;
+    mechdog::guard::GuardSnapshot guard_snapshot;
+    std::unique_ptr<mechdog::guard::NativeExecutionMutex> exec_mutex;
     std::wstring checkpoint;
     board_log = _wfsopen((job + L"\\native.log").c_str(), L"w", _SH_DENYNO);
     if (!board_log)
@@ -720,6 +724,9 @@ int run_drawing(const std::wstring &job) {
     try {
         std::ifstream input(job + L"\\request.json");
         input >> request;
+        exec_mutex = std::make_unique<mechdog::guard::NativeExecutionMutex>(2000);
+        guard_lock_acquired = exec_mutex->acquired();
+        guard_lock_abandoned = exec_mutex->abandoned_recovered();
         J model = request["model"];
         // Split registry records pass controlled references instead of inline
         // payloads; legacy requests keep the inline dicts (BUG-077).
@@ -738,6 +745,7 @@ int run_drawing(const std::wstring &job) {
             checkpoint = wide(model["part_file"]);
         CK(connect_creo(&process));
         connected = true;
+        guard_snapshot = mechdog::guard::check_sketcher_not_active(false);
         ProName name;
         wcscpy_s(name, model_name.c_str());
         ProError found = ProMdlInit(name, PRO_MDL_DRAWING, &board);
@@ -788,6 +796,7 @@ int run_drawing(const std::wstring &job) {
             operation_position = ++drawing_operation_index;
             if (!request.value("readonly", false))
                 mutated = true;
+            mechdog::guard::check_target_model_handle(board, PRO_MDL_DRAWING, mutated);
             execute_drawing_operation(op);
         }
         drawing_regenerate();
@@ -816,7 +825,18 @@ int run_drawing(const std::wstring &job) {
                        {"inspection", state},
                        {"aliases", aliases},
                        {"part_file", utf8(saved)},
-                       {"operations", operation_results}});
+                       {"operations", operation_results},
+                       {"guard", mechdog::guard::build_guard_ok_receipt(
+                                     guard_snapshot, guard_lock_acquired, guard_lock_abandoned)}});
+    } catch (const mechdog::guard::GuardFailure &error) {
+        report["error_code"] = error.code();
+        report["code"] = error.code();
+        report["toolkit_code"] = PRO_TK_GENERAL_ERROR;
+        report["message"] = error.what();
+        report["guard"] =
+            mechdog::guard::build_guard_receipt(error, guard_lock_acquired, guard_lock_abandoned);
+        if (error.pre_flight_rejection())
+            report["model_unchanged"] = true;
     } catch (ProError error) {
         report["toolkit_code"] = error;
         report["message"] = "Toolkit drawing operation failed; inspect native.log";

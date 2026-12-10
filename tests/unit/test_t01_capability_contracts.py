@@ -36,7 +36,7 @@ class CapabilitySummaryTests(unittest.IsolatedAsyncioTestCase):
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099),
         # creo_curve_from_points and creo_curve_two_projections (FEAT-100).
         # 120 adds creo_set_model_archived (FEAT-122).
-        self.assertEqual(len(tools), 121)
+        self.assertEqual(len(tools), 123)
         status = server._support_status()
         families = capabilities.families()
         for summary, family in (
