@@ -39,6 +39,6 @@
 
 验收：`tests/unit/test_feedback1210_fixes.py::DiscardNewActionTests` 2 项通过（新件保护态同时给出 abandon_new 与 discard_new）；`test_reconciliation`/`test_reconciliation_mcp` 既有 100+ 项与 `dev_check.py`（5252 tests OK，style 0）通过。
 
-基线：分支 `codex/20261210-feedback-batch`，基线 commit `6235e6ff7586`（提交前 dirty 39 文件；`dev_check.py` checked_source_sha256 `bea4ca13…`）；命令 `.\.venv\Scripts\python.exe tools\dev_check.py`（5252 tests OK、style 0）。
+基线：分支 `codex/20261210-feedback-batch`，基线 commit `6235e6ff7586`（提交前 dirty 39 文件；`dev_check.py` checked_source_sha256 `cc384470…`）；命令 `.\.venv\Scripts\python.exe tools\dev_check.py`（5252 tests OK、style 0）。
 
 未测范围：Creo 10 实机失败新建模型的一步擦除、保护释放与后续同名新建未验（本批次未制造确定性的“回滚未完成”现场）；Creo 9/12.4 与 WorkBuddy 黑盒未验；已保存文件与有 baseline 的模型不提供该动作。
