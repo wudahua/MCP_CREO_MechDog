@@ -13,6 +13,22 @@
 
 种子包 SHA256 为 `b6837b26a0873b4a7df369ba3d2fff56446730568132a385a11a30bdb33d73a5`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.63.0)
 
+### v0.63.0 发布后核对
+
+2026-12-10（UTC `2026-12-10T11:03:40Z` / 北京时间 `2026-12-10T19:03:40+08:00`）核对 GitHub Release（Release `476536922`，发布于 `2026-12-10T11:01:16Z`，非草稿、非 Pre-release，标签 `v0.63.0`，目标提交 `8629d1f8171125b094281baffd289ffeea88cb8d`）：四附件均已逐个下载复核，`tools/check_release_assets.py --tag v0.63.0` 退出码 0，输出 `v0.63.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.63.0-source.zip` | 6,832,433 | `943fc508bb34d59dc0d34c444b8b94d5d899cc5fa3a981db81c3df53c00631d4` |
+| `MCP_CREO_MechDog-0.63.0-source.zip.sha256` | 101 | `a9b9a0512eaf4c11841d34f1370434fc6755dde2b5ee61b313615e6a3c08ca89` |
+| `MCP_CREO_MechDog-0.63.0-seed-library.zip` | 672,494 | `b6837b26a0873b4a7df369ba3d2fff56446730568132a385a11a30bdb33d73a5` |
+| `MCP_CREO_MechDog-0.63.0-seed-library.zip.sha256` | 107 | `81ae66d1b28b3196e73231eb46e24f06d23b415ea630d9bb12b82dd2a383ecf4` |
+
+- `MCP_CREO_MechDog-0.63.0-source.zip`
+- `MCP_CREO_MechDog-0.63.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.63.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.63.0-seed-library.zip.sha256`
+
 ## v0.62.2（2026-12-09，打包时点）
 
 增强圆角/倒角的边选择与失败诊断：`edge_filter` 新增命中数模式（`exact`/`at_least`/`closest`，配 `near_point_mm`）与命中数不符时逐边长度/端点摘要，`round`/`chamfer` 新增 `on_reference_failure="skip_failed"` 逐边降级与 sequential 失败逐 reference 探测，`reference_mode` 接受 `batch` 别名，`inspection_summary` 新增 `round_chamfer_inventory`，`creo_inspect_model(edges)` 补边长与圆弧半径，references 能力页分页预算放宽。[版本说明](../release-notes/RELEASE_NOTES_0.62.2.md) · [发布记录](../validation/RELEASE-0.62.2.md)
