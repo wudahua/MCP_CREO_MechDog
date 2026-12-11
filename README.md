@@ -1,12 +1,12 @@
-# MCP_CREO_MechDog 0.65.0
+# MCP_CREO_MechDog 0.66.0
 
-![version](https://img.shields.io/badge/version-0.65.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.66.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.65.0**（2026-12-11 MINOR，公开工具 124，内置种子 12 枚）。本版集中修复 2026-12-11 跨软件实测反馈并补齐多项高价值建模能力：修复 `creo_recolor_assembly` 跨编译单元 `static` 全局变量导致的基线死锁（`static` → C++17 `inline`）、修复 `creo_revolve` 用 `sketch_points` 轴触发 `autodim` 导致闭合截面变形的 P0 缺陷、补齐 `creo_revolve` 单侧薄壁 `thin_side` 与独立特征删除工具 `creo_delete_feature`、`edge_filter.merge_same_circle`、`round`/`chamfer` `dry_run` 只读预演、零件六向 `bounding_box_extremes`、`axis_pattern` 轴/实例/角度/异常体积符号回执、`shell.remove_surfaces` 圆柱几何选择器与 `creo_inspect_model(surface_filter=...)`，以及薄壁旋转退化圆弧诊断与 `compact` 透出修复。[BUG-271](docs/work-items/BUG-271.md)–[BUG-274](docs/work-items/BUG-274.md)、[FEAT-141](docs/work-items/FEAT-141.md)–[FEAT-145](docs/work-items/FEAT-145.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.65.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.65.0)
+当前正式版 **0.66.0**（2026-12-11 MINOR，公开工具 125，内置种子 12 枚）。本版补齐草图 2D 曲线链偏置实体 `type="offset"`（支持 `left`/`right`/`toward_point`/`away_from_point`、端点封口与凹侧 `R ≤ distance` 退化圆角自动收尖）、薄壁回转/拉伸侧向探测 `material_side_probe`、独立材质赋值工具 `creo_set_material`（支持单零件与多材质装配体真实质量/惯量/加权质心计算）、草图提交回执默认 `compact` 瘦身与 `>180°` 大弧/自交顶层 `warnings[]`、`creo_delete_feature(purge_label=true)` 释放标签复用与墓碑冲突原因，以及 `counts.pattern_instances` / `native_feature_nodes` 拆分。[FEAT-146](docs/work-items/FEAT-146.md)–[FEAT-149](docs/work-items/FEAT-149.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.66.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.66.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
-**MCP_CREO_MechDog** 是由 **[机械狗社区](https://mechdog.cn/about.html)** 发起并开源的本地 MCP 服务（stdio）。它把 PTC Creo 官方 C/C++ Pro/TOOLKIT 封装成标准工具（当前 124 个公开工具，完整清单以运行时 `creo_capabilities` 为准），让 **WorkBuddy、Claude Desktop、Cursor** 等 AI 客户端可以直接听懂你的自然语言，在本机 Creo 中生成带草图、尺寸、约束与特征树的 `.prt` / `.asm` 并保存校验。
+**MCP_CREO_MechDog** 是由 **[机械狗社区](https://mechdog.cn/about.html)** 发起并开源的本地 MCP 服务（stdio）。它把 PTC Creo 官方 C/C++ Pro/TOOLKIT 封装成标准工具（当前 125 个公开工具，完整清单以运行时 `creo_capabilities` 为准），让 **WorkBuddy、Claude Desktop、Cursor** 等 AI 客户端可以直接听懂你的自然语言，在本机 Creo 中生成带草图、尺寸、约束与特征树的 `.prt` / `.asm` 并保存校验。
 
 - **适合**：参数化零件快速建模、批量改尺寸/出变体、AI 驱动的「草图 → 实体/钣金 → 孔/圆角 → 装配 → 工程图」工作流、接管已有模型继续修改。
 - **不适合**：高度依赖手工交互的复杂自由曲面造型、没有真实 Creo 与许可的「纯云端建模」。

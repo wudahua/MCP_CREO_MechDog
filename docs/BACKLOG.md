@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.65.0**（2026-12-11 MINOR，公开工具 124，内置种子 12 枚）。交付 [BUG-271](work-items/BUG-271.md)–[BUG-274](work-items/BUG-274.md) 与 [FEAT-141](work-items/FEAT-141.md)–[FEAT-145](work-items/FEAT-145.md)（装配上色 `creo_recolor_assembly` 跨编译单元 `static`→`inline` 死锁根治、`creo_revolve` `sketch_points` 零漂移守卫与 `thin_side` 单侧薄壁、独立删特征工具 `creo_delete_feature`、薄壁旋转退化圆弧诊断、`axis_pattern` 轴/实例/角度/异常体积符号回执与 `compact` 透出、`shell` 圆柱几何选择器与 `surfaces` 过滤、`edge_filter.merge_same_circle`、`round`/`chamfer` `dry_run` 只读预演与零件六向 `bounding_box_extremes`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.66.0**（2026-12-11 MINOR，公开工具 125，内置种子 12 枚）。交付 [FEAT-146](work-items/FEAT-146.md)–[FEAT-149](work-items/FEAT-149.md)（草图 2D 曲线链偏置 `type="offset"` 与薄壁 `material_side_probe`、独立材质工具 `creo_set_material`、草图提交回执默认 `compact` 瘦身与 `>180°` 大弧/自交顶层 `warnings[]`、`creo_delete_feature(purge_label=true)` 释放标签与墓碑原因、`counts.pattern_instances`/`native_feature_nodes` 拆分）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
