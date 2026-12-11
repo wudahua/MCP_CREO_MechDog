@@ -22,4 +22,5 @@
   - 20 mm 钢块（`STEEL_787`, `7.87 g/cm³`, job `aac07b9d5c7644e993165a9d5ea7813d`）：`mass_g=62.96 g`、`density_source="model_material"`、`inertia.about_cg.ixx=4197.3333 g·mm²`，重载 true。
   - 20 mm 橡胶块（`RUBBER_100`, `1.00 g/cm³`, job `217a5c15971a4ee3973327d29fe1cbbe`）：`mass_g=8.00 g`，重载 true。
   - 两材质装配体（job `37029f8c6f25402b9c4ec9c799ccd086`）：总质量 `70.96 g`、质量质心 `[14.5096, 10.0, 10.0] mm`（解析加权期望 `14.5096 mm`，逐位吻合），重载 true。
-- 剩余范围：WorkBuddy 黑盒验收与 Creo 9 / 12.4 实机验收。
+- WorkBuddy 黑盒验收（2026-12-11，Creo 10.0.0.0，125 工具）：场景 3 独立调用 `creo_set_material`（job `0270c96e…`/`89003739…`）赋 `STEEL_787`/`RUBBER_100`，单件质量 `62.96 g`/`8.00 g`，装配体（mass job `0f739754…`）总质量 `70.96 g`、密度加权质心 `X=14.5096 mm`（体积质心 `30.0 mm`），全部写操作重载 true。
+- 剩余范围：Creo 9 / 12.4 实机验收。

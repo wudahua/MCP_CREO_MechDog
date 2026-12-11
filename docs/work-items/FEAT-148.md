@@ -21,4 +21,5 @@
 - Creo 10 实机（`tools/live_tests/test_feat146_149_live.py`）：
   - Case 1 轮辋 35 实体草图 `compact` 提交回执仅 **1,817 B**（原 `full` 约 25.9 KB，压缩 >93%）。
   - Case 4a 335° 大弧草图（job `03b8cab3e95344e6a9383a62f6c7cf9d`）提交回执顶层 `warnings` 明确包含 `ARC_MAJOR_SWEEP` 且不拦截合法大弧，重载 true。
-- 剩余范围：WorkBuddy 黑盒验收与 Creo 9 / 12.4 实机验收。
+- WorkBuddy 黑盒验收（2026-12-11，Creo 10.0.0.0，125 工具）：场景 1 默认 `response_detail="compact"` 省略完整 `entities` 数组仅回报 `operations_summary`（`entity_count=36`）；场景 4 335° 大弧（job `9e44f620…`）提交回执顶层 `warnings[]` 精确报出 `ARC_MAJOR_SWEEP`（`sweep_deg=334.999998`）并正常创建，重载 true。
+- 剩余范围：Creo 9 / 12.4 实机验收。

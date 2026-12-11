@@ -23,4 +23,5 @@
 - Creo 10 实机（`tools/live_tests/test_feat146_149_live.py` Case 4）：
   - 删除 `sk_reuse` 带 `purge_label=true`（job `ca556cb10f524b0ba1500ad866b61963`）返回 `purged_labels=["sk_reuse"]`，重载 true；
   - 随即以完全相同的标签 `sk_reuse` 重建矩形板并做 4×90° 孔圆周阵列（job `5a45dad1f4154e94abd520e9fef896f6`）成功，回读 `counts={features: 17, pattern_instances: 3, native_feature_nodes: 14}`，重载 true。
-- 剩余范围：WorkBuddy 黑盒验收与 Creo 9 / 12.4 实机验收。
+- WorkBuddy 黑盒验收（2026-12-11，Creo 10.0.0.0，125 工具）：场景 4 `creo_delete_feature(targets="sk_reuse", purge_label=true)`（job `e8a321c4…`）回报 `purged_labels=["sk_reuse"]`、`tombstone_count=0`，同名 `sk_reuse` 立即重建并完成 4×90° 孔阵列（job `59091588…`），`counts={features: 17, pattern_instances: 3, native_feature_nodes: 14}`，全部写操作重载 true。
+- 剩余范围：Creo 9 / 12.4 实机验收。

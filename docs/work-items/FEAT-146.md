@@ -24,4 +24,7 @@
 - Creo 10 实机（`tools/live_tests/test_feat146_149_live.py`）：
   - Case 1 轮辋 S01 3 mm 等壁回转（job `6a0c11b80c18492fa5ffbac0bd4da5e5`）：零外部脚本，直接通过草图 `offset` 实体闭合回转，体积 `563,238.201 mm³`（源 TXT `563,200 mm³`，+0.007%）、包络 `250.00 × 259.34 × 249.82 mm`，`saved_file_reloaded_and_verified=true`。
   - Case 2 薄壁回转 `material_side_probe`（job `f81cb8e2dd094dcda9301b5994a0cca3`）：`thin=4.0, thin_side="side_one"`，通过裁剪边采样精确回报 `min_radius_mm=46.000`、`max_radius_mm=50.000`、`axial_min_mm=0.0`、`axial_max_mm=40.0`，`saved_file_reloaded_and_verified=true`。
-- 剩余范围：WorkBuddy 黑盒验收与 Creo 9 / 12.4 实机验收。
+- WorkBuddy 黑盒验收（2026-12-11，Creo 10.0.0.0，125 工具）：
+  - 场景 1 轮辋 S01 3 mm `offset` 零外部脚本重建（草图 job `3143d7c4…`、`offset_receipt` 确认 `closed_wall=true` 且 `collapsed_arcs` 点名 `s01_a06`；旋转 job `b219c435…`，`volume_after_mm3=563,238.2008`，包络 `250.0 × 259.3400 × 249.9978 mm`，重载 true）。
+  - 场景 2 薄壁回转 `material_side_probe`（job `7956de03…`，`compact` 视图回报 `thin_side=side_one`、`thickness_mm=4.0`、`min_radius_mm=46.0`、`max_radius_mm=50.0`、`axial=[0, 40.0]`，重载 true）。
+- 剩余范围：Creo 9 / 12.4 实机验收。
