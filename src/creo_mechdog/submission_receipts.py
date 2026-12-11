@@ -101,12 +101,52 @@ def _file_inputs(operations: Any) -> list[dict[str, Any]]:
     return inputs
 
 
+_SUMMARY_FIELDS = (
+    "mode",
+    "direction",
+    "thin",
+    "thin_side",
+    "dimensioning",
+    "snap_endpoints",
+    "endpoint_policy",
+    "regen_method",
+    "action",
+)
+
+
+def _operations_summary(operations: Any, max_items: int = 10) -> list[dict[str, Any]]:
+    """FEAT-145: compact per-op normalized summary without echoing full geometry."""
+    if not isinstance(operations, list):
+        return []
+    summary: list[dict[str, Any]] = []
+    for index, operation in enumerate(operations[:max_items]):
+        if not isinstance(operation, dict):
+            continue
+        item: dict[str, Any] = {
+            "index": index,
+            "op": operation.get("op"),
+            "label": operation.get("label"),
+        }
+        for key in _SUMMARY_FIELDS:
+            if key in operation and operation[key] is not None:
+                item[key] = operation[key]
+        axis = operation.get("axis")
+        if isinstance(axis, dict) and axis.get("kind"):
+            item["axis_kind"] = axis["kind"]
+        snap_rcpt = operation.get("snap_endpoint_receipt")
+        if isinstance(snap_rcpt, dict) and snap_rcpt.get("applied_by"):
+            item["snap_applied_by"] = snap_rcpt["applied_by"]
+        summary.append(item)
+    return summary
+
+
 def project_receipt(receipt: dict[str, Any], detail: str = DEFAULT_DETAIL) -> dict[str, Any]:
     """Return the receipt to publish for this detail level.
 
     ``full`` returns the manifest untouched, so every existing caller keeps its
     current shape. ``compact`` keeps the identity and failure-relevant fields,
-    the operation count, the file inputs and the pointer to the job detail.
+    the operation count, a compact operations_summary, the file inputs and the
+    pointer to the job detail.
     """
     level = normalize_detail(detail)
     if not isinstance(receipt, dict) or level == DEFAULT_DETAIL:
@@ -114,6 +154,9 @@ def project_receipt(receipt: dict[str, Any], detail: str = DEFAULT_DETAIL) -> di
     operations = receipt.get("operations")
     compact = {key: receipt[key] for key in _COMPACT_KEYS if key in receipt}
     compact["operation_count"] = len(operations) if isinstance(operations, list) else None
+    compact["operations_summary"] = _operations_summary(operations, max_items=10)
+    if isinstance(operations, list) and len(operations) > 10:
+        compact["operations_summary_truncated"] = True
     compact["file_inputs"] = _file_inputs(operations)
     # The job's own message is never replaced: a failure message is the one
     # field a compact reader must not lose. The pointer lives beside it.

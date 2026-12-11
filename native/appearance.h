@@ -146,17 +146,23 @@ struct RecolorState {
     std::map<std::string, J> baseline_by_label;
     J block = J::object();
 };
-static RecolorState g_recolor;
+// BUG-273: must be C++17 inline variables (NOT static) because appearance.h is
+// included by multiple translation units (generic_run.cpp sets admission /
+// readonly / primes live baseline and runs post-reload/rollback/publish, while
+// generic_dispatch.cpp runs recolor_assembly). Using `static` gave each TU a
+// separate private copy so generic_dispatch.cpp always saw an empty
+// g_recolor_admission and generic_run.cpp never saw g_recolor.active == true.
+inline RecolorState g_recolor;
 // Admission inspection appearance records by feature_id, captured before any
 // operation runs. The recolor op refuses components without this baseline:
 // only the admission registration can prove that a later rollback restored
 // the pre-job appearance.
-static J g_recolor_admission = J::object();
+inline J g_recolor_admission = J::object();
 // BUG-104: the admission components are kept so an explicit refresh_baseline
 // request can fill the gaps with the live pre-job appearance.
-static J g_recolor_admission_components = J::array();
-static std::string g_recolor_baseline_source;
-static bool g_recolor_readonly = false;
+inline J g_recolor_admission_components = J::array();
+inline std::string g_recolor_baseline_source;
+inline bool g_recolor_readonly = false;
 
 static void recolor_reset() {
     g_recolor = RecolorState{};

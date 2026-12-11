@@ -746,6 +746,30 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                     geometry_selectors.validate_semantic_ref(x, path)
                 elif k == geometry_selectors.EDGE_FILTER_KIND:
                     geometry_selectors.validate_edge_filter(x, path)
+                elif k in ("cylinder", "surface_filter"):
+                    # FEAT-145: geometric multi-face selectors for shell.remove_surfaces
+                    # (automatically captures split half-cylinders in Creo).
+                    if ".remove_surfaces[" not in path:
+                        raise ValueError(
+                            f"{path}: reference kind '{k}' is only supported in "
+                            "shell.remove_surfaces"
+                        )
+                    if "radius_mm" in x and x["radius_mm"] is not None:
+                        r = x["radius_mm"]
+                        if isinstance(r, bool) or not isinstance(r, (int, float)) or float(r) <= 0:
+                            raise ValueError(f"{path}.radius_mm must be a positive number")
+                    for vec_key in ("axis", "normal", "origin_mm"):
+                        if vec_key in x and x[vec_key] is not None:
+                            v = x[vec_key]
+                            if (
+                                not isinstance(v, list)
+                                or len(v) != 3
+                                or any(
+                                    isinstance(c, bool) or not isinstance(c, (int, float))
+                                    for c in v
+                                )
+                            ):
+                                raise ValueError(f"{path}.{vec_key} must be a [x, y, z] vector")
                 elif k == "bodies":
                     # B4/F08: scope.kind names a body set, not a model reference.
                     # f08_contract owns its shape (kind + body_ids) and the
@@ -814,25 +838,41 @@ def validate_operations(operations: list[dict]) -> list[dict]:
             if source:
                 entities_to_check = source["entities"]
                 want_snap = bool(source.get("snap_endpoints"))
-                want_weld = source.get("endpoint_policy") == "weld"
-                if want_snap or want_weld:
+                policy = source.get("endpoint_policy", "report")
+                want_weld = policy == "weld"
+                max_move = source.get("max_endpoint_move_mm")
+                # BUG-272: match endpoint_welding.prepare_operations() micro_default
+                # so an inline sketch + extrude/revolve inside creo_execute_plan
+                # applies the same sub-micrometre auto-snap preview as standalone
+                # creo_create_sketch.
+                want_micro_default = (not want_snap) and policy == "report" and max_move is None
+                if want_snap or want_weld or want_micro_default:
                     from creo_mechdog import endpoint_welding
 
                     preview_tol = source.get("closure_tolerance_mm")
-                    max_move = source.get("max_endpoint_move_mm")
-                    if preview_tol is None and isinstance(max_move, (int, float)):
-                        preview_tol = max(CLOSURE_TOLERANCE_MM, 2.0 * float(max_move))
+                    if want_micro_default:
+                        # Sub-micrometre rounding gaps (e.g. 1.75e-7 mm) are
+                        # auto-closed by python_default_microgap while keeping
+                        # wider near_tolerance seams (>=1e-6 mm) rejected under
+                        # endpoint_policy='report'.
+                        preview_max_move: float | None = 5e-7
+                        preview_tol_eff = 5e-7
+                    else:
+                        preview_max_move = max_move
+                        if preview_tol is None and isinstance(max_move, (int, float)):
+                            preview_tol = max(CLOSURE_TOLERANCE_MM, 2.0 * float(max_move))
+                        preview_tol_eff = preview_tol
                     preview = endpoint_welding.prepare_endpoint_weld(
                         source["entities"],
-                        policy=source.get("endpoint_policy", "report"),
-                        max_move_mm=max_move,
+                        policy=policy,
+                        max_move_mm=preview_max_move,
                         snap=True,
-                        cluster_tolerance_mm=preview_tol,
+                        cluster_tolerance_mm=preview_tol_eff,
                     )
                     snapped = preview.get("_snapped_entities")
                     snap_failed = bool((preview.get("snap") or {}).get("failure_reason"))
                     if isinstance(snapped, list) and not snap_failed:
-                        if want_snap:
+                        if want_snap or want_micro_default:
                             entities_to_check = snapped
                         else:
                             # BUG-251: endpoint_policy='weld' without snap_endpoints

@@ -1049,13 +1049,129 @@ J generic_redefine_solidify_body(const J &op) {
         {"volume_after_mm3", after["volume_mm3"]},
     };
 }
-// DEV-100 (§8): ensure the target sketch carries a construction centerline
-// collinear with axis={kind:"sketch_points",start_mm,end_mm}. Existing solid
-// boundary lines stay untouched so closed profiles remain closed.
-static void ensure_revolve_sketch_centerline(const J &op, ProFeature &sketch_f) {
+// BUG-272: snapshot non-centerline entities before inserting a sketch_points
+// revolve axis so we can verify zero profile distortion before committing any
+// redefine().
+struct SketchEntitySnapshot {
+    int id = -1;
+    int type = 0;
+    double p0[2] = {0.0, 0.0};
+    double p1[2] = {0.0, 0.0};
+    double center[2] = {0.0, 0.0};
+    double radius = 0.0;
+    double start_angle = 0.0;
+    double end_angle = 0.0;
+};
+
+static std::vector<SketchEntitySnapshot> snapshot_non_centerline_entities(ProSection section) {
+    std::vector<SketchEntitySnapshot> out;
+    ProIntlist ids = nullptr;
+    int count = 0;
+    if (ProSectionEntityIdsGet(section, &ids, &count) != PRO_TK_NO_ERROR || !ids || count <= 0)
+        return out;
+    for (int i = 0; i < count; ++i) {
+        Pro2dEntdef *def = nullptr;
+        if (ProSectionEntityGet(section, ids[i], &def) != PRO_TK_NO_ERROR || !def)
+            continue;
+        if (def->type == PRO_2D_CENTER_LINE || def->type == PRO_2D_CONSTR_CIRCLE)
+            continue;
+        SketchEntitySnapshot snap;
+        snap.id = ids[i];
+        snap.type = (int)def->type;
+        if (def->type == PRO_2D_LINE) {
+            auto *l = (Pro2dLinedef *)def;
+            snap.p0[0] = l->end1[0];
+            snap.p0[1] = l->end1[1];
+            snap.p1[0] = l->end2[0];
+            snap.p1[1] = l->end2[1];
+            out.push_back(snap);
+        } else if (def->type == PRO_2D_ARC) {
+            auto *a = (Pro2dArcdef *)def;
+            snap.center[0] = a->center[0];
+            snap.center[1] = a->center[1];
+            snap.radius = a->radius;
+            snap.start_angle = a->start_angle;
+            snap.end_angle = a->end_angle;
+            snap.p0[0] = a->center[0] + a->radius * cos(a->start_angle);
+            snap.p0[1] = a->center[1] + a->radius * sin(a->start_angle);
+            snap.p1[0] = a->center[0] + a->radius * cos(a->end_angle);
+            snap.p1[1] = a->center[1] + a->radius * sin(a->end_angle);
+            out.push_back(snap);
+        } else if (def->type == PRO_2D_CIRCLE) {
+            auto *c = (Pro2dCircledef *)def;
+            snap.center[0] = c->center[0];
+            snap.center[1] = c->center[1];
+            snap.radius = c->radius;
+            out.push_back(snap);
+        } else if (def->type == PRO_2D_POINT) {
+            auto *p = (Pro2dPointdef *)def;
+            snap.p0[0] = p->pnt[0];
+            snap.p0[1] = p->pnt[1];
+            out.push_back(snap);
+        }
+    }
+    ProArrayFree((ProArray *)&ids);
+    return out;
+}
+
+static double max_snapshot_drift_mm(ProSection section,
+                                    const std::vector<SketchEntitySnapshot> &before,
+                                    int &worst_entity_id) {
+    double max_drift = 0.0;
+    worst_entity_id = -1;
+    auto update = [&](double d, int id) {
+        if (d > max_drift) {
+            max_drift = d;
+            worst_entity_id = id;
+        }
+    };
+    for (const auto &snap : before) {
+        Pro2dEntdef *def = nullptr;
+        if (ProSectionEntityGet(section, snap.id, &def) != PRO_TK_NO_ERROR || !def) {
+            update(1e9, snap.id);
+            continue;
+        }
+        if (snap.type == PRO_2D_LINE && def->type == PRO_2D_LINE) {
+            auto *l = (Pro2dLinedef *)def;
+            double d0 = hypot(l->end1[0] - snap.p0[0], l->end1[1] - snap.p0[1]);
+            double d1 = hypot(l->end2[0] - snap.p1[0], l->end2[1] - snap.p1[1]);
+            double d0_sw = hypot(l->end1[0] - snap.p1[0], l->end1[1] - snap.p1[1]);
+            double d1_sw = hypot(l->end2[0] - snap.p0[0], l->end2[1] - snap.p0[1]);
+            update(std::min(std::max(d0, d1), std::max(d0_sw, d1_sw)), snap.id);
+        } else if (snap.type == PRO_2D_ARC && def->type == PRO_2D_ARC) {
+            auto *a = (Pro2dArcdef *)def;
+            double dc = hypot(a->center[0] - snap.center[0], a->center[1] - snap.center[1]);
+            double dr = fabs(a->radius - snap.radius);
+            double ax0 = a->center[0] + a->radius * cos(a->start_angle);
+            double ay0 = a->center[1] + a->radius * sin(a->start_angle);
+            double ax1 = a->center[0] + a->radius * cos(a->end_angle);
+            double ay1 = a->center[1] + a->radius * sin(a->end_angle);
+            double dp = std::min(std::max(hypot(ax0 - snap.p0[0], ay0 - snap.p0[1]),
+                                          hypot(ax1 - snap.p1[0], ay1 - snap.p1[1])),
+                                 std::max(hypot(ax0 - snap.p1[0], ay0 - snap.p1[1]),
+                                          hypot(ax1 - snap.p0[0], ay1 - snap.p0[1])));
+            update(std::max({dc, dr, dp}), snap.id);
+        } else if (snap.type == PRO_2D_CIRCLE && def->type == PRO_2D_CIRCLE) {
+            auto *c = (Pro2dCircledef *)def;
+            double dc = hypot(c->center[0] - snap.center[0], c->center[1] - snap.center[1]);
+            double dr = fabs(c->radius - snap.radius);
+            update(std::max(dc, dr), snap.id);
+        } else if (snap.type == PRO_2D_POINT && def->type == PRO_2D_POINT) {
+            auto *p = (Pro2dPointdef *)def;
+            update(hypot(p->pnt[0] - snap.p0[0], p->pnt[1] - snap.p0[1]), snap.id);
+        }
+    }
+    return max_drift;
+}
+
+// DEV-100 (§8) / BUG-272: ensure the target sketch carries a construction
+// centerline collinear with axis={kind:"sketch_points",start_mm,end_mm} without
+// distorting existing solid profile geometry. Returns measured max entity drift
+// in mm (0.0 when reused).
+static double ensure_revolve_sketch_centerline(const J &op, ProFeature &sketch_f) {
     if (!op.contains("axis") || !op["axis"].is_object() ||
         op["axis"].value("kind", "") != "sketch_points")
-        return;
+        return 0.0;
     const J *meta =
         op["sketch"].is_string() ? alias_entry(op["sketch"].get<std::string>()) : nullptr;
     if (!meta || !meta->contains("origin") || !meta->contains("u_axis") ||
@@ -1144,13 +1260,15 @@ static void ensure_revolve_sketch_centerline(const J &op, ProFeature &sketch_f) 
         if (existing_centerlines == 1 && collinear_found) {
             log("REVOLVE_SKETCH_POINTS_CENTERLINE=reused\n");
             CK(ProFeatureElemtreeFree(&sketch_f, root));
-            return;
+            return 0.0;
         }
         if (existing_centerlines > 0)
             throw std::runtime_error(
                 "Revolve sketch_points axis conflicts with an existing construction centerline "
                 "in the sketch; omit axis to use the existing centerline or use an explicit "
                 "datum_axis_feature");
+
+        const auto before_entities = snapshot_non_centerline_entities(section);
 
         Pro2dLinedef cl = {};
         cl.type = PRO_2D_CENTER_LINE;
@@ -1160,13 +1278,51 @@ static void ensure_revolve_sketch_centerline(const J &op, ProFeature &sketch_f) 
         cl.end2[1] = target_pts[1][1];
         int cl_id = -1;
         CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&cl, &cl_id));
-        solve_profile(section, J{{"dimensioning", "autodim"}});
+
+        // BUG-272: never run ProSectionAutodim on an already-solved sketch
+        // (especially dimensioning="coordinates"), as autodim re-solves the
+        // entire profile and can silently deform closed thin-wall contours.
+        // Solve in coordinates mode (epsilon=1e-9, no autodim unless solve
+        // fails), then strictly verify zero drift on every pre-existing
+        // profile entity before redefining the sketch.
+        CK(ProSectionEpsilonSet(section, 0.000000001));
+        ProWSecerror sec_err = nullptr;
+        CK(ProSecerrorAlloc(&sec_err));
+        ProError direct_solve = ProSectionSolve(section, &sec_err);
+        ProError direct_regen = direct_solve == PRO_TK_NO_ERROR
+                                    ? ProSectionRegenerate(section, &sec_err)
+                                    : direct_solve;
+        ProSecerrorFree(&sec_err);
+        if (direct_solve != PRO_TK_NO_ERROR || direct_regen != PRO_TK_NO_ERROR) {
+            log("REVOLVE_SKETCH_POINTS_DIRECT_SOLVE=%d regen=%d; fallback=coordinates\n",
+                (int)direct_solve, (int)direct_regen);
+            solve_profile(section, J{{"dimensioning", "coordinates"}});
+        }
+
+        int worst_id = -1;
+        const double max_drift_mm = max_snapshot_drift_mm(section, before_entities, worst_id);
+        log("REVOLVE_SKETCH_POINTS_DRIFT max_mm=%.9g worst_entity_id=%d checked=%zu\n",
+            max_drift_mm, worst_id, before_entities.size());
+        constexpr double kMaxAllowedDriftMm = 1e-4;
+        if (max_drift_mm > kMaxAllowedDriftMm) {
+            char msg[512];
+            std::snprintf(
+                msg, sizeof(msg),
+                "REVOLVE_SKETCH_POINTS_DISTORTED: inserting sketch_points revolve axis moved "
+                "existing sketch entity id=%d by %.6f mm (limit %.6f mm); sketch was NOT modified. "
+                "Define a {\"type\":\"centerline\",...} entity directly inside the sketch and omit "
+                "axis, or pass an explicit datum_axis_feature.",
+                worst_id, max_drift_mm, kMaxAllowedDriftMm);
+            throw std::runtime_error(msg);
+        }
+
         CK(ProElementSpecialvalueSet(sk, (ProAppData)section));
         redefine(&sketch_f, root);
         CK(ProFeatureElemtreeFree(&sketch_f, root));
         aliases[op["sketch"].get<std::string>()]["revolve_centerline_id"] = cl_id;
         log("REVOLVE_SKETCH_POINTS_CENTERLINE=added id=%d end1=%.9f,%.9f end2=%.9f,%.9f\n", cl_id,
             cl.end1[0], cl.end1[1], cl.end2[0], cl.end2[1]);
+        return max_drift_mm;
     } catch (...) {
         ProFeatureElemtreeFree(&sketch_f, root);
         throw;
@@ -1218,8 +1374,9 @@ J extrude_or_revolve(const J &op, bool revolve) {
     ProFeature sketch_f = feature(op.at("sketch"));
     const bool sketch_points_axis = revolve && op.contains("axis") && op["axis"].is_object() &&
                                     op["axis"].value("kind", "") == "sketch_points";
+    double sketch_points_axis_drift_mm = 0.0;
     if (sketch_points_axis)
-        ensure_revolve_sketch_centerline(op, sketch_f);
+        sketch_points_axis_drift_mm = ensure_revolve_sketch_centerline(op, sketch_f);
     bool cut = op.value("mode", "add") == "cut";
     double before_volume = cut ? volume() : 0.0;
     // B4/F08: the non-target comparison needs the state before the feature
@@ -1479,6 +1636,8 @@ J extrude_or_revolve(const J &op, bool revolve) {
     if (revolve) {
         details["revolve_axis"] =
             revolve_axis_report(op, f, sketch_f, revolve_axis_id, revolve_axis_code);
+        if (sketch_points_axis)
+            details["sketch_points_axis_drift_mm"] = sketch_points_axis_drift_mm;
         if (op.contains("angle_clamped_from_deg") && op["angle_clamped_from_deg"].is_number())
             details["angle_clamped_from_deg"] = op["angle_clamped_from_deg"];
     } else

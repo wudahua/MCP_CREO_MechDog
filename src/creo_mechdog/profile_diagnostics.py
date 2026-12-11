@@ -1133,10 +1133,11 @@ def validate_solid_profile(
             " Supply disjoint or nested closed loops. For adjacent contours sharing edges, "
             "combine them into a single outer polyline and omit internal shared edges. "
             "The native solver remains authoritative "
-            "for anything this check cannot confirm. Remediation: set closure_tolerance_mm or "
-            "merge the arcs into one polyline; snap_endpoints / endpoint_policy=weld only helps "
-            "when the joins named below are actually weldable, and welding is applied at "
-            "submission time, not during plan validation."
+            "for anything this check cannot confirm. Remediation: pass snap_endpoints=true on the "
+            "sketch op (with max_endpoint_move_mm if the gap exceeds 1e-3 mm), set "
+            "closure_tolerance_mm, or merge the arcs into one polyline; snap_endpoints / "
+            "endpoint_policy=weld only helps when the joins named below are actually weldable, "
+            "and welding is applied at submission time, not during plan validation."
         )
     if seat_covers_problem:
         # The measured joins are explained by the per-arc radius mismatch; a

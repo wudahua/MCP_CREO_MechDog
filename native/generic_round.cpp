@@ -2,6 +2,7 @@
 // The split of generic.cpp; shared symbols live in generic_internal.h.
 #include "pch.h"
 #include "generic_api.h"
+#include "shell_selectors.h"
 #include "generic_internal.h"
 #include "round_preview.h"
 
@@ -1559,12 +1560,20 @@ J generic_shell(const J &op) {
     real(root, PRO_E_SHELL_THICK, op.at("thickness"));
     integer(root, PRO_E_SHELL_FLIP,
             op.value("outward", false) ? PRO_SHELL_OUTSIDE : PRO_SHELL_INSIDE);
-    if (!op["remove_surfaces"].empty())
-        set_refs(node(root, PRO_E_SHELL_SRF), op["remove_surfaces"]);
+    J expanded_remove = J::array();
+    J resolved_remove_ids = J::array();
+    if (!op["remove_surfaces"].empty()) {
+        expand_shell_remove_surfaces(op["remove_surfaces"], resolved_body_id, expanded_remove,
+                                     resolved_remove_ids);
+        set_refs(node(root, PRO_E_SHELL_SRF), expanded_remove);
+    }
     ProFeature f = create(root);
     CK(ProElementFree(&root));
     remember(op, f);
-    return {{"body_id", resolved_body_id}};
+    J out = {{"body_id", resolved_body_id}};
+    if (!resolved_remove_ids.empty())
+        out["resolved_remove_surface_ids"] = resolved_remove_ids;
+    return out;
 }
 ProElement tree_from_json(const J &spec, ProElement parent, int depth) {
     if (depth > 40)

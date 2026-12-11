@@ -600,6 +600,14 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
     available, state_label = _surface_area_state(state, counts, is_assembly)
     summary["surface_areas_available"] = available
     summary["surface_areas_state"] = state_label
+    if "native_outline_mm" in summary and summary["native_outline_mm"] is not None:
+        summary["primary_envelope_key"] = "native_outline_mm"
+        summary["envelope_basis_note"] = (
+            "native_outline_mm is Creo's kernel regeneration outline (often tighter on revolved "
+            "outer diameters), while bounding_box_mm is the tessellated solid-face union box "
+            "(can sit slightly inward on curved faces). When the two differ, compare both "
+            "with bounding_box_extremes and outline_vs_tessellation."
+        )
     component_bounds = state.get("component_bounds")
     if isinstance(component_bounds, dict):
         # FEAT-120: the audit's shape without the per-component boxes, so a
@@ -1101,6 +1109,128 @@ def _status_view(model: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _validate_surface_filter(surface_filter: Any) -> dict[str, Any]:
+    if not isinstance(surface_filter, dict) or not surface_filter:
+        raise ValueError("surface_filter must be a non-empty object")
+    allowed_keys = {
+        "type",
+        "radius_mm",
+        "radius_tolerance_mm",
+        "axis",
+        "normal",
+        "axis_tolerance_deg",
+        "body_id",
+    }
+    unknown = sorted(set(surface_filter.keys()) - allowed_keys)
+    if unknown:
+        raise ValueError(f"surface_filter has unknown key(s): {', '.join(unknown)}")
+    out: dict[str, Any] = {}
+    if "type" in surface_filter and surface_filter["type"] is not None:
+        stype = surface_filter["type"]
+        if isinstance(stype, str):
+            norm = stype.strip().lower()
+            if norm not in ("cylinder", "plane"):
+                raise ValueError("surface_filter.type string must be 'cylinder' or 'plane'")
+            out["type"] = norm
+        elif type(stype) is int:
+            out["type"] = stype
+        else:
+            raise ValueError(
+                "surface_filter.type must be 'cylinder', 'plane', or integer ProSrftype"
+            )
+    if "radius_mm" in surface_filter and surface_filter["radius_mm"] is not None:
+        r = surface_filter["radius_mm"]
+        if (
+            isinstance(r, bool)
+            or not isinstance(r, (int, float))
+            or not math.isfinite(float(r))
+            or float(r) <= 0
+        ):
+            raise ValueError("surface_filter.radius_mm must be a positive finite number")
+        out["radius_mm"] = float(r)
+    tol_r = surface_filter.get("radius_tolerance_mm", 0.05)
+    if (
+        isinstance(tol_r, bool)
+        or not isinstance(tol_r, (int, float))
+        or not math.isfinite(float(tol_r))
+        or float(tol_r) < 0
+    ):
+        raise ValueError("surface_filter.radius_tolerance_mm must be a non-negative finite number")
+    out["radius_tolerance_mm"] = float(tol_r)
+    tol_deg = surface_filter.get("axis_tolerance_deg", 1.0)
+    if (
+        isinstance(tol_deg, bool)
+        or not isinstance(tol_deg, (int, float))
+        or not math.isfinite(float(tol_deg))
+        or float(tol_deg) < 0
+    ):
+        raise ValueError("surface_filter.axis_tolerance_deg must be a non-negative finite number")
+    out["axis_tolerance_deg"] = float(tol_deg)
+    for vec_key in ("axis", "normal"):
+        if vec_key in surface_filter and surface_filter[vec_key] is not None:
+            v = surface_filter[vec_key]
+            if (
+                not isinstance(v, list)
+                or len(v) != 3
+                or any(
+                    isinstance(c, bool)
+                    or not isinstance(c, (int, float))
+                    or not math.isfinite(float(c))
+                    for c in v
+                )
+            ):
+                raise ValueError(f"surface_filter.{vec_key} must be a finite [x, y, z] vector")
+            norm_len = math.sqrt(sum(float(c) ** 2 for c in v))
+            if norm_len < 1e-12:
+                raise ValueError(f"surface_filter.{vec_key} must be non-zero")
+            out[vec_key] = [float(c) / norm_len for c in v]
+    if "body_id" in surface_filter and surface_filter["body_id"] is not None:
+        bid = surface_filter["body_id"]
+        if type(bid) is not int:
+            raise ValueError("surface_filter.body_id must be an integer")
+        out["body_id"] = bid
+    return out
+
+
+def _matches_surface_filter(record: dict[str, Any], flt: dict[str, Any]) -> bool:
+    if not isinstance(record, dict):
+        return False
+    if "body_id" in flt and record.get("body_id") != flt["body_id"]:
+        return False
+    want_type = flt.get("type")
+    if want_type == "cylinder":
+        if not (
+            isinstance(record.get("radius"), (int, float)) and isinstance(record.get("axis"), list)
+        ):
+            return False
+    elif want_type == "plane":
+        if not (isinstance(record.get("normal"), list) and "radius" not in record):
+            return False
+    elif isinstance(want_type, int):
+        if record.get("type") != want_type:
+            return False
+    if "radius_mm" in flt:
+        r = record.get("radius")
+        if (
+            not isinstance(r, (int, float))
+            or abs(float(r) - flt["radius_mm"]) > flt["radius_tolerance_mm"]
+        ):
+            return False
+    min_cos = math.cos(math.radians(flt["axis_tolerance_deg"]))
+    for vec_key in ("axis", "normal"):
+        if vec_key in flt:
+            rv = record.get(vec_key)
+            if not isinstance(rv, list) or len(rv) != 3:
+                return False
+            rlen = math.sqrt(sum(float(c) ** 2 for c in rv))
+            if rlen < 1e-12:
+                return False
+            dot_val = sum((float(rv[i]) / rlen) * flt[vec_key][i] for i in range(3))
+            if abs(dot_val) < min_cos:
+                return False
+    return True
+
+
 def inspect_page(
     model: dict[str, Any],
     detail: str = "compact",
@@ -1110,6 +1240,7 @@ def inspect_page(
     near: list[float] | None = None,
     max_distance_mm: float | None = None,
     label: str | None = None,
+    surface_filter: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if detail not in ("compact", "full"):
         raise ValueError("detail must be compact or full")
@@ -1119,9 +1250,10 @@ def inspect_page(
             or near is not None
             or max_distance_mm is not None
             or label is not None
+            or surface_filter is not None
         ):
             raise ValueError(
-                "section='status' does not accept cursor, near, max_distance_mm or label"
+                "section='status' does not accept cursor, near, max_distance_mm, label or surface_filter"
             )
         return {
             **_status_view(model),
@@ -1134,9 +1266,13 @@ def inspect_page(
     if section is not None and section not in SECTIONS:
         raise ValueError("Unknown section; use " + ", ".join(SECTIONS))
     if detail == "compact" and (
-        section is not None or cursor is not None or near is not None or max_distance_mm is not None
+        section is not None
+        or cursor is not None
+        or near is not None
+        or max_distance_mm is not None
+        or surface_filter is not None
     ):
-        raise ValueError("section/cursor/near require detail=full")
+        raise ValueError("section/cursor/near/surface_filter require detail=full")
     if max_distance_mm is not None and near is None:
         raise ValueError("max_distance_mm requires near=[x, y, z]")
     if label is not None:
@@ -1149,6 +1285,13 @@ def inspect_page(
             raise ValueError("label filter requires section=features")
         if not isinstance(label, str) or not label:
             raise ValueError("label must be a non-empty feature label")
+    parsed_surface_filter: dict[str, Any] | None = None
+    if surface_filter is not None:
+        if detail != "full":
+            raise ValueError("surface_filter requires detail=full")
+        if section != "surfaces":
+            raise ValueError("surface_filter requires section=surfaces")
+        parsed_surface_filter = _validate_surface_filter(surface_filter)
     near_point: list[float] | None = None
     near_limit: float | None = None
     if near is not None:
@@ -1188,6 +1331,8 @@ def inspect_page(
     }
     if label is not None:
         identity["label"] = label
+    if parsed_surface_filter is not None:
+        identity["surface_filter"] = parsed_surface_filter
     if near_point is not None:
         identity["near"] = near_point
         if near_limit is not None:
@@ -1346,6 +1491,18 @@ def inspect_page(
                 if record.get("label") == label or record.get("name") == label
             ]
             response["label_filter"] = {"label": label, "matched_total": len(records)}
+        if parsed_surface_filter is not None:
+            scanned = len(records)
+            records = [
+                (name, record)
+                for name, record in records
+                if _matches_surface_filter(record, parsed_surface_filter)
+            ]
+            response["surface_filter"] = {
+                **parsed_surface_filter,
+                "scanned_total": scanned,
+                "matched_total": len(records),
+            }
     start = token["offset"] if token else 0
     if start > len(records):
         raise ValueError("Invalid query cursor offset")

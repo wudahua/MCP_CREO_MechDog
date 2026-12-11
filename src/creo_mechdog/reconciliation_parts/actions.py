@@ -246,15 +246,15 @@ def _actions(snapshot: dict, live: dict | None) -> dict:
         "recovery_job_status": rec_job_status,
         "baseline_hash_verified": baseline.get("verified") if has_saved_file else None,
     }
-    # FEAT-134: when a new, uncommitted model has no safer exit left (no usable
-    # baseline, no saved/live candidate, no acknowledgement), discard_new offers
-    # the one-step erase+release instead of forcing inspect -> apply abandon_new.
+    # FEAT-134 / BUG-274: when a new, uncommitted model has no saved baseline /
+    # acknowledgement exit left, discard_new offers the one-step erase+release
+    # even when accept_live is available (a failed new-model shell in session
+    # should still be discardable in one step instead of forcing abandon_new).
     safer_exit = any(
         states[name]["available"]
         for name in (
             "restore_baseline",
             "accept_saved",
-            "accept_live",
             "ack_no_mutation",
             "ack_failure",
         )

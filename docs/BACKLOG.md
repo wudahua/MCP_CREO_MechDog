@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **412**（BUG **217**、FEAT **140**、DEV **55**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **417**（BUG **220**、FEAT **142**、DEV **55**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 205 |
+| 已有修复但待验收 | 210 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,11 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-274](work-items/BUG-274.md) | P1 | 已有修复但待验收 | 未排期 | `native/section_diagnostics.h` 修复薄壁旋转失败误报“必须闭合轮廓”并自动点名 `R<=offset` 退化圆弧、`compact_sections.py`/`results/limits.py` 补齐 `axis_pattern`/`revolve`/`shell` 新回执字段透出、`reconciliation_parts/actions.py` 放开仅存 `accept_live` 时的 `discard_new`、同步澄清 `envelope_basis_note` 与 `to_next`/多特征编组/单特征 dump 说明；Creo 10 实机（job `12068078…`）与 WorkBuddy 黑盒（job `64a66c0…`/`1c8e42b…`）及门禁全通过。剩：Creo 9/12.4。 |
+| [BUG-273](work-items/BUG-273.md) | P0 | 已有修复但待验收 | 未排期 | `native/appearance.h` 将 5 个跨编译单元状态变量（`g_recolor`/`g_recolor_admission`/`g_recolor_admission_components`/`g_recolor_baseline_source`/`g_recolor_readonly`）由 `static` 改为 C++17 `inline`，彻底修复 `creo_recolor_assembly` 读到空基线死锁与重载后回读断链；Creo 10 实机（job `ca4aa1d2…`/`86391718…`）、WorkBuddy 黑盒（job `3714aec…`/`5e52982…`，双向 `abs_err=0.0`）及单测全通过。剩：Creo 9/12.4。 |
+| [BUG-272](work-items/BUG-272.md) | P0 | 已有修复但待验收 | 未排期 | `native/generic_solid.cpp` 修复 `revolve` `sketch_points` 插入中心线触发 `autodim` 致闭合截面失真（改为 `ProSectionSolve` + 实体漂移守卫 ≤1e-4 mm 并回传 `sketch_points_axis_drift_mm`）、`schema.py` 同 plan sketch 同步预演 `python_default_microgap` 微缝吸附并补充 `snap_endpoints=true` 提示、`AxisOp` 自动归一化 `{kind:'datum_plane',label:...}` 为 `datum_feature`；Creo 10 实机、WorkBuddy 黑盒（job `07e6c977…`/`958adc0…`，漂移 `1.59e-14 mm`、重载 true）与单测全通过。剩：Creo 9/12.4。 |
+| [FEAT-144](work-items/FEAT-144.md) | P0 | 已有修复但待验收 | 未排期 | `RevolveOp`/`creo_revolve` 补齐单侧薄壁 `thin_side`（`both`/`side_one`/`side_two`），新增独立特征删除工具 `creo_delete_feature`（封装 `feature_state`，公开工具 123→124）；Creo 10 实机、WorkBuddy 黑盒（三对照 job `0430255…`/`8e8f4f5…`/`ae47e22…` 与删特征 job `05316d6…`，重载 true）及单测全通过。剩：Creo 9/12.4。 |
+| [FEAT-145](work-items/FEAT-145.md) | P1 | 已有修复但待验收 | 未排期 | `axis_pattern` 回传 `axis_origin_mm`/`axis_direction`/`instance_count`/`angles_deg`/`leader_has_cut` 与 `unexpected_volume_sign` 告警、`shell.remove_surfaces` 支持 `{kind:'cylinder'|'surface_filter'}` 自动展开两半圆柱并回报 `resolved_remove_surface_ids`、`creo_inspect_model` 新增 `surface_filter` 与 `compact` `primary_envelope_key`、`execute_plan(compact)` 附 `operations_summary`；Creo 10 实机、WorkBuddy 黑盒（job `958adc0…`/`dad08b9…`，重载 true）与单测全通过。剩：Creo 9/12.4。 |
 | [FEAT-141](work-items/FEAT-141.md) | P0 | 已有修复但待验收 | 未排期 | `edge_filter` 新增 `merge_same_circle`（确定性保留最小边 ID）、U1/U2/U7 选择器报错映射提示与 U8 精确不匹配分拆建议；4 项单测与 Creo 10 实机（job `62150e30…`/`fd5e5de1…`，Ø12.7 通孔顶口 R2.0 体积 `27279.878→27243.219 mm³`，重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-142](work-items/FEAT-142.md) | P1 | 已有修复但待验收 | 未排期 | `RoundOp`/`ChamferOp`/`creo_round`/`creo_chamfer` 新增只读预演 `dry_run=true`（不改 revision/边 ID，输出 `resolved_references`/`edge_diagnostics`/`duplicate_circle_pairs`/`radius_feasibility_warnings`）与 `native/geometry.cpp` `-23` 陈旧 ID 回滚重排提示；2 项单测与 Creo 10 实机（job `6dde6d11…`/`107c9b21…`/`e7758443…`）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-143](work-items/FEAT-143.md) | P1 | 已有修复但待验收 | 未排期 | `native/solid_bounds.h` 为零件模式发布六向 `bounding_box_extremes`（`value_mm`/`point_mm`/`surface_id`/`source="solid_face_tessellation"`）；1 项单测与 Creo 10 实机（job `68ff456f…`，`60×40×12` 六向驻点逐轴一致）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |

@@ -628,6 +628,7 @@ def inspect_model(
     near: list[float] | None = None,
     max_distance_mm: float | None = None,
     label: str | None = None,
+    surface_filter: dict | None = None,
 ) -> dict:
     return inspect_page(
         model_info(model_id),
@@ -638,6 +639,7 @@ def inspect_model(
         near=near,
         max_distance_mm=max_distance_mm,
         label=label,
+        surface_filter=surface_filter,
     )
 
 

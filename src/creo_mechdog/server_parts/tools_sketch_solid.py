@@ -196,7 +196,9 @@ async def creo_extrude(
     """Create native extrusion from a sketch label/ID. Supports protrusion, pocket, through cut, symmetric, two-sided asymmetric, surface and thin modes.
     Principal plane normals for direction ("positive" follows normal, "negative" opposes it):
       - XY: normal=+Z (u=+X, v=+Y); XZ: normal=-Y (u=+X, v=+Z, so +Y is "negative"); YZ: normal=+X (u=+Y, v=+Z).
-    depth_type is "blind" (depth in mm, any mode) or "through_all" (cut mode only; depth is ignored);
+    depth_type is "blind" (depth in mm, any mode), "through_all" (cut mode only; depth is ignored),
+    "to_next" (supported in both mode="add" and mode="cut"; terminates point-wise at the next
+    intersecting solid surface), or "to_surface" (terminates at depth_surface_ref);
     direction is "positive", "negative" or "symmetric". **direction="symmetric" depth is the TOTAL
     span centered on the sketch plane** (Creo native symmetric semantics): depth=74 builds +/-37 mm,
     i.e. each side is depth/2 — NOT the per-side convention of some other CAD tools. The receipt's
@@ -280,20 +282,25 @@ async def creo_revolve(
     axis: RevolveAxis | None = None,
     new_body: bool = False,
     thin: float | None = None,
+    thin_side: Literal["both", "side_one", "side_two"] = "both",
 ) -> dict[str, Any]:
     """Create native revolve/revolved cut from an arbitrary sketch, about its centerline or an external axis.
     Supply angle (degrees) OR angle_rad (radians), not both; omitting both defaults to 360 deg.
     Angles in (360, 360.001] deg (e.g. rounded 2*pi such as 6.28319 rad) clamp to 360 deg and
     report angle_clamped_from_deg; larger values are rejected.
+    When thin (wall thickness in mm) is set, thin_side controls the offset side: 'both' (default,
+    symmetric +-t/2), 'side_one' (single-sided PRO_REV_MATERIAL_SIDE_ONE), or 'side_two'
+    (single-sided PRO_REV_MATERIAL_SIDE_TWO), matching creo_extrude.
     Omit axis (or pass null) to revolve about the sketch's construction centerline; that sketch must
     contain exactly one centerline. An explicit axis is a bare selection: {kind:'datum_axis_feature',
     label:'axis_label'} for a datum axis feature created earlier in the same model (create it first,
     e.g. with creo_datum_axis), {kind:'axis',id:N} from model inspection, or
     {kind:'sketch_points',start_mm:[u1,v1],end_mm:[u2,v2]} (shorthand {start_mm,end_mm}) in the
     sketch (u,v) frame so the executor adds or reuses a matching construction centerline in that
-    sketch. Structures without a valid kind or start_mm/end_mm pair (including {entity:'ax'}),
-    empty objects, non-axis kinds and missing id/label are rejected before a job is dispatched;
-    the axis_pattern datum_feature alias does not apply here.
+    sketch (with zero-drift verification on pre-existing profile entities). Structures without a
+    valid kind or start_mm/end_mm pair (including {entity:'ax'}), empty objects, non-axis kinds and
+    missing id/label are rejected before a job is dispatched; the axis_pattern datum_feature alias
+    does not apply here.
     A cut that removes no material fails and rolls back; a successful cut reports material_removed_mm3."""
     op: dict[str, Any] = {
         "op": "revolve",
@@ -313,6 +320,8 @@ async def creo_revolve(
         op["axis"] = axis
     if thin is not None:
         op["thin"] = thin
+    if thin_side != "both":
+        op["thin_side"] = thin_side
     return await _facade.invoke(general.submit, [op], model_id, None, expected_revision)
 
 
@@ -681,8 +690,14 @@ async def creo_datum_axis(
 ) -> dict[str, Any]:
     """Create an axis through two planes, a cylindrical face, straight edge or axis.
 
-    Plane references accept datum_plane geometry IDs from inspect_model(datum_planes),
-    planar surface IDs or datum_feature labels. Feature IDs are not geometry IDs.
+    Plane references accept:
+    - {kind:'datum_plane', id:N} (geometry ID from inspect_model(datum_planes)) or
+      {kind:'datum_plane', axis:'x'|'y'|'z', offset:0}
+    - {kind:'surface', id:N} (planar surface ID)
+    - {kind:'datum_feature', label:'TOP'} (named datum plane feature; shorthand
+      {kind:'datum_plane', label:'TOP'} without id/axis/normal/offset is normalized
+      to datum_feature automatically).
+    Feature IDs are not geometry IDs.
     """
     return await _facade.invoke(
         general.submit,
@@ -730,7 +745,13 @@ async def creo_shell(
     outward: bool = False,
     body_id: int | None = None,
 ) -> dict[str, Any]:
-    """Create native constant-thickness shell, optionally removing selected faces or targeting one body_id."""
+    """Create native constant-thickness shell, optionally removing selected faces or targeting one body_id.
+
+    remove_surfaces accepts explicit face references ({kind:'surface', id:N}) or geometric
+    selectors such as {kind:'cylinder', radius_mm:113.85, axis:[0,1,0], radius_tolerance_mm:0.05}
+    or {kind:'surface_filter', type:'plane'|'cylinder', ...}, which automatically match all
+    split half-cylinder faces on the target body and report resolved_remove_surface_ids.
+    """
     op: dict[str, Any] = {
         "op": "shell",
         "label": label,

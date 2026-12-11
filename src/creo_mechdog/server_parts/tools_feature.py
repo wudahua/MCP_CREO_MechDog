@@ -138,6 +138,10 @@ async def creo_axis_pattern(
 ) -> dict[str, Any]:
     """Create a native angular pattern of a feature or MCP feature group.
 
+    To pattern multiple features together (e.g. a boss + counterbore hole as one seed), first
+    group them with creo_group_features (or a feature_group op) and pass the group's label as
+    leader (Creo native PRO_GROUP_PATTERN).
+
     axis is a bare {kind:'axis',id:N} geometry selection or
     {kind:'datum_axis_feature',label:'axis_label'}. For compatibility, a
     {kind:'datum_feature',label:'axis_label'} in this parameter means an axis
@@ -267,10 +271,44 @@ async def creo_set_geometry_transform(
     )
 
 
+async def creo_delete_feature(
+    model_id: str,
+    expected_revision: int,
+    targets: list[str | int] | str | int,
+    action: Literal["delete", "suppress", "resume"] = "delete",
+    include_dependencies: bool = True,
+) -> dict[str, Any]:
+    """Delete, suppress or resume one or more features in a part/sheetmetal model (FEAT-144).
+
+    Wraps the native feature_state operation as a direct tool so callers can roll back or remove
+    a single mistaken feature without rebuilding the whole part. targets accepts a single feature
+    label / native feature ID or a list of them. action defaults to 'delete' (also accepts
+    'suppress' and 'resume'). include_dependencies=True (default) automatically expands dependent
+    child features and auto-created support datums; set False for strict explicit-only deletion.
+    Deleted labels become tombstones and cannot be reused; after deletion the job receipt reports
+    the updated volume_mm3, total_surface_area_mm2 and counts."""
+    target_list = targets if isinstance(targets, list) else [targets]
+    return await _facade.invoke(
+        general.submit,
+        [
+            dict(
+                op="feature_state",
+                action=action,
+                targets=target_list,
+                include_dependencies=include_dependencies,
+            )
+        ],
+        model_id,
+        None,
+        expected_revision,
+    )
+
+
 TOOLS = (
     (creo_update_sketch_geometry, CREATE),
     (creo_group_features, CREATE),
     (creo_reorder_features, CREATE),
+    (creo_delete_feature, CREATE),
     (creo_axis_pattern, CREATE),
     (creo_linear_pattern, CREATE),
     (creo_transform_geometry, CREATE),

@@ -107,7 +107,7 @@ async def creo_export_model(
 
 
 async def creo_dump_feature_tree(model_id: str, feature: str | int) -> dict[str, Any]:
-    """Export a native feature's Toolkit element tree to XML for inspection; returns a job_id."""
+    """Export a single native feature's Toolkit element tree to XML for inspection; returns a job_id. For a full model feature-tree audit, use creo_inspect_model(detail='full', section='features')."""
     return await _facade.invoke(
         general.submit, [{"op": "dump_tree", "feature": feature}], model_id, None, None, None, True
     )

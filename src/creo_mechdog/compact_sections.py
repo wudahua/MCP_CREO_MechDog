@@ -294,6 +294,21 @@ OPERATION_KEYS = (
     "auto_included_dependencies",
     "envelope_mm",
     "u_extension_from_flip_thickness_mm",
+    # BUG-272 / FEAT-144 / FEAT-145 / BUG-274: preserve revolve thin_side/drift,
+    # axis_pattern axis/instance/angle/warning evidence and shell resolved faces
+    # in compact/poll sections=['operations'] views.
+    "thin_side",
+    "sketch_points_axis_drift_mm",
+    "instance_count",
+    "angles_deg",
+    "angles_truncated",
+    "axis_id",
+    "axis_origin_mm",
+    "axis_direction",
+    "leader_has_cut",
+    "unexpected_volume_sign",
+    "regen_method",
+    "resolved_remove_surface_ids",
 )
 
 #: Selectable per-operation blocks; identity, status, message and failure

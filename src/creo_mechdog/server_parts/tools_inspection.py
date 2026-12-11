@@ -381,6 +381,18 @@ async def creo_inspect_model(
             ),
         ),
     ] = None,
+    surface_filter: Annotated[
+        dict[str, Any] | None,
+        Field(
+            default=None,
+            description=(
+                "FEAT-145: geometric surface filter for detail='full' and section='surfaces'. "
+                "Accepts {type:'cylinder'|'plane', radius_mm, radius_tolerance_mm, axis, normal, "
+                "axis_tolerance_deg, body_id} to find matching face groups (e.g. both half-cylinders) "
+                "without paging all surfaces."
+            ),
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Read a saved verified snapshot, compact by default (identity/revision/status/volume/total_surface_area_mm2/bounding_box_mm/counts/merged_counts).
 
@@ -450,6 +462,7 @@ async def creo_inspect_model(
         near,
         max_distance_mm,
         label,
+        surface_filter,
     )
     if detail != "full" or not isinstance(response, dict):
         return response

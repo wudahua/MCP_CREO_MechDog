@@ -1,10 +1,12 @@
 #include "pch.h"
 #include "generic_api.h"
+#include "axis_geometry.h"
 #include "inspection_units.h"
 #include "assembly_units.h"
 #include <ProDtmPnt.h>
 // Generic native groups, axis patterns, and rigid geometry placement.
 #include <ProGroup.h>
+#include <ProUdf.h>
 #include <ProMove.h>
 #include <ProFlexMove.h>
 #include <ProD3Elem.h>
@@ -137,12 +139,46 @@ void generic_group(const J &op) {
     remember(op, leader, {{"member_ids", members}});
 }
 
+static ProError group_member_has_cut_visit(ProFeature *feat, ProError status, ProAppData data) {
+    if (status != PRO_TK_NO_ERROR || !feat || !data)
+        return PRO_TK_NO_ERROR;
+    ProFeattype ft = PRO_FEAT_FIRST_FEAT;
+    if (ProFeatureTypeGet(feat, &ft) == PRO_TK_NO_ERROR) {
+        if (ft == PRO_FEAT_CUT || ft == PRO_FEAT_HOLE)
+            *(bool *)data = true;
+    }
+    return PRO_TK_NO_ERROR;
+}
+
 void generic_axis_pattern(const J &op) {
     ProFeature leader = feature(op["leader"]);
     ProFeattype leader_type;
     CK(ProFeatureTypeGet(&leader, &leader_type));
     bool group = leader_type == PRO_FEAT_GROUP_HEAD;
+    bool leader_has_cut = (leader_type == PRO_FEAT_CUT || leader_type == PRO_FEAT_HOLE);
+    if (group) {
+        ProGroup grp = {};
+        if (ProFeatureGroupGet(&leader, &grp) == PRO_TK_NO_ERROR)
+            ProGroupFeatureVisit(&grp, group_member_has_cut_visit, nullptr, &leader_has_cut);
+    }
     ProSelection selected = resolve(op["axis"]);
+    // FEAT-145: read back the actual resolved rotation axis origin/direction
+    // before freeing the selection so callers can verify axis orientation.
+    int resolved_axis_id = -1;
+    J axis_origin_mm = nullptr;
+    J axis_direction = nullptr;
+    {
+        ProModelitem axis_item = {};
+        if (ProSelectionModelitemGet(selected, &axis_item) == PRO_TK_NO_ERROR &&
+            axis_item.type == PRO_AXIS) {
+            resolved_axis_id = axis_item.id;
+            AxisGeometry ag = inspect_axis_geometry((ProGeomitem *)&axis_item);
+            if (ag.known) {
+                axis_origin_mm = ag.origin;
+                axis_direction = ag.direction;
+            }
+        }
+    }
     ProElement root = node(nullptr, PRO_E_PATTERN_ROOT);
     integer(root, PRO_E_GENPAT_TYPE, PRO_GENPAT_AXIS_DRIVEN);
     const std::string regen = op.value("regen_method", std::string("general"));
@@ -154,9 +190,10 @@ void generic_axis_pattern(const J &op) {
     ref(settings, PRO_E_GENPAT_AXIS_REF, selected);
     ProSelectionFree(&selected);
     double increment = op["increment_deg"];
+    int count = op["count"].get<int>();
     real(settings, PRO_E_GENPAT_AXIS1_INC, fabs(increment));
     integer(settings, PRO_E_AXIS_PAT_DIR1_FLIP, increment < 0 ? 1 : 0);
-    integer(settings, PRO_E_GENPAT_DIM_FIRST_DIR_NUM_INST, op["count"]);
+    integer(settings, PRO_E_GENPAT_DIM_FIRST_DIR_NUM_INST, count);
     real(settings, PRO_E_GENPAT_AXIS2_INC, 0);
     integer(settings, PRO_E_AXIS_PAT_DIR2_FLIP, 0);
     integer(settings, PRO_E_GENPAT_DIM_SECOND_DIR_NUM_INST, 1);
@@ -171,11 +208,22 @@ void generic_axis_pattern(const J &op) {
     ProName name;
     wcscpy_s(name, wide(op["label"]).c_str());
     CK(ProModelitemNameSet(&head, name));
+    J angles_deg = J::array();
+    const int max_listed_angles = 128;
+    for (int i = 0; i < count && i < max_listed_angles; ++i)
+        angles_deg.push_back(increment * i);
     remember(op, head,
              {{"leader_id", leader.id},
-              {"count", op["count"]},
+              {"count", count},
+              {"instance_count", count},
               {"increment_deg", increment},
-              {"regen_method", regen}});
+              {"angles_deg", angles_deg},
+              {"angles_truncated", count > max_listed_angles},
+              {"regen_method", regen},
+              {"axis_id", resolved_axis_id >= 0 ? J(resolved_axis_id) : J(nullptr)},
+              {"axis_origin_mm", axis_origin_mm},
+              {"axis_direction", axis_direction},
+              {"leader_has_cut", leader_has_cut}});
 }
 
 static ProFeature axis_on_csys(const J &coordinate_system, int axis, const std::string &name) {

@@ -77,6 +77,29 @@ class AxisOp(StrictModel):
     label: Label
     references: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=2)]
 
+    @model_validator(mode="after")
+    def normalize_datum_plane_label_refs(self):
+        # BUG-272: callers frequently write {kind:'datum_plane', label:'TOP'}
+        # when intersecting two named datum planes for creo_datum_axis. When no
+        # geometric selector keys (id/axis/normal/offset) are present alongside
+        # label, normalize cleanly to {kind:'datum_feature', label:...}.
+        normalized: list[dict[str, Any]] = []
+        for ref in self.references:
+            if (
+                isinstance(ref, dict)
+                and ref.get("kind") == "datum_plane"
+                and isinstance(ref.get("label"), str)
+                and ref.get("label").strip()
+                and not any(k in ref for k in ("id", "axis", "normal", "offset"))
+            ):
+                updated = dict(ref)
+                updated["kind"] = "datum_feature"
+                normalized.append(updated)
+            else:
+                normalized.append(ref)
+        self.references = normalized
+        return self
+
 
 class ShellOp(StrictModel):
     op: Literal["shell"]

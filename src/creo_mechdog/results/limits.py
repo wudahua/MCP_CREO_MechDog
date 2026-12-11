@@ -145,6 +145,21 @@ OUTCOME_OPERATION_KEYS = (
     "resolved_references",
     "duplicate_circle_pairs",
     "radius_feasibility_warnings",
+    # BUG-272 / FEAT-144 / FEAT-145 / BUG-274: preserve revolve thin_side/drift,
+    # axis_pattern axis/instance/angle/warning evidence and shell resolved faces
+    # across compact/poll budget trimming.
+    "thin_side",
+    "sketch_points_axis_drift_mm",
+    "instance_count",
+    "angles_deg",
+    "angles_truncated",
+    "axis_id",
+    "axis_origin_mm",
+    "axis_direction",
+    "leader_has_cut",
+    "unexpected_volume_sign",
+    "regen_method",
+    "resolved_remove_surface_ids",
 )
 
 

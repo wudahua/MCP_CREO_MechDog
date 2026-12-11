@@ -2,6 +2,7 @@
 // The split of generic.cpp; shared symbols live in generic_internal.h.
 #include "pch.h"
 #include "generic_api.h"
+#include "section_diagnostics.h"
 #include "generic_internal.h"
 #include "endpoint_weld.h"
 
@@ -1897,104 +1898,7 @@ J sketch(J op) {
 // when they are available and say plainly when they do not identify the cause
 // instead of naming one (R3 §4.2: the old text implied an invalid profile).
 std::string section_create_failure(const J &op, bool revolve, ProError error, const J &section) {
-    std::string m = revolve ? "Revolve" : "Extrude";
-    m += " feature creation failed (ProFeatureWithoptionsCreate=" + std::to_string(error) + ")";
-    if (revolve) {
-        m += ". The closed profile must lie entirely on one side of the revolve axis and must "
-             "not cross it; entities may touch the axis. The sketch must contain a centerline, "
-             "or an explicit axis must be supplied, and the profile must be closed.";
-    } else {
-        m += ". Toolkit rejected the referenced sketch section; the return code alone does not "
-             "identify whether closure, a geometric condition or the feature tree caused it.";
-    }
-    if (section.value("available", false)) {
-        m += " Detected native section: " + std::to_string(section["closed_contours"].get<int>()) +
-             " closed contour(s), " + std::to_string(section["contours"].get<int>()) +
-             " contour(s), " + std::to_string(section["entities"].get<int>()) + " entity(ies), " +
-             std::to_string(section["open_ends"].get<int>()) + " open end(s).";
-        if (section["open_ends"].get<int>() > 0) {
-            int open_contours =
-                section["contours"].get<int>() - section["closed_contours"].get<int>();
-            if (!revolve && op.value("mode", std::string("add")) == "surface") {
-                if (open_contours > 1)
-                    m += " The section contains multiple open contours. Try one sketch and "
-                         "surface extrude per open contour.";
-                else
-                    m += " The section contains open ends; check the curve geometry and "
-                         "surface extrusion settings.";
-            } else if (!revolve && op.contains("thin") && !op["thin"].is_null()) {
-                if (open_contours > 1)
-                    m += " Thin extrude with open contours requires a single continuous open chain "
-                         "per sketch (detected " +
-                         std::to_string(open_contours) +
-                         " open contours). Split each disconnected chain into its own sketch and "
-                         "thin extrude operation.";
-                else
-                    m += " Thin extrude with an open contour failed; check curve geometry, "
-                         "thickness, and thin_side settings.";
-            } else {
-                m += " The section carries open ends, so it is not a closed profile.";
-            }
-            if (section.contains("max_endpoint_gap_mm")) {
-                char gap_text[64];
-                snprintf(gap_text, sizeof(gap_text), "%.9g",
-                         section["max_endpoint_gap_mm"].get<double>());
-                m += " Max open endpoint gap " + std::string(gap_text) +
-                     " mm (diagnostic sampling, not a kernel welding tolerance).";
-            }
-            if (section.contains("open_end_samples") && section["open_end_samples"].is_array() &&
-                !section["open_end_samples"].empty()) {
-                m += " Nearest open ends:";
-                size_t shown = std::min<size_t>(section["open_end_samples"].size(), 5);
-                for (size_t i = 0; i < shown; i++) {
-                    const J &sample = section["open_end_samples"][i];
-                    char item_buf[192];
-                    double px = sample["point"][0].get<double>();
-                    double py = sample["point"][1].get<double>();
-                    double gap = sample.value("nearest_gap_mm", 0.0);
-                    int eid = sample.value("entity", -1);
-                    if (sample.contains("nearest_entity") &&
-                        sample["nearest_entity"].is_number_integer()) {
-                        snprintf(item_buf, sizeof(item_buf),
-                                 " ent_%d@(%.6g,%.6g)->ent_%d (%.9g mm)", eid, px, py,
-                                 sample["nearest_entity"].get<int>(), gap);
-                    } else {
-                        snprintf(item_buf, sizeof(item_buf), " ent_%d@(%.6g,%.6g) (%.9g mm)", eid,
-                                 px, py, gap);
-                    }
-                    if (i > 0)
-                        m += ";";
-                    m += item_buf;
-                }
-                m += ".";
-            }
-        } else if (section.contains("max_cluster_spread_mm") &&
-                   section["max_cluster_spread_mm"].is_number() &&
-                   section["max_cluster_spread_mm"].get<double>() > 0.0) {
-            // BUG-101: a section can close only through the diagnostic
-            // clustering tolerance. Its counts then look perfect while the
-            // kernel refuses to weld the endpoints, so name that evidence
-            // instead of leaving the cause undetermined.
-            char spread_text[64];
-            snprintf(spread_text, sizeof(spread_text), "%.9g",
-                     section["max_cluster_spread_mm"].get<double>());
-            m += std::string(" The section has no open ends, but its endpoint clusters spread up "
-                             "to ") +
-                 spread_text +
-                 " mm at the diagnostic clustering tolerance: endpoints joined only by that "
-                 "tolerance are not necessarily welded by the kernel, so a closed-looking count "
-                 "can still be rejected. Snap the near-tolerance endpoints (see the sketch "
-                 "profile's weldability block) and retry.";
-        } else
-            m += " These counts do not identify the cause; the cause is not determined.";
-    } else
-        m += " Native section counts are unavailable (code " +
-             std::to_string(section.value("query_code", 0)) + "); the cause is not determined.";
-    if (op["sketch"].is_string())
-        m += " Sketch: '" + op["sketch"].get<std::string>() + "'.";
-    if (!last_feature_errors.empty())
-        m += " Element errors: " + last_feature_errors + ".";
-    return m;
+    return build_section_create_failure(op, revolve, error, section);
 }
 // BUG-083: a malformed revolve axis must fail with an actionable message before
 // any keyed access; the Python precheck normally rejects these earlier.

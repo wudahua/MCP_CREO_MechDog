@@ -414,6 +414,20 @@ class RevolveOp(StrictModel):
     axis: RevolveAxis | None = None
     new_body: bool = False
     thin: float | None = Field(default=None, gt=0)
+    thin_side: Literal["both", "side_one", "side_two"] = Field(
+        default="both",
+        description=(
+            "FEAT-144: thin-wall offset side when thin is set, matching creo_extrude: "
+            "'both' (symmetric +-t/2, default), 'side_one' (PRO_REV_MATERIAL_SIDE_ONE), "
+            "or 'side_two' (PRO_REV_MATERIAL_SIDE_TWO)."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _validate_thin_side(self):
+        if self.thin_side != "both" and self.thin is None:
+            raise ValueError("thin_side requires thin thickness to be set")
+        return self
 
     @field_validator("angle", "angle_rad", "angle_clamped_from_deg", mode="before")
     @classmethod

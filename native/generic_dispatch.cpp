@@ -505,6 +505,28 @@ static void execute_operation_body(const J &op) {
                                           : std::string("general");
             result["regen_method"] = regen;
             const int count = op.value("count", 0);
+            if (kind == "axis_pattern" && op.contains("label") && op["label"].is_string()) {
+                const J *pat_meta = alias_entry(op["label"].get<std::string>());
+                if (pat_meta && pat_meta->is_object()) {
+                    for (const char *k :
+                         {"instance_count", "angles_deg", "angles_truncated", "axis_id",
+                          "axis_origin_mm", "axis_direction", "leader_has_cut"}) {
+                        if (pat_meta->contains(k))
+                            result[k] = pat_meta->at(k);
+                    }
+                    if (pat_meta->value("leader_has_cut", false) && delta.is_number() &&
+                        delta.get<double>() > 1e-6) {
+                        char warn[512];
+                        std::snprintf(
+                            warn, sizeof(warn),
+                            "Pattern leader contains cut/hole feature(s), yet volume_delta_mm3 is "
+                            "positive (+%.6f mm3). Verify axis_origin_mm and axis_direction match "
+                            "the intended rotation axis.",
+                            delta.get<double>());
+                        result["unexpected_volume_sign"] = warn;
+                    }
+                }
+            }
             if (regen == "identical" && count >= 2 && mat["volume_before_mm3"].is_number() &&
                 mat["volume_after_mm3"].is_number()) {
                 const double vb = mat["volume_before_mm3"].get<double>();
