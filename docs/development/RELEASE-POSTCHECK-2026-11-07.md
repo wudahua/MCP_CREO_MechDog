@@ -156,6 +156,8 @@ GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-09T02:51:46Z
 
 工作树 `ce20baa6` 上 `tools/test_unit.py`（run_id `2d8c60192bd7466a836ad8ced36e6c23`）共登记 5199 项，其中 14 项跳过，失败与错误均为 0。已复核 [BUG-253](../work-items/BUG-253.md)、[BUG-254](../work-items/BUG-254.md)、[BUG-255](../work-items/BUG-255.md) 与 [BUG-256](../work-items/BUG-256.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 四项纯黑盒验收）。Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。
 
+补注（2026-12-11，[BUG-270](../work-items/BUG-270.md)）：`v0.61.7` 已发布的 GitHub Release body 正文不含 64 位 SHA256 摘要（0 个 64-hex），当时门禁因未强制正文至少包含双 ZIP 摘要而输出 `release body self-proof verified`；其四附件及 sidecar 均已由实算与 GitHub API digest 独立核对通过，历史标签、Release 与附件保持冻结不回改。
+
 ## v0.61.5（2026-12-08，打包时点）
 
 拉伸薄壁新增显式偏移侧 `thin_side`（`both`/`side_one`/`side_two`）、薄壁多条开放链预检与原生单链诊断、`[near_tolerance]` 与 `endpoint_policy="weld"` 线-弧吸附一致性、`F08_SCOPE_RESOLVE_FAILED` 回传 `available_body_ids` 及常驻回调 opt-in `allow_resident_callback_autostart`。[版本说明](../release-notes/RELEASE_NOTES_0.61.5.md) · [发布记录](../validation/RELEASE-0.61.5.md)
@@ -182,6 +184,8 @@ GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-08T13:54:25Z
 
 工作树 `717c1839` 上 `tools/test_unit.py`（run_id `75c1631aa3954d0495909cf7e731e89f`）共登记 5189 项，其中 14 项跳过，失败与错误均为 0。已复核 [FEAT-127](../work-items/FEAT-127.md)、[FEAT-128](../work-items/FEAT-128.md)、[BUG-250](../work-items/BUG-250.md)、[BUG-251](../work-items/BUG-251.md) 与 [BUG-252](../work-items/BUG-252.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 五步纯黑盒验收）。FEAT-128 冷启动实机及 Creo 9 / Creo 12.4 实机仍按工作卡跟踪。
 
+补注（2026-12-11，[BUG-270](../work-items/BUG-270.md)）：`v0.61.5` 已发布的 GitHub Release body 正文不含 64 位 SHA256 摘要（0 个 64-hex），当时门禁因未强制正文至少包含双 ZIP 摘要而输出 `release body self-proof verified`；其四附件及 sidecar 均已由实算与 GitHub API digest 独立核对通过，历史标签、Release 与附件保持冻结不回改。
+
 ## v0.61.4（2026-12-08，打包时点）
 
 拉伸新增原生 `depth_type="to_next"` 与方向二 `depth2_type="to_next"`（未指定 `scope` 切除自动绑定默认实体、特征树回读与能力声明同步）及 `creo_sweep` 截面求解/自动标注失败轨迹与反绕弧诊断。[版本说明](../release-notes/RELEASE_NOTES_0.61.4.md) · [发布记录](../validation/RELEASE-0.61.4.md)
@@ -207,6 +211,8 @@ GitHub REST API 和 `git ls-remote origin` 核对时间为 `2026-12-08T12:15:53Z
 | `MCP_CREO_MechDog-0.61.4-seed-library.zip.sha256` | 107 | `0765fc0bd9652ae2bbc50783573bed90354bf1f04761de9f144a579596638931` |
 
 工作树 `5673f68a` 上 `tools/test_unit.py`（run_id `eee7385296324fe0ad03495dd2346113`）共登记 5179 项，其中 14 项跳过，失败与错误均为 0。已复核 [FEAT-126](../work-items/FEAT-126.md) 与 [BUG-249](../work-items/BUG-249.md) 的交付内容与本版实际能力相符（含 Creo 10 实机与 WorkBuddy 四步纯黑盒验收）。Creo 9 与 Creo 12.4 实机仍按工作卡跟踪。
+
+补注（2026-12-11，[BUG-270](../work-items/BUG-270.md)）：`v0.61.4` 已发布的 GitHub Release body 正文不含 64 位 SHA256 摘要（0 个 64-hex），当时门禁因未强制正文至少包含双 ZIP 摘要而输出 `release body self-proof verified`；其四附件及 sidecar 均已由实算与 GitHub API digest 独立核对通过，历史标签、Release 与附件保持冻结不回改。
 
 ## v0.61.3（2026-12-08，打包时点）
 

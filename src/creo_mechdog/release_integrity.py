@@ -187,23 +187,37 @@ def body_check_enforced(version: str) -> bool:
 def validate_release_body(body: str, version: str, sidecar_digests: dict[str, str]) -> list[str]:
     """Problems that keep a GitHub Release body from proving its own digests.
 
-    The body must name all four shipped assets and tell the reader that the
+    The body must name all four shipped assets, tell the reader that the
     source digest is recorded in its sidecar (DEV-097: 0.32.0/0.33.0 dropped
-    both, leaving the digests discoverable only from the in-package record).
-    ``sidecar_digests`` maps each shipped ZIP name to the lowercase SHA256 its
-    sidecar actually records; every 64-hex value the body states must be one of
-    those real digests, and a value that disagrees is a mismatch.
+    both, leaving the digests discoverable only from the in-package record),
+    and state the real SHA256 of both shipped ZIP archives (BUG-270: an empty
+    digest list previously passed with zero problems). ``sidecar_digests`` maps
+    each shipped ZIP name to the lowercase SHA256 its sidecar actually records;
+    every 64-hex value the body states must be one of those real digests, and
+    every shipped ZIP must have its real sidecar digest present in the body.
     """
     problems = []
-    for name in expected_assets(version):
+    assets = expected_assets(version)
+    for name in assets:
         if name not in body:
             problems.append(f"release body is missing asset name: {name}")
     if _SIDECAR_GUIDANCE_PATTERN.search(body) is None:
         problems.append("release body must state that the source digest is recorded in its sidecar")
-    actual = {digest.lower() for digest in sidecar_digests.values()}
-    for match in _DIGEST_PATTERN.findall(body):
-        if match.lower() not in actual:
+    normalized_sidecars = {name: digest.lower() for name, digest in sidecar_digests.items()}
+    actual = set(normalized_sidecars.values())
+    found_digests = [match.lower() for match in _DIGEST_PATTERN.findall(body)]
+    for match in found_digests:
+        if match not in actual:
             problems.append(f"release body states SHA256 {match} which does not match any sidecar")
+    found_set = set(found_digests)
+    for zip_name in (name for name in assets if not name.endswith(".sha256")):
+        expected_digest = normalized_sidecars.get(zip_name)
+        if not expected_digest:
+            problems.append(
+                f"release body cannot verify SHA256 for {zip_name}: sidecar digest is missing"
+            )
+        elif expected_digest not in found_set:
+            problems.append(f"release body is missing SHA256 for {zip_name}")
     return problems
 
 

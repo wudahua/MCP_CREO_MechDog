@@ -10,8 +10,10 @@ source packager can gate the same four paths even when they live in two director
 DEV-097: the Release body (the ``--notes-file`` text shown on the Release page)
 must itself name the four assets and tell readers that the source digest lives in
 its sidecar; 0.32.0 and 0.33.0 dropped that section, so the digests were only
-visible inside the package. The gate fetches the body (or reads ``--body-file``)
-and checks it for releases at or after ``BODY_CHECK_ENFORCED_FROM``.
+visible inside the package. BUG-270: the body must also state the real sidecar
+SHA256 of both shipped ZIP archives (0 digests no longer passes). The gate
+fetches the body (or reads ``--body-file``) and checks it for releases at or
+after ``BODY_CHECK_ENFORCED_FROM``.
 """
 
 import argparse

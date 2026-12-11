@@ -387,6 +387,7 @@ class ReleaseBodySelfProofTests(unittest.TestCase):
             f"- `{self.source_sidecar}`（源码包摘要记录在同名 sidecar 中，一行 `<64 位 SHA256>  文件名`）\n"
             f"- `{self.seed}`\n"
             f"- `{self.seed_sidecar}`（种子包摘要同样在 sidecar 中）\n\n"
+            f"- 源码包 SHA256：`{self.source_digest}`。\n"
             f"- 种子包 SHA256：`{self.seed_digest}`。\n"
         )
 
@@ -419,12 +420,43 @@ class ReleaseBodySelfProofTests(unittest.TestCase):
         body = self.complete_body().replace(self.seed_digest, wrong)
         problems = release_integrity.validate_release_body(body, self.version, self.digests)
         self.assertTrue(any(wrong in problem for problem in problems), problems)
+        self.assertIn(f"release body is missing SHA256 for {self.seed}", problems)
 
-    def test_body_without_a_digest_still_passes(self):
-        body = self.complete_body().replace(f"`{self.seed_digest}`。", "见 sidecar。")
-        self.assertEqual(
-            release_integrity.validate_release_body(body, self.version, self.digests),
-            [],
+    def test_body_without_any_digest_fails(self):
+        body = (
+            self.complete_body()
+            .replace(self.source_digest, "DIGEST_REMOVED")
+            .replace(self.seed_digest, "DIGEST_REMOVED")
+        )
+        problems = release_integrity.validate_release_body(body, self.version, self.digests)
+        self.assertIn(f"release body is missing SHA256 for {self.source}", problems)
+        self.assertIn(f"release body is missing SHA256 for {self.seed}", problems)
+
+    def test_body_missing_source_digest_fails(self):
+        body = self.complete_body().replace(self.source_digest, "DIGEST_REMOVED")
+        problems = release_integrity.validate_release_body(body, self.version, self.digests)
+        self.assertEqual(problems, [f"release body is missing SHA256 for {self.source}"])
+
+    def test_body_missing_seed_digest_fails(self):
+        body = self.complete_body().replace(self.seed_digest, "DIGEST_REMOVED")
+        problems = release_integrity.validate_release_body(body, self.version, self.digests)
+        self.assertEqual(problems, [f"release body is missing SHA256 for {self.seed}"])
+
+    def test_body_repeating_one_digest_twice_still_fails(self):
+        body = self.complete_body().replace(self.seed_digest, self.source_digest)
+        problems = release_integrity.validate_release_body(body, self.version, self.digests)
+        self.assertEqual(problems, [f"release body is missing SHA256 for {self.seed}"])
+
+    def test_missing_sidecar_digest_entry_fails(self):
+        problems = release_integrity.validate_release_body(
+            self.complete_body(), self.version, {self.source: self.source_digest}
+        )
+        self.assertTrue(
+            any(
+                "sidecar digest is missing" in problem and self.seed in problem
+                for problem in problems
+            ),
+            problems,
         )
 
     def test_body_check_grandfathers_releases_before_threshold(self):
@@ -456,6 +488,36 @@ class ReleaseBodySelfProofTests(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertIn("release body self-proof verified", output.getvalue())
+
+    def test_cli_body_file_without_digests_fails_for_enforced_version(self):
+        self.publish_complete_assets()
+        body_file = Path(self.enterContext(tempfile.TemporaryDirectory())) / "body_no_digest.md"
+        body_file.write_text(
+            self.complete_body()
+            .replace(self.source_digest, "DIGEST_REMOVED")
+            .replace(self.seed_digest, "DIGEST_REMOVED"),
+            encoding="utf-8",
+        )
+        stderr = io.StringIO()
+        with (
+            patch.object(check_release_assets, "validate_release_records", return_value=[]),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = check_release_assets.main(
+                [
+                    "--tag",
+                    f"v{self.version}",
+                    "--version",
+                    self.version,
+                    "--dir",
+                    str(self.directory),
+                    "--body-file",
+                    str(body_file),
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn(f"release body is missing SHA256 for {self.source}", stderr.getvalue())
+        self.assertIn(f"release body is missing SHA256 for {self.seed}", stderr.getvalue())
 
     def test_cli_body_file_incomplete_fails_for_enforced_version(self):
         self.publish_complete_assets()
