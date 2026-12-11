@@ -13,6 +13,24 @@
 
 种子包 SHA256 为 `7f22dfb2ff61f394184cb1806ec8f27ae3595f5506e1ec016c5bd13b32b58baf`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.66.0)
 
+### v0.66.0 发布后核对
+
+2026-12-11（UTC `2026-12-11T12:50:13Z` / 北京时间 `2026-12-11T20:50:13+08:00`）核对 GitHub Release（Release `478171472`，发布于 `2026-12-11T12:49:51Z`，非草稿、非 Pre-release，远端附注标签 `6fb73bd96c46f59ab2afb7a158499746e14fc017` 解引用为目标提交 `4945b63f5b36bc0af40af8854946403ef2de499e`）：四附件均已逐个下载复核，`tools/check_release_assets.py --tag v0.66.0` 退出码 0，输出 `v0.66.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.66.0-source.zip` | 6,966,810 | `1babf4f3304a929164e9af84aa8ca8cba98efa86e90c8c0772c7e49e54b3b0c7` |
+| `MCP_CREO_MechDog-0.66.0-source.zip.sha256` | 101 | `2df1e596001b551b6ac654689071f79f469571ffc8fa0b8c7b1bde2df5649205` |
+| `MCP_CREO_MechDog-0.66.0-seed-library.zip` | 672,494 | `7f22dfb2ff61f394184cb1806ec8f27ae3595f5506e1ec016c5bd13b32b58baf` |
+| `MCP_CREO_MechDog-0.66.0-seed-library.zip.sha256` | 107 | `6b85ae968c2bc80846c882c4cce7a117818e792d3cb88c2b732a2effd403b1a6` |
+
+- `MCP_CREO_MechDog-0.66.0-source.zip`
+- `MCP_CREO_MechDog-0.66.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.66.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.66.0-seed-library.zip.sha256`
+
+工作树 `4945b63f` 上 `tools/test_unit.py`（run_id `4d97a75c0650495fb9b752d82b2f099b`）共登记 5340 项，其中 14 项跳过，失败与错误均为 0。
+
 ## v0.65.0（2026-12-11，打包时点）
 
 交付 9 项 2026-12-11 反馈修复与建模能力增强（公开工具 123→124）：`creo_recolor_assembly` 跨编译单元 `static` 全局变量死锁修复、`creo_revolve` `sketch_points` 零漂移守卫与 `thin_side` 单侧薄壁、独立删特征工具 `creo_delete_feature`、薄壁旋转退化圆弧诊断、`axis_pattern` 轴/实例/角度/异常体积符号回执、`shell` 圆柱几何选择器与 `surfaces` 过滤、`edge_filter.merge_same_circle`、`round`/`chamfer` `dry_run` 只读预演与零件六向 `bounding_box_extremes`。[版本说明](../release-notes/RELEASE_NOTES_0.65.0.md) · [发布记录](../validation/RELEASE-0.65.0.md)
