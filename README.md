@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.64.0
+# MCP_CREO_MechDog 0.64.1
 
-![version](https://img.shields.io/badge/version-0.64.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.64.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.64.0**（2026-12-10 MINOR，公开工具 123，内置种子 12 枚）。本版在保留现有 PTC Creo Pro/TOOLKIT C++ 执行器与全部自由曲面接口的前提下，完成三步架构重构：新增 C++ 执行入口状态守卫（Win32 互斥锁、`ProModeCurrentGet` 草绘挂起拦截、活跃模型与句柄校验及前置拒绝保护）、新增独立批量特征 JSON IR 工具 `creo_execute_ir` 与 C++ 侧基于包围盒/法向/邻接法向/曲线长度的 `ProGeomitem` 语义解析器 `semantic_ref`（严格 `RESOLVED`/`AMBIGUOUS`/`UNRESOLVED` 三态），以及复杂自由曲面/扫掠/IR 工艺配方懒加载工具 `creo_get_recipe`（同步暴露 MCP Resource `creo://recipes/{topic}`）与默认 System Prompt 精简。[FEAT-139](docs/work-items/FEAT-139.md) · [FEAT-140](docs/work-items/FEAT-140.md) · [DEV-124](docs/work-items/DEV-124.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.64.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.64.0)
+当前正式版 **0.64.1**（2026-12-11 PATCH，公开工具 123，内置种子 12 枚）。本版收紧发布资产自证门禁 `release_integrity.validate_release_body()`：要求 GitHub Release 正文必须同时包含源码包与种子包各自对应的真实 sidecar SHA256（同时保留陌生 64-hex 拒绝），消除删除全部摘要仍返回 `exit 0` 的缺口；补齐单元与 CLI 负例回归，并在 POSTCHECK 中补注 0.61.4 / 0.61.5 / 0.61.7 历史正文无摘要说明。[BUG-270](docs/work-items/BUG-270.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.64.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.64.1)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
 

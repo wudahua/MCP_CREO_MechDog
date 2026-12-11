@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.64.0**（2026-12-10 MINOR，公开工具 123，内置种子 12 枚）。交付 [FEAT-139](work-items/FEAT-139.md)（C++ 执行入口状态守卫：Win32 互斥锁、`ProModeCurrentGet` 草绘挂起拦截、活跃模型与句柄校验及前置拒绝保护）、[FEAT-140](work-items/FEAT-140.md)（独立批量 JSON IR 工具 `creo_execute_ir` 与 C++ `ProGeomitem` 语义解析 `semantic_ref`：包围盒/法向/邻接法向/曲线长度与 `RESOLVED`/`AMBIGUOUS`/`UNRESOLVED` 三态）与 [DEV-124](work-items/DEV-124.md)（复杂自由曲面/扫掠/IR 工艺配方懒加载 `creo_get_recipe` + `creo://recipes/{topic}` 与默认 System Prompt 精简）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.64.1**（2026-12-11 PATCH，公开工具 123，内置种子 12 枚）。交付 [BUG-270](work-items/BUG-270.md)（收紧 `release_integrity.validate_release_body()` 发布说明自证门禁：要求同时包含源码包与种子包各自真实 sidecar SHA256，消除删除全部摘要仍返回 `exit 0` 的缺口；补齐单元与 CLI 负例回归，并在 POSTCHECK 补注 `0.61.4`/`0.61.5`/`0.61.7` 历史正文无摘要说明）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -75,7 +75,7 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
-| [BUG-270](work-items/BUG-270.md) | P2 | 已有修复但待验收 | 未排期 | `release_integrity.validate_release_body()` 要求发布说明同时包含源码包与种子包各自真实 sidecar SHA256，保留陌生 64-hex 拒绝；补齐单元与 CLI 无摘要负例，并在 POSTCHECK 补注 0.61.4/0.61.5/0.61.7 历史正文无摘要说明；待随下一版本发布后验收。 |
+| [BUG-270](work-items/BUG-270.md) | P2 | 已有修复但待验收 | 0.64.1 | `release_integrity.validate_release_body()` 要求发布说明同时包含源码包与种子包各自真实 sidecar SHA256，保留陌生 64-hex 拒绝；补齐单元与 CLI 无摘要负例，并在 POSTCHECK 补注 0.61.4/0.61.5/0.61.7 历史正文无摘要说明；待发版后复核。 |
 | [FEAT-139](work-items/FEAT-139.md) | P1 | 已有修复但待验收 | 0.64.0 | C++ 执行入口状态守卫（Win32 互斥锁、`ProModeCurrentGet` 草绘挂起拦截、活跃模型与句柄校验及前置拒绝保护）；4 项单测与 Creo 10 实机互斥锁拦截（job `2639bea8…`，`ERR_EXECUTION_LOCKED`、`model_unchanged=true`）已通过。剩：Creo GUI 手动草绘态交互复核与 Creo 9/12.4 实机。 |
 | [FEAT-140](work-items/FEAT-140.md) | P1 | 已有修复但待验收 | 0.64.0 | 独立批量 JSON IR 工具 `creo_execute_ir`（`creo-ir/1.0`、离线零副作用门禁）与 C++ `ProGeomitem` 语义解析器 `semantic_ref`（包围盒、法向量、邻接法向多重集合、曲线/边长度与 `RESOLVED`/`AMBIGUOUS`/`UNRESOLVED` 三态）；14 项单测与 Creo 10 实机（无 ID 语义选边倒圆 `79845.4862 mm³` 重载 true + 歧义 `AMBIGUOUS` 拒绝回滚）已通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [DEV-124](work-items/DEV-124.md) | P2 | 已有修复但待验收 | 0.64.0 | 复杂自由曲面/扫掠/IR 工艺配方懒加载（`creo_get_recipe` + `creo://recipes/{topic}` + 5 份独立配方文件）与默认 System Prompt 及工具描述精简；5 项单测、MCP 离线门禁（123 工具）与实机拉取已通过。剩：WorkBuddy 上下文实测。 |
