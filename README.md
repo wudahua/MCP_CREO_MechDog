@@ -4,50 +4,68 @@
 
 当前正式版 **0.64.1**（2026-12-11 PATCH，公开工具 123，内置种子 12 枚）。本版收紧发布资产自证门禁 `release_integrity.validate_release_body()`：要求 GitHub Release 正文必须同时包含源码包与种子包各自对应的真实 sidecar SHA256（同时保留陌生 64-hex 拒绝），消除删除全部摘要仍返回 `exit 0` 的缺口；补齐单元与 CLI 负例回归，并在 POSTCHECK 中补注 0.61.4 / 0.61.5 / 0.61.7 历史正文无摘要说明。[BUG-270](docs/work-items/BUG-270.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.64.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.64.1)
 
-> 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出网格，也不是脚本模拟。
+> 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
-MCP_CREO_MechDog 是运行在你自己 Windows 电脑上的本地 MCP 服务（stdio）。它把 Creo 官方 C/C++ Toolkit 封装成公开工具（数量以 `creo_capabilities` 的 `tool_count` 为准；`creo_surface_boundary_fill` 已定义但门禁隐藏），供 WorkBuddy、Claude Desktop、Cursor 等支持 MCP 的 AI 客户端调用：从一句需求出发，生成带草图、尺寸、约束与特征树的 `.prt` / `.asm`，并保存到磁盘。
+**MCP_CREO_MechDog** 是由 **[机械狗社区](https://mechdog.cn/about.html)** 发起并开源的本地 MCP 服务（stdio）。它把 PTC Creo 官方 C/C++ Pro/TOOLKIT 封装成标准工具（当前 123 个公开工具，完整清单以运行时 `creo_capabilities` 为准），让 **WorkBuddy、Claude Desktop、Cursor** 等 AI 客户端可以直接听懂你的自然语言，在本机 Creo 中生成带草图、尺寸、约束与特征树的 `.prt` / `.asm` 并保存校验。
 
-**适合**：重复性参数化建模、批量零件、AI 驱动的草图→拉伸→孔→装配流程、接管已有模型继续修改。
-**不适合**：任意复杂自由曲面、专业模块的完整封装、没有真实 Creo 与许可的「云端建模」。 
+- **适合**：参数化零件快速建模、批量改尺寸/出变体、AI 驱动的「草图 → 实体/钣金 → 孔/圆角 → 装配 → 工程图」工作流、接管已有模型继续修改。
+- **不适合**：高度依赖手工交互的复杂自由曲面造型、没有真实 Creo 与许可的「纯云端建模」。
 
-## 特性
+---
 
-- **原生参数化**：Creo 内可编辑的草图、拉伸、旋转、孔、圆角、抽壳、钣金、装配，保留尺寸与依赖关系。
-- **公开工具清单**（数量以 `creo_capabilities` 返回的 `tool_count` 为准；`creo_surface_boundary_fill` 已定义但门禁隐藏，不计入）：实体特征、装配、工程图、放样／翼型、曲面修剪／投影曲线／法向偏置、两截面直纹曲面放样、quilt 合并、曲面边圆角、曲面组级缝合测量、数值曲率/G1 分析（不提供斑马纹/曲率梳图像）、参数与关系式、特征树查询、标准螺纹孔、只读质量属性（零件与装配，含最多 16 个模型的有界批量查询）、离线产品变体规划、作业取消（不承诺几何回滚）、保存与导出。
-- **保存即校验**：每次修改后保存 `.prt.N` / `.asm.N`、从磁盘重载并比对特征、尺寸、体积与参数（`saved_file_reloaded_and_verified`）。
-- **可回滚**：revision 保护、失败自动回滚、`unknown_outcome` 保留现场，旧请求不会改坏模型。
-- **本地可控**：几何计算全在 Creo 进程内完成；服务不执行任意命令、不改动 Creo 安装目录、不上传模型。
+## 核心亮点
 
-## 环境要求
+- **原生可编辑特征树**：直接调用 Creo 官方 C/C++ Toolkit 创建草图、拉伸、旋转、孔、圆角、抽壳、钣金、装配与工程图，模型在 Creo 里可随时二次编辑。
+- **保存即自动校验**：每次建模修改后自动保存 `.prt.N` / `.asm.N`，从磁盘重新加载并核对特征、尺寸、体积与参数（`saved_file_reloaded_and_verified`）。
+- **安全可回滚**：内置 `revision` 版本保护、执行入口状态守卫与失败自动回滚，旧请求不会改坏当前模型。
+- **纯本地可控**：所有几何计算均在你本机的 Creo 进程内完成；不上传模型文件、不改动 Creo 安装目录、不执行任意系统命令。
+
+---
+
+## 能力一览
+
+| 场景类别 | 支持能力与代表工具 |
+| --- | --- |
+| **零件与批量计划** | 新建零件、多步特征计划与批量 JSON IR：`creo_new_part`、`creo_execute_plan`、`creo_execute_ir` |
+| **草图与实体建模** | 坐标/标注草图（含样条、多边形、椭圆）、拉伸、旋转、标准孔/螺纹孔：`creo_create_sketch`、`creo_extrude`、`creo_revolve`、`creo_hole` |
+| **修饰、阵列与基准** | 圆角（含全圆圆角）、倒角、抽壳、拔模、镜像、线性/轴阵列、基准面/轴：`creo_round`、`creo_chamfer`、`creo_shell`、`creo_mirror`、`creo_linear_pattern`、`creo_axis_pattern` |
+| **钣金设计** | 新建钣金、平面首壁、折边/法兰、展平与折回：`creo_new_sheetmetal`、`creo_sheetmetal_planar_wall`、`creo_sheetmetal_flange`、`creo_sheetmetal_flat_pattern` |
+| **装配与干涉检查** | 新建装配、组件装配与约束、位姿调整、装配分色与干涉/包围盒查询：`creo_new_assembly`、`creo_assemble_component`、`creo_list_components`、`creo_recolor_assembly` |
+| **放样、翼型与曲面** | 种子放样、翼型叶片、边界混合曲面、填充、修剪、合并、加厚与实体化：`creo_new_loft_part`、`creo_new_airfoil_blade`、`creo_surface_loft`、`creo_quilt_merge`、`creo_solidify` |
+| **参数化修改与查询** | 改草图/特征尺寸、参数与关系式、质量属性、特征树巡检与导出：`creo_set_sketch_dimensions`、`creo_set_dimensions`、`creo_get_mass_properties`、`creo_inspect_model`、`creo_export_model` |
+
+> 完整工具清单与支持边界以运行时的 `creo_capabilities`、[兼容矩阵](docs/COMPATIBILITY.md) 及 [语法参考](docs/REFERENCE_SYNTAX.md) 为准。
+
+---
+
+## 3 步快速上手
+
+### 1. 环境准备
 
 | 项目 | 要求 |
 | --- | --- |
-| 系统 | Windows x64 |
+| 操作系统 | Windows x64 |
 | Python | 3.12+ x64 |
-| CAD | Creo Parametric 9 / 10 / 12，及匹配的 Toolkit SDK |
-| 构建 | MSVC x64 C++ 构建工具 |
-| 许可 | 可用的 PTC 许可 |
+| CAD 与 SDK | Creo Parametric 9 / 10 / 12 及**对应版本的 Toolkit C/C++ SDK**（Creo 11 / 13 也可按同样方式适配，详见 [Issue #26](https://github.com/wudahua/MCP_CREO_MechDog/issues/26)） |
+| C++ 编译器 | Visual Studio C++ Build Tools（含 MSVC x64 与 Windows SDK） |
+| 许可与模板 | 本机可用的 PTC 许可，以及 Creo 公制模板（`mmns_part_solid_abs.prt` / `mmns_asm_design_abs.asm`） |
 
-Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原创代码、文档与种子库。当前开发与发布按本机 Creo 12.4.0.0 的改动范围验收，Creo 9/10 的已测与未测范围见[兼容矩阵](docs/COMPATIBILITY.md)。
+> Creo 软件、SDK、模板与许可需自行取得；MIT 许可证仅覆盖本项目原创代码、文档与内置种子库。
 
-## 安装
+### 2. 一键安装与编译
 
-1. 下载源码，解压到较短的可写目录（如 `C:\MCP_CREO_MechDog`），在该目录执行后续命令。
-2. 运行安装脚本，换成自己的 Creo 安装根目录：
+1. 从 [GitHub Releases](https://github.com/wudahua/MCP_CREO_MechDog/releases) 下载最新源码包，解压到较短的可写目录（例如 `C:\MCP_CREO_MechDog`）。
+2. 在解压目录打开 PowerShell，将路径替换为你的 Creo 安装根目录并执行：
 
    ```powershell
-   .\setup.ps1 -CreoRoot 'C:\Program Files\PTC\Creo 12.4.0.0'
+   .\setup.ps1 -CreoRoot 'C:\Program Files\PTC\Creo 10.0.0.0'
    ```
 
-   脚本会创建 `.venv/`、编译 Toolkit 执行器、生成 `config.json` 与 `client-config.json`。Python 不在 PATH 时可加 `-Python '...\python.exe'`，编译器未自动找到时可加 `-VcVars64 '...\vcvars64.bat'`。
-3. 把 `client-config.json` 中的服务配置加入支持本地 stdio MCP 的 AI 客户端并启动。
+   安装脚本会自动创建 `.venv/` 虚拟环境、按你本机 SDK 编译原生执行器，并生成 `config.json` 与 `client-config.json`。完整排错与升级指引见 [docs/INSTALL.md](docs/INSTALL.md)。
 
-完整步骤与排错见 [docs/INSTALL.md](docs/INSTALL.md)。升级后先重启 MCP 连接器，再核对路径、启动指纹与工具清单。
+### 3. 接入 AI 客户端并开始画图
 
-## 快速开始
-
-客户端配置（路径以安装生成的为准；本机开发联调按约定使用 `MCP_CREO_MechDog_dev`）：
+将生成的 `client-config.json` 配置填入你的 AI 客户端（WorkBuddy / Claude Desktop / Cursor 等）：
 
 ```json
 {
@@ -60,9 +78,17 @@ Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原�
 }
 ```
 
-> **已接入的 AI Agent 可以继续用原来的配置和提示词。** 旧配置里的根目录 `server.py` 仍可启动服务。新安装使用上面的 `-m creo_mechdog`。两种入口提供相同的 MCP 工具和输入参数，共用同一安装目录下的模型和任务。写死入口路径或直接导入内部 Python 模块的脚本，见 [Agent 迁移说明](docs/MIGRATION.md#自动化脚本的兼容性)。
+> 已有旧配置使用根目录 `server.py` 的用户可继续沿用，无需改动提示词；自动化脚本迁移细节见 [docs/MIGRATION.md](docs/MIGRATION.md#自动化脚本的兼容性)。
 
-服务启动后，让 AI 调用 `creo_startup_status` 等 `state == "ready"`、`creo_session_status` 确认连接，再调用 `creo_execute_plan`，例如创建 Ø20×30 的圆柱：
+连接成功后，直接用自然语言对 AI 说：
+
+> **示例提示词**：「检查 Creo 会话就绪后，帮我新建一个零件：在 XY 平面画一个直径 20 mm 的圆并拉伸 30 mm，保存验证后再把直径改成 24 mm。」
+
+<details>
+<summary>查看 AI 实际调用的等价 JSON 计划示例（点击展开）</summary>
+
+1. 调用 `creo_startup_status` 等待 `state == "ready"`、`creo_session_status` 确认连接。
+2. 调用 `creo_execute_plan` 创建 Ø20×30 圆柱（长度单位固定 `mm`，角度固定 `deg`）：
 
 ```json
 {
@@ -76,81 +102,70 @@ Creo 软件、SDK、模板与许可需自行取得；MIT 只覆盖本项目原�
 }
 ```
 
-建模工具立即返回 `job_id`；轮询 `creo_get_job(job_id, detail="compact")` 到 `status == "succeeded"`，确认 `result.saved_file_reloaded_and_verified == true`。随后调用 `creo_set_sketch_dimensions(model_id=返回的模型ID, expected_revision=最新revision, sketch="profile", values={"diameter":24})`，拉伸实体随之更新。
+3. 轮询 `creo_get_job(job_id, detail="compact")` 至 `status == "succeeded"`，确认 `result.saved_file_reloaded_and_verified == true`。
+4. 调用 `creo_set_sketch_dimensions(model_id=..., expected_revision=..., sketch="profile", values={"diameter":24})` 修改直径，实体自动更新。
 
-> 两个约定：修改已有模型要传最新 `expected_revision`；Toolkit 单通道忙碌时**立即**返回 `status="busy"`（不排队、不自动重试），已接受的任务只轮询、不重新提交。
+> 两个核心约定：修改已有模型须传最新 `expected_revision`；Toolkit 为串行单通道，忙碌时会立即返回 `status="busy"`（不排队、不自动重试），已提交任务只轮询、勿重复提交。更多范例见 [`examples/`](examples/)。
 
-长度单位为毫米、角度为度；引用格式见[引用格式](docs/REFERENCE_SYNTAX.md)，更多可复制方案见 [`examples/`](examples/)。
+</details>
 
-## 功能一览
+---
 
-自 0.55.0 起，`creo_surface_loft(mode="preflight_references")` 可用同一修订的端点快照，离线检查曲线链的成员顺序、连接间隙与闭环。0.58.0 增加截面与导线的交点检查。在 `reference_snapshot` 内设 `check_guide_intersections=true`，为每个成员提供模型坐标系下的毫米折线 `polyline_mm`，回执会逐对给出最近距离，并按导线列出穿过截面的顺序。[放样引用与快照格式](docs/REFERENCE_SYNTAX.md#离线检查放样引用)
+## 关于我们 · 机械狗社区
 
-在已安装项目的 Python 环境中运行下列示例。第一份罩壳快照的两条导线各穿过两个截面。第二份将一条导线的中部抬高，第二条导线漏过第二个截面，最近距离约 0.84 mm。两条命令分别返回退出码 0 和 1。
+本项目由 **[机械狗社区](https://mechdog.cn/about.html)** 发起人 **David（[@wudahua](https://github.com/wudahua)）** 发起维护。
 
-```powershell
-python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_pass.json
-python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed.json
-```
+**机械狗社区** 是一个专注于机械领域的互联网社群，通过分享「AI + 机械」工具与实践、设计图纸、技术文档、机械视频、招聘信息与采购/设计需求，已汇聚 **40 万+** 机械行业从业者。
 
-曲面接缝可用两张双三次 Bézier 曲面片或带双侧导数的回执离线检查 G2，输出最差采样站和曲率差（1/mm）。[G2 输入格式与运行样例](docs/REFERENCE_SYNTAX.md#双边接缝的采样-g2)
+### 社区平台矩阵（扫码入口见 [mechdog.cn/about.html](https://mechdog.cn/about.html)）
 
-0.58.0 为两条开放边的接缝回执增加 `seam.sampled_g1`。它按双向采样的间隙、折角和覆盖范围判断相切，保存的回执也可离线复查。[接缝 G1 检查](docs/REFERENCE_SYNTAX.md#双边接缝的采样-g1)
+| 平台 | 名称 | 主要内容 |
+| --- | --- | --- |
+| **官网** | [机械狗社区（mechdog.cn）](https://mechdog.cn/) | 社区导航、AI+机械专题与官方扫码入口 |
+| **微信公众号** | `机械图纸狗` / `机械视频狗` | 每日免费分享机械设计图纸、精选机械视频 |
+| **微信小程序** | `极客共享` | 机械图纸搜索下载、视频学习、机械知识库 |
+| **视频号 / 抖音 / B 站** | `机械狗社区` | 机械设计图纸与 AI+CAD 实战演示视频 |
+| **微信交流群** | 社区微信群 | 每日图纸/视频分享与 AI 建模交流答疑 |
+| **知识星球** | `机械狗 VIP 社区` | 机械加工、设备采购、委托设计等需求对接与深度资源 |
 
-| 类别 | 代表工具 |
+### 机械狗社区「AI + 机械」开源矩阵
+
+| 方向 | 项目仓库 | 简介 |
+| --- | --- | --- |
+| **Creo 建模** | [MCP_CREO_MechDog](https://github.com/wudahua/MCP_CREO_MechDog)（本项目） | 一句话生成可编辑原生特征树（草图/实体/钣金/装配/工程图/曲面），官方 Toolkit 驱动 |
+| **SOLIDWORKS 建模** | [MCP_Solidworks_Mechdog](https://github.com/wudahua/MCP_Solidworks_Mechdog) | 逆向重建与三维建模：特征级 IR、确定性编译、装配与回环验证 |
+| **SOLIDWORKS 仿真** | [Solidworks_ClashMate_MechDog](https://github.com/wudahua/Solidworks_ClashMate_MechDog) | 本机自动运行 Motion Analysis 运动仿真与姿态核验 |
+| **SOLIDWORKS 工程图** | [Solidworks_AssetMate_MechDog](https://github.com/wudahua/Solidworks_AssetMate_MechDog) | 一条命令出工程图，覆盖出图、标注、自检与原生 BOM 明细表 |
+| **CATIA V5 建模** | [MCP_CATIA_MechDog](https://github.com/wudahua/MCP_CATIA_MechDog) | 一句话生成可编辑原生特征树，COM Automation 驱动 |
+
+---
+
+## 文档导航
+
+| 我想… | 查看文档 |
 | --- | --- |
-| 零件与计划 | `creo_new_part`、`creo_execute_plan` |
-| 草图与实体 | `creo_create_sketch`、`creo_extrude`、`creo_revolve`、`creo_hole` |
-| 修饰与基准 | `creo_round`、`creo_chamfer`、`creo_shell`、`creo_datum_plane`、`creo_dimension_pattern` |
-| 钣金 | `creo_new_sheetmetal`、`creo_sheetmetal_wall`、`creo_sheetmetal_planar_wall`、`creo_resize_sheetmetal_planar_wall`、`creo_sheetmetal_flange`、`creo_sheetmetal_base_flange` |
-| 装配 | `creo_new_assembly`、`creo_assemble_component`、`creo_list_components`、`creo_recolor_assembly` |
-| 放样与翼型 | `creo_new_loft_part`、`creo_loft`、`creo_new_airfoil_blade` |
-| 曲面与实体化 | `creo_surface_loft`（含 `creation_route="resident_panel"`）、`creo_surface_fill`、`creo_quilt_merge`、`creo_mirror`、`creo_solidify` |
-| 参数化修改 | `creo_set_dimensions`、`creo_set_parameters`、`creo_set_relations`、`creo_set_sketch_dimensions` |
-| 查询与导出 | `creo_inspect_model`、`creo_save_model`、`creo_export_model`、`creo_get_job` |
+| 安装、编译排错与版本升级 | [docs/INSTALL.md](docs/INSTALL.md) |
+| 查阅工具参数、引用格式与放样预检 | [docs/REFERENCE_SYNTAX.md](docs/REFERENCE_SYNTAX.md) |
+| 找可直接参考的建模方案样例 | [examples/](examples/) |
+| 确认各 Creo 版本的已测/未测范围 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
+| 种子库说明 / 换电脑或迁移 Agent | [docs/SEED_LIBRARY.md](docs/SEED_LIBRARY.md)、[docs/MIGRATION.md](docs/MIGRATION.md) |
+| 直接混合（`creo_loft`）一次性回调配置 | [docs/CALLBACK_LIFECYCLE.md](docs/CALLBACK_LIFECYCLE.md) |
+| 查看各版本更新记录 | [GitHub Releases](https://github.com/wudahua/MCP_CREO_MechDog/releases) |
+| 参与开发、查看工作台账与验收规范 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)、[docs/BACKLOG.md](docs/BACKLOG.md) |
 
-查询交线位置时，`creo_inspect_model` 可用保存快照近似测量样条边，并列出未参与计距的边 ID；需要精确最近点时，开发分支（未发布，`tool_count` 116）另有只读工具 `creo_measure_edge_nearest`，由 Toolkit 在单通道中测量并给出折线误差。曲面放样前可用 `creo_capabilities` 查看当前 Creo 版本的元素树准入与面板就绪状态。[引用与查询语法](docs/REFERENCE_SYNTAX.md)
+---
 
-完整清单以 `creo_capabilities` 为准；各类能力的验收范围与边界见[兼容矩阵](docs/COMPATIBILITY.md)与[语法参考](docs/REFERENCE_SYNTAX.md)。
+## 已知边界
 
-## 文档
+- 并非所有参数组合与复杂几何都已实机覆盖；无效轮廓、基准或特征顺序由 Creo 内核返回诊断，由 AI 规划修正。
+- 本机主要实机验收环境为 Creo 10 / Creo 12.4；Creo 9 已支持编译探测但本机未实机验收，Creo 11 / 13 依赖用户本机匹配 SDK 编译适配。
+- 直接混合（`creo_loft`）需要一次性回调注册，使用内置种子放样（`creo_new_loft_part`）不需要；钣金四壁、部分成形类特征与复杂装配阵列仍有明确边界（见 [docs/BACKLOG.md](docs/BACKLOG.md)）。
+- Toolkit 为串行单通道，无内置排队；Creo 正处于手工草绘或弹出模态对话框时，执行入口守卫会主动拦截并保护现有模型。
 
-| 我想… | 看这里 |
-| --- | --- |
-| 安装、排错、升级 | [docs/INSTALL.md](docs/INSTALL.md) |
-| 查工具参数与引用格式 | [docs/REFERENCE_SYNTAX.md](docs/REFERENCE_SYNTAX.md) |
-| 找可复制的建模方案 | [examples/](examples/) |
-| 确认哪些功能已实测 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
-| 种子库 / 换电脑换 Agent | [docs/SEED_LIBRARY.md](docs/SEED_LIBRARY.md)、[docs/MIGRATION.md](docs/MIGRATION.md) |
-| 直接混合的一次性回调 | [docs/CALLBACK_LIFECYCLE.md](docs/CALLBACK_LIFECYCLE.md) |
-| 查看版本变更 | [Releases](https://github.com/wudahua/MCP_CREO_MechDog/releases)、0.21.1 版本说明 |
-| 参与开发 / 看台账 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)、[docs/BACKLOG.md](docs/BACKLOG.md) |
+---
 
-## 已知限制
+## 参与开发与许可证
 
-- 不是所有参数组合与几何都已实机验证；无效轮廓、基准或特征顺序由 Creo 返回错误，AI 需自行规划。
-- Creo 9 编译探测修复已实现，但本机无 Creo 9 SDK，实机编译与建模运行时未验收；Creo 10 不再要求独立复测。
-- 钣金四壁、relief 去料、装配阵列/刚性组、面级上色等仍有明确边界；直接混合（`creo_loft`）需一次性回调注册，种子放样不需要。
-- 串行单通道，无队列、FIFO 或容量保证；未测与开放项按[统一台账](docs/BACKLOG.md)跟进。
-- 不提供任意命令／代码执行，不输出许可服务器内容；正在交互建模或有模态对话框时应先处理该会话状态。
-
-## 开发
-
-开发维护从[开发入口](docs/DEVELOPMENT.md)与[统一功能台账](docs/BACKLOG.md)开始，每项工作先定义验收。常用命令：
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe tools\dev_check.py
-.\.venv\Scripts\python.exe tools\live_tests\test_general.py
-```
-
-
-Git仅用于补充commit/branch/dirty，不是MCP服务、原生编译或离线单测的必需条件。源码ZIP没有`.git`或PATH中没有Git时，证据工具使用分发目录源码SHA256，Git身份明确为null；目录哈希不代表Git提交。`creo_check_environment.development_tools.git_available`只作开发提示，不影响ready_to_build。
-
-全量单测依机器和夹具耗时而变，已有实测约6–18分钟；用`build/unit_test_report.json`的`duration_seconds`、`skipped`和`skipped_tests`核对本次耗时与跳过项。较慢机器可执行`python tools/dev_check.py --unit-timeout-seconds 1800`。移除Git时请保留PowerShell等系统工具；不要把精简PATH造成的命令缺失当作产品故障。离线重建editable包需提前缓存`pyproject.toml`指定的构建wheel，使用`PIP_NO_INDEX=1`和`PIP_FIND_LINKS`指向本地wheel目录；本项目不要求单测时下载依赖。
-
-`tools/live_tests/test_general.py` 等集成测试会真实连接 Creo 并创建测试模型；语言／单元检查与 Creo 实机验收分别记录证据。
-
-## 许可证
-
-[MIT](LICENSE)。第三方依赖与 PTC 前置条件见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；Creo 软件、SDK、模板与许可不包含在本项目中，需自行取得。
+- **开发者入口**：请先阅读 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 与 [docs/BACKLOG.md](docs/BACKLOG.md)；离线检查统一使用 `.\.venv\Scripts\python.exe tools\dev_check.py`。
+- **问题反馈**：欢迎在 [GitHub Issues](https://github.com/wudahua/MCP_CREO_MechDog/issues) 提交使用反馈、环境适配日志或功能建议。
+- **许可证**：[MIT](LICENSE)。第三方依赖声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；PTC Creo 软件、SDK、模板与许可不包含在本项目中。
