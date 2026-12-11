@@ -17,7 +17,14 @@ from creo_mechdog.server_parts.base import CREATE, READ
 
 
 async def creo_regenerate(model_id: str, expected_revision: int) -> dict[str, Any]:
-    """Regenerate, verify, save and reload a native model."""
+    """Regenerate, verify, save and reload a native model.
+
+    Assembly snapshot semantics: components inserted via assemble_component are independent
+    physical snapshots copied into the assembly directory at assembly time. Later edits to
+    source parts do not propagate into existing assemblies on creo_regenerate; to refresh a
+    component from a newer source revision, remove the old component (creo_remove_component)
+    and re-assemble it (creo_assemble_component).
+    """
     return await _facade.invoke(
         general.submit, [{"op": "regenerate"}], model_id, None, expected_revision
     )

@@ -139,6 +139,12 @@ OUTCOME_OPERATION_KEYS = (
     # the input-correction evidence; they stay separate from solver drift.
     "arc_input_audit",
     "arc_reseat_receipt",
+    # FEAT-142: round/chamfer dry_run preview summary fields.
+    "dry_run",
+    "resolved_count",
+    "resolved_references",
+    "duplicate_circle_pairs",
+    "radius_feasibility_warnings",
 )
 
 

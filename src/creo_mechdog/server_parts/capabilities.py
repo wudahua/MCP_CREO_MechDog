@@ -182,9 +182,19 @@ def _capabilities_payload(tool_entries: list[dict[str, Any]]) -> dict[str, Any]:
                     for k in ("readiness", "reason", "next_action", "checked_at")
                     if k in cb_admission
                 },
+                "loft_callable_now": bool(
+                    cb_admission.get("readiness") == "ready" or cb_admission.get("admit_to_worker")
+                ),
+                "callback_free_alternative": "creo_new_loft_part",
+                "autostart_config_key": "allow_resident_callback_autostart",
             }
             if (cb_admission := bridge.callback_admission_status(artifacts))
-            else artifacts
+            else {
+                **artifacts,
+                "loft_callable_now": False,
+                "callback_free_alternative": "creo_new_loft_part",
+                "autostart_config_key": "allow_resident_callback_autostart",
+            }
         ),
         "release_status": _facade.release_status(_facade.VERSION),
         "families": _facade.project_worker_availability(

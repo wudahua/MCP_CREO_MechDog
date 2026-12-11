@@ -3,6 +3,7 @@
 #include "pch.h"
 #include "generic_api.h"
 #include "generic_internal.h"
+#include "round_preview.h"
 
 static ProError count_tree_elements(ProElement tree, int target_id, int *count) {
     struct CountState {
@@ -46,70 +47,8 @@ J round_reference_application(ProFeature &f, int requested) {
 // different ids. Each id resolves on its own, so neither the selector match nor
 // BUG-155's id/type check can see that both name one circle; the feature then
 // fails with a bare regeneration status and no ProFeatureErrorlist detail.
-// Resolve every edge reference before any element is built and refuse a plan
-// that names one circle twice, naming the participants and the id to keep.
 static void reject_duplicate_round_circles(const J &op, bool chamfer) {
-    struct CircleRef {
-        int id;
-        V center;
-        double radius;
-    };
-    // Measured centres/radii are native model units; convert the published
-    // 1e-6 mm comparison tolerance with the model's own scale and never guess
-    // it when the unit query fails.
-    const MillimeterScale scale = length_scale_to_mm((ProMdl)board, inspect_length_units(board));
-    const double tolerance = scale.known ? 1e-6 / scale.scale : 1e-6;
-    std::vector<CircleRef> circles;
-    for (const auto &refs : op["references"]) {
-        if (!refs.is_object() || !refs.contains("edge"))
-            continue;
-        ProSelection s = resolve(refs.at("edge"));
-        ProModelitem item;
-        const ProError item_code = ProSelectionModelitemGet(s, &item);
-        ProSelectionFree(&s);
-        // A non-edge selection is already refused by the feature builder; this
-        // pre-check only speaks for circle duplicates.
-        if (item_code != PRO_TK_NO_ERROR || item.type != PRO_EDGE)
-            continue;
-        ProEdge edge;
-        if (ProEdgeInit((ProSolid)board, item.id, &edge) != PRO_TK_NO_ERROR)
-            continue;
-        ProGeomitemdata *data = nullptr;
-        if (ProEdgeDataGet(edge, &data) != PRO_TK_NO_ERROR || !data)
-            continue;
-        ProCurvedata *curve = data->data.p_curve_data;
-        ProEnttype curve_type = PRO_ENT_NONE;
-        ProVector v1, v2, origin;
-        double start = 0, end = 0, radius = 0;
-        // Straight and spline edges carry no centre/radius and cannot be paired.
-        const bool circular =
-            curve && ProCurvedataTypeGet(curve, &curve_type) == PRO_TK_NO_ERROR &&
-            curve_type == PRO_ENT_ARC &&
-            ProArcdataGet(curve, v1, v2, origin, &start, &end, &radius) == PRO_TK_NO_ERROR;
-        ProGeomitemdataFree(&data);
-        if (!circular)
-            continue;
-        const V center = {origin[0], origin[1], origin[2]};
-        for (const auto &seen : circles) {
-            if (std::fabs(seen.radius - radius) > tolerance ||
-                std::fabs(seen.center[0] - center[0]) > tolerance ||
-                std::fabs(seen.center[1] - center[1]) > tolerance ||
-                std::fabs(seen.center[2] - center[2]) > tolerance)
-                continue;
-            const double report_scale = scale.known ? scale.scale : 1.0;
-            const char *unit = scale.known ? " mm" : " (model units)";
-            throw std::runtime_error(
-                std::string(chamfer ? "chamfer" : "round") + " references edges " +
-                std::to_string(seen.id) + " and " + std::to_string(item.id) +
-                " that lie on one circle (centre " + std::to_string(center[0] * report_scale) +
-                ", " + std::to_string(center[1] * report_scale) + ", " +
-                std::to_string(center[2] * report_scale) + unit + ", radius " +
-                std::to_string(radius * report_scale) + unit + "); keep the smallest id (" +
-                std::to_string(std::min(seen.id, item.id)) +
-                ") and remove the duplicate reference");
-        }
-        circles.push_back({item.id, center, radius});
-    }
+    round_preview::reject_duplicate_round_circles(op, chamfer);
 }
 void delete_feature_quiet(int feat_id) {
     if (feat_id <= 0)
@@ -407,8 +346,15 @@ J diagnose_round_edges(const J &refs, double mm_scale) {
                               {"type", (int)stype},
                               {"type_name", round_surface_type_name(stype)}};
                     double area = 0.0;
-                    if (ProSurfaceAreaEval(pair_s[k], &area) == PRO_TK_NO_ERROR && area >= 0.0)
-                        srec["area_mm2"] = area * mm_scale * mm_scale;
+                    if (ProSurfaceAreaEval(pair_s[k], &area) == PRO_TK_NO_ERROR && area >= 0.0) {
+                        const double area_mm2 = area * mm_scale * mm_scale;
+                        srec["area_mm2"] = area_mm2;
+                        if (len > 0.0 && mm_scale > 0.0) {
+                            const double edge_len_mm = len * mm_scale;
+                            if (edge_len_mm > 1e-6)
+                                srec["approx_width_mm"] = area_mm2 / edge_len_mm;
+                        }
+                    }
                     if (has_mid &&
                         eval_surface_normal_at_point(pair_s[k], pm, normals[normal_count])) {
                         srec["normal_at_midpoint"] =
@@ -919,6 +865,42 @@ J generic_round(const J &op, bool chamfer) {
         stage_operation_result({{"edge_filter_matches", edge_filter_receipts}});
     J resolved_op = op;
     resolved_op["references"] = resolved_refs;
+    // FEAT-142: read-only preview mode (dry_run=true).
+    if (op.value("dry_run", false)) {
+        const MillimeterScale preview_scale =
+            length_scale_to_mm((ProMdl)board, inspect_length_units(board));
+        const double preview_mm_scale = preview_scale.known ? preview_scale.scale : 1.0;
+        const double req_size = (op.contains("size") && op["size"].is_number())
+                                    ? op["size"].get<double>()
+                                    : ((op.contains("distance_1") && op["distance_1"].is_number())
+                                           ? op["distance_1"].get<double>()
+                                           : 0.0);
+        J edge_diags = diagnose_round_edges(resolved_refs, preview_mm_scale);
+        J preview = {{"dry_run", true},
+                     {"resolved_count", (int)resolved_refs.size()},
+                     {"resolved_references", resolved_refs},
+                     {"edge_diagnostics", edge_diags},
+                     {"duplicate_circle_pairs",
+                      round_preview::detect_duplicate_circle_pairs(resolved_refs, preview_scale,
+                                                                   preview_mm_scale)},
+                     {"radius_feasibility_warnings",
+                      round_preview::collect_feasibility_warnings(edge_diags, req_size)}};
+        if (req_size > 0.0)
+            preview["size"] = req_size;
+        if (!edge_filter_receipts.empty())
+            preview["edge_filter_matches"] = edge_filter_receipts;
+        DegenerateRoundPair deg;
+        if (!chamfer && req_size > 0.0 &&
+            find_degenerate_full_round_pair(resolved_refs, req_size, preview_mm_scale, deg)) {
+            preview["degenerate_full_round"] = {
+                {"edge_id_1", deg.a},
+                {"edge_id_2", deg.b},
+                {"edge_distance_mm", deg.distance_mm},
+                {"requested_size_mm", req_size},
+                {"guidance", degenerate_full_round_guidance(req_size, deg)}};
+        }
+        return preview;
+    }
     // BUG-267: a full round is a single set (edge pair or surface triplet); the
     // radius is implicit and reference_mode does not apply. Refuse malformed
     // or multi-set requests before any feature tree is built.
@@ -1434,6 +1416,9 @@ J generic_round(const J &op, bool chamfer) {
                         req_size, min_adj, min_adj);
                     guidance = buf;
                 }
+                // BUG-271: check adjacent surface effective width for closed circular edges.
+                round_preview::classify_surface_width_oversize(ed, req_size, failure_class,
+                                                               guidance);
             }
             diag["failure_class"] = failure_class;
             if (!guidance.empty())
@@ -1493,13 +1478,15 @@ J generic_round(const J &op, bool chamfer) {
                     : create_err;
             throw std::runtime_error(base + suffix);
         }
-        stage_operation_result({{"round_failure", diag}});
+        // BUG-271: single-reference failure records failed_reference_index=0 & native_error_code.
+        stage_operation_result(
+            round_preview::build_single_ref_staged_failure(diag, resolved_refs, create_err));
         std::string base = create_err.empty() ? std::string(chamfer ? "chamfer" : "round") +
                                                     " feature failed regeneration"
                                               : create_err;
         if (diag.contains("edge_diagnostics") && !diag["edge_diagnostics"].empty()) {
             const J &e0 = diag["edge_diagnostics"][0];
-            base += " (edge " + std::to_string(e0.value("edge_id", -1)) +
+            base += " (failed_reference_index=0, edge " + std::to_string(e0.value("edge_id", -1)) +
                     ", length_mm=" + std::to_string(e0.value("length_mm", 0.0));
             if (e0.contains("dihedral_angle_deg"))
                 base += ", dihedral_deg=" + std::to_string(e0["dihedral_angle_deg"].get<double>());

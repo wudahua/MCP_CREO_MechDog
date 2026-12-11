@@ -1468,6 +1468,13 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
                                         J &diag_out) {
     const double tol_mm = filter.value("tolerance_mm", 0.05);
     const std::string curve_type = filter.value("curve_type", "any");
+    // FEAT-141: deduplicate split arcs lying on the same circle (keeping the
+    // smallest edge ID per circle). Defaults to true when curve_type=='circle',
+    // and can be explicitly enabled for 'arc'/'any' or disabled with false.
+    const bool merge_same_circle =
+        (filter.contains("merge_same_circle") && filter.at("merge_same_circle").is_boolean())
+            ? filter.at("merge_same_circle").get<bool>()
+            : (curve_type == "circle");
     std::vector<double> wanted_radii;
     for (const char *rkey : {"circle_radius_mm", "radius_mm"}) {
         if (!filter.contains(rkey) || filter.at(rkey).is_null())
@@ -1704,12 +1711,18 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
         }
     }
 
-    // Deduplicate complementary split arcs of the same full circle when curve_type=='circle'.
-    if (curve_type == "circle" && matches.size() > 1) {
+    // FEAT-141: Deduplicate complementary split arcs of the same circle when
+    // merge_same_circle is active (default when curve_type=='circle', or explicit
+    // merge_same_circle=true for any curve_type), deterministically keeping the
+    // smallest edge ID per circle.
+    std::vector<int> dropped_same_circle_ids;
+    if (merge_same_circle && matches.size() > 1) {
+        std::vector<int> sorted_matches = matches;
+        std::sort(sorted_matches.begin(), sorted_matches.end());
         std::vector<int> deduped;
         std::vector<V> seen_centers;
         std::vector<double> seen_radii;
-        for (int eid : matches) {
+        for (int eid : sorted_matches) {
             const J *found = nullptr;
             for (const auto &edge : edges) {
                 if (edge.value("id", -1) == eid) {
@@ -1735,14 +1748,16 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
                 seen_centers.push_back(c);
                 seen_radii.push_back(r);
                 deduped.push_back(eid);
+            } else {
+                dropped_same_circle_ids.push_back(eid);
             }
         }
         matches = std::move(deduped);
         // Keep the BUG-263 summaries aligned with the deduplicated id list.
         std::vector<MatchRow> kept;
         kept.reserve(rows.size());
-        for (MatchRow &row : rows) {
-            for (int eid : matches) {
+        for (int eid : matches) {
+            for (MatchRow &row : rows) {
                 if (eid == row.id) {
                     kept.push_back(std::move(row));
                     break;
@@ -1767,11 +1782,74 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
         return arr;
     };
 
+    auto disambiguation_hint = [&]() -> std::string {
+        if (rows.empty())
+            return "";
+        double min_len = 1e30, max_len = -1.0;
+        double min_xyz[3] = {1e30, 1e30, 1e30};
+        double max_xyz[3] = {-1e30, -1e30, -1e30};
+        bool have_xyz = false;
+        std::map<std::string, int> type_counts;
+        for (const auto &r : rows) {
+            type_counts[r.curve_type]++;
+            if (r.length_mm >= 0.0) {
+                min_len = std::min(min_len, r.length_mm);
+                max_len = std::max(max_len, r.length_mm);
+            }
+            if (r.endpoints_mm.is_array()) {
+                for (const auto &pt : r.endpoints_mm) {
+                    if (pt.is_array() && pt.size() == 3) {
+                        have_xyz = true;
+                        for (int a = 0; a < 3; ++a) {
+                            double v = pt[a].get<double>();
+                            min_xyz[a] = std::min(min_xyz[a], v);
+                            max_xyz[a] = std::max(max_xyz[a], v);
+                        }
+                    }
+                }
+            }
+        }
+        std::string hint = "; narrow with";
+        bool added = false;
+        if (type_counts.size() > 1) {
+            hint += " curve_type (";
+            bool first_t = true;
+            for (const auto &kv : type_counts) {
+                if (!first_t)
+                    hint += ", ";
+                hint += kv.first + ":" + std::to_string(kv.second);
+                first_t = false;
+            }
+            hint += ")";
+            added = true;
+        }
+        if (max_len > min_len + 1e-3) {
+            char buf[128];
+            std::snprintf(buf, sizeof(buf), "%s length_range_mm (span %.3f..%.3f mm)",
+                          added ? "," : "", min_len, max_len);
+            hint += buf;
+            added = true;
+        }
+        if (have_xyz) {
+            char buf[192];
+            std::snprintf(buf, sizeof(buf),
+                          "%s x/y/z_range_mm (X[%.2f,%.2f] Y[%.2f,%.2f] Z[%.2f,%.2f])",
+                          added ? "," : "", min_xyz[0], max_xyz[0], min_xyz[1], max_xyz[1],
+                          min_xyz[2], max_xyz[2]);
+            hint += buf;
+            added = true;
+        }
+        return added ? hint : "";
+    };
+
     diag_out = {{"kind", "edge_filter"},
                 {"scanned_edges", scanned},
                 {"matched_count", (int)matches.size()},
                 {"matched_edge_ids", J(matches)},
-                {"expected_count_mode", count_mode}};
+                {"expected_count_mode", count_mode},
+                {"merge_same_circle", merge_same_circle}};
+    if (!dropped_same_circle_ids.empty())
+        diag_out["dropped_same_circle_ids"] = J(dropped_same_circle_ids);
     if (!rows.empty())
         diag_out["matched_edge_summaries"] = summaries_json(200);
     if (matches.empty()) {
@@ -1788,7 +1866,7 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
                     selector_id_list(matches) +
                     "), but expected_count=" + std::to_string(expected) +
                     " (mode=closest) needs at least that many candidates; matched edges: " +
-                    summaries_json(12).dump() +
+                    summaries_json(6).dump() +
                     "; widen the filter or tolerance_mm before using mode=closest");
             }
             std::stable_sort(rows.begin(), rows.end(), [](const MatchRow &a, const MatchRow &b) {
@@ -1810,15 +1888,16 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
                     selector_id_list(matches) +
                     "), but expected_count=" + std::to_string(expected) +
                     " (mode=at_least) requires at least that many; matched edges: " +
-                    summaries_json(12).dump() + "; widen the filter ranges or tolerance_mm");
+                    summaries_json(6).dump() + "; widen the filter ranges or tolerance_mm");
             }
         } else if ((int)matches.size() != expected) {
             throw std::runtime_error(
                 "edge_filter matched " + std::to_string(matches.size()) + " edges (ids " +
                 selector_id_list(matches) + "), but expected_count=" + std::to_string(expected) +
-                " (mode=exact); matched edges: " + summaries_json(12).dump() +
-                "; rewrite references as explicit {kind:'edge',id:N} entries chosen from these "
-                "endpoints, or set expected_count_mode='closest' with near_point_mm to keep the " +
+                " (mode=exact)" + disambiguation_hint() +
+                "; first matches: " + summaries_json(6).dump() +
+                " (full list in edge_filter_matches); or set expected_count_mode='closest' with "
+                "near_point_mm to keep the " +
                 std::to_string(expected) + " nearest");
         }
     }

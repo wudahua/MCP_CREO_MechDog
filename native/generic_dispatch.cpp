@@ -29,9 +29,11 @@ static void execute_operation_body(const J &op) {
     const bool cut_op =
         (kind == "extrude" || kind == "revolve" || kind == "sweep" || kind == "loft") &&
         op.value("mode", "add") == "cut";
-    const bool material_op = additive_op || cut_op || kind == "round" || kind == "chamfer" ||
-                             kind == "draft" || kind == "surface_round" || kind == "axis_pattern" ||
-                             kind == "linear_pattern" || kind == "curve_pattern";
+    const bool round_dry_run = (kind == "round" || kind == "chamfer") && op.value("dry_run", false);
+    const bool material_op =
+        !round_dry_run && (additive_op || cut_op || kind == "round" || kind == "chamfer" ||
+                           kind == "draft" || kind == "surface_round" || kind == "axis_pattern" ||
+                           kind == "linear_pattern" || kind == "curve_pattern");
     const bool had_solid = additive_op && model_has_solid();
     material_probe_active = material_op;
     material_probe_before = VolumeProbe{};
@@ -517,7 +519,7 @@ static void execute_operation_body(const J &op) {
                 }
             }
         }
-        if (kind == "round") {
+        if (kind == "round" && !round_dry_run) {
             J delta = mat["material_delta_mm3"];
             result["volume_delta_mm3"] = delta;
             // MCP-P10-06: fillet surfaces are proof that material was reshaped.

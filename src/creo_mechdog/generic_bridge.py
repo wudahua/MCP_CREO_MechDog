@@ -1511,17 +1511,27 @@ def submit(
             "write_back_snapshot is only supported for read-only refresh_model queries on an "
             "existing model"
         )
-    if readonly and any(op["op"] not in INSPECTION_ONLY_OPERATIONS for op in operations):
+
+    if readonly and any(
+        op["op"] not in INSPECTION_ONLY_OPERATIONS
+        and not (op["op"] in ("round", "chamfer") and op.get("dry_run") is True)
+        for op in operations
+    ):
         raise ValueError("Read-only requests may only inspect/export")
-    # BUG-121: a plan that cannot modify the model is admitted read-only even when the
+    # BUG-121 / FEAT-142: a plan that cannot modify the model (including
+    # round/chamfer dry_run previews) is admitted read-only even when the
     # caller did not say so. The baseline compare guards the writable path only, so an
-    # export or a tree dump must not fail on a baseline a GUI edit moved.
+    # export, tree dump, or dry_run preview must not mutate revision or roll back IDs.
     readonly_source = "request"
     if (
         not readonly
         and model_id is not None
         and operations
-        and all(op["op"] in INSPECTION_ONLY_OPERATIONS for op in operations)
+        and all(
+            op["op"] in INSPECTION_ONLY_OPERATIONS
+            or (op["op"] in ("round", "chamfer") and op.get("dry_run") is True)
+            for op in operations
+        )
     ):
         readonly = True
         readonly_source = "inspection_only_plan"

@@ -506,8 +506,33 @@ inline void inspect(ProSolid model, bool assembly, const MillimeterScale &scale,
     // FEAT-120: the per-component audit. It is published for an assembly even
     // when the envelope failed, because a component that could not be measured
     // is exactly the evidence an envelope anomaly needs.
-    if (assembly)
+    // FEAT-143: parts also publish the six-direction tessellated extreme points
+    // (min/max value_mm, point_mm, surface_id) so callers can verify true
+    // trimmed-surface extremes on B-spline/lofted parts alongside
+    // native_outline_mm without exporting STL.
+    if (assembly) {
         publish_components(inspection, components, bounds, measured);
+    } else if (measured) {
+        static const char *axes[3] = {"x", "y", "z"};
+        nlohmann::json extremes = nlohmann::json::object();
+        for (int axis = 0; axis < 3; ++axis) {
+            extremes[axes[axis]] = {
+                {"min",
+                 {{"value_mm", bounds.lo[axis]},
+                  {"point_mm",
+                   {bounds.lo_point[axis][0], bounds.lo_point[axis][1], bounds.lo_point[axis][2]}},
+                  {"surface_id", bounds.lo_surface[axis]},
+                  {"source", "solid_face_tessellation"}}},
+                {"max",
+                 {{"value_mm", bounds.hi[axis]},
+                  {"point_mm",
+                   {bounds.hi_point[axis][0], bounds.hi_point[axis][1], bounds.hi_point[axis][2]}},
+                  {"surface_id", bounds.hi_surface[axis]},
+                  {"source", "solid_face_tessellation"}}},
+            };
+        }
+        inspection["bounding_box_extremes"] = extremes;
+    }
 }
 
 //: FEAT-120: per-component boxes, the component behind every envelope extreme

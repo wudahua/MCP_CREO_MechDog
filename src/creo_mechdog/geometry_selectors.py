@@ -106,8 +106,20 @@ _EDGE_FILTER_KEYS = frozenset(
         "expected_count_mode",
         "near_point_mm",
         "tolerance_mm",
+        "merge_same_circle",
     }
 )
+_EDGE_FILTER_FIELD_HINTS: dict[str, str] = {
+    "edge_types": "use curve_type ('arc' | 'circle' | 'line' | 'any')",
+    "edge_type": "use curve_type ('arc' | 'circle' | 'line' | 'any')",
+    "type": "use curve_type ('arc' | 'circle' | 'line' | 'any')",
+    "min_length_mm": "use length_range_mm: [min_mm, max_mm]",
+    "max_length_mm": "use length_range_mm: [min_mm, max_mm]",
+    "length_mm": "use length_range_mm: [min_mm, max_mm]",
+    "min_radius_mm": "use radius_range_mm: [min_mm, max_mm]",
+    "max_radius_mm": "use radius_range_mm: [min_mm, max_mm]",
+    "radius": "use circle_radius_mm (number or list) or radius_range_mm: [min_mm, max_mm]",
+}
 SELECTOR_TARGETS = ("edge", "surface")
 COORDINATE_SPACES = ("model", "assembly")
 MAX_TOLERANCE_MM = 1000.0
@@ -331,7 +343,16 @@ def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any
         raise ValueError(f"{path} must be a dict with kind='edge_filter'")
     unknown = sorted(set(value) - _EDGE_FILTER_KEYS)
     if unknown:
-        raise ValueError(f"{path}: unknown edge_filter field(s) {unknown}")
+        hints = [
+            f"{k!r} -> {_EDGE_FILTER_FIELD_HINTS[k]}"
+            for k in unknown
+            if k in _EDGE_FILTER_FIELD_HINTS
+        ]
+        hint_text = ("; hints: " + "; ".join(hints)) if hints else ""
+        raise ValueError(
+            f"{path}: unknown edge_filter field(s) {unknown}{hint_text}; "
+            f"allowed fields: {sorted(_EDGE_FILTER_KEYS)}"
+        )
     normalized: dict[str, Any] = {"kind": EDGE_FILTER_KIND}
     tol = _number(value.get("tolerance_mm", 0.05), f"{path}.tolerance_mm")
     if tol <= 0 or tol > MAX_TOLERANCE_MM:
@@ -451,6 +472,12 @@ def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any
         raise ValueError(
             f"{path}.near_point_mm is only meaningful with expected_count_mode='closest'"
         )
+
+    if "merge_same_circle" in value and value["merge_same_circle"] is not None:
+        msc = value["merge_same_circle"]
+        if not isinstance(msc, bool):
+            raise ValueError(f"{path}.merge_same_circle must be a boolean")
+        normalized["merge_same_circle"] = msc
 
     if not has_criterion:
         raise ValueError(
@@ -823,6 +850,16 @@ def validate_reference_list(
                 'use {"edge": <edge selector>} for one edge, or '
                 '{"surfaces": [<surface selector>, <surface selector>]} for a two-face set. '
                 "The wrapper is what tells the executor which element to fill."
+            )
+        if is_edge_filter(reference):
+            raise ValueError(
+                f"{where} is a bare edge_filter; wrap it in an edge slot: "
+                '{"edge": {"kind": "edge_filter", ...}}'
+            )
+        if "edge_filter" in reference and "edge" not in reference:
+            raise ValueError(
+                f"{where} uses 'edge_filter' as a wrapper key; wrap it inside 'edge' with "
+                'kind="edge_filter" instead: {"edge": {"kind": "edge_filter", ...}}'
             )
         has_edge, has_surfaces = "edge" in reference, "surfaces" in reference
         if has_edge and has_surfaces:

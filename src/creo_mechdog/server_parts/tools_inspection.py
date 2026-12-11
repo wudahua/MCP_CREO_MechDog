@@ -389,7 +389,9 @@ async def creo_inspect_model(
     inward from the exact CAD surface). Compare with native_outline_mm (the kernel's
     regeneration outline) and outline_vs_tessellation when verifying overall envelopes;
     bounding_box_source and bounding_box_status disclose the basis, source, query_code and
-    sampling target.
+    sampling target. Both parts (FEAT-143) and assemblies (FEAT-120) publish
+    bounding_box_extremes with per-axis min/max value_mm, point_mm and owning surface_id
+    (assemblies also add owning component feature_id and path).
     For older snapshots missing 0.41.0+ fields (total_surface_area_mm2, bounding_box_mm,
     merged_counts, per-surface area_mm2), snapshot.stale_fields and snapshot.refresh_hint
     appear: call creo_refresh_model(model_id, write_back_snapshot=True) to backfill the

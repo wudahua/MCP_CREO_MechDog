@@ -752,6 +752,21 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                     # plan-level check above already rejected invalid scopes.
                     pass
                 elif k not in ("body", "part", "default_csys"):
+                    if k in ("circular_edge", "arc_edge", "straight_edge"):
+                        raise ValueError(
+                            f"Unsupported model reference kind: {k}; use "
+                            '{"kind": "geometry_selector", "target": "edge", "center_mm": [x,y,z], '
+                            '"radius_mm": R, "tolerance_mm": 0.05} for one circular edge, or '
+                            '{"kind": "edge_filter", "curve_type": "circle", '
+                            '"circle_radius_mm": R, "merge_same_circle": true} for batch edge '
+                            "selection in round/chamfer"
+                        )
+                    if k in ("planar_surface", "cylindrical_surface"):
+                        raise ValueError(
+                            f"Unsupported model reference kind: {k}; use "
+                            '{"kind": "geometry_selector", "target": "surface", ...} or '
+                            '{"kind": "semantic_ref", "target": "surface", ...}'
+                        )
                     raise ValueError(f"Unsupported model reference kind: {k}")
             for key, v in x.items():
                 references(v, f"{path}.{key}")

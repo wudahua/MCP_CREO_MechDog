@@ -125,7 +125,24 @@ void text(ProElement p, int id, const wchar_t *v) {
 }
 ProSelection selection(int id, ProType t) {
     ProModelitem mi;
-    CK(ProModelitemInit(board, id, t, &mi));
+    ProError code = ProModelitemInit(board, id, t, &mi);
+    if (code != PRO_TK_NO_ERROR) {
+        const char *kind_name = (t == PRO_EDGE)      ? "edge"
+                                : (t == PRO_SURFACE) ? "surface"
+                                : (t == PRO_AXIS)    ? "axis"
+                                : (t == PRO_FEATURE) ? "feature"
+                                                     : "item";
+        std::string msg = "ProModelitemInit failed with code " + std::to_string((int)code) +
+                          " for " + kind_name + " id=" + std::to_string(id);
+        if (code == PRO_TK_E_NOT_FOUND || code == PRO_TK_BAD_INPUTS ||
+            code == PRO_TK_INVALID_ITEM || (int)code == -23) {
+            msg += "; this id does not exist in the current model revision (prior edits or a "
+                   "failed job rollback can renumber native ids) — re-inspect with "
+                   "creo_inspect_model or use edge_filter / geometry_selector / semantic_ref "
+                   "(or dry_run=true to preview before committing)";
+        }
+        throw std::runtime_error(msg);
+    }
     ProSelection s = nullptr;
     CK(ProSelectionAlloc(nullptr, &mi, &s));
     return s;

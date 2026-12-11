@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **408**（BUG **216**、FEAT **137**、DEV **55**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **412**（BUG **217**、FEAT **140**、DEV **55**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 201 |
+| 已有修复但待验收 | 205 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,10 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-141](work-items/FEAT-141.md) | P0 | 已有修复但待验收 | 未排期 | `edge_filter` 新增 `merge_same_circle`（确定性保留最小边 ID）、U1/U2/U7 选择器报错映射提示与 U8 精确不匹配分拆建议；4 项单测与 Creo 10 实机（job `62150e30…`/`fd5e5de1…`，Ø12.7 通孔顶口 R2.0 体积 `27279.878→27243.219 mm³`，重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [FEAT-142](work-items/FEAT-142.md) | P1 | 已有修复但待验收 | 未排期 | `RoundOp`/`ChamferOp`/`creo_round`/`creo_chamfer` 新增只读预演 `dry_run=true`（不改 revision/边 ID，输出 `resolved_references`/`edge_diagnostics`/`duplicate_circle_pairs`/`radius_feasibility_warnings`）与 `native/geometry.cpp` `-23` 陈旧 ID 回滚重排提示；2 项单测与 Creo 10 实机（job `6dde6d11…`/`107c9b21…`/`e7758443…`）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [FEAT-143](work-items/FEAT-143.md) | P1 | 已有修复但待验收 | 未排期 | `native/solid_bounds.h` 为零件模式发布六向 `bounding_box_extremes`（`value_mm`/`point_mm`/`surface_id`/`source="solid_face_tessellation"`）；1 项单测与 Creo 10 实机（job `68ff456f…`，`60×40×12` 六向驻点逐轴一致）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [BUG-271](work-items/BUG-271.md) | P1 | 已有修复但待验收 | 未排期 | 单引用圆角失败补充 `failed_reference_index=0`/`native_error_code` 与相邻面有效宽度 `approx_width_mm` 的 `radius_too_large` 判定、`creo_capabilities` 暴露 `loft_callable_now`/`callback_free_alternative`/`autostart_config_key`、`creo_regenerate` 补装配快照语义说明；2 项单测与 Creo 10 实机（job `1b9ca212…`，R50 封闭圆边失败回滚 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-270](work-items/BUG-270.md) | P2 | 已有修复但待验收 | 0.64.1 | `release_integrity.validate_release_body()` 要求发布说明同时包含源码包与种子包各自真实 sidecar SHA256，保留陌生 64-hex 拒绝；补齐单元与 CLI 无摘要负例，并在 POSTCHECK 补注 0.61.4/0.61.5/0.61.7 历史正文无摘要说明；待发版后复核。 |
 | [FEAT-139](work-items/FEAT-139.md) | P1 | 已有修复但待验收 | 0.64.0 | C++ 执行入口状态守卫（Win32 互斥锁、`ProModeCurrentGet` 草绘挂起拦截、活跃模型与句柄校验及前置拒绝保护）；4 项单测与 Creo 10 实机互斥锁拦截（job `2639bea8…`，`ERR_EXECUTION_LOCKED`、`model_unchanged=true`）已通过。剩：Creo GUI 手动草绘态交互复核与 Creo 9/12.4 实机。 |
 | [FEAT-140](work-items/FEAT-140.md) | P1 | 已有修复但待验收 | 0.64.0 | 独立批量 JSON IR 工具 `creo_execute_ir`（`creo-ir/1.0`、离线零副作用门禁）与 C++ `ProGeomitem` 语义解析器 `semantic_ref`（包围盒、法向量、邻接法向多重集合、曲线/边长度与 `RESOLVED`/`AMBIGUOUS`/`UNRESOLVED` 三态）；14 项单测与 Creo 10 实机（无 ID 语义选边倒圆 `79845.4862 mm³` 重载 true + 歧义 `AMBIGUOUS` 拒绝回滚）已通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |

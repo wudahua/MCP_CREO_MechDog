@@ -458,6 +458,17 @@ async def creo_round(
             ),
         ),
     ] = None,
+    dry_run: Annotated[
+        bool,
+        Field(
+            default=False,
+            description=(
+                "FEAT-142: read-only preview mode. Resolves references and reports matched edges, "
+                "edge_diagnostics, duplicate_circle_pairs, degenerate_full_round and "
+                "radius_feasibility_warnings without creating a feature or changing revision/IDs."
+            ),
+        ),
+    ] = False,
 ) -> dict[str, Any]:
     """Create a native constant-radius fillet on edges or face pairs. Each set is {edge:reference} or {surfaces:[reference,reference]}.
 
@@ -498,6 +509,8 @@ async def creo_round(
         op["reference_mode"] = reference_mode
     if on_reference_failure is not None:
         op["on_reference_failure"] = on_reference_failure
+    if dry_run:
+        op["dry_run"] = True
     return await _facade.invoke(
         general.submit,
         [op],
@@ -555,6 +568,17 @@ async def creo_chamfer(
             ),
         ),
     ] = None,
+    dry_run: Annotated[
+        bool,
+        Field(
+            default=False,
+            description=(
+                "FEAT-142: read-only preview mode. Resolves references and reports matched edges, "
+                "edge_diagnostics, duplicate_circle_pairs and radius_feasibility_warnings without "
+                "creating a feature or changing revision/IDs."
+            ),
+        ),
+    ] = False,
 ) -> dict[str, Any]:
     """Create equal-distance, distance-angle or two-distance native chamfer sets.
 
@@ -590,6 +614,8 @@ async def creo_chamfer(
     operation.update({name: value for name, value in optional.items() if value is not None})
     if on_reference_failure is not None:
         operation["on_reference_failure"] = on_reference_failure
+    if dry_run:
+        operation["dry_run"] = True
     return await _facade.invoke(general.submit, [operation], model_id, None, expected_revision)
 
 

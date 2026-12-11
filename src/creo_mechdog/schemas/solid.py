@@ -11,7 +11,7 @@ import math
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, StrictBool, field_validator, model_validator
 
 from creo_mechdog import geometry_selectors
 from creo_mechdog import region_selection as _region_selection
@@ -705,6 +705,15 @@ class RoundOp(StrictModel):
             ),
         ),
     ] = None
+    dry_run: StrictBool | None = Field(
+        default=None,
+        description=(
+            "FEAT-142: read-only preview mode. Resolves all edge_filter / geometry_selector / "
+            "semantic_ref / explicit references and returns resolved_references, edge_diagnostics, "
+            "duplicate_circle_pairs, degenerate_full_round and radius_feasibility_warnings without "
+            "creating any feature, mutating geometry, bumping revision, or invalidating edge IDs."
+        ),
+    )
 
     @field_validator("reference_mode", mode="before")
     @classmethod
@@ -886,6 +895,15 @@ class ChamferOp(StrictModel):
             ),
         ),
     ] = None
+    dry_run: StrictBool | None = Field(
+        default=None,
+        description=(
+            "FEAT-142: read-only preview mode. Resolves all edge_filter / geometry_selector / "
+            "semantic_ref / explicit references and returns resolved_references, edge_diagnostics, "
+            "duplicate_circle_pairs and radius_feasibility_warnings without creating any feature, "
+            "mutating geometry, bumping revision, or invalidating edge IDs."
+        ),
+    )
 
     @field_validator("angle_deg", mode="before")
     @classmethod
