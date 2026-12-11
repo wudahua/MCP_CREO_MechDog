@@ -13,6 +13,24 @@
 
 种子包 SHA256 为 `a4557bdf9d2e57228d9a50956acaac604609bbbaae67c0a332eef973d21843cc`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.67.0)
 
+### v0.67.0 发布后核对
+
+2026-12-11（UTC `2026-12-11T15:45:35Z` / 北京时间 `2026-12-11T23:45:35+08:00`）核对 GitHub Release（Release `478439733`，发布于 `2026-12-11T15:44:36Z`，非草稿、非 Pre-release，远端附注标签 `9be7c873e99f3d3bcdb7472af0c79009a11b8a98` 解引用为目标提交 `1a3235df006d4bb40e03a1946dbf4107c01ff81e`）：四附件均已逐个下载复核，`tools/check_release_assets.py --tag v0.67.0` 退出码 0，输出 `v0.67.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.67.0-source.zip` | 7,007,723 | `0cf9ce14d6b79efe96e1d793284070f349307a77fb4d17d288c9ed1d5dfd0d7b` |
+| `MCP_CREO_MechDog-0.67.0-source.zip.sha256` | 101 | `8e59c1ff67844dcad38787ef11cb2a7bac7b82e3d1a150b3d133fc2fad15c99b` |
+| `MCP_CREO_MechDog-0.67.0-seed-library.zip` | 672,494 | `a4557bdf9d2e57228d9a50956acaac604609bbbaae67c0a332eef973d21843cc` |
+| `MCP_CREO_MechDog-0.67.0-seed-library.zip.sha256` | 107 | `147af17f6c4b01b12438512ab750f2fd521c84c6a9f9bf6fc222431ef1dcf527` |
+
+- `MCP_CREO_MechDog-0.67.0-source.zip`
+- `MCP_CREO_MechDog-0.67.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.67.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.67.0-seed-library.zip.sha256`
+
+工作树 `1a3235df` 上 `tools/test_unit.py`（run_id `24b558b79ffb457fbb659a8a8a540d59`）共登记 5357 项，其中 14 项跳过，失败与错误均为 0。
+
 ## v0.66.0（2026-12-11，打包时点）
 
 交付 4 项 2026-12-11 越野车车轮 v1.8 跨软件实测反馈修复与建模能力增强（公开工具 124→125）：草图 2D 曲线链偏置实体 `type="offset"` 与薄壁 `material_side_probe`、独立材质工具 `creo_set_material`、草图提交回执默认 `compact` 瘦身与 `>180°` 大弧/自交顶层 `warnings[]`、`creo_delete_feature(purge_label=true)` 释放标签复用与墓碑冲突原因，以及 `counts.pattern_instances`/`native_feature_nodes` 拆分。[版本说明](../release-notes/RELEASE_NOTES_0.66.0.md) · [发布记录](../validation/RELEASE-0.66.0.md)

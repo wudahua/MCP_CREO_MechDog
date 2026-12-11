@@ -4,7 +4,7 @@
   "previous_version": "0.66.0",
   "previous_release_tag": "v0.66.0",
   "previous_release_commit": "4945b63f5b36bc0af40af8854946403ef2de499e",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "DEV-125",
     "FEAT-150",
