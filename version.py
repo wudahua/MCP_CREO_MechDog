@@ -1,3 +1,3 @@
 """Public server and source-release version."""
 
-VERSION = "0.64.1"
+VERSION = "0.65.0"

@@ -170,10 +170,9 @@ class NativeAttributionTests(unittest.TestCase):
 
     def test_extrude_failure_names_the_cluster_spread_when_no_open_ends(self):
 
-        source = read_native("generic.cpp")
-        start = source.index("std::string section_create_failure(")
-        end = source.index("static ", start + 1)
-        body = source[start:end]
+        source = read_native("section_diagnostics.h")
+        start = source.index("build_section_create_failure(")
+        body = source[start:]
         self.assertIn("max_cluster_spread_mm", body)
         self.assertIn("not necessarily welded by the kernel", body)
         # The undetermined text survives only as the last resort.

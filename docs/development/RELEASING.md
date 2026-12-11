@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.64.1（2026-12-11 PATCH，公开工具 123，内置种子 12 枚）。本版收紧 `release_integrity.validate_release_body()` 发布说明自证门禁，强制要求 GitHub Release 正文同时包含源码包与种子包各自对应的真实 sidecar SHA256（保留陌生 64-hex 拒绝），补齐单元与 CLI 无摘要负例回归，并在 POSTCHECK 补注 `0.61.4`/`0.61.5`/`0.61.7` 历史正文无摘要说明。[BUG-270](../work-items/BUG-270.md) · [版本说明](../release-notes/RELEASE_NOTES_0.64.1.md) · [发布记录](../validation/RELEASE-0.64.1.md)
+当前版本为 0.65.0（2026-12-11 MINOR，公开工具 124，内置种子 12 枚）。本版交付 9 项 2026-12-11 实机反馈修复与建模能力增强：修复 `creo_recolor_assembly` 跨编译单元 `static` 全局变量死锁、修复 `creo_revolve` `sketch_points` 轴触发 `autodim` 致闭合截面失真、补齐 `creo_revolve` 单侧薄壁 `thin_side` 与独立特征删除工具 `creo_delete_feature`、`edge_filter.merge_same_circle`、`round`/`chamfer` `dry_run` 只读预演、零件六向 `bounding_box_extremes`、`axis_pattern` 回执与告警、`shell.remove_surfaces` 圆柱几何选择器与 `surfaces` 过滤，以及薄壁旋转退化圆弧诊断与 `compact` 透出修复。[BUG-271](../work-items/BUG-271.md)–[BUG-274](../work-items/BUG-274.md)、[FEAT-141](../work-items/FEAT-141.md)–[FEAT-145](../work-items/FEAT-145.md) · [版本说明](../release-notes/RELEASE_NOTES_0.65.0.md) · [发布记录](../validation/RELEASE-0.65.0.md)
+
+此前的 0.64.1（2026-12-11 PATCH，公开工具 123，内置种子 12 枚）。本版收紧 `release_integrity.validate_release_body()` 发布说明自证门禁，强制要求 GitHub Release 正文同时包含源码包与种子包各自对应的真实 sidecar SHA256（保留陌生 64-hex 拒绝），补齐单元与 CLI 无摘要负例回归，并在 POSTCHECK 补注 `0.61.4`/`0.61.5`/`0.61.7` 历史正文无摘要说明。[BUG-270](../work-items/BUG-270.md) · [版本说明](../release-notes/RELEASE_NOTES_0.64.1.md) · [发布记录](../validation/RELEASE-0.64.1.md)
 
 此前的 0.64.0（2026-12-10 MINOR，公开工具 123，内置种子 12 枚）。本版在保留现有 PTC Creo Pro/TOOLKIT C++ 执行器与自由曲面接口的前提下，新增 C++ 执行入口状态守卫（Win32 互斥锁、`ProModeCurrentGet` 草绘挂起拦截、活跃模型与句柄校验、结构化前置拒绝错误码）、独立批量特征 JSON IR 工具 `creo_execute_ir` 与 C++ `ProGeomitem` 语义解析器 `semantic_ref`（包围盒/法向/邻接法向/曲线长度与 `RESOLVED`/`AMBIGUOUS`/`UNRESOLVED` 三态），以及复杂自由曲面/扫掠/IR 工艺配方懒加载工具 `creo_get_recipe`（含 MCP Resource `creo://recipes/{topic}`）与默认 System Prompt 精简。[FEAT-139](../work-items/FEAT-139.md)、[FEAT-140](../work-items/FEAT-140.md)、[DEV-124](../work-items/DEV-124.md) · [版本说明](../release-notes/RELEASE_NOTES_0.64.0.md) · [发布记录](../validation/RELEASE-0.64.0.md)
 

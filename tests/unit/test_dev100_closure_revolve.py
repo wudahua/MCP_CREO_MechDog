@@ -119,7 +119,7 @@ class SketchClosureWeldingTests(unittest.TestCase):
         self.assertEqual(widened["candidate_pairs"], 4)
 
     def test_native_open_end_diagnostics_source_guard(self):
-        source = read_native("generic.cpp")
+        source = read_native("generic.cpp") + "\n" + read_native("section_diagnostics.h")
         self.assertIn("Nearest open ends:", source)
         self.assertIn('"nearest_point"', source)
         self.assertIn('staged["native_section"] = section;', source)
