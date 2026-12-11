@@ -28,7 +28,11 @@ inline std::string build_section_create_failure(const J &op, bool revolve, ProEr
              " mm collapses any small-radius arc (radius <= offset) to a zero-radius / "
              "self-intersecting corner, or whether the offset wall crosses the revolve axis. Try "
              "switching thin_side ('side_one'/'side_two'/'both'), increasing arc radii, or "
-             "replacing collapsed fillets with a sharp corner / closed wall sketch.";
+             "adding a sketch {\"type\":\"offset\",\"name\":\"wall\",\"distance\":" +
+             std::to_string(thick) +
+             ",\"side\":\"right\",\"cap_ends\":true} entity (which automatically collapses "
+             "R<=offset concave fillets into sharp corners and closes the wall contour for "
+             "solid revolve).";
         // BUG-274: inspect stored sketch arcs to name concrete arcs with radius <= offset_req.
         if (thick > 0.0 && op.contains("sketch") && op["sketch"].is_string()) {
             const J *sk_meta = alias_entry(op["sketch"].get<std::string>());

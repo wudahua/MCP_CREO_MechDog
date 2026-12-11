@@ -118,6 +118,34 @@ async def creo_set_relations(
     )
 
 
+async def creo_set_material(
+    model_id: str,
+    expected_revision: int,
+    name: str,
+    density_g_cm3: float,
+    young_modulus_mpa: float | None = None,
+    poisson_ratio: float | None = None,
+) -> dict[str, Any]:
+    """Assign a native material and density to a part model via ProMaterialCreate/ProMaterialCurrentSet (FEAT-147).
+
+    Sets the active part material density (in g/cm^3, converted to the part's native mass/length
+    units) so creo_get_mass_properties computes real mass_g, center_of_gravity_mm and inertia
+    both on the part and in multi-material assemblies. name must be 1-31 characters; density_g_cm3
+    must be in (0, 50]. Optional young_modulus_mpa (> 0) and poisson_ratio (0 < v < 0.5) are
+    written to ProMaterialdata when provided.
+    """
+    op: dict[str, Any] = {
+        "op": "set_material",
+        "name": name,
+        "density_g_cm3": density_g_cm3,
+    }
+    if young_modulus_mpa is not None:
+        op["young_modulus_mpa"] = young_modulus_mpa
+    if poisson_ratio is not None:
+        op["poisson_ratio"] = poisson_ratio
+    return await _facade.invoke(general.submit, [op], model_id, None, expected_revision)
+
+
 async def creo_create_feature_tree(
     model_id: str, expected_revision: int, label: str, tree: dict[str, Any]
 ) -> dict[str, Any]:
@@ -154,6 +182,7 @@ TOOLS = (
     (creo_set_sketch_dimensions, CREATE),
     (creo_set_parameters, CREATE),
     (creo_set_relations, CREATE),
+    (creo_set_material, CREATE),
     (creo_create_feature_tree, CREATE),
     (creo_lookup_constants, READ),
 )

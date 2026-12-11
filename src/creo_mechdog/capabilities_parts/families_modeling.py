@@ -79,7 +79,8 @@ def modeling_families() -> dict:
                 "executing; no automatic cascade)"
             ),
             "identity": (
-                "deleted labels become tombstones and are never rebound; suppression keeps "
+                "deleted labels become tombstones and are never rebound unless deleted with "
+                "purge_label=true (creo_delete_feature / feature_state); suppression keeps "
                 "the feature identity; resume applies only to suppressed targets"
             ),
             "suppression_registry": (

@@ -177,6 +177,7 @@ _PANEL_COMPOSITE_TYPES = {
     "rounded_rectangle",
     "slot",
     "polygon",
+    "offset",
     "circle",
     "ellipse",
     "closed_spline",

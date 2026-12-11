@@ -61,9 +61,9 @@ class CleanupLocalArtifactsTest(unittest.TestCase):
             root = pathlib.Path(tmp)
             models = root / "models"
             models.mkdir()
-            now = dt.datetime(2026, 12, 6, 12, 0, tzinfo=dt.timezone.utc)
-            old_ts = "2026-11-20T00:00:00+00:00"
-            new_ts = "2026-12-06T10:00:00+00:00"
+            now = dt.datetime.now(dt.timezone.utc)
+            old_ts = (now - dt.timedelta(days=20)).isoformat()
+            new_ts = (now - dt.timedelta(hours=2)).isoformat()
 
             def _mk_model(mid: str, name: str, created: str):
                 d = models / mid

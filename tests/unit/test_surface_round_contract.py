@@ -177,7 +177,7 @@ class SurfaceRoundRegistrationTests(unittest.TestCase):
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
         # 120 adds creo_set_model_archived (FEAT-122).
-        self.assertEqual(len(tools), 124)
+        self.assertEqual(len(tools), 125)
 
     def test_require_available_admits_the_operation(self):
         require_available(validate_operations([surface_round()]))

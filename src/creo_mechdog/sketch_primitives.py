@@ -888,15 +888,29 @@ def expand_plan_helical_sweeps(operations: list[dict[str, Any]]) -> list[dict[st
 
 
 def expand_plan_sketch_primitives(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Expand high-level sketch primitives across all sketch/sweep operations (1-to-1)."""
+    """Expand high-level sketch primitives and 2D offsets across sketch/sweep ops (1-to-1)."""
+    from creo_mechdog.sketch_offset import expand_offset_in_entity_list
+
     expanded_ops: list[dict[str, Any]] = []
     for op in operations:
         kind = op.get("op")
         if kind in ("sketch", "update_sketch_geometry") and isinstance(op.get("entities"), list):
-            if any(_needs_primitive_expansion(e) for e in op["entities"]):
-                op = {**op, "entities": expand_entity_list(op["entities"])}
+            ents = op["entities"]
+            if any(_needs_primitive_expansion(e) for e in ents):
+                ents = expand_entity_list(ents)
+            ents, offset_receipts = expand_offset_in_entity_list(ents)
+            if ents is not op["entities"] or offset_receipts:
+                op = {**op, "entities": ents}
+                if offset_receipts:
+                    op["offset_receipt"] = offset_receipts
         elif kind in ("sweep", "helical_sweep") and isinstance(op.get("profile"), list):
-            if any(_needs_primitive_expansion(e) for e in op["profile"]):
-                op = {**op, "profile": expand_entity_list(op["profile"])}
+            ents = op["profile"]
+            if any(_needs_primitive_expansion(e) for e in ents):
+                ents = expand_entity_list(ents)
+            ents, offset_receipts = expand_offset_in_entity_list(ents)
+            if ents is not op["profile"] or offset_receipts:
+                op = {**op, "profile": ents}
+                if offset_receipts:
+                    op["offset_receipt"] = offset_receipts
         expanded_ops.append(op)
     return expanded_ops

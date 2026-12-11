@@ -1368,6 +1368,136 @@ static bool material_interval_along_normal(const V &origin, const V &normal, dou
     return true;
 }
 
+static J thin_material_side_probe(ProFeature &created, const J &op, bool revolve,
+                                  const J *axis_report) {
+    J probe = {{"thin_side", op.value("thin_side", std::string("both"))},
+               {"thickness_mm", op["thin"].is_number() ? J(op["thin"].get<double>()) : J(nullptr)},
+               {"surface_count", 0},
+               {"feature_bbox_mm", nullptr}};
+    auto units = inspect_length_units(board);
+    auto scale_info = length_scale_to_mm(board, units);
+    const double scale = (scale_info.known && scale_info.scale > 0.0) ? scale_info.scale : 1.0;
+
+    bool has_axis = false;
+    double ax_o[3] = {0.0, 0.0, 0.0};
+    double ax_d[3] = {0.0, 0.0, 1.0};
+    if (revolve && axis_report && axis_report->value("geometry_known", false) &&
+        axis_report->contains("origin") && axis_report->at("origin").is_array() &&
+        axis_report->at("origin").size() == 3 && axis_report->contains("direction") &&
+        axis_report->at("direction").is_array() && axis_report->at("direction").size() == 3) {
+        for (int i = 0; i < 3; ++i) {
+            ax_o[i] = axis_report->at("origin")[i].get<double>() * scale;
+            ax_d[i] = axis_report->at("direction")[i].get<double>();
+        }
+        double dlen = std::sqrt(ax_d[0] * ax_d[0] + ax_d[1] * ax_d[1] + ax_d[2] * ax_d[2]);
+        if (dlen > 1e-12) {
+            for (int i = 0; i < 3; ++i)
+                ax_d[i] /= dlen;
+            has_axis = true;
+        }
+    }
+
+    J srf_ids = J::array();
+    if (ProFeatureGeomitemVisit(&created, PRO_SURFACE, collect_geom_ids, nullptr, &srf_ids) !=
+        PRO_TK_NO_ERROR)
+        return probe;
+
+    bool have_box = false;
+    double bmin[3] = {0.0, 0.0, 0.0};
+    double bmax[3] = {0.0, 0.0, 0.0};
+    bool have_rad = false;
+    double r_min = 0.0, r_max = 0.0, a_min = 0.0, a_max = 0.0;
+    int srf_count = 0;
+
+    for (const J &entry : srf_ids) {
+        if (!entry.is_object() || !entry.contains("id") || !entry["id"].is_number_integer())
+            continue;
+        ProGeomitem gi = {};
+        if (ProModelitemInit(board, entry["id"].get<int>(), PRO_SURFACE, &gi) != PRO_TK_NO_ERROR)
+            continue;
+        ProSurface srf = nullptr;
+        if (ProGeomitemToSurface(&gi, &srf) != PRO_TK_NO_ERROR || !srf)
+            continue;
+        ProGeomitemdata *data = nullptr;
+        if (ProSurfaceDataGet(srf, &data) != PRO_TK_NO_ERROR || !data ||
+            !data->data.p_surface_data) {
+            if (data)
+                ProGeomitemdataFree(&data);
+            continue;
+        }
+        ++srf_count;
+        auto *p = data->data.p_surface_data;
+        for (int i = 0; i < 3; ++i) {
+            double lo = p->xyz_min[i] * scale;
+            double hi = p->xyz_max[i] * scale;
+            if (!have_box) {
+                bmin[i] = lo;
+                bmax[i] = hi;
+            } else {
+                bmin[i] = std::min(bmin[i], lo);
+                bmax[i] = std::max(bmax[i], hi);
+            }
+        }
+        have_box = true;
+        ProGeomitemdataFree(&data);
+    }
+
+    if (has_axis) {
+        J edge_ids = J::array();
+        if (ProFeatureGeomitemVisit(&created, PRO_EDGE, collect_geom_ids, nullptr, &edge_ids) ==
+            PRO_TK_NO_ERROR) {
+            for (const J &entry : edge_ids) {
+                if (!entry.is_object() || !entry.contains("id") || !entry["id"].is_number_integer())
+                    continue;
+                ProGeomitem gi = {};
+                if (ProModelitemInit(board, entry["id"].get<int>(), PRO_EDGE, &gi) !=
+                    PRO_TK_NO_ERROR)
+                    continue;
+                ProEdge edge = nullptr;
+                if (ProGeomitemToEdge(&gi, &edge) != PRO_TK_NO_ERROR || !edge)
+                    continue;
+                for (int k = 0; k <= 4; ++k) {
+                    ProVector xyz_pt = {};
+                    if (ProEdgeXyzdataEval(edge, k * 0.25, xyz_pt, nullptr, nullptr, nullptr) !=
+                        PRO_TK_NO_ERROR)
+                        continue;
+                    double dx = xyz_pt[0] * scale - ax_o[0];
+                    double dy = xyz_pt[1] * scale - ax_o[1];
+                    double dz = xyz_pt[2] * scale - ax_o[2];
+                    double axial = dx * ax_d[0] + dy * ax_d[1] + dz * ax_d[2];
+                    double rx = dx - axial * ax_d[0];
+                    double ry = dy - axial * ax_d[1];
+                    double rz = dz - axial * ax_d[2];
+                    double rad = std::sqrt(rx * rx + ry * ry + rz * rz);
+                    if (!have_rad) {
+                        r_min = r_max = rad;
+                        a_min = a_max = axial;
+                        have_rad = true;
+                    } else {
+                        r_min = std::min(r_min, rad);
+                        r_max = std::max(r_max, rad);
+                        a_min = std::min(a_min, axial);
+                        a_max = std::max(a_max, axial);
+                    }
+                }
+            }
+        }
+    }
+
+    probe["surface_count"] = srf_count;
+    if (have_box) {
+        probe["feature_bbox_mm"] = J::array(
+            {J::array({bmin[0], bmin[1], bmin[2]}), J::array({bmax[0], bmax[1], bmax[2]})});
+    }
+    if (have_rad) {
+        probe["min_radius_mm"] = r_min;
+        probe["max_radius_mm"] = r_max;
+        probe["axial_min_mm"] = a_min;
+        probe["axial_max_mm"] = a_max;
+    }
+    return probe;
+}
+
 J extrude_or_revolve(const J &op, bool revolve) {
     if (revolve)
         validate_revolve_axis(op);
@@ -1631,7 +1761,8 @@ J extrude_or_revolve(const J &op, bool revolve) {
     J details = {{"feature_id", f.id}};
     if (!cut_direction.is_null())
         details["cut_direction"] = cut_direction;
-    if (op.contains("thin") && !op["thin"].is_null())
+    const bool is_thin = op.contains("thin") && !op["thin"].is_null();
+    if (is_thin)
         details["thin_side"] = op.value("thin_side", std::string("both"));
     if (revolve) {
         details["revolve_axis"] =
@@ -1642,6 +1773,11 @@ J extrude_or_revolve(const J &op, bool revolve) {
             details["angle_clamped_from_deg"] = op["angle_clamped_from_deg"];
     } else
         details["extrude_depth"] = extrude_depth_report(f, op);
+    if (is_thin) {
+        const J *ax_ptr =
+            (revolve && details.contains("revolve_axis")) ? &details["revolve_axis"] : nullptr;
+        details["material_side_probe"] = thin_material_side_probe(f, op, revolve, ax_ptr);
+    }
     if (!revolve && op.contains("scope")) {
         details["scope_applied"] = scope_applied_report(op, f, bodies_before);
         const J &applied = details["scope_applied"];

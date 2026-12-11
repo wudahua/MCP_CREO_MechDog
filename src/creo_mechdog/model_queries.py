@@ -561,6 +561,24 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
                 if type(value) is int and value >= 0
                 else None
             )
+    # FEAT-149 (U4): separate expanded pattern member instances from logical
+    # model-tree feature nodes so cross-CAD feature-count comparisons do not
+    # conflate 28-instance patterns with 28 independent features.
+    if not is_assembly:
+        feature_list = state.get("features")
+        if isinstance(feature_list, list):
+            pattern_instances = sum(
+                1
+                for feat in feature_list
+                if isinstance(feat, dict)
+                and (feat.get("pattern_status") == 2 or feat.get("grppattern_status") == 2)
+            )
+            counts["pattern_instances"] = pattern_instances
+            counts["native_feature_nodes"] = len(feature_list) - pattern_instances
+        elif type(supplied.get("pattern_instances")) is int:
+            counts["pattern_instances"] = supplied["pattern_instances"]
+            if type(supplied.get("native_feature_nodes")) is int:
+                counts["native_feature_nodes"] = supplied["native_feature_nodes"]
     summary = {
         **{
             key: state[key]

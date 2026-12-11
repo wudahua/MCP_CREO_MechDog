@@ -55,16 +55,29 @@ class FeatureStateOp(StrictModel):
             ),
         ),
     ] = True
+    purge_label: Annotated[
+        bool,
+        Field(
+            default=False,
+            description=(
+                "FEAT-149: when true with action='delete', release the deleted feature labels "
+                "instead of recording tombstones so the same labels can be reused for a clean "
+                "rebuild. Default false keeps tombstone protection."
+            ),
+        ),
+    ] = False
 
-    @field_validator("include_dependencies", mode="before")
+    @field_validator("include_dependencies", "purge_label", mode="before")
     @classmethod
-    def strict_include_dependencies(cls, value: Any) -> Any:
+    def strict_bool_flags(cls, value: Any) -> Any:
         if type(value) is not bool:
-            raise ValueError("include_dependencies must be true or false")
+            raise ValueError("include_dependencies and purge_label must be true or false")
         return value
 
     @model_validator(mode="after")
     def distinct_targets(self):
+        if self.purge_label and self.action != "delete":
+            raise ValueError("purge_label=true is only valid with action='delete'")
         keys = [("label", t) if isinstance(t, str) else ("id", t) for t in self.targets]
         if len(keys) != len(set(keys)):
             raise ValueError("feature_state targets must be distinct")

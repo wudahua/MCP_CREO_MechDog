@@ -63,6 +63,7 @@ async def creo_create_sketch(
     closure_tolerance_mm: float | None = None,
     arc_reseat: Literal["off", "fit_endpoints"] = "off",
     max_arc_reseat_mm: float | None = None,
+    response_detail: Literal["compact", "full"] = "compact",
 ) -> dict[str, Any]:
     """Create an independent native dimensioned sketch of arbitrary supported entities.
 
@@ -94,7 +95,15 @@ async def creo_create_sketch(
     the operation record publishes that move as arc_endpoint_normalization
     (requested point, built point, distance) and the neighbouring endpoints follow the
     built point.
-    Rectangle/polyline expand to named lines e.g. box_0, box_1. spline fits an
+    Rectangle/polyline expand to named lines e.g. box_0, box_1. type='offset' offsets a chain of
+    preceding line/arc/polyline entities by distance (mm) along side ('left'/'right'/'toward_point'/
+    'away_from_point' with side_point=[u,v]), automatically collapses concave arcs with R<=distance
+    into sharp intersections, and caps open ends into a closed wall contour when cap_ends=true
+    (default; ideal for thin-wall revolves with tight fillets). response_detail defaults to
+    'compact' (omitting the echoed entities array from the submit ack while keeping the full
+    record in job.json / creo_get_job); top-level warnings[] surfaces >180 deg major arcs
+    (ARC_MAJOR_SWEEP) and self-intersections (SKETCH_SELF_INTERSECTION) at submission time.
+    spline fits an
     interpolating curve through points; b_spline writes an exact NURBS with degree,
     clamped knots, control_points and optional weights (creation-only, no in-place
     editing). An interpolating spline is not coordinate-dimensionable: Creo's standard
@@ -158,7 +167,14 @@ async def creo_create_sketch(
         op["arc_reseat"] = arc_reseat
     if max_arc_reseat_mm is not None:
         op["max_arc_reseat_mm"] = max_arc_reseat_mm
-    return await _facade.invoke(general.submit, [op], model_id, None, expected_revision)
+    return await _facade.invoke(
+        general.submit,
+        [op],
+        model_id,
+        None,
+        expected_revision,
+        response_detail=response_detail,
+    )
 
 
 async def creo_extrude(
@@ -290,7 +306,9 @@ async def creo_revolve(
     report angle_clamped_from_deg; larger values are rejected.
     When thin (wall thickness in mm) is set, thin_side controls the offset side: 'both' (default,
     symmetric +-t/2), 'side_one' (single-sided PRO_REV_MATERIAL_SIDE_ONE), or 'side_two'
-    (single-sided PRO_REV_MATERIAL_SIDE_TWO), matching creo_extrude.
+    (single-sided PRO_REV_MATERIAL_SIDE_TWO), matching creo_extrude; the result includes
+    material_side_probe (min/max radius, axial span and feature bbox from trimmed edges) so the
+    effective wall side is directly verifiable.
     Omit axis (or pass null) to revolve about the sketch's construction centerline; that sketch must
     contain exactly one centerline. An explicit axis is a bare selection: {kind:'datum_axis_feature',
     label:'axis_label'} for a datum axis feature created earlier in the same model (create it first,

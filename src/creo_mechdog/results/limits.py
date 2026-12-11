@@ -149,6 +149,12 @@ OUTCOME_OPERATION_KEYS = (
     # axis_pattern axis/instance/angle/warning evidence and shell resolved faces
     # across compact/poll budget trimming.
     "thin_side",
+    "material_side_probe",
+    "offset_receipt",
+    "sketch_warnings",
+    "material_name",
+    "density_g_cm3",
+    "purged_labels",
     "sketch_points_axis_drift_mm",
     "instance_count",
     "angles_deg",

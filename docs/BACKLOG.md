@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **417**（BUG **220**、FEAT **142**、DEV **55**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **421**（BUG **220**、FEAT **146**、DEV **55**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 210 |
+| 已有修复但待验收 | 214 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,10 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-146](work-items/FEAT-146.md) | P1 | 已有修复但待验收 | 0.66.0 | `creo_create_sketch` 新增 `offset` 曲线链偏置实体（`sketch_offset.py`，支持 `left`/`right`/`toward_point`/`away_from_point`、端点封口与 `R≤distance` 凹侧圆角自动收尖）；`native/generic_solid.cpp` 薄壁回转/拉伸回报 `material_side_probe`（裁剪边采样精确半径/轴向跨距）；Creo 10 实机轮辋 S01 3 mm 等壁回转（job `6a0c11b8…`，`563,238.201 mm³`）与薄壁探测（job `f81cb8e2…`，`R=[46, 50]`，重载 true）通过。剩：WorkBuddy 黑盒与 Creo 9/12.4。 |
+| [FEAT-147](work-items/FEAT-147.md) | P2 | 已有修复但待验收 | 0.66.0 | `tools_attributes.py` 暴露独立工具 `creo_set_material`（公开工具 124→125），并在 `compact` 透出 `material_name`/`density_g_cm3`；Creo 10 实机钢/橡胶双材质零件（`62.96 g`/`8.00 g`）及两材质装配体（job `37029f8c…`，总重 `70.96 g`、质量质心 `X=14.5096 mm`，重载 true）通过。剩：WorkBuddy 黑盒与 Creo 9/12.4。 |
+| [FEAT-148](work-items/FEAT-148.md) | P2 | 已有修复但待验收 | 0.66.0 | `creo_create_sketch` 默认 `response_detail="compact"`（35 实体轮辋回执 25.9 KB→1,817 B）并保留 `operations_summary`/`offset_receipt`/`warnings`；`schema.py` 检测 `>180°` 圆弧（`ARC_MAJOR_SWEEP`）与轮廓自交（`SKETCH_SELF_INTERSECTION`）输出顶层 `warnings[]`；单测与 Creo 10 实机（job `03b8cab3…`）通过。剩：WorkBuddy 黑盒与 Creo 9/12.4。 |
+| [FEAT-149](work-items/FEAT-149.md) | P3 | 已有修复但待验收 | 0.66.0 | `creo_delete_feature`/`FeatureStateOp`/`native/feature_state.cpp` 支持 `purge_label=true` 释放标签并在墓碑冲突时给出 `label_blocked_reason='tombstone_of_feature_<id>'`；`model_queries.py` `counts` 拆分 `pattern_instances` 与 `native_feature_nodes`；单测与 Creo 10 实机（job `ca556cb1…`/`5a45dad1…`，`sk_reuse` 同名重建 + `features=17`/`pattern_instances=3`/`native_feature_nodes=14`，重载 true）通过。剩：WorkBuddy 黑盒与 Creo 9/12.4。 |
 | [BUG-274](work-items/BUG-274.md) | P1 | 已有修复但待验收 | 0.65.0 | `native/section_diagnostics.h` 修复薄壁旋转失败误报“必须闭合轮廓”并自动点名 `R<=offset` 退化圆弧、`compact_sections.py`/`results/limits.py` 补齐 `axis_pattern`/`revolve`/`shell` 新回执字段透出、`reconciliation_parts/actions.py` 放开仅存 `accept_live` 时的 `discard_new`、同步澄清 `envelope_basis_note` 与 `to_next`/多特征编组/单特征 dump 说明；Creo 10 实机（job `12068078…`）与 WorkBuddy 黑盒（job `64a66c0…`/`1c8e42b…`）及门禁全通过。剩：Creo 9/12.4。 |
 | [BUG-273](work-items/BUG-273.md) | P0 | 已有修复但待验收 | 0.65.0 | `native/appearance.h` 将 5 个跨编译单元状态变量（`g_recolor`/`g_recolor_admission`/`g_recolor_admission_components`/`g_recolor_baseline_source`/`g_recolor_readonly`）由 `static` 改为 C++17 `inline`，彻底修复 `creo_recolor_assembly` 读到空基线死锁与重载后回读断链；Creo 10 实机（job `ca4aa1d2…`/`86391718…`）、WorkBuddy 黑盒（job `3714aec…`/`5e52982…`，双向 `abs_err=0.0`）及单测全通过。剩：Creo 9/12.4。 |
 | [BUG-272](work-items/BUG-272.md) | P0 | 已有修复但待验收 | 0.65.0 | `native/generic_solid.cpp` 修复 `revolve` `sketch_points` 插入中心线触发 `autodim` 致闭合截面失真（改为 `ProSectionSolve` + 实体漂移守卫 ≤1e-4 mm 并回传 `sketch_points_axis_drift_mm`）、`schema.py` 同 plan sketch 同步预演 `python_default_microgap` 微缝吸附并补充 `snap_endpoints=true` 提示、`AxisOp` 自动归一化 `{kind:'datum_plane',label:...}` 为 `datum_feature`；Creo 10 实机、WorkBuddy 黑盒（job `07e6c977…`/`958adc0…`，漂移 `1.59e-14 mm`、重载 true）与单测全通过。剩：Creo 9/12.4。 |

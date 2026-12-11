@@ -109,6 +109,7 @@ from creo_mechdog.schemas.entities import (  # noqa: F401
     Entity,
     EntityRef,
     Line,
+    Offset,
     Polygon,
     Polyline,
     Rectangle,
@@ -527,6 +528,62 @@ def validate_operations(operations: list[dict]) -> list[dict]:
         dir_receipt = arc_direction_receipt(entities)
         if dir_receipt:
             operation["arc_direction_resolved"] = dir_receipt
+        # FEAT-148: surface >180 deg major-arc sweeps and self-intersecting sketch
+        # profiles as explicit top-level warnings instead of burying them in
+        # arc_direction_resolved or deferring failure to revolve/extrude.
+        sketch_warnings: list[dict[str, Any]] = []
+        for entry in dir_receipt:
+            sweep_deg = float(entry.get("sweep_deg") or 0.0)
+            if sweep_deg > 180.0 + 1e-6:
+                arc_dir = int(entry.get("dir", 1))
+                sketch_warnings.append(
+                    {
+                        "code": "ARC_MAJOR_SWEEP",
+                        "op_index": index,
+                        "label": operation.get("label"),
+                        "entity": entry["entity"],
+                        "sweep_deg": entry["sweep_deg"],
+                        "dir": arc_dir,
+                        "message": (
+                            f"Arc '{entry['entity']}' sweeps {sweep_deg:.2f} deg (> 180 deg, "
+                            f"dir={arc_dir}). Major arcs are valid, but if a minor arc was "
+                            f"intended flip dir to {-arc_dir}."
+                        ),
+                    }
+                )
+        try:
+            analysis = analyze_profile(operation.get("entities") or [])
+            si_bucket = (analysis.get("categories") or {}).get("self_intersecting") or {}
+            si_items = si_bucket.get("items") if isinstance(si_bucket, dict) else si_bucket
+            si_count = (
+                int(si_bucket.get("count") or 0)
+                if isinstance(si_bucket, dict)
+                else len(si_items or [])
+            )
+            if si_count > 0 and isinstance(si_items, list):
+                sample_names = [
+                    "+".join(str(n) for n in (item.get("entities") or []))
+                    for item in si_items[:5]
+                    if isinstance(item, dict)
+                ]
+                sketch_warnings.append(
+                    {
+                        "code": "SKETCH_SELF_INTERSECTION",
+                        "op_index": index,
+                        "label": operation.get("label"),
+                        "count": si_count,
+                        "entities": sample_names,
+                        "message": (
+                            f"Sketch '{operation.get('label')}' has {si_count} "
+                            f"self-intersection(s) ({', '.join(sample_names)}); check arc "
+                            "directions or overlapping segments before solid extrude/revolve."
+                        ),
+                    }
+                )
+        except Exception:  # noqa: BLE001 - diagnostic warning must never block valid sketches
+            pass
+        if sketch_warnings:
+            operation["sketch_warnings"] = sketch_warnings
         skip = set(reseated_names.get(index) or ()) | {
             item["entity"] for item in degenerate_fallbacks
         }

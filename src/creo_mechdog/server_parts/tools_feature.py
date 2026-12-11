@@ -43,6 +43,7 @@ async def creo_update_sketch_geometry(
     closure_tolerance_mm: float | None = None,
     arc_reseat: Literal["off", "fit_endpoints"] = "off",
     max_arc_reseat_mm: float | None = None,
+    response_detail: Literal["compact", "full"] = "compact",
 ) -> dict[str, Any]:
     """Replace native sketch geometry in place, preserving the sketch feature ID. Expanded entity names/types must match. The replacement clears old named dimensions/constraints. Arc and ellipse editing need local validation. Changing an interpolating spline's points in place is not supported: Creo cannot coordinate-dimension spline interpolation points, and the rebuilt autodim section stays unregenerated. Submit identical geometry (verified, no re-solve) or create a new sketch feature with dimensioning="autodim" and an explicit geometry_tolerance_mm such as 0.001.
     On any valid sketch plane, auto selects coordinates for supported line, centerline, rectangle, polyline, circle and arc profiles. The default absolute deviation limit follows the printed precision of the supplied lengths (three decimals -> 0.0005 mm, 1e-5 mm floor), including rigid translation; a positive geometry_tolerance_mm sets that limit explicitly. Spline and ellipse use autodim. An explicit autodim edit may use the existing coordinate upgrade on compatible sections; the solver reports requested and used modes.
@@ -74,6 +75,7 @@ async def creo_update_sketch_geometry(
         model_id,
         None,
         expected_revision,
+        response_detail=response_detail,
     )
 
 
@@ -277,27 +279,30 @@ async def creo_delete_feature(
     targets: list[str | int] | str | int,
     action: Literal["delete", "suppress", "resume"] = "delete",
     include_dependencies: bool = True,
+    purge_label: bool = False,
 ) -> dict[str, Any]:
-    """Delete, suppress or resume one or more features in a part/sheetmetal model (FEAT-144).
+    """Delete, suppress or resume one or more features in a part/sheetmetal model (FEAT-144/FEAT-149).
 
     Wraps the native feature_state operation as a direct tool so callers can roll back or remove
     a single mistaken feature without rebuilding the whole part. targets accepts a single feature
     label / native feature ID or a list of them. action defaults to 'delete' (also accepts
     'suppress' and 'resume'). include_dependencies=True (default) automatically expands dependent
     child features and auto-created support datums; set False for strict explicit-only deletion.
-    Deleted labels become tombstones and cannot be reused; after deletion the job receipt reports
-    the updated volume_mm3, total_surface_area_mm2 and counts."""
+    By default deleted labels become tombstones and cannot be reused; pass purge_label=True with
+    action='delete' to release the deleted labels so they can be reused for a clean rebuild.
+    After deletion the job receipt reports the updated volume_mm3, total_surface_area_mm2 and counts."""
     target_list = targets if isinstance(targets, list) else [targets]
+    op: dict[str, Any] = dict(
+        op="feature_state",
+        action=action,
+        targets=target_list,
+        include_dependencies=include_dependencies,
+    )
+    if purge_label:
+        op["purge_label"] = True
     return await _facade.invoke(
         general.submit,
-        [
-            dict(
-                op="feature_state",
-                action=action,
-                targets=target_list,
-                include_dependencies=include_dependencies,
-            )
-        ],
+        [op],
         model_id,
         None,
         expected_revision,

@@ -475,7 +475,10 @@ def validate_plan(model: dict | None, operations: list[dict]) -> None:
             )
         for lbl in same_plan_targets:
             if action == "delete":
-                prior_deleted_labels.add(lbl)
+                if not operation.get("purge_label", False):
+                    prior_deleted_labels.add(lbl)
+                else:
+                    prior_deleted_labels.discard(lbl)
                 prior_suppressed_labels.discard(lbl)
             elif action == "suppress":
                 prior_suppressed_labels.add(lbl)
@@ -494,6 +497,18 @@ REFERENCE_KINDS = {
 }
 
 
+def _tombstone_reason(model: dict | None, label: str) -> str:
+    tombstones = tombstones_of(model)
+    entry = tombstones.get(label)
+    if not isinstance(entry, dict):
+        for candidate in tombstones.values():
+            if isinstance(candidate, dict) and candidate.get("label") == label:
+                entry = candidate
+                break
+    fid = entry.get("feature_id") if isinstance(entry, dict) else None
+    return f"tombstone_of_feature_{fid}" if type(fid) is int else "tombstone_of_deleted_feature"
+
+
 def reject_tombstoned_labels(model: dict | None, operations: list[dict]) -> None:
     """A deleted label must never be bound to a new feature or reference."""
     reserved = tombstone_labels(model)
@@ -502,18 +517,21 @@ def reject_tombstoned_labels(model: dict | None, operations: list[dict]) -> None
     for index, operation in enumerate(operations):
         label = operation.get("label")
         if isinstance(label, str) and label in reserved:
+            reason = _tombstone_reason(model, label)
             raise ValueError(
-                f"operations[{index}].label: {label!r} is a tombstone of a deleted feature; "
-                "deleted labels cannot be reused for new features"
+                f"operations[{index}].label: {label!r} is a tombstone of a deleted feature "
+                f"(label_blocked_reason='{reason}'); deleted labels cannot be reused for new "
+                "features unless deleted with purge_label=true"
             )
 
         def walk(value: Any) -> None:
             if isinstance(value, dict):
                 reference = value.get("label")
                 if value.get("kind") in REFERENCE_KINDS and reference in reserved:
+                    reason = _tombstone_reason(model, str(reference))
                     raise ValueError(
                         f"operations[{index}]: {reference!r} is a tombstone of a deleted "
-                        "feature and cannot be referenced"
+                        f"feature (label_blocked_reason='{reason}') and cannot be referenced"
                     )
                 for item in value.values():
                     walk(item)

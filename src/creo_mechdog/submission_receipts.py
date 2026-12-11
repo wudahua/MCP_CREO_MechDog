@@ -45,6 +45,9 @@ _COMPACT_KEYS = (
     "b_spline_cut_adaptation",
     "mirror_adaptation",
     "construction",
+    # FEAT-148: top-level sketch warnings (>180 deg arcs, self-intersections)
+    # must always survive compact submission receipts.
+    "warnings",
     # A failure message is identity-critical and must survive compaction.
     "message",
 )
@@ -136,6 +139,25 @@ def _operations_summary(operations: Any, max_items: int = 10) -> list[dict[str, 
         snap_rcpt = operation.get("snap_endpoint_receipt")
         if isinstance(snap_rcpt, dict) and snap_rcpt.get("applied_by"):
             item["snap_applied_by"] = snap_rcpt["applied_by"]
+        offset_rcpt = operation.get("offset_receipt")
+        if isinstance(offset_rcpt, list) and offset_rcpt:
+            item["offset_receipt"] = [
+                {
+                    "name": entry.get("name"),
+                    "distance_mm": entry.get("distance_mm"),
+                    "resolved_side": entry.get("resolved_side"),
+                    "closed_wall": entry.get("closed_wall"),
+                    "generated_entity_count": entry.get("generated_entity_count"),
+                    "collapsed_arcs": entry.get("collapsed_arcs"),
+                }
+                for entry in offset_rcpt
+                if isinstance(entry, dict)
+            ]
+        sk_warns = operation.get("sketch_warnings")
+        if isinstance(sk_warns, list) and sk_warns:
+            item["warning_count"] = len(sk_warns)
+        if isinstance(operation.get("entities"), list):
+            item["entity_count"] = len(operation["entities"])
         summary.append(item)
     return summary
 

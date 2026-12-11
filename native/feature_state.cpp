@@ -386,6 +386,8 @@ J generic_feature_state(const J &op) {
         }
     }
 
+    const bool purge_label = op.value("purge_label", false);
+    J purged_labels = J::array();
     J details = J::array();
     for (size_t i = 0; i < ids.size(); i++) {
         int id = ids[i];
@@ -396,7 +398,17 @@ J generic_feature_state(const J &op) {
             if (feature)
                 throw std::runtime_error("Feature " + std::to_string(id) +
                                          " is still present after delete");
-            feature_state_add_tombstone(id, by_id.at(id));
+            if (purge_label) {
+                feature_state_remove_suppression(id);
+                feature_state_forget_aliases(id);
+                if (!labels[i].empty()) {
+                    feature_tombstones.erase(labels[i]);
+                    purged_labels.push_back(labels[i]);
+                }
+                feature_tombstones.erase("#" + std::to_string(id));
+            } else {
+                feature_state_add_tombstone(id, by_id.at(id));
+            }
         } else if (action == "suppress") {
             if (!feature || feature->value("status", PRO_FEAT_INVALID) != PRO_FEAT_SUPPRESSED)
                 throw std::runtime_error("Feature " + std::to_string(id) +
@@ -442,11 +454,14 @@ J generic_feature_state(const J &op) {
                {"applied", (int)ids.size()},
                {"explicit_targets", requested},
                {"include_dependencies", include_dependencies},
+               {"purge_label", purge_label},
                {"tombstone_count", (int)feature_tombstones.size()},
                {"suppressed_count", (int)suppressed_features.size()}}},
              {"targets", details},
              {"feature_tombstones", feature_tombstones},
              {"suppressed_features", suppressed_features}};
+    if (!purged_labels.empty())
+        out["purged_labels"] = purged_labels;
     if (!auto_included.empty())
         out["auto_included_dependencies"] = auto_included;
     return out;

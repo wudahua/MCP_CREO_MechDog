@@ -798,9 +798,58 @@ class Slot(StrictModel):
         return self
 
 
+class Offset(StrictModel):
+    """2D parallel offset of a chain of preceding sketch line/arc/polyline entities (FEAT-146).
+
+    Expands deterministically into exact ``line`` and ``arc`` entities before
+    submission, collapsing concave arcs with ``radius <= distance`` into sharp
+    intersections and optionally capping open ends to form a closed wall contour.
+    """
+
+    type: Literal["offset"]
+    name: Label
+    distance: Dimension
+    side: Literal["left", "right", "toward_point", "away_from_point"] = "right"
+    side_point: Point2 | None = None
+    source_entities: Annotated[list[str] | None, Field(default=None, min_length=1)] = None
+    cap_ends: bool = True
+    keep_original: bool = True
+    construction: bool = False
+
+    @model_validator(mode="after")
+    def valid_offset_options(self):
+        if self.side in ("toward_point", "away_from_point") and self.side_point is None:
+            raise ValueError(
+                f"Offset side={self.side!r} requires side_point=[u, v] in sketch coordinates"
+            )
+        if self.side in ("left", "right") and self.side_point is not None:
+            raise ValueError(
+                "Offset side_point is only valid when side is 'toward_point' or 'away_from_point'"
+            )
+        if self.cap_ends and not self.keep_original:
+            raise ValueError(
+                "Offset cap_ends=true requires keep_original=true to form a closed wall contour"
+            )
+        if self.source_entities is not None and len(set(self.source_entities)) != len(
+            self.source_entities
+        ):
+            raise ValueError("Offset source_entities must not contain duplicate entity names")
+        return self
+
+
 Entity = Annotated[
     Union[
-        Line, Circle, Arc, Polyline, BSpline, Rectangle, Ellipse, RoundedRectangle, Slot, Polygon
+        Line,
+        Circle,
+        Arc,
+        Polyline,
+        BSpline,
+        Rectangle,
+        Ellipse,
+        RoundedRectangle,
+        Slot,
+        Polygon,
+        Offset,
     ],
     Field(discriminator="type"),
 ]

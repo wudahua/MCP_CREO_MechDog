@@ -1984,6 +1984,12 @@ def submit(
             manifest["b_spline_cut_adaptation"] = bspline_cut_adaptation
         if mirror_adaptation:
             manifest["mirror_adaptation"] = mirror_adaptation
+        plan_warnings: list[dict] = []
+        for op_entry in operations:
+            if isinstance(op_entry, dict) and isinstance(op_entry.get("sketch_warnings"), list):
+                plan_warnings.extend(op_entry["sketch_warnings"])
+        if plan_warnings:
+            manifest["warnings"] = plan_warnings
         if panel_admission:
             # BUG-120/D4.4: the session guard is written before the worker that may
             # open UI exists. The nonce is generated here, stored in the request and

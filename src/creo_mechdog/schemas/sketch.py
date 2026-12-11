@@ -88,6 +88,8 @@ INTERNAL_SKETCH_RECEIPT_KEYS = (
     "cocircular_receipt",
     "snap_endpoint_receipt",
     "endpoint_weld_eligibility",
+    "offset_receipt",
+    "sketch_warnings",
 )
 
 
@@ -230,6 +232,7 @@ class SketchOp(_SketchWeldInput):
                 "rounded_rectangle",
                 "slot",
                 "polygon",
+                "offset",
                 "polyline",
                 "circle",
                 "arc",
@@ -257,7 +260,7 @@ class SketchOp(_SketchWeldInput):
                     )
                 raise ValueError(
                     "Coordinate dimensioning supports line/centerline/rectangle/"
-                    "rounded_rectangle/slot/polygon/polyline/circle/arc/ellipse and exact b_spline "
+                    "rounded_rectangle/slot/polygon/offset/polyline/circle/arc/ellipse and exact b_spline "
                     "(including b_spline with through_points); it "
                     f"does not support: {named}." + hint
                 )
