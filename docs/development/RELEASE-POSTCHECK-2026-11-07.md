@@ -13,6 +13,24 @@
 
 种子包 SHA256 为 `02dc562d699a1714b782e5f629d37a9cfee9a839584c6b8f3f2f5239b90a37bb`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.64.1)
 
+### v0.64.1 发布后核对
+
+2026-12-11（UTC `2026-12-11T02:42:25Z` / 北京时间 `2026-12-11T10:42:25+08:00`）核对 GitHub Release（Release `477598420`，发布于 `2026-12-11T02:42:06Z`，非草稿、非 Pre-release，远端附注标签 `d8aa07d00d3eff1bd6bd08e8ddcfe652d3e60286` 解引用为目标提交 `b501290514aea0e016a95171c53ea07bd7739339`）：四附件均已逐个下载复核，`tools/check_release_assets.py --tag v0.64.1` 退出码 0，输出 `v0.64.1: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.64.1-source.zip` | 6,882,115 | `d1dd080a3c42e07c3b768c024aa6b76542d723fa87f65f16f0fe344eae976653` |
+| `MCP_CREO_MechDog-0.64.1-source.zip.sha256` | 101 | `033b190798fc48d414b212398f2391732a68730f7c5a67da52c8c530ec2ca81d` |
+| `MCP_CREO_MechDog-0.64.1-seed-library.zip` | 672,494 | `02dc562d699a1714b782e5f629d37a9cfee9a839584c6b8f3f2f5239b90a37bb` |
+| `MCP_CREO_MechDog-0.64.1-seed-library.zip.sha256` | 107 | `45702b5b173dfd6a9d96802865ab8610e1a8cf652eba0331fa29f58100ec0b4e` |
+
+- `MCP_CREO_MechDog-0.64.1-source.zip`
+- `MCP_CREO_MechDog-0.64.1-source.zip.sha256`
+- `MCP_CREO_MechDog-0.64.1-seed-library.zip`
+- `MCP_CREO_MechDog-0.64.1-seed-library.zip.sha256`
+
+工作树 `b5012905` 上 `tools/test_unit.py`（run_id `10aa2ef985f94c1a8ea59fc8870bd697`）共登记 5312 项，其中 14 项跳过，失败与错误均为 0。
+
 ## v0.64.0（2026-12-10，打包时点）
 
 交付三项架构重构：C++ 执行入口状态守卫（Win32 互斥锁、`ProModeCurrentGet` 草绘挂起拦截、活跃模型与句柄校验及前置拒绝保护）、独立批量特征 JSON IR 工具 `creo_execute_ir` 与 C++ `ProGeomitem` 语义解析器 `semantic_ref`（包围盒/法向/邻接法向/曲线长度与 `RESOLVED`/`AMBIGUOUS`/`UNRESOLVED` 三态），以及复杂自由曲面工艺配方懒加载工具 `creo_get_recipe`（含 MCP Resource `creo://recipes/{topic}`）与默认 System Prompt 精简。[版本说明](../release-notes/RELEASE_NOTES_0.64.0.md) · [发布记录](../validation/RELEASE-0.64.0.md)
