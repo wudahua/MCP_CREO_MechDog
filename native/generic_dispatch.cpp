@@ -598,6 +598,22 @@ static void execute_operation_body(const J &op) {
                 else if (expected_sign == "positive" && !(delta.get<double>() > 1e-6))
                     mismatch = true;
             }
+            const bool has_delta_range = op.contains("expected_material_delta_mm3") &&
+                                         op["expected_material_delta_mm3"].is_object();
+            if (has_delta_range) {
+                const J &rng = op["expected_material_delta_mm3"];
+                if (!delta.is_number()) {
+                    mismatch = true;
+                } else {
+                    const double dval = delta.get<double>();
+                    if (rng.contains("min") && rng["min"].is_number() &&
+                        dval < rng["min"].get<double>())
+                        mismatch = true;
+                    if (rng.contains("max") && rng["max"].is_number() &&
+                        dval > rng["max"].get<double>())
+                        mismatch = true;
+                }
+            }
             if (mismatch) {
                 J diag = {{"round_kind", round_kind}, {"material_delta_mm3", delta}};
                 J edge_diags = diagnose_round_edges(op.at("references"), inspect_mm_scale);
@@ -613,6 +629,9 @@ static void execute_operation_body(const J &op) {
                     msg += ", expected_round_kind=" + expected_kind;
                 if (!expected_sign.empty())
                     msg += ", expected_material_delta_sign=" + expected_sign;
+                if (has_delta_range)
+                    msg +=
+                        ", expected_material_delta_mm3=" + op["expected_material_delta_mm3"].dump();
                 if (!edge_diags.empty()) {
                     const J &e0 = edge_diags[0];
                     if (e0.contains("dihedral_angle_deg"))

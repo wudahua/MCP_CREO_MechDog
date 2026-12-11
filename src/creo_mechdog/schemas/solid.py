@@ -523,8 +523,8 @@ class HoleOp(StrictModel):
     op: Literal["hole"]
     label: Label
     placement: dict[str, Any]
-    reference1: dict[str, Any]
-    reference2: dict[str, Any]
+    reference1: dict[str, Any] | None = None
+    reference2: dict[str, Any] | None = None
     offset1: float = 0
     offset2: float = 0
     diameter: Positive | None = None
@@ -693,6 +693,14 @@ class RoundOp(StrictModel):
             "material_delta_mm3 sign differs",
         ),
     ] = None
+    expected_material_delta_mm3: Annotated[
+        dict[str, float] | None,
+        Field(
+            default=None,
+            description="Optional magnitude assertion (FEAT-153): {'min': float, 'max': float}; "
+            "reject and roll back if measured material_delta_mm3 falls outside [min, max]",
+        ),
+    ] = None
     reference_mode: Annotated[
         Literal["single_feature", "sequential"] | None,
         Field(
@@ -783,6 +791,17 @@ class RoundOp(StrictModel):
                     f"expected_round_kind={self.expected_round_kind!r} conflicts with "
                     f"expected_material_delta_sign={self.expected_material_delta_sign!r}"
                 )
+        if self.expected_material_delta_mm3 is not None:
+            allowed_keys = {"min", "max"}
+            bad_keys = set(self.expected_material_delta_mm3.keys()) - allowed_keys
+            if bad_keys or not self.expected_material_delta_mm3:
+                raise ValueError(
+                    "expected_material_delta_mm3 must be a non-empty object with 'min' and/or 'max'"
+                )
+            lo = self.expected_material_delta_mm3.get("min")
+            hi = self.expected_material_delta_mm3.get("max")
+            if lo is not None and hi is not None and lo > hi:
+                raise ValueError(f"expected_material_delta_mm3 min ({lo}) must be <= max ({hi})")
         # DEV-089 T1: a reference may be a geometric anchor selector instead of
         # a rebuild-unstable id. Validate the frozen selector shape here so the
         # executor never receives a malformed filter.

@@ -398,6 +398,13 @@ def reference_capabilities() -> dict[str, Any]:
             "datum_feature": "Normally a datum plane label; axis_pattern.axis accepts it as an axis-label compatibility alias",
             "example_ids": "IDs below are illustrative. Inspect the actual model and replace them; labels must exist in that model",
             "collection_vs_selection": "Round/chamfer sets and sketch supports contain selections; they are not interchangeable with a single selection",
+            "hole_same_plan_placement": (
+                "To place holes in the same creo_execute_plan after an extrude/revolve, use "
+                "{kind:'feature_face', feature:'base_extrude', face:'top'} or "
+                "{kind:'point_on_face', point_mm:[x,y,z], normal:[0,0,1]} (with point_on_face, "
+                "reference1/reference2 may be omitted). Bare {type:'point', ...} without 'kind' "
+                "is rejected offline."
+            ),
             "plane_by_position": "kind:'plane' resolves by geometric position and is the safe form for a neutral/support plane: {kind:'plane',normal:[0,0,1],offset:N}. kind:'datum_plane' resolves by axis+offset and is refused when several parallel datum planes sit at that offset; pass an explicit plane/surface id when the position is ambiguous",
             "sketch_tolerance_order": (
                 "Endpoint welding accepts 1e-9 mm; closed-profile detection samples the sketch "

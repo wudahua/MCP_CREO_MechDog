@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.66.0**（2026-12-11 MINOR，公开工具 125，内置种子 12 枚）。交付 [FEAT-146](work-items/FEAT-146.md)–[FEAT-149](work-items/FEAT-149.md)（草图 2D 曲线链偏置 `type="offset"` 与薄壁 `material_side_probe`、独立材质工具 `creo_set_material`、草图提交回执默认 `compact` 瘦身与 `>180°` 大弧/自交顶层 `warnings[]`、`creo_delete_feature(purge_label=true)` 释放标签与墓碑原因、`counts.pattern_instances`/`native_feature_nodes` 拆分）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.67.0**（2026-12-11 MINOR，公开工具 125，内置种子 12 枚）。交付 [DEV-125](work-items/DEV-125.md)、[FEAT-150](work-items/FEAT-150.md)–[FEAT-153](work-items/FEAT-153.md) 与 [BUG-275](work-items/BUG-275.md)（常驻热连接 `creo_worker.exe daemon` 将 `ProEngineerConnect` 4.7s 握手降至 0 ms、MCP 提交 12 s 有界内联短等待消掉 90% `creo_get_job` 轮询、只读/`dry_run` 免预览截图、`creo_server_info` 版本漂移直显、`tools/mcp_gate.py` 真机几何回归与分阶段测速门禁、孔特征同计划 `feature_face`/`point_on_face` 定位、端点选择器 `nearest_candidates`、圆角/倒角 `expected_material_delta_mm3` 量级断言及回调三行排查清单）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **421**（BUG **220**、FEAT **146**、DEV **55**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **427**（BUG **221**、FEAT **150**、DEV **56**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 214 |
+| 已有修复但待验收 | 220 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,12 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-152](work-items/FEAT-152.md) | P1 | 已有修复但待验收 | 0.67.0 | `hole.placement` 新增同计划 `feature_face` 与 `point_on_face`（省略 `reference1`/`reference2` 自动选正交基准面并算偏移）；单测与 Creo 10 实机同单双孔（job `9edcf1f0…`，体积 `28,159.1151 mm³` 零误差、`inline_completed=true`、重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [FEAT-153](work-items/FEAT-153.md) | P1 | 已有修复但待验收 | 0.67.0 | `geometry_selector(endpoints_mm)` 空匹配返回 top 3 `nearest_candidates`，`round`/`chamfer` 新增 `expected_material_delta_mm3: {min, max}` 量级断言；单测与 Creo 10 实机（失配候选 job `31b8f9de…`、越界回滚 `a4dfffbe…`、命中通过 `f94da511…` 重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [BUG-275](work-items/BUG-275.md) | P2 | 已有修复但待验收 | 0.67.0 | `HoleOp` 离线/原生精准指槽位报错与 `creo_hole` 正反例文档、`creo_capabilities` 顶层 `callback_readiness_reason` 与三行 `manual_setup_checklist`；单测 5/5 通过。剩：WorkBuddy 黑盒复核。 |
+| [DEV-125](work-items/DEV-125.md) | P1 | 已有修复但待验收 | 0.67.0 | 新增真机几何回归与分阶段毫秒测速门禁 `tools/mcp_gate.py` 及原生 `timings_ms` 阶段计时；离线与 Creo 10 实机冷/热对比 4/4 通过（热连接 `connect_ms=0`、全部重载 true）。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [FEAT-150](work-items/FEAT-150.md) | P1 | 已有修复但待验收 | 0.67.0 | MCP 提交新增有界内联短等待（`inline_wait.py`，默认 12 s 消掉 `creo_get_job` 轮询）、只读/`dry_run` 跳过 `display_preview`（`preview_ms=0`）与 `creo_server_info` 版本漂移直显；单测与 Creo 10 实机（`inline_completed=true`、重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [FEAT-151](work-items/FEAT-151.md) | P1 | 已有修复但待验收 | 0.67.0 | 新增常驻热连接 `creo_worker.exe daemon`（`worker_daemon.cpp`/`worker_daemon.py`，90 s 空闲休眠、`reset_generic_job_state()` 全量状态清零、无感冷启动降级）与批量同单指引收敛；Creo 10 实机 `connect_ms` 4,698→0 ms、连续单耗时 7.5→2.8 s、失败回滚跨单零串扰且重载 true。剩：90 s 自然空闲退出实测、Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-146](work-items/FEAT-146.md) | P1 | 已有修复但待验收 | 0.66.0 | `creo_create_sketch` 新增 `offset` 曲线链偏置实体（`sketch_offset.py`，支持 `left`/`right`/`toward_point`/`away_from_point`、端点封口与 `R≤distance` 凹侧圆角自动收尖）；`native/generic_solid.cpp` 薄壁回转/拉伸回报 `material_side_probe`（裁剪边采样精确半径/轴向跨距）；Creo 10 实机与 WorkBuddy 黑盒（job `3143d7c4…`/`b219c435…`/`7956de03…`，轮辋 `563,238.2008 mm³`、`R=[46, 50]`，重载 true）全通过。剩：Creo 9/12.4。 |
 | [FEAT-147](work-items/FEAT-147.md) | P2 | 已有修复但待验收 | 0.66.0 | `tools_attributes.py` 暴露独立工具 `creo_set_material`（公开工具 124→125），并在 `compact` 透出 `material_name`/`density_g_cm3`；Creo 10 实机与 WorkBuddy 黑盒（job `0270c96e…`/`89003739…`/`0f739754…`，钢/橡胶 `62.96 g`/`8.00 g`、装配总重 `70.96 g`、质量质心 `X=14.5096 mm`，重载 true）全通过。剩：Creo 9/12.4。 |
 | [FEAT-148](work-items/FEAT-148.md) | P2 | 已有修复但待验收 | 0.66.0 | `creo_create_sketch`/`creo_update_sketch_geometry` 默认 `response_detail="compact"`（35 实体轮辋回执 25.9 KB→1,817 B）并保留 `operations_summary`/`offset_receipt`/`warnings`；`schema.py` 检测 `>180°` 圆弧（`ARC_MAJOR_SWEEP`）与轮廓自交（`SKETCH_SELF_INTERSECTION`）输出顶层 `warnings[]`；单测、Creo 10 实机与 WorkBuddy 黑盒（job `3143d7c4…`/`9e44f620…`）全通过。剩：Creo 9/12.4。 |

@@ -213,6 +213,8 @@ void require_scopable_body(int id);
 ProSelection resolve(const J &r);
 std::string revolve_axis_plane_relation_text(const J &relation);
 int run_generic(const std::wstring &job);
+int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_process);
+void reset_generic_job_state();
 std::wstring save_managed_checkpoint(const std::wstring &checkpoint, const char *stage, J &report);
 V scale(const V &a, double s);
 std::string section_create_failure(const J &op, bool revolve, ProError error, const J &section);

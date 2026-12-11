@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.66.0
+# MCP_CREO_MechDog 0.67.0
 
-![version](https://img.shields.io/badge/version-0.66.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.67.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.66.0**（2026-12-11 MINOR，公开工具 125，内置种子 12 枚）。本版补齐草图 2D 曲线链偏置实体 `type="offset"`（支持 `left`/`right`/`toward_point`/`away_from_point`、端点封口与凹侧 `R ≤ distance` 退化圆角自动收尖）、薄壁回转/拉伸侧向探测 `material_side_probe`、独立材质赋值工具 `creo_set_material`（支持单零件与多材质装配体真实质量/惯量/加权质心计算）、草图提交回执默认 `compact` 瘦身与 `>180°` 大弧/自交顶层 `warnings[]`、`creo_delete_feature(purge_label=true)` 释放标签复用与墓碑冲突原因，以及 `counts.pattern_instances` / `native_feature_nodes` 拆分。[FEAT-146](docs/work-items/FEAT-146.md)–[FEAT-149](docs/work-items/FEAT-149.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.66.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.66.0)
+当前正式版 **0.67.0**（2026-12-11 MINOR，公开工具 125，内置种子 12 枚）。本版交付建模全链路提速（常驻热连接 `creo_worker.exe daemon` 将 `ProEngineerConnect` 握手降至 0 ms、MCP 提交 12 s 有界内联短等待消除 90% 轮询、只读/`dry_run` 免预览截图、`creo_server_info` 版本漂移直显与 `tools/mcp_gate.py` 真机测速门禁），以及孔特征同计划 `feature_face`/`point_on_face` 定位、端点选择器 `nearest_candidates`、圆角/倒角 `expected_material_delta_mm3` 量级断言与回调三行排查清单。[DEV-125](docs/work-items/DEV-125.md)、[FEAT-150](docs/work-items/FEAT-150.md)–[FEAT-153](docs/work-items/FEAT-153.md)、[BUG-275](docs/work-items/BUG-275.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.67.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.67.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

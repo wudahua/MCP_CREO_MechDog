@@ -1087,6 +1087,63 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
             outcome.error += hint + "; widen tolerance_mm or pass {kind:'edge',id:" +
                              std::to_string(near_list[0].id) + "}";
         }
+    } else if (matches.empty() && selector.contains("endpoints_mm") &&
+               selector["endpoints_mm"].is_array() && selector["endpoints_mm"].size() == 2) {
+        const V p0 = vec(selector["endpoints_mm"][0]);
+        const V p1 = vec(selector["endpoints_mm"][1]);
+        struct EndCand {
+            int id;
+            double dist_mm;
+            double length_mm;
+            std::string type;
+            V a;
+            V b;
+        };
+        std::vector<EndCand> near_list;
+        for (const auto &edge : state.value("edges", J::array())) {
+            const int eid = edge.value("id", -1);
+            if (eid < 0 || !edge.contains("start") || !edge.contains("end"))
+                continue;
+            const V a = scale(vec(edge["start"]), mm_scale);
+            const V b = scale(vec(edge["end"]), mm_scale);
+            const double d_fwd = selector_vector_norm({a[0] - p0[0], a[1] - p0[1], a[2] - p0[2]}) +
+                                 selector_vector_norm({b[0] - p1[0], b[1] - p1[1], b[2] - p1[2]});
+            const double d_rev = selector_vector_norm({a[0] - p1[0], a[1] - p1[1], a[2] - p1[2]}) +
+                                 selector_vector_norm({b[0] - p0[0], b[1] - p0[1], b[2] - p0[2]});
+            const double dist = std::min(d_fwd, d_rev);
+            const double len = edge.contains("length_mm") && edge["length_mm"].is_number()
+                                   ? edge["length_mm"].get<double>()
+                                   : selector_vector_norm({b[0] - a[0], b[1] - a[1], b[2] - a[2]});
+            if (std::isfinite(dist))
+                near_list.push_back(
+                    {eid, dist, len, edge.value("type_name", std::string("edge")), a, b});
+        }
+        std::sort(near_list.begin(), near_list.end(),
+                  [](const EndCand &x, const EndCand &y) { return x.dist_mm < y.dist_mm; });
+        if (!near_list.empty()) {
+            const size_t keep = std::min<size_t>(near_list.size(), 3);
+            J top = J::array();
+            std::string hint = "; nearest edge(s): ";
+            for (size_t k = 0; k < keep; ++k) {
+                const auto &c = near_list[k];
+                top.push_back(
+                    {{"edge_id", c.id},
+                     {"id", c.id},
+                     {"endpoints_mm", {{c.a[0], c.a[1], c.a[2]}, {c.b[0], c.b[1], c.b[2]}}},
+                     {"length_mm", c.length_mm},
+                     {"curve_type", c.type},
+                     {"endpoint_distance_mm", c.dist_mm}});
+                char hbuf[160];
+                snprintf(hbuf, sizeof(hbuf),
+                         "%s#%d (dist=%.3f mm, len=%.3f mm, %s, [%.2f,%.2f,%.2f]-[%.2f,%.2f,%.2f])",
+                         k == 0 ? "" : ", ", c.id, c.dist_mm, c.length_mm, c.type.c_str(), c.a[0],
+                         c.a[1], c.a[2], c.b[0], c.b[1], c.b[2]);
+                hint += hbuf;
+            }
+            outcome.diagnostic["nearest_distance_mm"] = near_list[0].dist_mm;
+            outcome.diagnostic["nearest_candidates"] = top;
+            outcome.error += hint;
+        }
     }
     if (matches.size() > 1 && !same_circle) {
         std::string adj_hint;

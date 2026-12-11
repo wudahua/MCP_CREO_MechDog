@@ -13,14 +13,67 @@
 #include "planar_wall.h"
 #include "operation_guard.h"
 
-int run_generic(const std::wstring &job) {
-    generic_job = job;
-    generic_phase = "loading_request";
-    last_toolkit_error.clear();
+void reset_generic_job_state() {
+    board = nullptr;
+    model_name.clear();
+    folder.clear();
+    template_file.clear();
+    aliases = J::object();
+    gfeatures = J::array();
+    gsurfaces = J::array();
+    gedges = J::array();
+    visited_edges.clear();
+    wall_contour_query_enabled = false;
+    wall_contour_checked = 0;
+    wall_contour_bounded = false;
+    wall_contour_edges = J::array();
+    pre_solved_with_autodim = false;
+    temporarily_suppressed_loft = 0;
+    operation_results = J::array();
+    staged_operation_result = nullptr;
+    has_staged_operation_result = false;
+    operation_position = -1;
+    datum_axes = J::array();
+    feature_tombstones = J::object();
+    suppressed_features = J::object();
+    recorded_suppressed.clear();
+    feature_state_effects = J::object();
+    feature_state_touched = false;
+    failed_features = J::array();
+    verify_stages = J::array();
+    inspect_mm_scale = 1.0;
+    arc_endpoint_swapped.clear();
+    arc_logical_swapped.clear();
     last_feature_error_report = nullptr;
-    last_constraint_failure = AssemblyConstraintFailure();
+    material_probe_before = VolumeProbe();
+    material_probe_active = false;
+    new_model_evidence = NewModelEvidence();
+    last_sketch_solver_info = nullptr;
+    last_sketch_reference_info = nullptr;
+    component_sources = J::object();
     pending_constraint_placements.clear();
     constraint_placement_failure = nullptr;
+    last_constraint_failure = AssemblyConstraintFailure();
+    last_toolkit_error.clear();
+    recolor_reset();
+    import_geometry_reset();
+    g_recolor_readonly = false;
+}
+
+int run_generic(const std::wstring &job) {
+    return run_generic_with_session(job, nullptr);
+}
+
+int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_process) {
+    const ULONGLONG job_start_tick = GetTickCount64();
+    ULONGLONG connect_elapsed_ms = 0;
+    ULONGLONG solve_elapsed_ms = 0;
+    ULONGLONG preview_elapsed_ms = 0;
+    const bool using_shared_session = (shared_process != nullptr);
+    reset_generic_job_state();
+    last_feature_error_report = nullptr;
+    generic_job = job;
+    generic_phase = "loading_request";
     J report = {{"success", false},
                 {"saved_file_reloaded_and_verified", false},
                 {"rollback_succeeded", false}};
@@ -40,7 +93,6 @@ int run_generic(const std::wstring &job) {
     J failure_pro_error = nullptr;
     std::string failure_pro_error_source = "unsupported";
     std::wstring checkpoint;
-    new_model_evidence = NewModelEvidence();
     board_log = _wfsopen((job + L"\\native.log").c_str(), L"w", _SH_DENYNO);
     if (!board_log)
         return 3;
@@ -110,7 +162,17 @@ int run_generic(const std::wstring &job) {
         // it into the first operation stage. "connected" carries the elapsed
         // milliseconds the attach itself took.
         generic_substage("connect");
-        CK(connect_creo(&process));
+        if (using_shared_session) {
+            ProConnectionId active_id = {};
+            CK(ProEngineerConnectIdGet(active_id));
+            process = *shared_process;
+            connect_elapsed_ms = 0;
+            log("DAEMON_CONNECTION_REUSED=1\n");
+        } else {
+            const ULONGLONG t_conn = GetTickCount64();
+            CK(connect_creo(&process));
+            connect_elapsed_ms = GetTickCount64() - t_conn;
+        }
         generic_substage("connected");
         connected = true;
         report["connected"] = true;
@@ -304,7 +366,9 @@ int run_generic(const std::wstring &job) {
                     new_model_evidence.ops_mutated = true;
                 }
                 mechdog::guard::check_target_model_handle(board, mdltype, mutated);
+                const ULONGLONG t_op = GetTickCount64();
                 execute_operation(op);
+                solve_elapsed_ms += (GetTickCount64() - t_op);
                 generic_progress(operation_index + 1, operation_total, op, "done");
                 executing_operation = false;
             }
@@ -409,6 +473,7 @@ int run_generic(const std::wstring &job) {
             J preview_json;
             J preview_file;
             int preview_code = 0;
+            const ULONGLONG t_prev = GetTickCount64();
             if (request.value("readonly", false) && operation_results.size() == 1 &&
                 operation_results[0].value("op", "") == "export" &&
                 operation_results[0].contains("preview")) {
@@ -417,6 +482,12 @@ int run_generic(const std::wstring &job) {
                 preview_json = rendered.at("preview");
                 preview_code = rendered.at("preview_code");
                 preview_file = rendered.at("file");
+            } else if (request.value("readonly", false) && !mutated) {
+                // FEAT-150: skip redundant rasterization on read-only / dry_run queries.
+                preview_json = {{"status", "skipped"}, {"reason", "readonly_fast_path"}};
+                preview_code = 0;
+                preview_file = nullptr;
+                log("PREVIEW=%s\n", preview_json.dump().c_str());
             } else {
                 PreviewStepOutcome preview = capture_preview(board, job + L"\\output\\preview.jpg",
                                                              true, 8, 6, PRORASTERTYPE_JPEG);
@@ -425,6 +496,7 @@ int run_generic(const std::wstring &job) {
                 preview_file = preview_written(preview) ? J(utf8(preview.path)) : J(nullptr);
                 log("PREVIEW=%s\n", preview_json.dump().c_str());
             }
+            preview_elapsed_ms = GetTickCount64() - t_prev;
             finalize_operation_results(request, true, false, request.value("readonly", false),
                                        false);
             report.update({{"success", true},
@@ -617,11 +689,16 @@ int run_generic(const std::wstring &job) {
     // FEAT-052: publish the final recolor evidence (including the rollback
     // appearance check on the failure path) into the job terminal state.
     recolor_publish(report);
+    report["timings_ms"] = {{"daemon_reused", using_shared_session},
+                            {"connect_ms", connect_elapsed_ms},
+                            {"solve_ms", solve_elapsed_ms},
+                            {"preview_ms", preview_elapsed_ms},
+                            {"native_total_ms", GetTickCount64() - job_start_tick}};
     generic_stage("disconnect");
     if (recovery_deadline)
         recovery_deadline->complete();
     split_report_inspections(request, report);
-    int delivered = deliver_worker_result(job, report, connected, [&]() {
+    int delivered = deliver_worker_result(job, report, connected && !using_shared_session, [&]() {
         int code = ProEngineerDisconnect(&process, 15);
         log("DISCONNECT=%d\n", code);
         return code;
@@ -629,5 +706,7 @@ int run_generic(const std::wstring &job) {
     generic_stage("result_delivery_complete");
     fclose(board_log);
     board_log = nullptr;
+    if (using_shared_session)
+        reset_generic_job_state();
     return delivered;
 }

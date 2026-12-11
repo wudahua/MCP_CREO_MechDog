@@ -42,3 +42,9 @@ Use `{kind: "semantic_ref", target: "surface" | "edge" | "curve", ...}` instead 
 - `length_mm` + `length_tolerance_mm` (or `length_range_mm: [min, max]`) for edges/curves.
 - `area_range_mm2: [min, max]` for surfaces; `feature` to scope to one owning feature.
 - C++ resolves strictly to `RESOLVED` (exactly 1 match), `AMBIGUOUS` (>1 matches, refused with candidate IDs), or `UNRESOLVED` (0 matches); it never guesses the first candidate by index.
+
+## 3. Single-Job Batching & Fast-Path Tips
+- **Choose the right batch entry**: use `creo_execute_plan` whenever a part mixes solids with sheetmetal, assembly, `loft`, airfoil sections, or `feature_state` delete/suppress; use `creo_execute_ir` for declarative solid/surface graphs with `semantic_ref`.
+- **Avoid build → inspect → round splits**: combine `sketch` + `extrude`/`revolve` + `round(edge_filter with merge_same_circle=true)` or `semantic_ref` in **one** batch submission. Use `round(dry_run=true)` only when edge topology is uncertain (skips preview rasterization and leaves `revision` unchanged).
+- **Inline wait**: submissions automatically wait up to 12 s (`wait_seconds` configurable up to 25 s, or `0` to return immediately). When `inline_completed=true`, read the terminal result directly without calling `creo_get_job`.
+- **Before `loft`**: check `creo_capabilities` (`overview.direct_blend_callback.loft_callable_now`); if `false`, use `creo_new_loft_part` (callback-free) or enable `allow_resident_callback_autostart` instead of submitting a doomed `loft` op.

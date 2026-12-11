@@ -24,13 +24,33 @@ async def creo_list_jobs(
     return {"jobs": await _facade.invoke(bridge.list_jobs, limit, detail, sections)}
 
 
+def _read_source_version() -> str | None:
+    version_file = _facade._CODE_ROOT / "version.py"
+    try:
+        text = version_file.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("VERSION") and "=" in stripped:
+            raw = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+            if raw:
+                return raw
+    return None
+
+
 async def creo_server_info() -> dict[str, Any]:
     """Return read-only server identity, version, tool count, and channel policy without connecting Toolkit."""
     tools = await _facade.mcp.list_tools()
     cfg = bridge.config() if (bridge.ROOT / "config.json").exists() else {}
+    source_version = _read_source_version() or _facade.VERSION
+    source_changed = _facade._source_fingerprints() != _facade._LOADED_FINGERPRINTS
     return {
         "server_name": "MCP_CREO_MechDog",
         "version": _facade.VERSION,
+        "startup_version": _facade.VERSION,
+        "source_version": source_version,
+        "source_changed_since_startup": source_changed,
         "tool_count": len(tools),
         "toolkit_channel_mode": "single_channel_nonblocking",
         "units": {"length": "mm", "angle": "deg"},

@@ -348,8 +348,8 @@ async def creo_hole(
     expected_revision: int,
     label: str,
     placement: dict[str, Any],
-    reference1: dict[str, Any],
-    reference2: dict[str, Any],
+    reference1: dict[str, Any] | None = None,
+    reference2: dict[str, Any] | None = None,
     diameter: float | None = None,
     offset1: float = 0,
     offset2: float = 0,
@@ -377,12 +377,14 @@ async def creo_hole(
         "op": "hole",
         "label": label,
         "placement": placement,
-        "reference1": reference1,
-        "reference2": reference2,
         "offset1": offset1,
         "offset2": offset2,
         "flip": flip,
     }
+    if reference1 is not None:
+        op["reference1"] = reference1
+    if reference2 is not None:
+        op["reference2"] = reference2
     if diameter is not None:
         op["diameter"] = diameter
     if depth is not None:
@@ -459,6 +461,14 @@ async def creo_round(
             description="Optional assertion: reject and roll back if material_delta_mm3 sign differs",
         ),
     ] = None,
+    expected_material_delta_mm3: Annotated[
+        dict[str, float] | None,
+        Field(
+            default=None,
+            description="Optional magnitude assertion (FEAT-153): {'min': float, 'max': float}; "
+            "reject and roll back if measured material_delta_mm3 falls outside [min, max]",
+        ),
+    ] = None,
     reference_mode: Annotated[
         Literal["single_feature", "sequential"] | None,
         Field(
@@ -532,6 +542,8 @@ async def creo_round(
         op["expected_round_kind"] = expected_round_kind
     if expected_material_delta_sign is not None:
         op["expected_material_delta_sign"] = expected_material_delta_sign
+    if expected_material_delta_mm3 is not None:
+        op["expected_material_delta_mm3"] = expected_material_delta_mm3
     if reference_mode is not None:
         op["reference_mode"] = reference_mode
     if on_reference_failure is not None:

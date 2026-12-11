@@ -1261,15 +1261,22 @@ def _run_worker_with_watchdog(
         )
         watcher.start()
     try:
-        proc = subprocess.run(
-            [str(exe), "generic", str(directory)],
-            cwd=directory,
-            env=bridge.native_environment(),
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            timeout=budget,
-            creationflags=bridge.HIDDEN,
-        )
+        from creo_mechdog import worker_daemon
+
+        daemon_rc = worker_daemon.run_generic_via_daemon(exe, directory, request)
+        if daemon_rc is not None:
+            returncode = daemon_rc
+        else:
+            proc = subprocess.run(
+                [str(exe), "generic", str(directory)],
+                cwd=directory,
+                env=bridge.native_environment(),
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=budget,
+                creationflags=bridge.HIDDEN,
+            )
+            returncode = proc.returncode
     finally:
         stop.set()
         if watcher is not None:
@@ -1280,7 +1287,7 @@ def _run_worker_with_watchdog(
         stall_state.pop("last_growth", None)
         manifest["stall_watchdog"] = stall_state
         raise WorkerStalled(str(stall_state.get("message")))
-    return proc.returncode
+    return returncode
 
 
 def _watch_worker_log(

@@ -832,7 +832,7 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                     # f08_contract owns its shape (kind + body_ids) and the
                     # plan-level check above already rejected invalid scopes.
                     pass
-                elif k not in ("body", "part", "default_csys"):
+                elif k not in ("body", "part", "default_csys", "feature_face", "point_on_face"):
                     if k in ("circular_edge", "arc_edge", "straight_edge"):
                         raise ValueError(
                             f"Unsupported model reference kind: {k}; use "
@@ -874,6 +874,81 @@ def validate_operations(operations: list[dict]) -> list[dict]:
     for index, operation in enumerate(dumped):
         if operation["op"] not in ("component_constraints", "assemble_component"):
             coaxial_outside_constraints(operation, f"operations[{index}]")
+    # BUG-275 / FEAT-152: validate hole reference slot shapes offline with exact slot name.
+    accepted_hole_placement = (
+        "{kind:'surface', id:N}, {kind:'feature_face', feature:'<prior_label>', "
+        "face:'top'|'bottom'|'front'|'back'|'left'|'right'}, "
+        "{kind:'point_on_face', point_mm:[x,y,z], normal?:[nx,ny,nz]}, "
+        "{kind:'plane', normal:[nx,ny,nz], offset:D}, {kind:'datum_plane', axis:'x'|'y'|'z'}, "
+        "or {kind:'semantic_ref', target:'surface', ...}"
+    )
+    for idx, op_dict in enumerate(dumped):
+        if op_dict.get("op") != "hole":
+            continue
+        pl = op_dict.get("placement")
+        if (
+            not isinstance(pl, dict)
+            or not isinstance(pl.get("kind"), str)
+            or not pl["kind"].strip()
+        ):
+            got = sorted(pl.keys()) if isinstance(pl, dict) else type(pl).__name__
+            raise ValueError(
+                f"operations[{idx}].placement: hole.placement requires a {{kind:...}} selection "
+                f"object (got {got}); accepted forms: {accepted_hole_placement}"
+            )
+        pkind = pl["kind"]
+        if pkind == "point_on_face":
+            pt = pl.get("point_mm")
+            if (
+                not isinstance(pt, list)
+                or len(pt) != 3
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in pt)
+            ):
+                raise ValueError(
+                    f"operations[{idx}].placement: hole.placement with kind='point_on_face' "
+                    "requires point_mm:[x,y,z]"
+                )
+        elif pkind == "feature_face":
+            if "feature" not in pl:
+                raise ValueError(
+                    f"operations[{idx}].placement: hole.placement with kind='feature_face' "
+                    "requires 'feature' (prior label or id)"
+                )
+            if "face" in pl and pl["face"] not in (
+                "top",
+                "bottom",
+                "front",
+                "back",
+                "left",
+                "right",
+            ):
+                raise ValueError(
+                    f"operations[{idx}].placement: hole.placement.face must be one of "
+                    "top|bottom|front|back|left|right"
+                )
+        r1 = op_dict.get("reference1")
+        r2 = op_dict.get("reference2")
+        for slot_name, ref_obj in (("reference1", r1), ("reference2", r2)):
+            if ref_obj is None:
+                if pkind == "point_on_face" and r1 is None and r2 is None:
+                    continue
+                raise ValueError(
+                    f"operations[{idx}].{slot_name}: hole.{slot_name} is required unless "
+                    "placement uses kind='point_on_face' (omitting both reference1 and reference2)"
+                )
+            if (
+                not isinstance(ref_obj, dict)
+                or not isinstance(ref_obj.get("kind"), str)
+                or not ref_obj["kind"].strip()
+            ):
+                got = (
+                    sorted(ref_obj.keys()) if isinstance(ref_obj, dict) else type(ref_obj).__name__
+                )
+                raise ValueError(
+                    f"operations[{idx}].{slot_name}: hole.{slot_name} requires a {{kind:...}} "
+                    f"selection object (got {got}); accepted forms: {{kind:'datum_plane', axis:'x'|'y'|'z'}}, "
+                    "{kind:'datum_feature', label:'...'}, {kind:'surface', id:N}, or {kind:'edge', id:N}"
+                )
     references([op for op in dumped if not op["op"].startswith("drawing_")], "operations")
     sketches = {
         op["label"]: op

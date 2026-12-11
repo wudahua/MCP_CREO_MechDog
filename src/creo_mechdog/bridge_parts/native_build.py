@@ -66,6 +66,7 @@ NATIVE_TUS = (
     "linear_pattern.cpp",
     "feature_state.cpp",
     "operation_guard.cpp",
+    "worker_daemon.cpp",
     "drawing.cpp",
     "worker.cpp",
 )

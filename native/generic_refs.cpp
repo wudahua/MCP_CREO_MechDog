@@ -14,6 +14,148 @@ ProSelection resolve(const J &r) {
     if (r.at("kind") == "default_csys") {
         return selection(find_default_csys_id(), PRO_CSYS);
     }
+    if (r.at("kind") == "feature_face") {
+        if (!r.contains("feature"))
+            throw std::runtime_error(
+                "feature_face reference requires 'feature' (prior feature label or id)");
+        V want_dir = {0.0, 0.0, 1.0};
+        if (r.contains("normal") && r["normal"].is_array() && r["normal"].size() == 3) {
+            want_dir = normalized(vec(r["normal"]));
+        } else {
+            const std::string face_name = r.value("face", "top");
+            if (face_name == "top")
+                want_dir = {0.0, 0.0, 1.0};
+            else if (face_name == "bottom")
+                want_dir = {0.0, 0.0, -1.0};
+            else if (face_name == "right")
+                want_dir = {1.0, 0.0, 0.0};
+            else if (face_name == "left")
+                want_dir = {-1.0, 0.0, 0.0};
+            else if (face_name == "back")
+                want_dir = {0.0, 1.0, 0.0};
+            else if (face_name == "front")
+                want_dir = {0.0, -1.0, 0.0};
+            else
+                throw std::runtime_error(
+                    "feature_face.face must be one of top|bottom|front|back|left|right (or supply "
+                    "normal:[nx,ny,nz])");
+        }
+        ProFeature owner = feature(r.at("feature"));
+        J surf_items = J::array();
+        const ProError vc =
+            ProFeatureGeomitemVisit(&owner, PRO_SURFACE, collect_geom_ids, nullptr, &surf_items);
+        if (vc != PRO_TK_NO_ERROR)
+            throw std::runtime_error("feature_face could not enumerate surfaces of feature");
+        int best_id = -1;
+        double best_proj = -std::numeric_limits<double>::infinity();
+        int match_count = 0;
+        for (const auto &item : surf_items) {
+            int sid = item.at("id").get<int>();
+            ProSurface surf = nullptr;
+            if (ProSurfaceInit((ProSolid)board, sid, &surf) != PRO_TK_NO_ERROR)
+                continue;
+            ProGeomitemdata *data = nullptr;
+            if (ProSurfaceDataGet(surf, &data) != PRO_TK_NO_ERROR || !data)
+                continue;
+            const bool is_plane =
+                data->data.p_surface_data && data->data.p_surface_data->type == PRO_SRF_PLANE;
+            if (is_plane) {
+                const auto &pl = data->data.p_surface_data->srf_shape.plane;
+                V n = normalized({pl.e3[0], pl.e3[1], pl.e3[2]});
+                if (data->data.p_surface_data->orient == PRO_SURF_ORIENT_IN) {
+                    n = scale(n, -1.0);
+                }
+                if (dot(n, want_dir) >= 0.999) {
+                    V c = {(data->data.p_surface_data->xyz_min[0] +
+                            data->data.p_surface_data->xyz_max[0]) *
+                               0.5,
+                           (data->data.p_surface_data->xyz_min[1] +
+                            data->data.p_surface_data->xyz_max[1]) *
+                               0.5,
+                           (data->data.p_surface_data->xyz_min[2] +
+                            data->data.p_surface_data->xyz_max[2]) *
+                               0.5};
+                    double proj = dot(c, want_dir);
+                    ++match_count;
+                    if (proj > best_proj) {
+                        best_proj = proj;
+                        best_id = sid;
+                    }
+                }
+            }
+            ProGeomitemdataFree(&data);
+        }
+        if (best_id < 0)
+            throw std::runtime_error(
+                "feature_face matched no planar face with the requested orientation on feature");
+        return selection(best_id, PRO_SURFACE);
+    }
+    if (r.at("kind") == "point_on_face") {
+        if (!r.contains("point_mm") || !r["point_mm"].is_array() || r["point_mm"].size() != 3)
+            throw std::runtime_error("point_on_face reference requires point_mm:[x,y,z]");
+        MillimeterScale scale_info = length_scale_to_mm((ProMdl)board, inspect_length_units(board));
+        const double mm_scale = scale_info.known ? scale_info.scale : 1.0;
+        const V pt_mm = vec(r.at("point_mm"));
+        const double tol_mm = r.value("tolerance_mm", 0.1);
+        const bool has_normal =
+            r.contains("normal") && r["normal"].is_array() && r["normal"].size() == 3;
+        const V want_n = has_normal ? normalized(vec(r.at("normal"))) : V{0.0, 0.0, 0.0};
+        J state = selector_inspection_cache ? *selector_inspection_cache : inspection(false);
+        std::vector<int> hits;
+        for (const auto &s : state.value("surfaces", J::array())) {
+            const int sid = s.value("id", -1);
+            if (sid < 0)
+                continue;
+            ProSurface surf = nullptr;
+            if (ProSurfaceInit((ProSolid)board, sid, &surf) != PRO_TK_NO_ERROR)
+                continue;
+            ProGeomitemdata *data = nullptr;
+            if (ProSurfaceDataGet(surf, &data) != PRO_TK_NO_ERROR || !data ||
+                !data->data.p_surface_data || data->data.p_surface_data->type != PRO_SRF_PLANE) {
+                if (data)
+                    ProGeomitemdataFree(&data);
+                continue;
+            }
+            const auto &sd = *data->data.p_surface_data;
+            V origin_mm = {sd.srf_shape.plane.origin[0] * mm_scale,
+                           sd.srf_shape.plane.origin[1] * mm_scale,
+                           sd.srf_shape.plane.origin[2] * mm_scale};
+            V n = normalized(
+                {sd.srf_shape.plane.e3[0], sd.srf_shape.plane.e3[1], sd.srf_shape.plane.e3[2]});
+            if (sd.orient == PRO_SURF_ORIENT_IN) {
+                n = scale(n, -1.0);
+            }
+            const double plane_dist = fabs(dot(add(pt_mm, scale(origin_mm, -1.0)), n));
+            const double bmin[3] = {sd.xyz_min[0] * mm_scale - tol_mm,
+                                    sd.xyz_min[1] * mm_scale - tol_mm,
+                                    sd.xyz_min[2] * mm_scale - tol_mm};
+            const double bmax[3] = {sd.xyz_max[0] * mm_scale + tol_mm,
+                                    sd.xyz_max[1] * mm_scale + tol_mm,
+                                    sd.xyz_max[2] * mm_scale + tol_mm};
+            ProGeomitemdataFree(&data);
+            const bool in_box = pt_mm[0] >= bmin[0] && pt_mm[0] <= bmax[0] && pt_mm[1] >= bmin[1] &&
+                                pt_mm[1] <= bmax[1] && pt_mm[2] >= bmin[2] && pt_mm[2] <= bmax[2];
+            if (plane_dist <= tol_mm && in_box) {
+                if (!has_normal || dot(n, want_n) >= 0.99)
+                    hits.push_back(sid);
+            }
+        }
+        if (hits.empty())
+            throw std::runtime_error(
+                "point_on_face matched no planar face containing point_mm (check coordinates or "
+                "normal, or widen tolerance_mm)");
+        if (hits.size() > 1) {
+            std::string ids;
+            for (size_t i = 0; i < hits.size(); ++i)
+                ids += (i ? ", " : "") + std::to_string(hits[i]);
+            throw std::runtime_error("point_on_face matched multiple planar faces (ids " + ids +
+                                     "); pass normal:[nx,ny,nz] to disambiguate");
+        }
+        ProSelection sel = selection(hits[0], PRO_SURFACE);
+        ProPoint3d pick = {pt_mm[0] / mm_scale, pt_mm[1] / mm_scale, pt_mm[2] / mm_scale};
+        ProSelectionPoint3dSet(pick, &sel);
+        return sel;
+    }
     if (r.at("kind") == "semantic_ref") {
         MillimeterScale selector_scale =
             length_scale_to_mm((ProMdl)board, inspect_length_units(board));

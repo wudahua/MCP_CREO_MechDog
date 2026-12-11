@@ -394,16 +394,57 @@ J generic_hole(const J &op) {
     ProElement placement = node(root, PRO_E_HLE_PLACEMENT);
     ProSelection face = nullptr, r1 = nullptr, r2 = nullptr;
     try {
-        face = resolve(op["placement"]);
-        r1 = resolve(op["reference1"]);
-        r2 = resolve(op["reference2"]);
+        auto resolve_hole_slot = [&](const char *slot, const J &ref_obj) -> ProSelection {
+            try {
+                return resolve(ref_obj);
+            } catch (const std::exception &exc) {
+                throw std::runtime_error(std::string("hole.") + slot + ": " + exc.what());
+            }
+        };
+        face = resolve_hole_slot("placement", op["placement"]);
+        double a = op.value("offset1", 0.0), b = op.value("offset2", 0.0);
+        const bool auto_point_refs = op["placement"].is_object() &&
+                                     op["placement"].value("kind", "") == "point_on_face" &&
+                                     (!op.contains("reference1") || op["reference1"].is_null()) &&
+                                     (!op.contains("reference2") || op["reference2"].is_null());
+        if (auto_point_refs) {
+            V primary = {0.0, 0.0, 1.0};
+            if (!hole_plane_normal(face, primary, "placement"))
+                throw std::runtime_error(
+                    "hole.placement: point_on_face must resolve to a planar surface");
+            // Choose the two principal datum planes most orthogonal to the placement normal.
+            struct AxisChoice {
+                const char *axis;
+                int coord;
+                double align;
+            };
+            AxisChoice axes[3] = {
+                {"x", 0, fabs(primary[0])}, {"y", 1, fabs(primary[1])}, {"z", 2, fabs(primary[2])}};
+            std::sort(axes, axes + 3,
+                      [](const AxisChoice &u, const AxisChoice &v) { return u.align < v.align; });
+            J ref1_auto = {{"kind", "datum_plane"}, {"axis", axes[0].axis}};
+            J ref2_auto = {{"kind", "datum_plane"}, {"axis", axes[1].axis}};
+            r1 = resolve_hole_slot("reference1", ref1_auto);
+            r2 = resolve_hole_slot("reference2", ref2_auto);
+            const auto &pt = op["placement"].at("point_mm");
+            a = pt.at(axes[0].coord).get<double>();
+            b = pt.at(axes[1].coord).get<double>();
+        } else {
+            if (!op.contains("reference1") || op["reference1"].is_null())
+                throw std::runtime_error(
+                    "hole.reference1 is required unless placement uses kind='point_on_face'");
+            if (!op.contains("reference2") || op["reference2"].is_null())
+                throw std::runtime_error(
+                    "hole.reference2 is required unless placement uses kind='point_on_face'");
+            r1 = resolve_hole_slot("reference1", op["reference1"]);
+            r2 = resolve_hole_slot("reference2", op["reference2"]);
+        }
         validate_hole_planes(face, r1, r2);
         seed_hole_edge_selections(face, r1, r2);
         ref(placement, PRO_E_HLE_PRIM_REF, face);
         integer(placement, PRO_E_HLE_PL_TYPE, PRO_HLE_PL_TYPE_LIN);
         ref(placement, PRO_E_HLE_DIM_REF1, r1);
         ref(placement, PRO_E_HLE_DIM_REF2, r2);
-        double a = op.value("offset1", 0.0), b = op.value("offset2", 0.0);
         integer(placement, PRO_E_HLE_PLC_ALIGN_OPT1,
                 a == 0 ? PRO_HLE_PLC_ALIGN : PRO_HLE_PLC_NOT_ALIGN);
         integer(placement, PRO_E_HLE_PLC_ALIGN_OPT2,

@@ -117,6 +117,8 @@ _SOURCE_NAMES = (
     "src/creo_mechdog/component_changes.py",
     "src/creo_mechdog/compact_sections.py",
     "src/creo_mechdog/job_projection.py",
+    "src/creo_mechdog/inline_wait.py",
+    "src/creo_mechdog/worker_daemon.py",
     "src/creo_mechdog/operation_results.py",
     "src/creo_mechdog/seam_g1.py",
     "src/creo_mechdog/seam_g2.py",
@@ -263,6 +265,8 @@ _SOURCE_NAMES = (
     "native/feature_state.cpp",
     "native/operation_guard.h",
     "native/operation_guard.cpp",
+    "native/worker_daemon.h",
+    "native/worker_daemon.cpp",
     # DEV-004 P3: surface_loft is its own translation unit.
     "native/surface_loft.cpp",
     # FEAT-058: the first-wall implementation and its judgement module are part
@@ -342,15 +346,15 @@ mcp = ValidationMCPServer(
     version=VERSION,
     lifespan=server_lifespan,
     instructions="Native parametric modeling in PTC Creo (units: mm, degrees). "
-    "Wait for creo_startup_status ready before modeling. Prefer creo_execute_ir (batch JSON IR with semantic_ref) "
-    "or creo_execute_plan / single-feature tools; pass expected_revision when editing an existing model. "
-    "Mutations return job_id: poll creo_get_job(detail='compact'); success requires status='succeeded' and "
-    "saved_file_reloaded_and_verified=true. Single Toolkit channel: busy/guard pre-flight rejections leave "
-    "the model unchanged; never retry unknown_outcome without inspection. "
-    "Lazy-loaded recipes: before boundary blends, sweeps, surface trim/merge, solid blends, or batch IR, "
-    "call creo_get_recipe(topic=...) to load only the needed rules. "
-    "Use creo_capabilities for tool/runtime boundaries and creo_open_file + adopt for existing on-disk files. "
-    "Check creo_check_update and remind once per latest_version without interrupting modeling.",
+    "Wait for creo_startup_status ready. Batch multi-feature builds into ONE creo_execute_plan "
+    "or creo_execute_ir using edge_filter(merge_same_circle=true) / semantic_ref instead of "
+    "splitting single-feature calls; pass expected_revision on edits. Mutations wait inline up "
+    "to 12s: if inline_completed=true, the terminal compact receipt is already returned (no "
+    "creo_get_job needed); only poll creo_get_job while queued/running. Success requires "
+    "status='succeeded' and saved_file_reloaded_and_verified=true. Single Toolkit channel: "
+    "busy/guard rejections leave models unchanged; never retry unknown_outcome without inspection. "
+    "Call creo_get_recipe before complex surfaces/IR, creo_capabilities before loft, and "
+    "creo_check_update (remind once per latest_version without interrupting modeling).",
 )
 
 
@@ -363,19 +367,25 @@ def _recipe_resource(topic: str) -> str:
 
 
 async def invoke(fn, *args, **kwargs):
+    wait_seconds = kwargs.pop("_wait_seconds", None)
     try:
-        if fn in (
+        is_async_mutation = fn in (
             bridge.create_job,
             general.submit,
             general.new_loft_part,
-            # FEAT-073: the batch owns several jobs, so readiness is checked once
-            # here instead of letting every item fail on its own.
-            general.get_mass_properties_batch,
             submit_open_file,
             submit_recolor,
-        ):
+        )
+        if is_async_mutation or fn is general.get_mass_properties_batch:
             startup.require_ready()
-        return await asyncio.to_thread(fn, *args, **kwargs)
+        result = await asyncio.to_thread(fn, *args, **kwargs)
+        if is_async_mutation:
+            from creo_mechdog import inline_wait
+
+            result = await inline_wait.await_terminal_if_requested(
+                result, wait_seconds=wait_seconds
+            )
+        return result
     except bridge.ToolkitBusy as exc:
         return CallToolResult(
             is_error=True,

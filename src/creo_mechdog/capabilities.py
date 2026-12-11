@@ -979,14 +979,20 @@ PLAN_EXAMPLES = (
     },
     {
         "name": "through_hole",
-        "goal": "6 mm hole through an existing solid on two datum planes",
+        "goal": "6 mm hole through an existing solid on a planar face",
         "operations": [
             {
                 "op": "hole",
                 "label": "h6",
-                "placement": {"type": "point", "x": 10, "y": 10, "z": 0},
-                "reference1": {"type": "plane", "id": 3},
-                "reference2": {"type": "plane", "id": 4},
+                "placement": {
+                    "kind": "point_on_face",
+                    "point_mm": [10.0, 10.0, 0.0],
+                    "normal": [0, 0, 1],
+                },
+                "reference1": {"kind": "datum_plane", "axis": "x"},
+                "reference2": {"kind": "datum_plane", "axis": "y"},
+                "offset1": 10.0,
+                "offset2": 10.0,
                 "diameter": 6.0,
                 "depth": 20.0,
             }

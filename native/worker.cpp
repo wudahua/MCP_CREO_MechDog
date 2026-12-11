@@ -6,6 +6,7 @@
 #include "preview.h"
 #include "worker_result_delivery.h"
 #include "operation_guard.h"
+#include "worker_daemon.h"
 
 std::string utf8(const std::wstring &s) {
     int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0, nullptr, nullptr);
@@ -362,6 +363,13 @@ int wmain(int argc, wchar_t *argv[]) {
         };
         printf("%s\n", info.dump().c_str());
         return 0;
+    }
+    if (argc == 5 && !wcscmp(argv[1], L"daemon")) {
+        wchar_t *end = nullptr;
+        long idle = wcstol(argv[3], &end, 10);
+        if (!end || *end || idle < 5 || idle > 3600)
+            return 2;
+        return run_worker_daemon(argv[2], static_cast<unsigned int>(idle), argv[4]);
     }
     if (argc == 3 && !wcscmp(argv[1], L"generic")) {
         std::ifstream f(std::wstring(argv[2]) + L"\\request.json");

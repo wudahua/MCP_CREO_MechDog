@@ -137,6 +137,8 @@ ProError connect_creo(ProProcessHandle *process, unsigned int timeout_seconds = 
 
 // --- generic.cpp / drawing.cpp job entry points and shared job state ---
 int run_generic(const std::wstring &job);
+int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_process);
+void reset_generic_job_state();
 int run_drawing(const std::wstring &job);
 
 extern J aliases;
