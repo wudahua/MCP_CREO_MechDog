@@ -1,5 +1,5 @@
 {
-  "compatible_server_version": "0.67.0",
-  "seed_archive_name": "MCP_CREO_MechDog-0.67.0-seed-library.zip",
-  "seed_archive_sha256": "a4557bdf9d2e57228d9a50956acaac604609bbbaae67c0a332eef973d21843cc"
+  "compatible_server_version": "0.68.0",
+  "seed_archive_name": "MCP_CREO_MechDog-0.68.0-seed-library.zip",
+  "seed_archive_sha256": "f1e9dfa37eac7513eafbcbd10aa41611601b86adc34923f46b4cec53b62a35d3"
 }

@@ -880,7 +880,10 @@ J generic_set_material(const J &op) {
         (density_g_cm3 * 1e-3) / g_per_mass * (mm_per_len * mm_per_len * mm_per_len);
 
     ProName wname = {};
-    wcscpy_s(wname, wide(mat_name).c_str());
+    std::wstring wupper = wide(mat_name);
+    for (auto &ch : wupper)
+        ch = (wchar_t)towupper(ch);
+    wcscpy_s(wname, wupper.c_str());
     ProMaterialdata mdata = {};
     mdata.mass_density = native_density;
     if (op.contains("young_modulus_mpa") && op["young_modulus_mpa"].is_number())
@@ -893,7 +896,20 @@ J generic_set_material(const J &op) {
     if (err == PRO_TK_E_FOUND) {
         wcscpy_s(mat.matl_name, wname);
         mat.part = (ProSolid)board;
-        CK(ProMaterialDataSet(&mat, &mdata));
+        ProMaterialItem mat_item = {};
+        CK(ProModelitemByNameInit(board, PRO_RP_MATERIAL, wname, &mat_item));
+        ProParamvalue pv = {};
+        pv.type = PRO_PARAM_DOUBLE;
+        pv.value.d_val = native_density;
+        CK(ProMaterialPropertySet(&mat_item, PRO_MATPROP_MASS_DENSITY, &pv, nullptr));
+        if (op.contains("young_modulus_mpa") && op["young_modulus_mpa"].is_number()) {
+            pv.value.d_val = op["young_modulus_mpa"].get<double>();
+            CK(ProMaterialPropertySet(&mat_item, PRO_MATPROP_YOUNG_MODULUS, &pv, nullptr));
+        }
+        if (op.contains("poisson_ratio") && op["poisson_ratio"].is_number()) {
+            pv.value.d_val = op["poisson_ratio"].get<double>();
+            CK(ProMaterialPropertySet(&mat_item, PRO_MATPROP_POISSON_RATIO, &pv, nullptr));
+        }
     } else {
         check(err, "MaterialCreate");
     }

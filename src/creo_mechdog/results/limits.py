@@ -166,6 +166,16 @@ OUTCOME_OPERATION_KEYS = (
     "unexpected_volume_sign",
     "regen_method",
     "resolved_remove_surface_ids",
+    # BUG-276: preserve check_interference verdicts across compact/poll trimming.
+    "method",
+    "exact_check_available",
+    "pro_fit_code",
+    "has_interference",
+    "interference_count",
+    "total_interference_volume_mm3",
+    "aabb_overlap_detected",
+    "aabb_overlap_count",
+    "warning",
 )
 
 

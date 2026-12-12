@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.67.0**（2026-12-11 MINOR，公开工具 125，内置种子 12 枚）。交付 [DEV-125](work-items/DEV-125.md)、[FEAT-150](work-items/FEAT-150.md)–[FEAT-153](work-items/FEAT-153.md) 与 [BUG-275](work-items/BUG-275.md)（常驻热连接 `creo_worker.exe daemon` 将 `ProEngineerConnect` 4.7s 握手降至 0 ms、MCP 提交 12 s 有界内联短等待消掉 90% `creo_get_job` 轮询、只读/`dry_run` 免预览截图、`creo_server_info` 版本漂移直显、`tools/mcp_gate.py` 真机几何回归与分阶段测速门禁、孔特征同计划 `feature_face`/`point_on_face` 定位、端点选择器 `nearest_candidates`、圆角/倒角 `expected_material_delta_mm3` 量级断言及回调三行排查清单）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.68.0**（2026-12-12 MINOR，公开工具 126，内置种子 12 枚）。交付 [BUG-276](work-items/BUG-276.md) 与 [FEAT-154](work-items/FEAT-154.md)（修复 `check_interference` 零干涉误回退 AABB 与 Creo 10 跨装配缓存串读、`poll`/`compact` 透出干涉裁决字段、新增独立只读工具 `creo_check_interference`，以及 `set_material` 纯材料变更轻量化免重复全量巡检提速 38.3× 与改用 `ProMaterialPropertySet` 修复已有材料更新报 `-2`）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **427**（BUG **221**、FEAT **150**、DEV **56**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **429**（BUG **222**、FEAT **151**、DEV **56**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 220 |
+| 已有修复但待验收 | 222 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [BUG-276](work-items/BUG-276.md) | P1 | 已有修复但待验收 | 0.68.0 | 修复 `check_interference` 零干涉误回退 AABB 与 Creo 10 跨装配缓存串读（`PRO_FIT_PART` + 窗口激活）、`poll`/`compact` 透出裁决字段并新增只读工具 `creo_check_interference`（公开工具 125→126）；单测与 Creo 10 实机（`wheel_asm` 零干涉 2.81 s + 碰撞双盒 4000.0 mm³ + 跨装配零串读）全通过。剩：Creo 9/12.4、子装配与 WorkBuddy 黑盒。 |
+| [FEAT-154](work-items/FEAT-154.md) | P2 | 已有修复但待验收 | 0.68.0 | `set_material` 纯材料变更轻量化免重复全量巡检（`material_fast_path=true`，`wheel_tire` 183 特征 `native_total_ms` 56,188→1,468 ms 提速 38.3×、重载 true）并改用 `ProMaterialPropertySet` 修复更新已有材料报 `-2`；单测与 Creo 10 实机通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-152](work-items/FEAT-152.md) | P1 | 已有修复但待验收 | 0.67.0 | `hole.placement` 新增同计划 `feature_face` 与 `point_on_face`（省略 `reference1`/`reference2` 自动选正交基准面并算偏移）；单测与 Creo 10 实机同单双孔（job `9edcf1f0…`，体积 `28,159.1151 mm³` 零误差、`inline_completed=true`、重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-153](work-items/FEAT-153.md) | P1 | 已有修复但待验收 | 0.67.0 | `geometry_selector(endpoints_mm)` 空匹配返回 top 3 `nearest_candidates`，`round`/`chamfer` 新增 `expected_material_delta_mm3: {min, max}` 量级断言；单测与 Creo 10 实机（失配候选 job `31b8f9de…`、越界回滚 `a4dfffbe…`、命中通过 `f94da511…` 重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-275](work-items/BUG-275.md) | P2 | 已有修复但待验收 | 0.67.0 | `HoleOp` 离线/原生精准指槽位报错与 `creo_hole` 正反例文档、`creo_capabilities` 顶层 `callback_readiness_reason` 与三行 `manual_setup_checklist`；单测 5/5 通过。剩：WorkBuddy 黑盒复核。 |

@@ -321,7 +321,7 @@ class ReferenceContractTests(unittest.TestCase):
         # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the two
         # creo_curve_* spatial curve tools (FEAT-100).
         # 120 adds creo_set_model_archived (FEAT-122).
-        self.assertEqual(len(tools), 125)
+        self.assertEqual(len(tools), 126)
         axis = tools["creo_axis_pattern"].input_schema["properties"]["axis"]
         self.assertEqual(
             {form["properties"]["kind"]["const"] for form in axis["oneOf"]},

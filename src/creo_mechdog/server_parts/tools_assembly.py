@@ -217,6 +217,22 @@ async def creo_list_components(
     )
 
 
+async def creo_check_interference(
+    model_id: str,
+    include_subassemblies: bool = False,
+) -> dict[str, Any]:
+    """Run a read-only native assembly solid interference check via ProFitGlobalinterferenceCompute (BUG-276).
+
+    Does not modify the assembly, advance revision, save/reload, or rasterize a preview.
+    When ProFitGlobalinterferenceCompute succeeds (pro_fit_code=0), returns method="pro_fit_exact",
+    exact_check_available=true, has_interference, interference_count, total_interference_volume_mm3,
+    and per-pair interference details. Only if ProFit itself fails does it report method="aabb_proxy_only"
+    with exact_check_available=false, has_interference=null, aabb_overlap_detected, and a warning
+    (coarse AABB overlap never fabricates solid interference for nested/hollow components).
+    """
+    return await _facade.invoke(general.check_interference, model_id, include_subassemblies)
+
+
 TOOLS = (
     (creo_new_assembly, CREATE),
     (creo_assemble_component, CREATE),
@@ -232,4 +248,5 @@ TOOLS = (
         ),
     ),
     (creo_list_components, READ),
+    (creo_check_interference, READ),
 )

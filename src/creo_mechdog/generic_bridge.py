@@ -93,6 +93,7 @@ INSPECTION_ONLY_OPERATIONS = (
     "surface_quality_inspect",
     "edge_nearest",
     "probe_points",
+    "check_interference",
 )
 
 
@@ -617,6 +618,66 @@ def probe_points(
             payload.update(entry.get("probe_points") or {})
             return payload
     raise RuntimeError(f"Point probe returned no reading: job {job_id}")
+
+
+def check_interference(
+    model_id: str,
+    include_subassemblies: bool = False,
+) -> dict:
+    """BUG-276: read-only native assembly solid interference check.
+
+    Runs ``check_interference`` (``ProFitGlobalinterferenceCompute``) as a
+    read-only job on the single Toolkit channel without mutating the assembly,
+    bumping revision, saving/reloading, or rasterizing a preview.
+    """
+    model = model_info(model_id)
+    if model.get("model_type") != "assembly":
+        raise ValueError("Assembly model required")
+    operation: dict = {
+        "op": "check_interference",
+        "include_subassemblies": bool(include_subassemblies),
+    }
+    accepted = submit([operation], model_id=model_id, readonly=True)
+    job_id = accepted["job_id"]
+    deadline = time.monotonic() + MASS_PROPERTIES_TIMEOUT_SECONDS
+    record: dict = {}
+    while True:
+        path = bridge.job_path(job_id) / "job.json"
+        if path.exists():
+            record = bridge.read_json(path)
+            if record.get("status") in _MASS_PROPERTIES_TERMINAL:
+                break
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"Interference check did not finish: job {job_id}")
+        time.sleep(0.25)
+    if record.get("status") != "succeeded":
+        message = record.get("message") or f"Interference check failed: job {job_id}"
+        raise RuntimeError(str(message))
+    for entry in (record.get("result") or {}).get("operations") or []:
+        if isinstance(entry, dict) and entry.get("op") == "check_interference":
+            payload: dict = {
+                "job_id": job_id,
+                "model_id": model_id,
+                "revision": record.get("revision"),
+                "readonly": True,
+            }
+            for key in (
+                "method",
+                "exact_check_available",
+                "pro_fit_code",
+                "has_interference",
+                "interference_count",
+                "total_interference_volume_mm3",
+                "interferences",
+                "aabb_overlap_detected",
+                "aabb_overlap_count",
+                "aabb_overlaps",
+                "warning",
+            ):
+                if key in entry:
+                    payload[key] = entry[key]
+            return payload
+    raise RuntimeError(f"Interference check returned no reading: job {job_id}")
 
 
 def inspect_model(

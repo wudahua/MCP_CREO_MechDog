@@ -233,6 +233,29 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
             ProMdlType mdltype =
                 model.value("model_type", "part") == "assembly" ? PRO_MDL_ASSEMBLY : PRO_MDL_PART;
             ProError found = ProMdlInit(name, mdltype, &board);
+            bool material_fast_path = false;
+            J material_admission;
+            auto lightweight_mass_matches = [](ProMdl target, const J &ref_insp,
+                                               ProMassProperty &out_mp) -> bool {
+                if (!ref_insp.is_object() || !ref_insp.contains("volume_mm3") ||
+                    !ref_insp["volume_mm3"].is_number() ||
+                    !ref_insp.contains("total_surface_area_mm2") ||
+                    !ref_insp["total_surface_area_mm2"].is_number())
+                    return false;
+                if (ProSolidMassPropertyGet((ProSolid)target, nullptr, &out_mp) != PRO_TK_NO_ERROR)
+                    return false;
+                auto lu = inspect_length_units(target);
+                auto ls = length_scale_to_mm(target, lu);
+                double s = (ls.known && ls.scale > 0.0) ? ls.scale : 1.0;
+                double vol_mm3 = out_mp.volume * s * s * s;
+                double area_mm2 = out_mp.surface_area * s * s;
+                double ref_vol = ref_insp["volume_mm3"].get<double>();
+                double ref_area = ref_insp["total_surface_area_mm2"].get<double>();
+                double vol_tol = std::max(1e-3, 1e-4 * std::fabs(ref_vol));
+                double area_tol = std::max(1e-3, 1e-4 * std::fabs(ref_area));
+                return std::fabs(vol_mm3 - ref_vol) <= vol_tol &&
+                       std::fabs(area_mm2 - ref_area) <= area_tol;
+            };
             if (request.at("new").get<bool>()) {
                 if (found == PRO_TK_NO_ERROR)
                     throw std::runtime_error("New model name already exists in the Creo session");
@@ -321,14 +344,30 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                         // only then may the admission appearance come from the
                         // live pre-job read instead of the saved checkpoint.
                         bool refresh_baseline = false;
+                        bool all_set_material =
+                            mdltype == PRO_MDL_PART && !request.contains("loft_seed") &&
+                            request.contains("operations") && request["operations"].is_array() &&
+                            !request["operations"].empty();
                         if (request.contains("operations") && request["operations"].is_array())
-                            for (const auto &op : request["operations"])
+                            for (const auto &op : request["operations"]) {
                                 if (op.value("op", "") == "recolor_assembly" &&
                                     op.value("refresh_baseline", false))
                                     refresh_baseline = true;
+                                if (op.value("op", "") != "set_material")
+                                    all_set_material = false;
+                            }
                         if (refresh_baseline)
                             recolor_prime_admission_from_board();
-                        verify_saved(admission, inspection());
+                        ProMassProperty pre_mp{};
+                        if (all_set_material &&
+                            lightweight_mass_matches(board, admission, pre_mp)) {
+                            // FEAT-154: pure set_material on an existing part with a matching
+                            // verified baseline skips the 3x full tessellation inspection.
+                            material_fast_path = true;
+                            material_admission = admission;
+                        } else {
+                            verify_saved(admission, inspection());
+                        }
                     } catch (const std::exception &error) {
                         throw std::runtime_error(std::string("model_reconciliation_required: ") +
                                                  error.what());
@@ -406,59 +445,105 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                 verify_pending_placements("after_regenerate");
             }
             generic_substage("verify_model_inspect");
-            J state = inspection();
-            if (request.contains("loft_seed"))
-                report["loft_seed_feature"]["before_save_geometry"] =
-                    verify_seed_solid(request.at("loft_seed"), state);
-            report["inspection"] = state;
-            report["aliases"] = aliases;
-            generic_substage("verify_model_assertions");
-            verify_assertions(state, request.value("assertions", J::object()));
+            J state;
             std::wstring saved = checkpoint;
-            if (!request.value("readonly", false)) {
-                generic_stage("before_save_blend_validation");
-                generic_substage("verify_model_before_save");
-                report["loft_checks"]["before_save"] = verify_loft_settings(L"before_save");
+            if (material_fast_path) {
+                // FEAT-154: save, erase, reload and verify material + mass properties without
+                // re-running full surface/edge tessellation twice on unchanged geometry.
+                state = material_admission;
+                report["aliases"] = aliases;
                 generic_stage("save_and_reload");
                 generic_substage("verify_model_save");
                 saved = save_managed_checkpoint(checkpoint, "verify_model_save", report);
-                J before = state;
                 generic_substage("verify_model_erase");
                 reload_managed_checkpoint(saved, mdltype, true);
                 generic_substage("verify_model_reload_regenerate");
                 CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
-                verify_pending_placements("after_reload");
-                generic_substage("verify_model_reload_inspect");
+                generic_substage("verify_model_compare");
+                ProMaterial reloaded_mat{};
+                ProMaterialdata reloaded_mdata{};
+                CK(ProMaterialCurrentGet((ProSolid)board, &reloaded_mat));
+                CK(ProMaterialDataGet(&reloaded_mat, &reloaded_mdata));
+                if (!operation_results.empty()) {
+                    const J &last_mat_op = operation_results.back();
+                    if (last_mat_op.contains("native_mass_density") &&
+                        last_mat_op["native_mass_density"].is_number()) {
+                        double expected_d = last_mat_op["native_mass_density"].get<double>();
+                        double actual_d = reloaded_mdata.mass_density;
+                        double d_tol = std::max(1e-12, 1e-4 * std::fabs(expected_d));
+                        if (std::fabs(actual_d - expected_d) > d_tol)
+                            throw std::runtime_error(
+                                "Reloaded material density does not match set_material value");
+                    }
+                }
+                ProMassProperty post_mp{};
+                if (!lightweight_mass_matches(board, material_admission, post_mp))
+                    throw std::runtime_error(
+                        "Reloaded solid mass properties drifted from admission baseline");
+                auto lu = inspect_length_units(board);
+                auto ls = length_scale_to_mm(board, lu);
+                double s = (ls.known && ls.scale > 0.0) ? ls.scale : 1.0;
+                state["center_of_gravity"] = {post_mp.center_of_gravity[0] * s,
+                                              post_mp.center_of_gravity[1] * s,
+                                              post_mp.center_of_gravity[2] * s};
+                verify_assertions(state, request.value("assertions", J::object()));
+                report["inspection"] = state;
+                report["saved_file_reloaded_and_verified"] = true;
+                report["material_fast_path"] = true;
+            } else {
                 state = inspection();
                 if (request.contains("loft_seed"))
-                    report["loft_seed_feature"]["reloaded_geometry"] =
+                    report["loft_seed_feature"]["before_save_geometry"] =
                         verify_seed_solid(request.at("loft_seed"), state);
-                // FEAT-052: extend the recolor block with the persisted
-                // appearance readback before the strict comparison, so the
-                // evidence exists even when the comparison throws.
-                recolor_after_reload(state, report);
-                generic_substage("verify_model_compare");
-                verify_saved(before, state, feature_state_touched);
+                report["inspection"] = state;
+                report["aliases"] = aliases;
+                generic_substage("verify_model_assertions");
                 verify_assertions(state, request.value("assertions", J::object()));
-                // The reloaded model must reproduce the recorded intentional
-                // suppression set exactly: recorded == actually suppressed.
-                if (feature_state_touched) {
-                    std::set<int> reloaded_suppressed;
-                    for (auto &f : state["features"])
-                        if (f["status"].get<int>() == PRO_FEAT_SUPPRESSED)
-                            reloaded_suppressed.insert(f["id"].get<int>());
-                    if (reloaded_suppressed != recorded_suppressed)
-                        throw std::runtime_error(
-                            "Saved model suppression set does not match the recorded registry");
+                if (!request.value("readonly", false)) {
+                    generic_stage("before_save_blend_validation");
+                    generic_substage("verify_model_before_save");
+                    report["loft_checks"]["before_save"] = verify_loft_settings(L"before_save");
+                    generic_stage("save_and_reload");
+                    generic_substage("verify_model_save");
+                    saved = save_managed_checkpoint(checkpoint, "verify_model_save", report);
+                    J before = state;
+                    generic_substage("verify_model_erase");
+                    reload_managed_checkpoint(saved, mdltype, true);
+                    generic_substage("verify_model_reload_regenerate");
+                    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+                    verify_pending_placements("after_reload");
+                    generic_substage("verify_model_reload_inspect");
+                    state = inspection();
+                    if (request.contains("loft_seed"))
+                        report["loft_seed_feature"]["reloaded_geometry"] =
+                            verify_seed_solid(request.at("loft_seed"), state);
+                    // FEAT-052: extend the recolor block with the persisted
+                    // appearance readback before the strict comparison, so the
+                    // evidence exists even when the comparison throws.
+                    recolor_after_reload(state, report);
+                    generic_substage("verify_model_compare");
+                    verify_saved(before, state, feature_state_touched);
+                    verify_assertions(state, request.value("assertions", J::object()));
+                    // The reloaded model must reproduce the recorded intentional
+                    // suppression set exactly: recorded == actually suppressed.
+                    if (feature_state_touched) {
+                        std::set<int> reloaded_suppressed;
+                        for (auto &f : state["features"])
+                            if (f["status"].get<int>() == PRO_FEAT_SUPPRESSED)
+                                reloaded_suppressed.insert(f["id"].get<int>());
+                        if (reloaded_suppressed != recorded_suppressed)
+                            throw std::runtime_error(
+                                "Saved model suppression set does not match the recorded registry");
+                    }
+                    // BUG-120 task 3: measure the panel loft's own quilt on the saved,
+                    // reloaded model. Best effort: a measurement failure is receipt
+                    // evidence and never rewrites the save/reload outcome.
+                    panel_finalize_reloaded_geometry();
+                    generic_substage("verify_model_after_reload");
+                    generic_stage("after_reload_blend_validation");
+                    report["loft_checks"]["after_reload"] = verify_loft_settings(L"after_reload");
+                    report["saved_file_reloaded_and_verified"] = true;
                 }
-                // BUG-120 task 3: measure the panel loft's own quilt on the saved,
-                // reloaded model. Best effort: a measurement failure is receipt
-                // evidence and never rewrites the save/reload outcome.
-                panel_finalize_reloaded_geometry();
-                generic_substage("verify_model_after_reload");
-                generic_stage("after_reload_blend_validation");
-                report["loft_checks"]["after_reload"] = verify_loft_settings(L"after_reload");
-                report["saved_file_reloaded_and_verified"] = true;
             }
             state["inspection_source"] =
                 request.value("readonly", false) ? "live_query" : "saved_reloaded";

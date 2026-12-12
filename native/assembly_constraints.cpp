@@ -870,6 +870,15 @@ J generic_check_interference(const J &op) {
     CK(ProMdlTypeGet(board, &mdl_type));
     if (mdl_type != PRO_MDL_ASSEMBLY)
         throw std::runtime_error("check_interference requires an assembly model");
+    // BUG-276: Force regeneration before ProFitGlobalinterferenceCompute so Creo 10
+    // invalidates any stale session-global interference cache from a previous assembly.
+    ProMdlDisplay(board);
+    int win_id = -1;
+    if (ProMdlWindowGet(board, &win_id) == PRO_TK_NO_ERROR && win_id >= 0) {
+        ProWindowCurrentSet(win_id);
+        ProWindowActivate(win_id);
+        ProWindowRepaint(win_id);
+    }
     CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
@@ -877,111 +886,127 @@ J generic_check_interference(const J &op) {
     double vol_scale = len_scale * len_scale * len_scale;
 
     bool incl_sub = op.value("include_subassemblies", false);
-    ProFitComputeSetup setup = incl_sub ? PRO_FIT_SUB_ASSEMBLY_DETAILED : PRO_FIT_PART_DETAILED;
+    // BUG-276: Use PRO_FIT_PART / PRO_FIT_SUB_ASSEMBLY (not *_DETAILED, which includes
+    // zero-volume tangent/touching pairs whose interference volume cannot be calculated and
+    // triggers a stale volume readback in Creo 10's ProFitInterferencevolumeCompute).
+    ProFitComputeSetup setup = incl_sub ? PRO_FIT_SUB_ASSEMBLY : PRO_FIT_PART;
     ProInterferenceInfo *infos = nullptr;
     ProError err = ProFitGlobalinterferenceCompute((ProAssembly)board, setup, PRO_B_FALSE,
                                                    PRO_B_FALSE, PRO_B_FALSE, &infos);
     int count = 0;
     J pairs = J::array();
     double total_vol_mm3 = 0.0;
-    std::string method = "pro_fit_exact";
-    if (err == PRO_TK_NO_ERROR && infos) {
-        ProArraySizeGet((ProArray)infos, &count);
-        for (int i = 0; i < count; ++i) {
-            double raw_vol = 0.0;
-            ProError vc = ProFitInterferencevolumeCompute(infos[i].interf_data, &raw_vol);
-            double vol_mm3 = (vc == PRO_TK_NO_ERROR) ? (raw_vol * vol_scale) : 0.0;
-            total_vol_mm3 += vol_mm3;
-            pairs.push_back({{"part_1", describe_interference_part(infos[i].part_1)},
-                             {"part_2", describe_interference_part(infos[i].part_2)},
-                             {"volume_mm3", vol_mm3},
-                             {"volume_query_code", (int)vc}});
-        }
-        ProInterferenceInfoProarrayFree(infos);
-    }
-    if (count == 0) {
-        // Fallback when ProFit returns 0 in a windowless session: compute world-space
-        // transformed AABB overlaps across active top-level components.
-        method = "aabb_overlap_fallback";
-        std::vector<ProFeature> comps;
-        ProSolidFeatVisit((ProSolid)board, collect_top_components_cb, nullptr, &comps);
-        struct CompBox {
-            int feat_id;
-            std::string name;
-            double bmin[3];
-            double bmax[3];
-        };
-        std::vector<CompBox> boxes;
-        for (auto &comp : comps) {
-            ProMdl mdl = nullptr;
-            if (ProAsmcompMdlGet(&comp, &mdl) != PRO_TK_NO_ERROR || !mdl)
-                continue;
-            Pro3dPnt local_ext[2] = {};
-            if (ProSolidOutlineGet((ProSolid)mdl, local_ext) != PRO_TK_NO_ERROR)
-                continue;
-            ProAsmcomppath path = {};
-            ProIdTable idt = {comp.id};
-            ProAsmcomppathInit((ProSolid)board, idt, 1, &path);
-            ProMatrix trf = {};
-            if (ProAsmcomppathTrfGet(&path, PRO_B_TRUE, trf) != PRO_TK_NO_ERROR)
-                continue;
-            auto m_units = inspect_length_units(mdl);
-            auto m_scale = length_scale_to_mm(mdl, m_units);
-            double c_scale = (m_scale.known && m_scale.scale > 0.0) ? m_scale.scale : len_scale;
-            CompBox cb = {comp.id, "", {1e30, 1e30, 1e30}, {-1e30, -1e30, -1e30}};
-            ProName wname = {};
-            if (ProMdlNameGet(mdl, wname) == PRO_TK_NO_ERROR)
-                cb.name = utf8(wname);
-            for (int ix = 0; ix < 2; ++ix) {
-                for (int iy = 0; iy < 2; ++iy) {
-                    for (int iz = 0; iz < 2; ++iz) {
-                        double lx = local_ext[ix][0];
-                        double ly = local_ext[iy][1];
-                        double lz = local_ext[iz][2];
-                        double wx = (lx * trf[0][0] + ly * trf[1][0] + lz * trf[2][0] + trf[3][0]) *
-                                    c_scale;
-                        double wy = (lx * trf[0][1] + ly * trf[1][1] + lz * trf[2][1] + trf[3][1]) *
-                                    c_scale;
-                        double wz = (lx * trf[0][2] + ly * trf[1][2] + lz * trf[2][2] + trf[3][2]) *
-                                    c_scale;
-                        cb.bmin[0] = std::min(cb.bmin[0], wx);
-                        cb.bmin[1] = std::min(cb.bmin[1], wy);
-                        cb.bmin[2] = std::min(cb.bmin[2], wz);
-                        cb.bmax[0] = std::max(cb.bmax[0], wx);
-                        cb.bmax[1] = std::max(cb.bmax[1], wy);
-                        cb.bmax[2] = std::max(cb.bmax[2], wz);
-                    }
-                }
+    if (err == PRO_TK_NO_ERROR) {
+        if (infos) {
+            ProArraySizeGet((ProArray)infos, &count);
+            for (int i = 0; i < count; ++i) {
+                double raw_vol = 0.0;
+                ProError vc = ProFitInterferencevolumeCompute(infos[i].interf_data, &raw_vol);
+                double vol_mm3 = (vc == PRO_TK_NO_ERROR) ? (raw_vol * vol_scale) : 0.0;
+                total_vol_mm3 += vol_mm3;
+                pairs.push_back({{"part_1", describe_interference_part(infos[i].part_1)},
+                                 {"part_2", describe_interference_part(infos[i].part_2)},
+                                 {"volume_mm3", vol_mm3},
+                                 {"volume_query_code", (int)vc}});
             }
-            boxes.push_back(cb);
+            ProInterferenceInfoProarrayFree(infos);
         }
-        for (size_t i = 0; i < boxes.size(); ++i) {
-            for (size_t j = i + 1; j < boxes.size(); ++j) {
-                double ox = std::min(boxes[i].bmax[0], boxes[j].bmax[0]) -
-                            std::max(boxes[i].bmin[0], boxes[j].bmin[0]);
-                double oy = std::min(boxes[i].bmax[1], boxes[j].bmax[1]) -
-                            std::max(boxes[i].bmin[1], boxes[j].bmin[1]);
-                double oz = std::min(boxes[i].bmax[2], boxes[j].bmax[2]) -
-                            std::max(boxes[i].bmin[2], boxes[j].bmin[2]);
-                if (ox > 1e-3 && oy > 1e-3 && oz > 1e-3) {
-                    double vol_mm3 = ox * oy * oz;
-                    total_vol_mm3 += vol_mm3;
-                    pairs.push_back({{"part_1",
-                                      {{"component_path", J::array({boxes[i].feat_id})},
-                                       {"model_name", boxes[i].name}}},
-                                     {"part_2",
-                                      {{"component_path", J::array({boxes[j].feat_id})},
-                                       {"model_name", boxes[j].name}}},
-                                     {"volume_mm3", vol_mm3},
-                                     {"overlap_extents_mm", {ox, oy, oz}}});
+        return {{"has_interference", count > 0},
+                {"interference_count", count},
+                {"total_interference_volume_mm3", total_vol_mm3},
+                {"method", "pro_fit_exact"},
+                {"exact_check_available", true},
+                {"pro_fit_code", (int)err},
+                {"interferences", pairs}};
+    }
+
+    // Only fall back to coarse AABB proxy when ProFitGlobalinterferenceCompute itself fails.
+    std::vector<ProFeature> comps;
+    ProSolidFeatVisit((ProSolid)board, collect_top_components_cb, nullptr, &comps);
+    struct CompBox {
+        int feat_id;
+        std::string name;
+        double bmin[3];
+        double bmax[3];
+    };
+    std::vector<CompBox> boxes;
+    for (auto &comp : comps) {
+        ProMdl mdl = nullptr;
+        if (ProAsmcompMdlGet(&comp, &mdl) != PRO_TK_NO_ERROR || !mdl)
+            continue;
+        Pro3dPnt local_ext[2] = {};
+        if (ProSolidOutlineGet((ProSolid)mdl, local_ext) != PRO_TK_NO_ERROR)
+            continue;
+        ProAsmcomppath path = {};
+        ProIdTable idt = {comp.id};
+        ProAsmcomppathInit((ProSolid)board, idt, 1, &path);
+        ProMatrix trf = {};
+        if (ProAsmcomppathTrfGet(&path, PRO_B_TRUE, trf) != PRO_TK_NO_ERROR)
+            continue;
+        auto m_units = inspect_length_units(mdl);
+        auto m_scale = length_scale_to_mm(mdl, m_units);
+        double c_scale = (m_scale.known && m_scale.scale > 0.0) ? m_scale.scale : len_scale;
+        CompBox cb = {comp.id, "", {1e30, 1e30, 1e30}, {-1e30, -1e30, -1e30}};
+        ProName wname = {};
+        if (ProMdlNameGet(mdl, wname) == PRO_TK_NO_ERROR)
+            cb.name = utf8(wname);
+        for (int ix = 0; ix < 2; ++ix) {
+            for (int iy = 0; iy < 2; ++iy) {
+                for (int iz = 0; iz < 2; ++iz) {
+                    double lx = local_ext[ix][0];
+                    double ly = local_ext[iy][1];
+                    double lz = local_ext[iz][2];
+                    double wx =
+                        (lx * trf[0][0] + ly * trf[1][0] + lz * trf[2][0] + trf[3][0]) * c_scale;
+                    double wy =
+                        (lx * trf[0][1] + ly * trf[1][1] + lz * trf[2][1] + trf[3][1]) * c_scale;
+                    double wz =
+                        (lx * trf[0][2] + ly * trf[1][2] + lz * trf[2][2] + trf[3][2]) * c_scale;
+                    cb.bmin[0] = std::min(cb.bmin[0], wx);
+                    cb.bmin[1] = std::min(cb.bmin[1], wy);
+                    cb.bmin[2] = std::min(cb.bmin[2], wz);
+                    cb.bmax[0] = std::max(cb.bmax[0], wx);
+                    cb.bmax[1] = std::max(cb.bmax[1], wy);
+                    cb.bmax[2] = std::max(cb.bmax[2], wz);
                 }
             }
         }
-        count = (int)pairs.size();
+        boxes.push_back(cb);
     }
-    return {{"has_interference", count > 0},
-            {"interference_count", count},
-            {"total_interference_volume_mm3", total_vol_mm3},
-            {"method", method},
-            {"interferences", pairs}};
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        for (size_t j = i + 1; j < boxes.size(); ++j) {
+            double ox = std::min(boxes[i].bmax[0], boxes[j].bmax[0]) -
+                        std::max(boxes[i].bmin[0], boxes[j].bmin[0]);
+            double oy = std::min(boxes[i].bmax[1], boxes[j].bmax[1]) -
+                        std::max(boxes[i].bmin[1], boxes[j].bmin[1]);
+            double oz = std::min(boxes[i].bmax[2], boxes[j].bmax[2]) -
+                        std::max(boxes[i].bmin[2], boxes[j].bmin[2]);
+            if (ox > 1e-3 && oy > 1e-3 && oz > 1e-3) {
+                double vol_mm3 = ox * oy * oz;
+                pairs.push_back({{"part_1",
+                                  {{"component_path", J::array({boxes[i].feat_id})},
+                                   {"model_name", boxes[i].name}}},
+                                 {"part_2",
+                                  {{"component_path", J::array({boxes[j].feat_id})},
+                                   {"model_name", boxes[j].name}}},
+                                 {"volume_mm3", vol_mm3},
+                                 {"overlap_extents_mm", {ox, oy, oz}}});
+            }
+        }
+    }
+    count = (int)pairs.size();
+    return {
+        {"has_interference", nullptr},
+        {"interference_count", nullptr},
+        {"total_interference_volume_mm3", nullptr},
+        {"method", "aabb_proxy_only"},
+        {"exact_check_available", false},
+        {"pro_fit_code", (int)err},
+        {"interferences", J::array()},
+        {"aabb_overlap_detected", count > 0},
+        {"aabb_overlap_count", count},
+        {"aabb_overlaps", pairs},
+        {"warning", "ProFitGlobalinterferenceCompute failed (code=" + std::to_string((int)err) +
+                        "); AABB overlap is a coarse proxy and cannot prove solid interference for "
+                        "nested or hollow components."}};
 }

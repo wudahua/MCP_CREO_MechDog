@@ -1,12 +1,12 @@
-# MCP_CREO_MechDog 0.67.0
+# MCP_CREO_MechDog 0.68.0
 
-![version](https://img.shields.io/badge/version-0.67.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.68.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.67.0**（2026-12-11 MINOR，公开工具 125，内置种子 12 枚）。本版交付建模全链路提速（常驻热连接 `creo_worker.exe daemon` 将 `ProEngineerConnect` 握手降至 0 ms、MCP 提交 12 s 有界内联短等待消除 90% 轮询、只读/`dry_run` 免预览截图、`creo_server_info` 版本漂移直显与 `tools/mcp_gate.py` 真机测速门禁），以及孔特征同计划 `feature_face`/`point_on_face` 定位、端点选择器 `nearest_candidates`、圆角/倒角 `expected_material_delta_mm3` 量级断言与回调三行排查清单。[DEV-125](docs/work-items/DEV-125.md)、[FEAT-150](docs/work-items/FEAT-150.md)–[FEAT-153](docs/work-items/FEAT-153.md)、[BUG-275](docs/work-items/BUG-275.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.67.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.67.0)
+当前正式版 **0.68.0**（2026-12-12 MINOR，公开工具 126，内置种子 12 枚）。本版交付越野车车轮总成跨软件 TXT-only 实建反馈修复与性能优化：修复装配体干涉检查（`check_interference`）零干涉误回退 AABB 误报与 Creo 10 跨装配缓存串读、`creo_get_job(detail="poll"/"compact")` 完整透出干涉裁决字段、新增独立只读工具 `creo_check_interference`，以及 `creo_set_material` 纯材料变更轻量化免重复全量巡检（183 特征零件 56.2 s → 1.47 s，提速 38.3×）并改用非弃用 `ProMaterialPropertySet` 修复更新已有材料报 `-2`。[BUG-276](docs/work-items/BUG-276.md)、[FEAT-154](docs/work-items/FEAT-154.md) · [版本说明](docs/release-notes/RELEASE_NOTES_0.68.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.68.0)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
-**MCP_CREO_MechDog** 是由 **[机械狗社区](https://mechdog.cn/about.html)** 发起并开源的本地 MCP 服务（stdio）。它把 PTC Creo 官方 C/C++ Pro/TOOLKIT 封装成标准工具（当前 125 个公开工具，完整清单以运行时 `creo_capabilities` 为准），让 **WorkBuddy、Claude Desktop、Cursor** 等 AI 客户端可以直接听懂你的自然语言，在本机 Creo 中生成带草图、尺寸、约束与特征树的 `.prt` / `.asm` 并保存校验。
+**MCP_CREO_MechDog** 是由 **[机械狗社区](https://mechdog.cn/about.html)** 发起并开源的本地 MCP 服务（stdio）。它把 PTC Creo 官方 C/C++ Pro/TOOLKIT 封装成标准工具（当前 126 个公开工具，完整清单以运行时 `creo_capabilities` 为准），让 **WorkBuddy、Claude Desktop、Cursor** 等 AI 客户端可以直接听懂你的自然语言，在本机 Creo 中生成带草图、尺寸、约束与特征树的 `.prt` / `.asm` 并保存校验。
 
 - **适合**：参数化零件快速建模、批量改尺寸/出变体、AI 驱动的「草图 → 实体/钣金 → 孔/圆角 → 装配 → 工程图」工作流、接管已有模型继续修改。
 - **不适合**：高度依赖手工交互的复杂自由曲面造型、没有真实 Creo 与许可的「纯云端建模」。
@@ -30,7 +30,7 @@
 | **草图与实体建模** | 坐标/标注草图（含样条、多边形、椭圆）、拉伸、旋转、标准孔/螺纹孔：`creo_create_sketch`、`creo_extrude`、`creo_revolve`、`creo_hole` |
 | **修饰、阵列与基准** | 圆角（含全圆圆角）、倒角、抽壳、拔模、镜像、线性/轴阵列、基准面/轴：`creo_round`、`creo_chamfer`、`creo_shell`、`creo_mirror`、`creo_linear_pattern`、`creo_axis_pattern` |
 | **钣金设计** | 新建钣金、平面首壁、折边/法兰、展平与折回：`creo_new_sheetmetal`、`creo_sheetmetal_planar_wall`、`creo_sheetmetal_flange`、`creo_sheetmetal_flat_pattern` |
-| **装配与干涉检查** | 新建装配、组件装配与约束、位姿调整、装配分色与干涉/包围盒查询：`creo_new_assembly`、`creo_assemble_component`、`creo_list_components`、`creo_recolor_assembly` |
+| **装配与干涉检查** | 新建装配、组件装配与约束、位姿调整、装配分色与干涉/包围盒查询：`creo_new_assembly`、`creo_assemble_component`、`creo_list_components`、`creo_recolor_assembly`、`creo_check_interference` |
 | **放样、翼型与曲面** | 种子放样、翼型叶片、边界混合曲面、填充、修剪、合并、加厚与实体化：`creo_new_loft_part`、`creo_new_airfoil_blade`、`creo_surface_loft`、`creo_quilt_merge`、`creo_solidify` |
 | **参数化修改与查询** | 改草图/特征尺寸、参数与关系式、质量属性、特征树巡检与导出：`creo_set_sketch_dimensions`、`creo_set_dimensions`、`creo_get_mass_properties`、`creo_inspect_model`、`creo_export_model` |
 

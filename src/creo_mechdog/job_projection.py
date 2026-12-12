@@ -389,9 +389,26 @@ CURVE_FROM_SURFACE_UV_KEYS = (
     "prototype_note",
 )
 
+#: BUG-276: native assembly interference check verdict and pair details.
+#: Without this whitelist compact/poll silently strips every interference field.
+CHECK_INTERFERENCE_KEYS = (
+    "method",
+    "exact_check_available",
+    "pro_fit_code",
+    "has_interference",
+    "interference_count",
+    "total_interference_volume_mm3",
+    "interferences",
+    "aabb_overlap_detected",
+    "aabb_overlap_count",
+    "aabb_overlaps",
+    "warning",
+)
+
 _OPERATION_CRITERIA: dict[str, tuple[str, ...]] = {
     "assemble_component": ASSEMBLY_POSE_KEYS,
     "component_placement": ASSEMBLY_POSE_KEYS,
+    "check_interference": CHECK_INTERFERENCE_KEYS,
     "surface_trim": SURFACE_TRIM_KEYS,
     "surface_loft": SURFACE_LOFT_KEYS,
     "surface_boundary_fill": SURFACE_BOUNDARY_FILL_KEYS,

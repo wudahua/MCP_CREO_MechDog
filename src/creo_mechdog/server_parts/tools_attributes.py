@@ -133,6 +133,8 @@ async def creo_set_material(
     both on the part and in multi-material assemblies. name must be 1-31 characters; density_g_cm3
     must be in (0, 50]. Optional young_modulus_mpa (> 0) and poisson_ratio (0 < v < 0.5) are
     written to ProMaterialdata when provided.
+    Tip: you can also include {"op": "set_material", "name": ..., "density_g_cm3": ...} as the
+    final operation of a creo_execute_plan to batch material assignment with modeling in one job.
     """
     op: dict[str, Any] = {
         "op": "set_material",
