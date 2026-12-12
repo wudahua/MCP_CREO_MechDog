@@ -78,7 +78,7 @@ def _exact_entry(directory: Path, name: str) -> Path:
     return directory / matches[0]
 
 
-def select_file(raw: str) -> tuple[Path, str, int | None]:
+def select_file(raw: str, *, kinds: dict[str, str] | None = None) -> tuple[Path, str, int | None]:
     """Resolve an explicit version or the highest numeric version on disk."""
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError("file_path must be a non-empty Windows absolute path")
@@ -90,7 +90,9 @@ def select_file(raw: str) -> tuple[Path, str, int | None]:
     if not directory.exists() or not directory.is_dir():
         raise ValueError(f"Directory does not exist: {directory}; no job was created")
 
-    versioned = re.fullmatch(r"(?i)(.+)\.(prt|asm)\.(\d+)", name)
+    allowed = KIND_BY_EXTENSION if kinds is None else kinds
+    extensions = "|".join(re.escape(extension) for extension in allowed)
+    versioned = re.fullmatch(rf"(?i)(.+)\.({extensions})\.(\d+)", name)
     if versioned:
         stem, extension, digits = (
             versioned.group(1),
@@ -100,10 +102,12 @@ def select_file(raw: str) -> tuple[Path, str, int | None]:
         if not stem or digits < 1:
             raise ValueError("Explicit version numbers start at 1")
         selected = _exact_entry(directory, name)
-        return selected, KIND_BY_EXTENSION[extension], digits
+        return selected, allowed[extension], digits
 
-    plain = re.fullmatch(r"(?i)(.+)\.(prt|asm)", name)
+    plain = re.fullmatch(rf"(?i)(.+)\.({extensions})", name)
     if not plain or not plain.group(1):
+        if kinds is not None:
+            raise ValueError("file_path must end in .drw or a numbered version such as .drw.3")
         raise ValueError(
             "file_path must end with .prt or .asm, optionally with an explicit "
             "numeric version such as .prt.3"
@@ -126,9 +130,9 @@ def select_file(raw: str) -> tuple[Path, str, int | None]:
                 f"Ambiguous highest version {newest} for {name!r} in {directory}: "
                 f"{candidates}; pass the exact entry instead"
             )
-        return directory / candidates[0], KIND_BY_EXTENSION[extension], None
+        return directory / candidates[0], allowed[extension], None
     selected = _exact_entry(directory, name)
-    return selected, KIND_BY_EXTENSION[extension], None
+    return selected, allowed[extension], None
 
 
 def _native_request(choice: dict) -> dict:

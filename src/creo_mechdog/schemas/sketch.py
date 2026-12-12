@@ -90,6 +90,8 @@ INTERNAL_SKETCH_RECEIPT_KEYS = (
     "endpoint_weld_eligibility",
     "offset_receipt",
     "sketch_warnings",
+    "bspline_fit",
+    "bspline_fairness",
 )
 
 

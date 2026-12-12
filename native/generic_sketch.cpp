@@ -1523,13 +1523,19 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
             // closed loops). Capture the target snapshot BEFORE solving so post-solve
             // geometry deviation measures against the authored input.
             pre_solved_with_autodim = false;
-            bool has_arc = false;
-            for (const auto &entity : op.at("entities"))
-                if (entity.at("type").get_ref<const std::string &>() == "arc")
-                    has_arc = true;
+            bool has_arc_or_bspline = false;
+            for (const auto &entity : op.at("entities")) {
+                const auto &et = entity.at("type").get_ref<const std::string &>();
+                if (et == "arc" || et == "b_spline")
+                    has_arc_or_bspline = true;
+            }
             bool rigid_solved = false;
             J pre_rigid_targets = nullptr;
-            if (has_arc) {
+            if (has_arc_or_bspline) {
+                // BUG-278: set tight 1e-9 mm epsilon BEFORE ProSectionSolveRigid
+                // so high-precision (6-decimal) arc centres and B-spline control
+                // points are not snapped/shifted by Creo's looser default epsilon.
+                CK(ProSectionEpsilonSet(section, 0.000000001));
                 pre_rigid_targets = section_target_snapshot(section, entities);
                 ProWSecerror rigid_error = nullptr;
                 if (ProSecerrorAlloc(&rigid_error) == PRO_TK_NO_ERROR) {
@@ -1549,6 +1555,30 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                     coordinate_dimensions(section, csid, entities, axes, coordinate_anchors);
                 dims = coordinate_plan["dimension_ids"];
                 deviation_targets = coordinate_plan["targets"];
+            }
+        } else if (op.value("dimensions", J::array()).empty() &&
+                   op.value("constraints", J::array()).empty()) {
+            // BUG-278: unconstrained interpolating spline profiles in autodim
+            // mode previously lost ~0.683 mm to ProSectionAutodim. Solve them
+            // rigidly first so the authored interpolation points stay exact.
+            bool has_spline = false;
+            for (const auto &entity : op.at("entities")) {
+                if (entity.at("type").get_ref<const std::string &>() == "spline") {
+                    has_spline = true;
+                    break;
+                }
+            }
+            if (has_spline) {
+                CK(ProSectionEpsilonSet(section, 0.000000001));
+                deviation_targets = section_target_snapshot(section, entities);
+                ProWSecerror rigid_error = nullptr;
+                if (ProSecerrorAlloc(&rigid_error) == PRO_TK_NO_ERROR) {
+                    ProError rigid_code = ProSectionSolveRigid(section, &rigid_error);
+                    log("SKETCH_SPLINE_RIGID_SOLVE=%d\n", (int)rigid_code);
+                    if (rigid_code == PRO_TK_NO_ERROR)
+                        pre_solved_with_autodim = true;
+                    ProSecerrorFree(&rigid_error);
+                }
             }
         }
         for (auto d : op.value("dimensions", J::array())) {

@@ -179,6 +179,24 @@ OUTCOME_OPERATION_KEYS = (
     "aabb_overlap_detected",
     "aabb_overlap_count",
     "warning",
+    # BUG-278 / FEAT-156: preserve per-op material delta, round degradation, cut_side,
+    # mirror expansion, and b_spline fit/fairness receipts across compact trimming.
+    "volume_before_mm3",
+    "volume_after_mm3",
+    "material_delta_mm3",
+    "degraded",
+    "degraded_to_per_edge",
+    "applied_feature_count",
+    "skipped_reference_count",
+    "degradation_reason",
+    "round_degradation",
+    "cut_side",
+    "material_side_readback",
+    "material_area_basis",
+    "mirror_expanded",
+    "feature_level_mirror",
+    "bspline_fit",
+    "bspline_fairness",
 )
 
 

@@ -62,7 +62,16 @@ def _status_core(record: dict[str, Any], *, failed: bool) -> dict[str, Any]:
         core["group"] = {key: group[key] for key in SURFACE_GROUP_OUTCOME_KEYS if key in group}
     if record.get("op") == "sketch":
         for field, scalars in (
-            ("profile", ("analysis", "area_status", "closed_contour_count", "material_area_mm2")),
+            (
+                "profile",
+                (
+                    "analysis",
+                    "area_status",
+                    "closed_contour_count",
+                    "material_area_mm2",
+                    "material_area_basis",
+                ),
+            ),
             (
                 "native_section",
                 (

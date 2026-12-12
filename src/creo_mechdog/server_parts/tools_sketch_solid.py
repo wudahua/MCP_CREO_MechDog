@@ -208,6 +208,8 @@ async def creo_extrude(
             )
         ),
     ] = None,
+    cut_side: Literal["inside", "outside"] = "inside",
+    keep: Literal["outside", "inside"] | None = None,
 ) -> dict[str, Any]:
     """Create native extrusion from a sketch label/ID. Supports protrusion, pocket, through cut, symmetric, two-sided asymmetric, surface and thin modes.
     Principal plane normals for direction ("positive" follows normal, "negative" opposes it):
@@ -283,6 +285,10 @@ async def creo_extrude(
         op["thin_side"] = thin_side
     if draft_angle is not None:
         op["draft_angle"] = draft_angle
+    if cut_side != "inside":
+        op["cut_side"] = cut_side
+    if keep is not None:
+        op["keep"] = keep
     return await _facade.invoke(general.submit, [op], model_id, None, expected_revision)
 
 

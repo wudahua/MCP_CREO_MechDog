@@ -47,6 +47,9 @@ SECTIONS = (
     "tables",
     "models",
     "shown_dimensions",
+    "drawing_dimensions",
+    "geometric_tolerances",
+    "surface_roughness",
     "metadata",
 )
 

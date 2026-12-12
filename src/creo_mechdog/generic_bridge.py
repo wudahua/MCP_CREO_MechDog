@@ -1536,6 +1536,32 @@ def submit(
             raise ValueError("import_geometry creates a model and cannot run read-only")
         if model_type != "part":
             raise ValueError(f"import_geometry imports into a part model, not into a {model_type}")
+    drawing_import = next((op for op in operations if op["op"] == "drawing_import"), None)
+    if drawing_import is not None:
+        if model_id is not None or readonly or model_type != "drawing" or len(operations) != 1:
+            raise ValueError("drawing_import must be the only operation of a new writable drawing")
+        from creo_mechdog.open_file import _identity, select_file
+
+        path, _, _ = select_file(drawing_import["source_path"], kinds={"drw": "drawing"})
+        identity = _identity(path)
+        if not identity["stable_during_hash"]:
+            raise ValueError("The source drawing changed while it was read")
+        drawing_import.update(source_path=identity["path"], source_sha256=identity["sha256"])
+    for op in operations:
+        if op["op"] == "drawing_roughness":
+            relative_symbol = {
+                "unspecified": "generic/standard.sym",
+                "material_removal_required": "machined/standard1.sym",
+                "material_removal_prohibited": "unmachined/standard2.sym",
+            }[op["process"]]
+            symbol = (
+                Path(bridge.config()["creo_root"])
+                / "Common Files/symbols/surffins"
+                / relative_symbol
+            )
+            if not symbol.is_file():
+                raise ValueError(f"The Creo surface-finish symbol is unavailable: {symbol}")
+            op["symbol_file"] = str(symbol)
     panel_requests = [op for op in operations if is_panel_route(op)]
     panel_admission = None
     panel_identity = None

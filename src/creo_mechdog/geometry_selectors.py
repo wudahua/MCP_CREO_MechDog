@@ -107,6 +107,7 @@ _EDGE_FILTER_KEYS = frozenset(
         "near_point_mm",
         "tolerance_mm",
         "merge_same_circle",
+        "exclude_tangent_edges",
     }
 )
 _EDGE_FILTER_FIELD_HINTS: dict[str, str] = {
@@ -440,9 +441,15 @@ def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any
 
     if "expected_count" in value:
         ec = value["expected_count"]
-        if isinstance(ec, bool) or type(ec) is not int or not 1 <= ec <= 200:
-            raise ValueError(f"{path}.expected_count must be an integer between 1 and 200")
-        normalized["expected_count"] = ec
+        if ec == "all":
+            # FEAT-156: explicit "all" alias means select every matching edge without a count cap.
+            pass
+        elif isinstance(ec, bool) or type(ec) is not int or not 1 <= ec <= 200:
+            raise ValueError(
+                f"{path}.expected_count must be an integer between 1 and 200, or 'all'"
+            )
+        else:
+            normalized["expected_count"] = ec
 
     # BUG-263: how expected_count is compared against the matched edge set.
     mode = value.get("expected_count_mode", "exact")
@@ -478,6 +485,12 @@ def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any
         if not isinstance(msc, bool):
             raise ValueError(f"{path}.merge_same_circle must be a boolean")
         normalized["merge_same_circle"] = msc
+
+    if "exclude_tangent_edges" in value and value["exclude_tangent_edges"] is not None:
+        ete = value["exclude_tangent_edges"]
+        if not isinstance(ete, bool):
+            raise ValueError(f"{path}.exclude_tangent_edges must be a boolean")
+        normalized["exclude_tangent_edges"] = ete
 
     if not has_criterion:
         raise ValueError(

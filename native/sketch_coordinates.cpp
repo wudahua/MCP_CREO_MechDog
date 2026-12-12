@@ -20,14 +20,15 @@ J profile_dimensioning_choice(const J &op) {
         return choice("autodim", "supplied_dimensions_or_constraints");
     for (const auto &e : op.at("entities")) {
         const auto &type = e.at("type").get_ref<const std::string &>();
-        // BUG-194 / BUG-207 / BUG-244: b_spline and ellipse still prefer autodim
-        // in auto mode. Arc profiles (including expanded slot / rounded_rectangle)
-        // now solve rigidly via ProSectionSolveRigid in coordinates mode, avoiding
-        // autodim's 2-decimal rounding (e.g. R=5.025 -> 5.030).
+        // BUG-194 / BUG-207 / BUG-244 / BUG-278: b_spline and arc profiles
+        // solve rigidly via ProSectionSolveRigid in coordinates mode, avoiding
+        // autodim's 2-decimal rounding and ~0.683 mm B-spline shift.
+        // Interpolating splines (PRO_2D_SPLINE) use autodim (with rigid-solve
+        // preference in generic_sketch.cpp when unconstrained).
         if (type == "spline")
             return choice("autodim", "unsupported_coordinate_entity");
         if (type != "line" && type != "centerline" && type != "rectangle" && type != "polyline" &&
-            type != "circle" && type != "arc")
+            type != "circle" && type != "arc" && type != "b_spline")
             return choice("autodim", "autodim_preferred_for_curved_entity");
     }
     return choice("coordinates", "unconstrained_coordinate_profile");

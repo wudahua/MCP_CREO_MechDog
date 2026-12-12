@@ -1233,16 +1233,17 @@ J generic_round(const J &op, bool chamfer) {
                      {"created_surface_count", total_created_surfaces},
                      {"created_surface_area_mm2", total_created_area_mm2}};
         if (skip_failed && !failed_per_ref.empty()) {
-            details["on_reference_failure"] = "skip_failed";
+            J deg = {
+                {"reference_mode", "sequential"},
+                {"on_reference_failure", "skip_failed"},
+                {"applied_feature_count", (int)seq_ids.size()},
+                {"created_reference_count", (int)seq_ids.size()},
+                {"skipped_reference_count", (int)failed_per_ref.size()},
+                {"degradation_reason", "some_references_failed_in_sequential_skip_failed_mode"},
+                {"failed_references", failed_per_ref}};
+            details.update(deg);
             details["degraded"] = true;
-            details["skipped_reference_count"] = (int)failed_per_ref.size();
-            details["failed_references"] = failed_per_ref;
-            stage_operation_result({{"round_degradation",
-                                     {{"reference_mode", "sequential"},
-                                      {"on_reference_failure", "skip_failed"},
-                                      {"created_reference_count", (int)seq_ids.size()},
-                                      {"skipped_reference_count", (int)failed_per_ref.size()},
-                                      {"failed_references", failed_per_ref}}}});
+            stage_operation_result({{"round_degradation", std::move(deg)}});
         }
         if (curvature_continuous)
             details["curvature_continuous"] = true;
@@ -1331,25 +1332,26 @@ J generic_round(const J &op, bool chamfer) {
         }
         if (!salvage_ids.empty()) {
             remember(op, salvage_first, {{"sequential_feature_ids", salvage_ids}});
-            J details = {{"size", op.contains("size") ? op.at("size") : J(nullptr)},
-                         {"reference_mode", "single_feature"},
-                         {"on_reference_failure", "skip_failed"},
-                         {"degraded", true},
-                         {"degraded_to_per_edge", true},
-                         {"sequential_feature_ids", salvage_ids},
-                         {"skipped_reference_count", (int)salvage_failed.size()},
-                         {"failed_references", salvage_failed},
-                         {"created_surface_count", salvage_surfaces},
-                         {"created_surface_area_mm2", salvage_area}};
+            const std::string deg_reason =
+                create_err.empty() ? "single_feature_regeneration_failed_salvaged_per_edge"
+                                   : ("single_feature_failed: " + create_err);
+            J deg = {{"reference_mode", "single_feature"},
+                     {"on_reference_failure", "skip_failed"},
+                     {"degraded_to_per_edge", true},
+                     {"applied_feature_count", (int)salvage_ids.size()},
+                     {"created_reference_count", (int)salvage_ids.size()},
+                     {"skipped_reference_count", (int)salvage_failed.size()},
+                     {"degradation_reason", deg_reason},
+                     {"failed_references", salvage_failed}};
+            J details = deg;
+            details["size"] = op.contains("size") ? op.at("size") : J(nullptr);
+            details["degraded"] = true;
+            details["sequential_feature_ids"] = salvage_ids;
+            details["created_surface_count"] = salvage_surfaces;
+            details["created_surface_area_mm2"] = salvage_area;
             if (curvature_continuous)
                 details["curvature_continuous"] = true;
-            stage_operation_result({{"round_degradation",
-                                     {{"reference_mode", "single_feature"},
-                                      {"on_reference_failure", "skip_failed"},
-                                      {"degraded_to_per_edge", true},
-                                      {"created_reference_count", (int)salvage_ids.size()},
-                                      {"skipped_reference_count", (int)salvage_failed.size()},
-                                      {"failed_references", salvage_failed}}}});
+            stage_operation_result({{"round_degradation", std::move(deg)}});
             return details;
         }
         // Nothing survived: fall through to the full failure classification below with

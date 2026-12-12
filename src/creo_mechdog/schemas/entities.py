@@ -586,12 +586,15 @@ class BSpline(StrictModel):
     name: Label
     degree: Annotated[int, Field(ge=1, le=10)] = 3
     control_points: Annotated[list[Point2], Field(min_length=2, max_length=200)] | None = None
-    # FEAT-138: optional 2D interpolant points (chord-length global B-spline
+    # FEAT-138 / FEAT-156: optional 2D interpolant points (global B-spline
     # interpolation, Piegl & Tiller Algorithm A9.1). Normalized to exact
     # control_points + clamped knots and excluded from native serialization.
     through_points: Annotated[
         list[Point2] | None, Field(default=None, min_length=2, max_length=200, exclude=True)
     ] = None
+    parametrization: Annotated[
+        Literal["centripetal", "chord"], Field(default="centripetal", exclude=True)
+    ] = "centripetal"
     knots: list[float] | None = None
     weights: list[float] | None = None
     approximation_segments: Annotated[int, Field(strict=True, ge=2, le=199)] | None = None
@@ -628,7 +631,9 @@ class BSpline(StrictModel):
                 )
             from creo_mechdog.sketch_primitives import interpolate_bspline_through_points
 
-            self.control_points, self.knots = interpolate_bspline_through_points(pts, self.degree)
+            self.control_points, self.knots = interpolate_bspline_through_points(
+                pts, self.degree, parametrization=self.parametrization
+            )
         elif self.control_points is None:
             raise ValueError("b_spline requires either control_points or through_points")
         count = len(self.control_points)

@@ -257,6 +257,19 @@ class ExtrudeOp(StrictModel):
             "(PRO_EXT_MATERIAL_SIDE_ONE / PRO_EXT_MATERIAL_SIDE_TWO)."
         ),
     )
+    #: FEAT-156: native solid-cut side (PRO_E_STD_MATRLSIDE).
+    cut_side: Literal["inside", "outside"] = Field(
+        default="inside",
+        description=(
+            "Solid cut only (mode='cut', no thin): 'inside' (default, PRO_EXT_MATERIAL_SIDE_TWO) "
+            "removes material inside the closed contour; 'outside' (PRO_EXT_MATERIAL_SIDE_ONE, "
+            "Creo flip-side-to-cut) removes material outside the closed contour and keeps the "
+            "interior. The applied PRO_E_STD_MATRLSIDE value is read back from the created "
+            "feature tree."
+        ),
+    )
+    #: FEAT-156: semantic alias for cut_side ('inside' -> cut_side='outside', 'outside' -> cut_side='inside').
+    keep: Annotated[Literal["outside", "inside"] | None, Field(default=None, exclude=True)] = None
     scope: ExtrudeScope | None = None
     #: FEAT-107 / BUG-226: native extrude draft/taper angle in degrees (PRO_E_EXT_COMP_DRFT_ANG).
     draft_angle: Annotated[float, Field(gt=-85, lt=85)] | None = Field(
@@ -288,6 +301,23 @@ class ExtrudeOp(StrictModel):
 
     @model_validator(mode="after")
     def through_cut(self):
+        if self.keep is not None:
+            implied_cut_side = "outside" if self.keep == "inside" else "inside"
+            if "cut_side" in self.model_fields_set and self.cut_side != implied_cut_side:
+                raise ValueError(
+                    f"keep={self.keep!r} implies cut_side={implied_cut_side!r}, which conflicts "
+                    f"with explicit cut_side={self.cut_side!r}"
+                )
+            self.cut_side = implied_cut_side
+        if self.cut_side == "outside":
+            if self.mode != "cut":
+                raise ValueError(
+                    "cut_side='outside' (or keep='inside') is supported for solid cuts only (mode='cut')"
+                )
+            if self.thin is not None:
+                raise ValueError(
+                    "cut_side='outside' cannot be combined with thin extrude; use thin_side for thin walls"
+                )
         if self.both_sides:
             if self.into_material:
                 raise ValueError(

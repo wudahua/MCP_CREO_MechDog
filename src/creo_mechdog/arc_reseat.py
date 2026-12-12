@@ -151,13 +151,18 @@ def _seat(record: dict[str, Any]) -> dict[str, Any]:
         before_end = _angle_deg(end, center)
     entry["sweep_before_deg"] = sweep_degrees(before_start, before_end, direction)
 
-    if entry["radius_mismatch_mm"] <= KERNEL_COINCIDENT_TOLERANCE_MM:
+    declared = record["radius"] if record["radius"] is not None else start_radius
+    declared_err = (
+        max(abs(start_radius - declared), abs(end_radius - declared))
+        if record["radius"] is not None
+        else 0.0
+    )
+    if max(entry["radius_mismatch_mm"], declared_err) <= KERNEL_COINCIDENT_TOLERANCE_MM:
         entry["reason"] = REASON_WITHIN_TOLERANCE
         return entry
     if chord <= 1e-8:
         entry["reason"] = REASON_DEGENERATE
         return entry
-    declared = record["radius"] if record["radius"] is not None else start_radius
     mean_radius = (start_radius + end_radius) / 2.0
     half = chord / 2.0
     if mean_radius < half:

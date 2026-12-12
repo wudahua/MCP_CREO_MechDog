@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "version": "0.69.0",
+  "previous_version": "0.68.0",
+  "previous_release_tag": "v0.68.0",
+  "previous_release_commit": "c3179b6b6dc899908dce2e951c96b13aab1d9272",
+  "remote_verification": "pending",
+  "delivery_ids": [
+    "FEAT-155",
+    "BUG-277",
+    "BUG-278",
+    "FEAT-156",
+    "FEAT-157"
+  ],
+  "frozen_on": "2026-12-12"
+}

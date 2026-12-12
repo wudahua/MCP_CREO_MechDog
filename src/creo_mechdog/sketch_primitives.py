@@ -98,14 +98,24 @@ def _solve_linear_system(matrix: list[list[float]], rhs: list[list[float]]) -> l
 
 
 def interpolate_bspline_through_points(
-    through_points: list[list[float]], degree: int = 3
+    through_points: list[list[float]],
+    degree: int = 3,
+    parametrization: str = "centripetal",
 ) -> tuple[list[list[float]], list[float]]:
-    """Global chord-length B-spline interpolation (Piegl & Tiller Algorithm A9.1).
+    """Global B-spline interpolation (Piegl & Tiller Algorithm A9.1).
+
+    Supports ``parametrization="centripetal"`` (default, alpha=0.5 — prevents
+    oscillation/overshoot on sharply varying chord lengths, FEAT-156) and
+    ``parametrization="chord"`` (alpha=1.0).
 
     Returns ``(control_points, knots)`` for a clamped B-spline of ``degree``
     that passes through every point in ``through_points`` with sub-nanometre
     residual.
     """
+    if parametrization not in ("centripetal", "chord"):
+        raise ValueError(
+            f"b_spline parametrization must be 'centripetal' or 'chord' (got {parametrization!r})"
+        )
     count = len(through_points)
     if count < 2:
         raise ValueError("b_spline through_points needs at least 2 points")
@@ -114,16 +124,20 @@ def interpolate_bspline_through_points(
             f"b_spline degree {degree} needs at least {degree + 1} through_points (got {count})"
         )
     pts = [[float(p[0]), float(p[1])] for p in through_points]
-    chords = [math.dist(pts[i], pts[i + 1]) for i in range(count - 1)]
-    total_chord = sum(chords)
-    if total_chord <= 1e-12:
+    raw_chords = [math.dist(pts[i], pts[i + 1]) for i in range(count - 1)]
+    if sum(raw_chords) <= 1e-12:
+        raise ValueError("b_spline through_points have zero total chord length")
+    alpha = 0.5 if parametrization == "centripetal" else 1.0
+    steps = [c**alpha for c in raw_chords]
+    total_step = sum(steps)
+    if total_step <= 1e-12:
         raise ValueError("b_spline through_points have zero total chord length")
 
     params = [0.0] * count
     acc = 0.0
-    for i, seg in enumerate(chords[:-1], start=1):
+    for i, seg in enumerate(steps[:-1], start=1):
         acc += seg
-        params[i] = acc / total_chord
+        params[i] = acc / total_step
     params[-1] = 1.0
 
     # Averaged interior knots (Piegl & Tiller eq. 9.8)
@@ -142,6 +156,96 @@ def interpolate_bspline_through_points(
 
     control_points = _solve_linear_system(matrix, pts)
     return control_points, knots
+
+
+def bspline_fit_and_fairness(
+    control_points: list[list[float]],
+    knots: list[float],
+    degree: int,
+    *,
+    through_points: list[list[float]] | None = None,
+    parametrization: str | None = None,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Compute interpolation fit residual and control-polygon fairness metrics (FEAT-156)."""
+    fit: dict[str, Any] | None = None
+    if through_points and len(through_points) >= 2:
+        pts = [[float(p[0]), float(p[1])] for p in through_points]
+        alpha = 0.5 if (parametrization or "centripetal") == "centripetal" else 1.0
+        steps = [math.dist(pts[i], pts[i + 1]) ** alpha for i in range(len(pts) - 1)]
+        total_step = sum(steps) or 1.0
+        params = [0.0] * len(pts)
+        acc = 0.0
+        for i, seg in enumerate(steps[:-1], start=1):
+            acc += seg
+            params[i] = acc / total_step
+        params[-1] = 1.0
+        residuals = [
+            math.dist(evaluate_bspline(control_points, knots, degree, u), pt)
+            for u, pt in zip(params, pts)
+        ]
+        max_res = max(residuals, default=0.0)
+        rms_res = math.sqrt(sum(r * r for r in residuals) / len(residuals)) if residuals else 0.0
+        fit = {
+            "method": "global_interpolation",
+            "parametrization": parametrization or "centripetal",
+            "point_count": len(pts),
+            "max_residual_mm": max_res,
+            "rms_mm": rms_res,
+        }
+
+    # Reference points for bounding-box excursion: through_points if available,
+    # otherwise densely sampled curve points on [knots[degree], knots[n+1]].
+    if through_points and len(through_points) >= 2:
+        ref_pts = [[float(p[0]), float(p[1])] for p in through_points]
+    else:
+        u0 = float(knots[degree])
+        u1 = float(knots[len(control_points)])
+        sample_count = max(16, len(control_points) * 4)
+        ref_pts = [
+            evaluate_bspline(
+                control_points,
+                knots,
+                degree,
+                u0 + (u1 - u0) * (k / sample_count),
+            )
+            for k in range(sample_count + 1)
+        ]
+    xs = [p[0] for p in ref_pts]
+    ys = [p[1] for p in ref_pts]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    span = math.hypot(max_x - min_x, max_y - min_y)
+
+    max_overshoot = 0.0
+    for cp in control_points:
+        dx = max(0.0, min_x - cp[0], cp[0] - max_x)
+        dy = max(0.0, min_y - cp[1], cp[1] - max_y)
+        max_overshoot = max(max_overshoot, math.hypot(dx, dy))
+
+    sign_changes = 0
+    prev_sign = 0
+    for i in range(len(control_points) - 2):
+        ax, ay = control_points[i]
+        bx, by = control_points[i + 1]
+        cx, cy = control_points[i + 2]
+        cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
+        if abs(cross) <= 1e-9:
+            continue
+        cur_sign = 1 if cross > 0 else -1
+        if prev_sign != 0 and cur_sign != prev_sign:
+            sign_changes += 1
+        prev_sign = cur_sign
+
+    fairness = {
+        "max_control_polygon_excursion_mm": round(max_overshoot, 6),
+        "bbox_overshoot_mm": round(max_overshoot, 6),
+        "reference_span_mm": round(span, 6),
+        "sign_changes": sign_changes,
+        "overshoot_warning": bool(
+            max_overshoot > 0.25 and (span <= 1e-9 or max_overshoot > 0.05 * span)
+        ),
+    }
+    return fit, fairness
 
 
 def evaluate_bspline(

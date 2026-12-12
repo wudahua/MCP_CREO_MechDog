@@ -78,10 +78,10 @@ async def creo_drawing_table_cell(
 async def creo_drawing_delete(
     model_id: str,
     expected_revision: int,
-    kind: Literal["view", "note", "table", "dimension"],
+    kind: Literal["view", "note", "table", "dimension", "gtol", "roughness"],
     target: str | int,
 ) -> dict[str, Any]:
-    """Delete a drawing item. dimension erases its display only; use its label. Remove dependent views/dimensions before parent views."""
+    """Delete a drawing item (view, note, table, dimension, gtol, or roughness). dimension erases its display only; use its label. Remove dependent views/dimensions before parent views."""
     return await _facade.invoke(
         general.submit,
         [dict(op="drawing_delete", kind=kind, target=target)],

@@ -2,6 +2,17 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致，核对结果写入发布记录」，但此前只在各版 `RELEASE-*.md` 里记结论，没有可复核的发布后留存。原有小节记录**发布之后**对远端实际对象的重新下载与重算结果；2026-11-08新增小节另标历史索引、外部元数据和未核验事实；发布前的本地打包、CI 与验收结论仍以各版版本说明和发布记录为准。
 
+## v0.69.0（2026-12-12，打包时点）
+
+交付 5 项能力增强与实建反馈修复（公开工具 126→130，内置种子 12 枚）：新增工程图 DRW 副本导入、原生尺寸公差、形位公差框、Ra 粗糙度四项工具（社区网友“笑哈哈”贡献并经 Creo 10 适配增强）及 `gtol`/`roughness` 删除，修复 ISO 毫米图逗号小数回读、Creo 10 空窗/未显示依赖窗擦除死锁与冷作业热连接释放；并交付特征局部包围盒、Body 稳定标签、跨闭环相交/椭圆面积、样条向心插值与防漂移、`cut_side="outside"` 及 `edge_filter` 全边/排除相切边。[版本说明](../release-notes/RELEASE_NOTES_0.69.0.md) · [发布记录](../validation/RELEASE-0.69.0.md)
+
+- `MCP_CREO_MechDog-0.69.0-source.zip`
+- `MCP_CREO_MechDog-0.69.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.69.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.69.0-seed-library.zip.sha256`
+
+种子包 SHA256 为 `5e2d1be18e2f5e1ea4b338f759be86074a62423ccf3c2b25f63c66055579bb70`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.69.0)
+
 ## v0.68.0（2026-12-12，打包时点）
 
 交付 2 项越野车车轮总成跨软件 TXT-only 实建反馈修复与性能优化（公开工具 125→126，内置种子 12 枚）：修复 `check_interference` 零干涉误回退 AABB 误报与 Creo 10 跨装配缓存串读、`creo_get_job(detail="poll"/"compact")` 完整透出干涉裁决字段、新增独立只读工具 `creo_check_interference`，以及 `set_material` 纯材料变更轻量化快路径（183 特征 56.2 s→1.47 s，提速 38.3×）与改用 `ProMaterialPropertySet` 修复更新已有材料报 `-2`。[版本说明](../release-notes/RELEASE_NOTES_0.68.0.md) · [发布记录](../validation/RELEASE-0.68.0.md)

@@ -370,7 +370,7 @@ class UpdateCacheTests(unittest.IsolatedAsyncioTestCase):
             # 115 = 112 plus creo_inspect_surface_quality (FEAT-099) and the
             # two creo_curve_* spatial curve tools (FEAT-100).
             # 120 adds creo_set_model_archived (FEAT-122).
-            self.assertEqual(len(tools), 126)
+            self.assertEqual(len(tools), 130)
             self.assertTrue(tool.annotations.read_only_hint)
             self.assertTrue(tool.annotations.open_world_hint)
             self.assertFalse(tool.annotations.destructive_hint)

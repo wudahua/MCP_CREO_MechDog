@@ -2,6 +2,7 @@
 #include "pch.h"
 #include "worker_core.h"
 #include "worker_result_delivery.h"
+#include "generic_internal.h"
 #include "preview.h"
 #include "operation_guard.h"
 #include <ProDrawing.h>
@@ -38,7 +39,7 @@ static double drawing_sheet_transform(int sheet, ProMatrix tr) {
     CK(ProDrawingSheetUnitsGet(drawing(), sheet, &unit));
     if (!wcscmp(unit.name, L"mm"))
         return 1;
-    if (!wcscmp(unit.name, L"inch"))
+    if (!wcscmp(unit.name, L"inch") || !wcscmp(unit.name, L"in"))
         return 25.4;
     throw std::runtime_error("Unsupported drawing sheet units: " + utf8(unit.name));
 }
@@ -64,6 +65,78 @@ static J point_on_sheet(int sheet, const double *p) {
     CK(ProPntTrfEval(const_cast<double *>(p), tr, converted));
     return J::array({converted[0] * mm, converted[1] * mm});
 }
+static ProError choose_other_drawing_window(int window, ProAppData data) {
+    auto &windows = *static_cast<std::pair<int, int> *>(data);
+    if (windows.first != window && windows.second < 0) {
+        ProMdl owner = nullptr;
+        if (ProWindowMdlGet(window, &owner) == PRO_TK_NO_ERROR && owner != nullptr &&
+            owner != board)
+            windows.second = window;
+    }
+    return PRO_TK_NO_ERROR;
+}
+
+static void detach_managed_drawing_window() {
+    int target;
+    if (ProMdlWindowGet(board, &target) != PRO_TK_NO_ERROR)
+        return;
+    ProMdl owner = nullptr;
+    CK(ProWindowMdlGet(target, &owner));
+    if (owner != board)
+        throw std::runtime_error("Drawing window no longer belongs to the managed drawing");
+    std::pair<int, int> windows{target, -1};
+    CK(ProWindowsVisit(choose_other_drawing_window, &windows));
+    if (windows.second < 0) {
+        // Drawings sometimes occupy the only window. Create or find a window
+        // for an already-resident dependency so only the drawing is detached.
+        ProSolid *solids = nullptr;
+        const ProError collected = ProDrawingSolidsCollect(drawing(), &solids);
+        if (collected != PRO_TK_E_NOT_FOUND)
+            check(collected, "FindDrawingDependencyWindow");
+        if (solids) {
+            ProMdl model = (ProMdl)solids[0];
+            ProArrayFree((ProArray *)&solids);
+            ProMdlName name;
+            ProMdlType type;
+            CK(ProMdlMdlnameGet(model, name));
+            CK(ProMdlTypeGet(model, &type));
+            CK(ProObjectwindowMdlnameCreate(
+                name, type == PRO_MDL_ASSEMBLY ? PRO_ASSEMBLY : PRO_PART, &windows.second));
+            CK(ProMdlDisplay(model));
+        }
+    }
+    if (windows.second >= 0 && windows.second != target) {
+        CK(ProWindowCurrentSet(windows.second));
+        CK(ProWindowDelete(target));
+    }
+}
+
+static void reload_drawing_checkpoint(const std::wstring &file, ProProcessHandle &process,
+                                      bool &connected) {
+    if (board) {
+        const std::string session = recovery_session_fingerprint();
+        if (session.empty())
+            throw std::runtime_error("Cannot verify the Creo session for drawing reload");
+        detach_managed_drawing_window();
+        CK(ProMdlErase(board));
+        board = nullptr;
+        const ProError disconnected = ProEngineerDisconnect(&process, 15);
+        connected = false;
+        check(disconnected, "ReleaseCreoForDrawingErase");
+        process = {};
+        CK(connect_creo(&process));
+        connected = true;
+        if (recovery_session_fingerprint() != session) {
+            ProEngineerDisconnect(&process, 15);
+            connected = false;
+            throw std::runtime_error("Creo changed sessions during drawing reload");
+        }
+    }
+    reload_managed_checkpoint(file, PRO_MDL_DRAWING, false);
+    drawing_display();
+    drawing_regenerate();
+}
+
 static int drawing_id(const J &target, const char *type) {
     if (target.is_number_integer())
         return target.get<int>();
@@ -99,6 +172,8 @@ static void remember_drawing(const J &op, const char *type, int id, J more = J::
     more.update({{"kind", type}, {"id", id}, {"op", op["op"]}});
     aliases[op["label"].get<std::string>()] = more;
 }
+#include "drawing_annotations.h"
+
 static J note_lines(ProDtlnotedata data) {
     J result = J::array();
     ProDtlnoteline *lines = nullptr;
@@ -279,6 +354,7 @@ static J drawing_inspection() {
             state["shown_dimensions"].push_back(
                 {{"id", dim.id}, {"view_id", id}, {"value", value}});
         }
+    inspect_drawing_annotations(state);
     return state;
 }
 static bool drawing_equal(const J &a, const J &b) {
@@ -416,7 +492,19 @@ static void execute_drawing_operation_body(const J &op) {
     log("PHASE=%s\n", kind.c_str());
     if (kind == "drawing_model")
         drawing_model_add(op);
-    else if (kind == "drawing_sheet") {
+    else if (kind == "drawing_import" || kind == "drawing_dimension_tolerance" ||
+             kind == "drawing_gtol" || kind == "drawing_roughness") {
+        if (kind == "drawing_import")
+            staged_operation_result = {{"source_path", op.at("source_path")},
+                                       {"source_sha256", op.at("source_sha256")}};
+        else if (kind == "drawing_dimension_tolerance")
+            staged_operation_result = set_drawing_dimension_tolerance(op);
+        else if (kind == "drawing_gtol")
+            staged_operation_result = add_drawing_gtol(op);
+        else
+            staged_operation_result = add_drawing_roughness(op);
+        has_staged_operation_result = true;
+    } else if (kind == "drawing_sheet") {
         int sheet = op["sheet"];
         if (op["action"] == "add")
             CK(ProDrawingSheetCreate(drawing(), &sheet));
@@ -608,6 +696,14 @@ static void execute_drawing_operation_body(const J &op) {
             ProError e = ProDrawingAnnotationErase(drawing(), &dim);
             if (e != PRO_TK_NO_CHANGE)
                 check(e, "EraseDrawingDimension");
+        } else if (type == "gtol") {
+            ProGtol frame;
+            CK(ProModelitemInit(board, id, PRO_GTOL, &frame));
+            CK(ProGtolDelete(&frame));
+        } else if (type == "roughness") {
+            ProDtlsyminst symbol;
+            CK(ProModelitemInit(board, id, PRO_SYMBOL_INSTANCE, &symbol));
+            CK(ProDtlsyminstDelete(&symbol));
         } else {
             ProDwgtable table = drawing_table(id);
             CK(ProDwgtableDelete(&table, PRO_B_TRUE));
@@ -754,24 +850,32 @@ int run_drawing(const std::wstring &job) {
                 throw std::runtime_error("Drawing name already exists in the session");
             if (found != PRO_TK_E_NOT_FOUND)
                 check(found, "FindDrawingName");
-            ProPath file;
-            path(file, wide(request["template_file"]));
+            const J &first = request.at("operations").at(0);
+            const bool import = first.at("op") == "drawing_import";
             ProMdl templ;
-            CK(ProMdlFiletypeLoad(file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &templ));
+            if (import)
+                templ = drawing_import_source(first);
+            else {
+                ProPath file;
+                path(file, wide(request["template_file"]));
+                CK(ProMdlFiletypeLoad(file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &templ));
+            }
             ProMdlName copy_name;
             wcscpy_s(copy_name, model_name.c_str());
             CK(ProMdlnameCopy(templ, copy_name, &board));
             mutated = true;
             // Template drawings contain graphical view placeholders. Start on a clean
             // sheet so those symbols cannot leak into the user's views or PDF.
-            drawing_display();
-            int original_count, blank;
-            CK(ProDrawingSheetsCount(drawing(), &original_count));
-            CK(ProDrawingSheetCreate(drawing(), &blank));
-            CK(ProDrawingCurrentSheetSet(drawing(), blank));
-            for (int i = 0; i < original_count; i++)
-                CK(ProDrawingSheetDelete(drawing(), 1));
-            CK(ProDrawingCurrentSheetSet(drawing(), 1));
+            if (!import) {
+                drawing_display();
+                int original_count, blank;
+                CK(ProDrawingSheetsCount(drawing(), &original_count));
+                CK(ProDrawingSheetCreate(drawing(), &blank));
+                CK(ProDrawingCurrentSheetSet(drawing(), blank));
+                for (int i = 0; i < original_count; i++)
+                    CK(ProDrawingSheetDelete(drawing(), 1));
+                CK(ProDrawingCurrentSheetSet(drawing(), 1));
+            }
         } else {
             if (found == PRO_TK_E_NOT_FOUND) {
                 ProPath file;
@@ -786,11 +890,12 @@ int run_drawing(const std::wstring &job) {
                 throw std::runtime_error("Drawing origin does not match owned model directory");
         }
         drawing_display();
-        if (!request["new"].get<bool>() && !request.value("readonly", false))
-            verify_drawing(model.contains("inspection_ref")
-                               ? read_inspection_ref(model.at("inspection_ref"))
-                               : model["inspection"],
-                           drawing_inspection());
+        if (!request["new"].get<bool>() && !request.value("readonly", false)) {
+            J baseline = model.contains("inspection_ref")
+                             ? read_inspection_ref(model.at("inspection_ref"))
+                             : model.at("inspection");
+            verify_drawing(baseline, drawing_baseline_projection(drawing_inspection(), baseline));
+        }
         int drawing_operation_index = -1;
         for (auto op : request["operations"]) {
             operation_position = ++drawing_operation_index;
@@ -808,13 +913,7 @@ int run_drawing(const std::wstring &job) {
             CK(ProMdlnameBackup(board, destination));
             saved = latest_drawing_file();
             J before = state;
-            CK(ProMdlErase(board));
-            board = nullptr;
-            ProPath file;
-            path(file, saved);
-            CK(ProMdlFiletypeLoad(file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &board));
-            drawing_display();
-            drawing_regenerate();
+            reload_drawing_checkpoint(saved, process, connected);
             state = drawing_inspection();
             verify_drawing(before, state);
             report["saved_file_reloaded_and_verified"] = true;
@@ -846,22 +945,15 @@ int run_drawing(const std::wstring &job) {
     }
     if (!report["success"].get<bool>() && connected && mutated && !checkpoint.empty()) {
         try {
-            if (board)
-                CK(ProMdlErase(board));
-            board = nullptr;
-            ProPath file;
-            path(file, checkpoint);
-            CK(ProMdlFiletypeLoad(file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &board));
+            reload_drawing_checkpoint(checkpoint, process, connected);
             const J &rollback_model = request["model"];
             aliases = rollback_model.contains("aliases_ref")
                           ? read_inspection_ref(rollback_model.at("aliases_ref"))
                           : rollback_model["aliases"];
-            drawing_display();
-            drawing_regenerate();
-            verify_drawing(rollback_model.contains("inspection_ref")
-                               ? read_inspection_ref(rollback_model.at("inspection_ref"))
-                               : rollback_model["inspection"],
-                           drawing_inspection());
+            J baseline = rollback_model.contains("inspection_ref")
+                             ? read_inspection_ref(rollback_model.at("inspection_ref"))
+                             : rollback_model.at("inspection");
+            verify_drawing(baseline, drawing_baseline_projection(drawing_inspection(), baseline));
             report["rollback_succeeded"] = true;
         } catch (...) {
             report["rollback_message"] = "Drawing checkpoint could not be restored and verified";

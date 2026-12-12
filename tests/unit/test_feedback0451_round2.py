@@ -107,7 +107,7 @@ class TestFeedback0451Round2(unittest.TestCase):
 
     def test_native_and_capabilities_markers(self) -> None:
         sketch_cpp = (ROOT / "native" / "sketch_coordinates.cpp").read_text(encoding="utf-8")
-        self.assertIn('type != "circle" && type != "arc")', sketch_cpp)
+        self.assertIn('type != "circle" && type != "arc" && type != "b_spline")', sketch_cpp)
         self.assertIn("dimensioning='autodim'", sketch_cpp)
         self.assertIn("geometry_tolerance_mm=<cap>", sketch_cpp)
 

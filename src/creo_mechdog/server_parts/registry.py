@@ -10,6 +10,7 @@ from creo_mechdog.server_parts import (
     tools_assembly,
     tools_attributes,
     tools_drawing,
+    tools_drawing_annotations,
     tools_drawing_edit,
     tools_feature,
     tools_inspection,
@@ -39,5 +40,6 @@ TOOLS = (
     + tools_drawing.TOOLS
     + tools_surface.TOOLS
     + tools_drawing_edit.TOOLS
+    + tools_drawing_annotations.TOOLS
     + tools_udf.TOOLS
 )

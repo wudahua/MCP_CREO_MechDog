@@ -115,6 +115,10 @@ REGISTERED_OPERATIONS = (
     "drawing_table",
     "drawing_table_cell",
     "drawing_dimension",
+    "drawing_import",
+    "drawing_dimension_tolerance",
+    "drawing_gtol",
+    "drawing_roughness",
     "drawing_delete",
 )
 

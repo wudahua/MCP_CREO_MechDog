@@ -1658,8 +1658,12 @@ J extrude_or_revolve(const J &op, bool revolve) {
     } else if (!revolve && cut) {
         // ProExtrude.h Table 4.2 marks PRO_E_STD_MATRLSIDE mandatory for Solid Cut
         // alongside PRO_E_FEAT_FORM_IS_THIN = PRO_EXT_FEAT_FORM_NO_THIN.
+        // FEAT-156: cut_side='outside' (keep='inside') uses PRO_EXT_MATERIAL_SIDE_ONE
+        // to remove material outside the closed contour instead of inside.
+        const std::string cut_side = op.value("cut_side", std::string("inside"));
         integer(root, PRO_E_FEAT_FORM_IS_THIN, PRO_EXT_FEAT_FORM_NO_THIN);
-        integer(root, PRO_E_STD_MATRLSIDE, PRO_EXT_MATERIAL_SIDE_TWO);
+        integer(root, PRO_E_STD_MATRLSIDE,
+                cut_side == "outside" ? PRO_EXT_MATERIAL_SIDE_ONE : PRO_EXT_MATERIAL_SIDE_TWO);
     }
     // FEAT-008/T09B: keep the resolved axis identity for the result report.
     int revolve_axis_id = -1;
@@ -1907,6 +1911,30 @@ J extrude_or_revolve(const J &op, bool revolve) {
             throw std::runtime_error(cut_no_material_failure(revolve, context));
         }
         details["material_removed_mm3"] = removed;
+        if (!revolve && !is_thin) {
+            const std::string req_cut_side = op.value("cut_side", std::string("inside"));
+            details["cut_side"] = req_cut_side;
+            ProElement cut_tree = nullptr;
+            if (ProFeatureElemtreeExtract(&f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &cut_tree) ==
+                    PRO_TK_NO_ERROR &&
+                cut_tree) {
+                ProElement ms_elem = get(cut_tree, {PRO_E_STD_MATRLSIDE});
+                int ms_val = -1;
+                if (ms_elem && ProElementIntegerGet(ms_elem, nullptr, &ms_val) == PRO_TK_NO_ERROR) {
+                    details["material_side_readback"] = {
+                        {"pro_e_std_matrlside", ms_val},
+                        {"applied_cut_side",
+                         ms_val == PRO_EXT_MATERIAL_SIDE_ONE
+                             ? "outside"
+                             : (ms_val == PRO_EXT_MATERIAL_SIDE_TWO ? "inside" : "other")},
+                        {"matches_request",
+                         (req_cut_side == "outside" && ms_val == PRO_EXT_MATERIAL_SIDE_ONE) ||
+                             (req_cut_side == "inside" && ms_val == PRO_EXT_MATERIAL_SIDE_TWO)},
+                    };
+                }
+                ProFeatureElemtreeFree(&f, cut_tree);
+            }
+        }
         ProSection cut_sec = nullptr;
         if (ProFeatureSectionCopy(&sketch_f, 0, &cut_sec) == PRO_TK_NO_ERROR) {
             J sec_summary;

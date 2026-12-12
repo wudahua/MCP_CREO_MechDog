@@ -156,6 +156,12 @@ def _operations_summary(operations: Any, max_items: int = 10) -> list[dict[str, 
         sk_warns = operation.get("sketch_warnings")
         if isinstance(sk_warns, list) and sk_warns:
             item["warning_count"] = len(sk_warns)
+        bspline_fit = operation.get("bspline_fit")
+        if isinstance(bspline_fit, list) and bspline_fit:
+            item["bspline_fit"] = bspline_fit
+        bspline_fairness = operation.get("bspline_fairness")
+        if isinstance(bspline_fairness, list) and bspline_fairness:
+            item["bspline_fairness"] = bspline_fairness
         if isinstance(operation.get("entities"), list):
             item["entity_count"] = len(operation["entities"])
         summary.append(item)

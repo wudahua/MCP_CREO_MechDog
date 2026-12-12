@@ -30,7 +30,7 @@ class TestBSplineThroughPoints(unittest.TestCase):
         self.assertEqual(len(ctrl), 81)
         self.assertEqual(len(knots), 81 + 3 + 1)
 
-        chords = [math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
+        chords = [math.sqrt(math.dist(pts[i], pts[i + 1])) for i in range(len(pts) - 1)]
         total = sum(chords)
         params = [0.0]
         acc = 0.0

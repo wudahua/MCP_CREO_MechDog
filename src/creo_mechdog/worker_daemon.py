@@ -291,7 +291,13 @@ def run_generic_via_daemon(
     disabled, ineligible, unavailable, or requests cold-worker fallback.
     """
     idle = daemon_idle_seconds()
-    if idle <= 0 or not is_eligible_for_daemon(request):
+    if idle <= 0:
+        return None
+    if not is_eligible_for_daemon(request):
+        # Drawing and reconciliation jobs run in a cold worker and may cycle the
+        # Toolkit connection during checkpoint reload; release any warm daemon
+        # connection first so Creo never sees two concurrent async connections.
+        shutdown_daemon()
         return None
     real_popen = getattr(bridge, "_REAL_POPEN", None)
     if real_popen is not None and getattr(subprocess, "Popen", None) is not real_popen:

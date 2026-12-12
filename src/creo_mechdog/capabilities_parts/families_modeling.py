@@ -123,8 +123,20 @@ def modeling_families() -> dict:
         },
         "drawing": {
             "enabled": True,
-            "scope": "native DRW sheets, general/projected views, driving dimensions, notes, tables, edits, deletion and PDF",
-            "limits": "owned part/sheetmetal snapshots; no live source update, assembly drawings, sections, detail views, GD&T or automatic BOM",
+            "scope": "native DRW sheets, general/projected views, driving dimensions, notes, tables, edits, deletion, PDF and native annotations",
+            "annotations": {
+                "import": "copy a saved DRW, preserving sheets, views and existing model links",
+                "dimensions": "native tolerances on drawing-owned dimensions (optional label & enable_tol_display)",
+                "gtol": "native single-row geometric tolerance frame, optional part-view edge leader; deletable via drawing_delete(kind='gtol')",
+                "roughness": "installed Creo surface-finish symbol with editable Ra in micrometres, optional part-view edge leader; deletable via drawing_delete(kind='roughness')",
+            },
+            "limits": (
+                "drawing tolerance edits apply to drawing-owned dimensions only and do not modify "
+                "referenced part dimensions; edge leaders require a part view (no assembly-view "
+                "leaders or multi-row composite GD&T frames); geometric_tolerances/surface_roughness "
+                "inspection lists MCP-created annotations only; sections, detail views and automatic "
+                "BOM are not created by the drawing tools"
+            ),
         },
         "datums": {
             "enabled": True,

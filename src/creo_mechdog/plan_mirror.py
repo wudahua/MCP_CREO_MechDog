@@ -649,6 +649,7 @@ def adapt_feature_mirrors(
                             generated_labels.append(target_label)
                             new_adaptations.append(
                                 {
+                                    "mirror_expanded": True,
                                     "mirror_label": op.get("label"),
                                     "mirror_plane": mirror_plane,
                                     "source_feature": ref_label,
@@ -678,6 +679,7 @@ def adapt_feature_mirrors(
                             generated_labels.append(target_label)
                             new_adaptations.append(
                                 {
+                                    "mirror_expanded": True,
                                     "mirror_label": op.get("label"),
                                     "mirror_plane": mirror_plane,
                                     "source_feature": ref_label,

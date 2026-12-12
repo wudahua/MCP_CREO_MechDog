@@ -91,12 +91,27 @@ def _cross(a: Point, b: Point, c: Point) -> float:
 def _sample_catmull_rom(
     points: list[Point], closed: bool = False, steps_per_seg: int = 8
 ) -> list[Point]:
-    """Sample an interpolating spline through points using centripetal Catmull-Rom (BUG-177)."""
+    """Sample an interpolating spline using true centripetal Catmull-Rom (alpha=0.5).
+
+    BUG-278: Barry-Goldman pyramidal evaluation with centripetal knots
+    ``t_{i+1} = t_i + |P_{i+1} - P_i|^{0.5}`` is mathematically guaranteed not
+    to form cusps or self-intersecting loops within a segment even when
+    consecutive chord lengths differ by an order of magnitude.
+    """
     n = len(points)
     if n < 2:
         return list(points)
     if n == 2:
         return list(points)
+
+    def _lerp(a: Point, b: Point, ta: float, tb: float, t: float) -> Point:
+        denom = tb - ta
+        if abs(denom) <= 1e-12:
+            return a
+        w1 = (tb - t) / denom
+        w2 = (t - ta) / denom
+        return (w1 * a[0] + w2 * b[0], w1 * a[1] + w2 * b[1])
+
     sampled: list[Point] = []
     seg_count = n if closed else n - 1
     for i in range(seg_count):
@@ -112,23 +127,22 @@ def _sample_catmull_rom(
             p3 = points[i + 2] if i + 2 < n else (2.0 * p2[0] - p1[0], 2.0 * p2[1] - p1[1])
         if i == 0:
             sampled.append(p1)
+        d01 = max(math.sqrt(max(_distance(p0, p1), 1e-12)), 1e-6)
+        d12 = max(math.sqrt(max(_distance(p1, p2), 1e-12)), 1e-6)
+        d23 = max(math.sqrt(max(_distance(p2, p3), 1e-12)), 1e-6)
+        t0 = 0.0
+        t1 = t0 + d01
+        t2 = t1 + d12
+        t3 = t2 + d23
         for s in range(1, steps_per_seg + 1):
-            t = s / steps_per_seg
-            t2 = t * t
-            t3 = t2 * t
-            x = 0.5 * (
-                (2.0 * p1[0])
-                + (-p0[0] + p2[0]) * t
-                + (2.0 * p0[0] - 5.0 * p1[0] + 4.0 * p2[0] - p3[0]) * t2
-                + (-p0[0] + 3.0 * p1[0] - 3.0 * p2[0] + p3[0]) * t3
-            )
-            y = 0.5 * (
-                (2.0 * p1[1])
-                + (-p0[1] + p2[1]) * t
-                + (2.0 * p0[1] - 5.0 * p1[1] + 4.0 * p2[1] - p3[1]) * t2
-                + (-p0[1] + 3.0 * p1[1] - 3.0 * p2[1] + p3[1]) * t3
-            )
-            sampled.append((x, y))
+            t = t1 + (t2 - t1) * (s / steps_per_seg)
+            a1 = _lerp(p0, p1, t0, t1, t)
+            a2 = _lerp(p1, p2, t1, t2, t)
+            a3 = _lerp(p2, p3, t2, t3, t)
+            b1 = _lerp(a1, a2, t0, t2, t)
+            b2 = _lerp(a2, a3, t1, t3, t)
+            c = _lerp(b1, b2, t1, t2, t)
+            sampled.append(c)
     return sampled
 
 
@@ -973,6 +987,15 @@ def analyze_profile(entities: list[dict], tolerance: float = CLOSURE_TOLERANCE_M
             if unsupported
             else sum(
                 abs(contour.area) * (1 if contour.depth % 2 == 0 else -1) for contour in closed
+            )
+        ),
+        "material_area_basis": (
+            None
+            if unsupported or not closed
+            else (
+                "ring_between_loops"
+                if any(contour.depth > 0 for contour in closed)
+                else "closed_region"
             )
         ),
         "categories": {

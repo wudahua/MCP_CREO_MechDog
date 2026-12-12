@@ -82,10 +82,14 @@ from creo_mechdog.schemas.datum_shell import (  # noqa: F401
 from creo_mechdog.schemas.drawing import (  # noqa: F401
     DrawingDeleteOp,
     DrawingDimensionOp,
+    DrawingDimensionToleranceOp,
+    DrawingGtolOp,
+    DrawingImportOp,
     DrawingModelOp,
     DrawingNoteOp,
     DrawingNoteUpdateOp,
     DrawingProjectionOp,
+    DrawingRoughnessOp,
     DrawingSheetOp,
     DrawingTableCellOp,
     DrawingTableOp,
@@ -352,6 +356,10 @@ Operation = Annotated[
         DrawingTableOp,
         DrawingTableCellOp,
         DrawingDimensionOp,
+        DrawingDimensionToleranceOp,
+        DrawingGtolOp,
+        DrawingImportOp,
+        DrawingRoughnessOp,
         DrawingDeleteOp,
         CsysOp,
         PointsOp,
@@ -433,7 +441,7 @@ def validate_operations(operations: list[dict]) -> list[dict]:
         raise operation_validation_error(
             exc, single_operation=len(operations) == 1, operations=operations
         ) from None
-    labels = [x.label for x in result if hasattr(x, "label")]
+    labels = [x.label for x in result if getattr(x, "label", None) is not None]
     if len(labels) != len(set(labels)):
         raise ValueError("Feature labels must be unique within a plan")
     # BUG-242/#4: an explicit endpoint-fixed arc re-seat is applied to the
@@ -536,14 +544,17 @@ def validate_operations(operations: list[dict]) -> list[dict]:
             sweep_deg = float(entry.get("sweep_deg") or 0.0)
             if sweep_deg > 180.0 + 1e-6:
                 arc_dir = int(entry.get("dir", 1))
+                severity = "high" if sweep_deg > 300.0 else "medium"
                 sketch_warnings.append(
                     {
                         "code": "ARC_MAJOR_SWEEP",
+                        "severity": severity,
                         "op_index": index,
                         "label": operation.get("label"),
                         "entity": entry["entity"],
                         "sweep_deg": entry["sweep_deg"],
                         "dir": arc_dir,
+                        "suggested_fix": {"name": entry["entity"], "dir": -arc_dir},
                         "message": (
                             f"Arc '{entry['entity']}' sweeps {sweep_deg:.2f} deg (> 180 deg, "
                             f"dir={arc_dir}). Major arcs are valid, but if a minor arc was "
@@ -551,6 +562,58 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         ),
                     }
                 )
+        # FEAT-156: publish b_spline fit residual (for through_points) and
+        # control-polygon fairness metrics, warning when control points
+        # overshoot the reference bounding box (e.g. chord-length oscillation).
+        from creo_mechdog.sketch_primitives import bspline_fit_and_fairness
+
+        bspline_fits: list[dict[str, Any]] = []
+        bspline_fairness_list: list[dict[str, Any]] = []
+        for ent_model in entities:
+            if getattr(ent_model, "type", None) != "b_spline":
+                continue
+            ctrl = getattr(ent_model, "control_points", None)
+            knots = getattr(ent_model, "knots", None)
+            deg = getattr(ent_model, "degree", 3)
+            if not ctrl or not knots:
+                continue
+            tp = getattr(ent_model, "through_points", None)
+            param_mode = getattr(ent_model, "parametrization", "centripetal")
+            fit_info, fairness_info = bspline_fit_and_fairness(
+                ctrl,
+                knots,
+                deg,
+                through_points=tp,
+                parametrization=param_mode if tp is not None else None,
+            )
+            if fit_info is not None:
+                bspline_fits.append({"entity": ent_model.name, **fit_info})
+            bspline_fairness_list.append({"entity": ent_model.name, **fairness_info})
+            if fairness_info.get("overshoot_warning"):
+                hint = (
+                    " Try parametrization='centripetal' to prevent chord-length oscillation."
+                    if tp is not None and param_mode == "chord"
+                    else " Check control points for unintended loops or oscillation."
+                )
+                sketch_warnings.append(
+                    {
+                        "code": "BSPLINE_FAIRNESS_WARNING",
+                        "op_index": index,
+                        "label": operation.get("label"),
+                        "entity": ent_model.name,
+                        "bbox_overshoot_mm": fairness_info["bbox_overshoot_mm"],
+                        "sign_changes": fairness_info["sign_changes"],
+                        "message": (
+                            f"B-spline '{ent_model.name}' control polygon overshoots its "
+                            f"reference bounding box by {fairness_info['bbox_overshoot_mm']:.3f} mm "
+                            f"(sign_changes={fairness_info['sign_changes']}).{hint}"
+                        ),
+                    }
+                )
+        if bspline_fits:
+            operation["bspline_fit"] = bspline_fits
+        if bspline_fairness_list:
+            operation["bspline_fairness"] = bspline_fairness_list
         try:
             analysis = analyze_profile(operation.get("entities") or [])
             si_bucket = (analysis.get("categories") or {}).get("self_intersecting") or {}
@@ -1058,7 +1121,11 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         source.get("dimensioning", "auto"),
                         operation["op"],
                         source.get("closure_tolerance_mm") or CLOSURE_TOLERANCE_MM,
-                        arc_audit=source.get("arc_input_audit"),
+                        arc_audit=(
+                            None
+                            if (source.get("arc_reseat_receipt") or {}).get("applied")
+                            else source.get("arc_input_audit")
+                        ),
                     )
                 except ValueError as error:
                     lbl = operation.get("label")

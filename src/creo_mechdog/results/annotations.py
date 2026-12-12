@@ -587,6 +587,7 @@ def _profile_summary(entities: list[dict[str, Any]], tolerance: float | None) ->
         "closed_contour_count": report["closed_contour_count"],
         "open_contour_count": report["open_contour_count"],
         "material_area_mm2": report["material_area_mm2"],
+        "material_area_basis": report.get("material_area_basis"),
         "area_status": report.get(
             "area_status", "complete" if report.get("analysis") == "complete" else "partial"
         ),
@@ -647,6 +648,11 @@ def annotate_profiles(result: dict[str, Any], inputs: list[dict[str, Any]]) -> d
         if not isinstance(operation, dict) or operation.get("op") != "sketch":
             continue
         source = _source_for(operation, inputs, position)
+        if isinstance(source, dict):
+            if isinstance(source.get("bspline_fit"), list) and source["bspline_fit"]:
+                operation["bspline_fit"] = source["bspline_fit"]
+            if isinstance(source.get("bspline_fairness"), list) and source["bspline_fairness"]:
+                operation["bspline_fairness"] = source["bspline_fairness"]
         entities = source.get("entities") if isinstance(source, dict) else None
         if not isinstance(entities, list) or not entities:
             continue
@@ -1520,6 +1526,11 @@ def annotate_arc_geometry(result: dict[str, Any], inputs: list[dict[str, Any]]) 
         ):
             continue
         source = _source_for(operation, inputs, position)
+        if isinstance(source, dict):
+            if isinstance(source.get("bspline_fit"), list) and source["bspline_fit"]:
+                operation["bspline_fit"] = source["bspline_fit"]
+            if isinstance(source.get("bspline_fairness"), list) and source["bspline_fairness"]:
+                operation["bspline_fairness"] = source["bspline_fairness"]
         entities = source.get("entities") if isinstance(source, dict) else None
         if not isinstance(entities, list) or not entities:
             continue

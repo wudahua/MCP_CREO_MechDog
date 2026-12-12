@@ -24,6 +24,8 @@ def surface_families() -> dict:
         },
         "mirror": {
             "enabled": True,
+            "feature_level_mirror": False,
+            "feature_level_mirror_alternative": "equivalent_construction_expansion_or_whole_part_mirror",
             "native_test": "whole solid about a principal datum plane",
             "scope": "whole-part, geometry or datum references; the receipt names the native "
             "implementation path and the reference kinds",
