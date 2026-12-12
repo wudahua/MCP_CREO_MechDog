@@ -4,7 +4,7 @@
   "previous_version": "0.68.0",
   "previous_release_tag": "v0.68.0",
   "previous_release_commit": "c3179b6b6dc899908dce2e951c96b13aab1d9272",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "FEAT-155",
     "BUG-277",

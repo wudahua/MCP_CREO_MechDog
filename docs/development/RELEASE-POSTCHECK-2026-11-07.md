@@ -13,6 +13,24 @@
 
 种子包 SHA256 为 `5e2d1be18e2f5e1ea4b338f759be86074a62423ccf3c2b25f63c66055579bb70`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.69.0)
 
+### v0.69.0 发布后核对
+
+2026-12-12（UTC `2026-12-12T10:44:17Z` / 北京时间 `2026-12-12T18:44:17+08:00`）核对 GitHub Release（Release `479385473`，发布于 `2026-12-12T10:43:51Z`，非草稿、非 Pre-release，远端附注标签 `dc4328de5d10288fef6fa94d6afeb0456742e1c5` 解引用为目标提交 `0136edc233449e2c20f53c24db2c96d2ff83fae9`）：四附件均已逐个下载复核，`tools/check_release_assets.py --tag v0.69.0` 退出码 0，输出 `v0.69.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.69.0-source.zip` | 7,085,262 | `87ee98e097d877bfa7a8f475a2af99ab65e84a556b0a6117199073c8cdcaaccc` |
+| `MCP_CREO_MechDog-0.69.0-source.zip.sha256` | 101 | `a1d9a7ba289f6a94725e05f575d86fa9dd53e010676e5763bcd1b04ac9279c8f` |
+| `MCP_CREO_MechDog-0.69.0-seed-library.zip` | 672,494 | `5e2d1be18e2f5e1ea4b338f759be86074a62423ccf3c2b25f63c66055579bb70` |
+| `MCP_CREO_MechDog-0.69.0-seed-library.zip.sha256` | 107 | `d0579a24dd824b5e1a97fb98590c7304da4f4b977fb3717b7ca7464d9683e7d1` |
+
+- `MCP_CREO_MechDog-0.69.0-source.zip`
+- `MCP_CREO_MechDog-0.69.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.69.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.69.0-seed-library.zip.sha256`
+
+工作树 `0136edc2` 上 `tools/test_unit.py`（run_id `10b64981583f48d7b362734a6d05785a`）共登记 5390 项，其中 14 项跳过，失败与错误均为 0。
+
 ## v0.68.0（2026-12-12，打包时点）
 
 交付 2 项越野车车轮总成跨软件 TXT-only 实建反馈修复与性能优化（公开工具 125→126，内置种子 12 枚）：修复 `check_interference` 零干涉误回退 AABB 误报与 Creo 10 跨装配缓存串读、`creo_get_job(detail="poll"/"compact")` 完整透出干涉裁决字段、新增独立只读工具 `creo_check_interference`，以及 `set_material` 纯材料变更轻量化快路径（183 特征 56.2 s→1.47 s，提速 38.3×）与改用 `ProMaterialPropertySet` 修复更新已有材料报 `-2`。[版本说明](../release-notes/RELEASE_NOTES_0.68.0.md) · [发布记录](../validation/RELEASE-0.68.0.md)
