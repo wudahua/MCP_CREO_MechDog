@@ -13,6 +13,24 @@
 
 种子包 SHA256 为 `f1e9dfa37eac7513eafbcbd10aa41611601b86adc34923f46b4cec53b62a35d3`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.68.0)
 
+### v0.68.0 发布后核对
+
+2026-12-12（UTC `2026-12-12T02:44:25Z` / 北京时间 `2026-12-12T10:44:25+08:00`）核对 GitHub Release（Release `479099110`，发布于 `2026-12-12T02:43:35Z`，非草稿、非 Pre-release，远端附注标签 `ee82d9178ecb4cacde0678b292c3d898d92d3726` 解引用为目标提交 `c3179b6b6dc899908dce2e951c96b13aab1d9272`）：四附件均已逐个下载复核，`tools/check_release_assets.py --tag v0.68.0` 退出码 0，输出 `v0.68.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.68.0-source.zip` | 7,022,515 | `9198ca10f1489bca93880997be8e5562f3cbc9386cf18c428479aea1a46fe8f5` |
+| `MCP_CREO_MechDog-0.68.0-source.zip.sha256` | 101 | `3089c880695c146ec7e2c4b848bd64b54e66c67e9f030d92e201f114e95f328f` |
+| `MCP_CREO_MechDog-0.68.0-seed-library.zip` | 672,494 | `f1e9dfa37eac7513eafbcbd10aa41611601b86adc34923f46b4cec53b62a35d3` |
+| `MCP_CREO_MechDog-0.68.0-seed-library.zip.sha256` | 107 | `f0ced3660f4d0167feb5125df7ea0fd805c806281834ef8b7514f5f08c4ba0df` |
+
+- `MCP_CREO_MechDog-0.68.0-source.zip`
+- `MCP_CREO_MechDog-0.68.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.68.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.68.0-seed-library.zip.sha256`
+
+工作树 `c3179b6b` 上 `tools/test_unit.py`（run_id `417a85abfbf24e2db072d3de7e5590c1`）共登记 5364 项，其中 14 项跳过，失败与错误均为 0。
+
 ## v0.67.0（2026-12-11，打包时点）
 
 交付 6 项建模提速与实测反馈修复（公开工具 125，内置种子 12 枚）：常驻热连接 `creo_worker.exe daemon`（90 s 空闲休眠、跨单状态清零与无感冷启动降级）、MCP 提交 12 s 有界内联短等待与只读免截图、`creo_server_info` 版本漂移直显、`tools/mcp_gate.py` 真机几何回归与分阶段测速门禁、孔特征同计划 `feature_face`/`point_on_face` 定位、端点选择器 `nearest_candidates`、圆角/倒角 `expected_material_delta_mm3` 量级断言及回调三行排查清单。[版本说明](../release-notes/RELEASE_NOTES_0.67.0.md) · [发布记录](../validation/RELEASE-0.67.0.md)

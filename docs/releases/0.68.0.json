@@ -4,7 +4,7 @@
   "previous_version": "0.67.0",
   "previous_release_tag": "v0.67.0",
   "previous_release_commit": "1a3235df006d4bb40e03a1946dbf4107c01ff81e",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-276",
     "FEAT-154"
