@@ -1,6 +1,6 @@
 ---
 name: creo-mechdog-dev
-description: 为 MCP_CREO_MechDog 项目开发、修复或评估 Creo TOOLKIT Pro* API 与建模操作，核对官方 SDK 依据并接入现有实现。不用于仅 WorkBuddy 黑盒验收、一般建模调用或无关项目开发。
+description: 为 MCP_CREO_MechDog 项目开发、修复或评估 Creo TOOLKIT Pro* API 与建模操作，核对官方 SDK 依据并接入现有实现。不用于仅 WorkBuddy 黑盒验收、一般建模调用（只调用 MCP 建模时用 creo-modeling）或无关项目开发。
 ---
 
 # Creo MCP 开发
