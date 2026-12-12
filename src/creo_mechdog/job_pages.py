@@ -24,6 +24,7 @@ Sections in stream order:
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from creo_mechdog.model_queries import (
@@ -43,6 +44,8 @@ SECTION_DESCRIPTIONS = {
 _CURSOR_KIND = "job"
 PAGE_LIMIT_MAX = 200
 ENTRY_BUDGET = RESPONSE_BUDGET - 2048
+_INDEXED_OP_SECTION = re.compile(r"^(operations_result|operations_input)\[(\d+)\]$")
+_ENTRIES_SECTIONS = ("operations_result_entries", "operations_input_entries")
 
 #: Outcome scalars carried on every page so a page alone still identifies the
 #: job terminal state (failure reason and revision included).
@@ -138,16 +141,112 @@ def section_counts(manifest: dict[str, Any]) -> dict[str, int]:
     }
 
 
-def _oversize_record(path: Any, encoded: int) -> dict[str, Any]:
-    return {
+def _drill_down_section(section_name: str, op_index: int) -> str | None:
+    if section_name in ("operations_result", "operations_input"):
+        return f"{section_name}[{op_index}]"
+    return None
+
+
+def _oversize_record(
+    path: Any,
+    encoded: int,
+    *,
+    section_name: str | None = None,
+    op_index: int | None = None,
+) -> dict[str, Any]:
+    drill = (
+        _drill_down_section(section_name, op_index)
+        if section_name is not None and op_index is not None
+        else None
+    )
+    marker: dict[str, Any] = {
         "path": path,
         "oversize": True,
         "size_hint_bytes": encoded,
-        "hint": (
+    }
+    if drill is not None:
+        marker["drill_down"] = {"detail": "full", "section": drill}
+        marker["hint"] = (
+            f"this single record exceeds the page budget; page through its fields with "
+            f"creo_get_job(detail='full', section={drill!r})"
+        )
+    else:
+        marker["hint"] = (
             "this single record exceeds the page budget; its source stays in the "
             "job directory (job.json / native_result.json) instead of the page"
-        ),
-    }
+        )
+    return marker
+
+
+def _summarize_oversize_operation(
+    section_name: str, record: Any, op_index: int, encoded: int
+) -> dict[str, Any]:
+    """Keep scalar fields of an oversize operation record and replace bulky subtrees with drill-down markers."""
+    drill = _drill_down_section(section_name, op_index)
+    if not isinstance(record, dict) or drill is None:
+        return _oversize_record(
+            _record_path(record, op_index),
+            encoded,
+            section_name=section_name,
+            op_index=op_index,
+        )
+    summary: dict[str, Any] = {}
+    oversize_fields: list[str] = []
+    for key, val in record.items():
+        if isinstance(val, (dict, list)):
+            val_size = serialized_size(val)
+            if val_size > 512:
+                oversize_fields.append(str(key))
+                summary[key] = {
+                    "oversize": True,
+                    "type": "list" if isinstance(val, list) else "dict",
+                    "length": len(val),
+                    "size_hint_bytes": val_size,
+                    "drill_down": {"detail": "full", "section": drill},
+                }
+                continue
+        elif isinstance(val, str) and len(val) > 512:
+            oversize_fields.append(str(key))
+            summary[key] = {
+                "oversize": True,
+                "type": "str",
+                "length": len(val),
+                "size_hint_bytes": serialized_size(val),
+                "drill_down": {"detail": "full", "section": drill},
+            }
+            continue
+        summary[key] = val
+    summary["oversize"] = True
+    summary["size_hint_bytes"] = encoded
+    summary["oversize_fields"] = oversize_fields
+    summary["drill_down"] = {"detail": "full", "section": drill}
+    summary["hint"] = (
+        f"Record exceeded page budget ({encoded} bytes); scalar fields preserved. "
+        f"Fetch full fields page-by-page with creo_get_job(detail='full', section={drill!r})."
+    )
+    return summary
+
+
+def _parse_subtree_section(
+    manifest: dict[str, Any], section: str
+) -> tuple[str, list[dict[str, Any]]] | None:
+    """Resolve ``operations_result_entries``, ``operations_input_entries``, or ``operations_*[i]``."""
+    if section in _ENTRIES_SECTIONS:
+        base = "operations_result" if section == "operations_result_entries" else "operations_input"
+        ops = section_records(manifest, base) or []
+        records: list[dict[str, Any]] = []
+        for idx, op in enumerate(ops):
+            records.extend(_leaf_records(op, f"{base}[{idx}]"))
+        return section, records
+    match = _INDEXED_OP_SECTION.fullmatch(section)
+    if match:
+        base, idx_str = match.group(1), match.group(2)
+        idx = int(idx_str)
+        ops = section_records(manifest, base) or []
+        if idx < 0 or idx >= len(ops):
+            raise ValueError(f"Operation index {idx} out of range for {base} (count={len(ops)})")
+        return section, _leaf_records(ops[idx], f"{base}[{idx}]")
+    return None
 
 
 def job_page(
@@ -175,8 +274,13 @@ def job_page(
             "bounding_box_mm": insp.get("bounding_box_mm"),
             "counts": insp.get("counts"),
         }
-    if section is not None and section not in SECTIONS:
-        raise ValueError(f"Unknown section {section!r}; choose one of {list(SECTIONS)}")
+    subtree_section = _parse_subtree_section(manifest, section) if section is not None else None
+    if section is not None and section not in SECTIONS and subtree_section is None:
+        raise ValueError(
+            f"Unknown section {section!r}; choose one of {list(SECTIONS)} "
+            "(or 'status', 'operations_result_entries', 'operations_input_entries', "
+            "'operations_result[i]', 'operations_input[i]')"
+        )
     token = decode_cursor(cursor)
     identity = {
         "job_id": manifest.get("job_id"),
@@ -199,10 +303,22 @@ def job_page(
         }
         if serialized_size(whole) <= RESPONSE_BUDGET:
             return whole
-    names = [section] if section is not None else list(SECTIONS)
-    records = [
-        (name, record) for name in names for record in (section_records(manifest, name) or [])
-    ]
+    if subtree_section is not None:
+        sec_key, sec_records = subtree_section
+        names = [sec_key]
+        records = [(sec_key, rec) for rec in sec_records]
+        op_indices = [None] * len(records)
+    else:
+        names = [section] if section is not None else list(SECTIONS)
+        records = []
+        op_indices: list[int | None] = []
+        for name in names:
+            sec_recs = section_records(manifest, name) or []
+            for local_idx, record in enumerate(sec_recs):
+                records.append((name, record))
+                op_indices.append(
+                    local_idx if name in ("operations_result", "operations_input") else None
+                )
     start = token["offset"] if token else 0
     if start > len(records):
         raise ValueError("Invalid query cursor offset")
@@ -223,18 +339,46 @@ def job_page(
     end = start
     while end < len(records) and end - start < limit:
         name, record = records[end]
+        local_op_idx = op_indices[end]
         encoded = serialized_size(record)
         if encoded > ENTRY_BUDGET:
-            response["data"][name].append(_oversize_record(_record_path(record, end), encoded))
+            if local_op_idx is not None:
+                candidate = _summarize_oversize_operation(name, record, local_op_idx, encoded)
+            else:
+                candidate = _oversize_record(_record_path(record, end), encoded)
+            response["data"][name].append(candidate)
         else:
             response["data"][name].append(record)
         if serialized_size(response) > RESPONSE_BUDGET:
             response["data"][name].pop()
             if end == start:
-                raise ValueError(
-                    f"Single {name} record exceeds the response budget; request a narrower section"
+                # BUG-279 (P1-3): a single record can be <= ENTRY_BUDGET yet still
+                # overflow RESPONSE_BUDGET once page headers are included. Degrade
+                # to a scalar summary with drill-down (or oversize marker) instead
+                # of raising and forcing a disk bypass.
+                fallback = (
+                    _summarize_oversize_operation(name, record, local_op_idx, encoded)
+                    if local_op_idx is not None
+                    else _oversize_record(_record_path(record, end), encoded)
                 )
-            break
+                response["data"][name].append(fallback)
+                if serialized_size(response) > RESPONSE_BUDGET:
+                    response["data"][name].pop()
+                    minimal = _oversize_record(
+                        _record_path(record, end),
+                        encoded,
+                        section_name=name,
+                        op_index=local_op_idx,
+                    )
+                    response["data"][name].append(minimal)
+                    if serialized_size(response) > RESPONSE_BUDGET:
+                        response["data"][name].pop()
+                        raise ValueError(
+                            f"Single {name} record exceeds the response budget; "
+                            "request a narrower section"
+                        )
+            else:
+                break
         end += 1
     while True:
         response["next_cursor"] = (

@@ -255,13 +255,69 @@ def _merged_topology_counts(state: dict[str, Any]) -> dict[str, Any] | None:
         merged_surfaces = non_cyl + cyl_groups
 
     merged_edges: int | None = None
+    logical_edges: int | None = None
+    seam_or_coplanar_excluded = 0
     circle_groups = 0
     if isinstance(edges, list):
+        surf_by_id: dict[int, dict[str, Any]] = {}
+        if isinstance(surfaces, list):
+            for srf in surfaces:
+                if isinstance(srf, dict) and isinstance(srf.get("id"), int):
+                    surf_by_id[srf["id"]] = srf
+
+        def _is_seam_or_coplanar(edge: dict[str, Any]) -> bool:
+            adj = edge.get("adjacent_surfaces")
+            if not isinstance(adj, list) or len(adj) != 2:
+                return False
+            s1 = surf_by_id.get(adj[0]) if isinstance(adj[0], int) else None
+            s2 = surf_by_id.get(adj[1]) if isinstance(adj[1], int) else None
+            if not s1 or not s2:
+                return False
+            n1, n2 = s1.get("normal"), s2.get("normal")
+            if isinstance(n1, list) and len(n1) == 3 and isinstance(n2, list) and len(n2) == 3:
+                ln1, ln2 = _vec_norm(n1), _vec_norm(n2)
+                if ln1 > 1e-9 and ln2 > 1e-9:
+                    cos_a = abs(_vec_dot(n1, n2)) / (ln1 * ln2)
+                    if cos_a >= 0.999847695:  # <= 1 deg coplanar planar faces
+                        return True
+            a1, a2 = s1.get("axis"), s2.get("axis")
+            r1, r2 = s1.get("radius"), s2.get("radius")
+            o1, o2 = s1.get("origin"), s2.get("origin")
+            if (
+                isinstance(a1, list)
+                and len(a1) == 3
+                and isinstance(a2, list)
+                and len(a2) == 3
+                and isinstance(o1, list)
+                and len(o1) == 3
+                and isinstance(o2, list)
+                and len(o2) == 3
+                and isinstance(r1, (int, float))
+                and isinstance(r2, (int, float))
+            ):
+                la1, la2 = _vec_norm(a1), _vec_norm(a2)
+                if la1 > 1e-9 and la2 > 1e-9:
+                    u1 = [float(x) / la1 for x in a1]
+                    u2 = [float(x) / la2 for x in a2]
+                    if (
+                        abs(_vec_dot(u1, u2)) >= 0.99996
+                        and abs(float(r1) - float(r2)) <= 1e-4
+                        and _axis_distance([float(x) for x in o1], [float(x) for x in o2], u1)
+                        <= 1e-4
+                    ):
+                        return True
+            return False
+
         non_arc = 0
         c_groups: list[tuple[list[float], list[float], float]] = []
+        logical_non_arc = 0
+        logical_c_groups: list[tuple[list[float], list[float], float]] = []
         for edge in edges:
             if not isinstance(edge, dict):
                 continue
+            is_seam = _is_seam_or_coplanar(edge)
+            if is_seam:
+                seam_or_coplanar_excluded += 1
             arc = edge.get("arc")
             if (
                 isinstance(arc, dict)
@@ -275,6 +331,8 @@ def _merged_topology_counts(state: dict[str, Any]) -> dict[str, Any] | None:
                 norm = _vec_norm(normal)
                 if norm <= 1e-9:
                     non_arc += 1
+                    if not is_seam:
+                        logical_non_arc += 1
                     continue
                 normal = [x / norm for x in normal]
                 center = [float(x) for x in arc["origin"]]
@@ -291,14 +349,32 @@ def _merged_topology_counts(state: dict[str, Any]) -> dict[str, Any] | None:
                     break
                 if not matched:
                     c_groups.append((normal, center, radius))
+                if not is_seam:
+                    l_matched = False
+                    for g_normal, g_center, g_radius in logical_c_groups:
+                        if abs(_vec_dot(normal, g_normal)) < 0.99996:
+                            continue
+                        if abs(radius - g_radius) > 1e-4:
+                            continue
+                        if max(abs(center[i] - g_center[i]) for i in range(3)) > 1e-4:
+                            continue
+                        l_matched = True
+                        break
+                    if not l_matched:
+                        logical_c_groups.append((normal, center, radius))
             else:
                 non_arc += 1
+                if not is_seam:
+                    logical_non_arc += 1
         circle_groups = len(c_groups)
         merged_edges = non_arc + circle_groups
+        logical_edges = logical_non_arc + len(logical_c_groups)
 
     return {
         "surfaces": merged_surfaces,
         "edges": merged_edges,
+        "logical_edges": logical_edges,
+        "seam_or_coplanar_edges_excluded": seam_or_coplanar_excluded,
         "cylindrical_face_groups": cyl_groups,
         "circular_edge_groups": circle_groups,
     }

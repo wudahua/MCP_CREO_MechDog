@@ -118,11 +118,17 @@ class ModelArchiveTests(unittest.TestCase):
                 self.assertEqual(current["status"], overrides.get("status", "ready"))
 
     def test_only_a_ready_verified_file_can_be_archived(self):
-        write_model(self.root, self.model_id, status="failed")
+        # BUG-279 (P3-5): failed models may now be archived to clear list noise,
+        # while non-terminal/unverified statuses and ready models missing a verified
+        # native file remain refused.
+        write_model(self.root, self.model_id, status="creating")
         with self.assertRaises(ValueError) as caught:
             model_archive.set_archived(self.model_id, True, models_root=self.root)
-        self.assertIn("Only saved, ready models", str(caught.exception))
-        write_model(self.root, self.model_id, part_sha256=None)
+        self.assertIn("Only saved ready or failed models", str(caught.exception))
+        write_model(self.root, self.model_id, status="failed", part_sha256=None, part_file=None)
+        res = model_archive.set_archived(self.model_id, True, models_root=self.root)
+        self.assertTrue(res["archived"])
+        write_model(self.root, self.model_id, status="ready", part_sha256=None)
         with self.assertRaises(ValueError) as caught:
             model_archive.set_archived(self.model_id, True, models_root=self.root)
         self.assertIn("verified saved native file", str(caught.exception))

@@ -1817,7 +1817,21 @@ J extrude_or_revolve(const J &op, bool revolve) {
                     section_create_failure(op, revolve, PRO_TK_GENERAL_ERROR, section));
         }
     }
-    remember(op, f);
+    if (!revolve) {
+        // FEAT-158 (P2-3): persist extrude recipe on the alias so a later mirror
+        // operation (even in a subsequent job or across an arbitrary datum plane)
+        // can replay the exact reflected sketch + extrude natively.
+        J extrude_spec = {{"op", "extrude"}};
+        for (const char *ek :
+             {"sketch", "mode", "depth_type", "depth", "depth2_type", "depth2", "direction",
+              "cut_side", "thin", "thin_side", "draft_angle", "new_body"}) {
+            if (op.contains(ek) && !op[ek].is_null())
+                extrude_spec[ek] = op[ek];
+        }
+        remember(op, f, {{"extrude_spec", std::move(extrude_spec)}});
+    } else {
+        remember(op, f);
+    }
     J details = {{"feature_id", f.id}};
     J fext = feature_extent_mm_report(&f);
     if (!fext.is_null())

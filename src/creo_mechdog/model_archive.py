@@ -94,11 +94,13 @@ def _conflict(model: dict, archived: bool) -> None:
         raise ValueError(
             f"Model status {status!r} is not verified; reconcile it before archiving or restoring"
         )
-    if archived and status != "ready":
+    # BUG-279 (P3-5): allow archiving failed models (e.g. revision=0 failed creates)
+    # so they can be hidden from creo_list_models without requiring a saved native file.
+    if archived and status not in ("ready", "failed"):
         raise ValueError(
-            f"Only saved, ready models can be archived; {model.get('model_id')} is {status!r}"
+            f"Only saved ready or failed models can be archived; {model.get('model_id')} is {status!r}"
         )
-    if archived:
+    if archived and status == "ready":
         part_file = model.get("part_file")
         digest = model.get("part_sha256")
         if (

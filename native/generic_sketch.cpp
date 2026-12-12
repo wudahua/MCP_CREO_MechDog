@@ -5,6 +5,7 @@
 #include "section_diagnostics.h"
 #include "generic_internal.h"
 #include "endpoint_weld.h"
+#include "sketch_analytic_plane.h"
 
 static bool canonical_principal_normal(const J &reference, V &expected_normal) {
     if (!reference.is_object() || reference.value("kind", "") != "datum_plane")
@@ -95,9 +96,13 @@ ProFeature offset_plane(const J &reference, double offset, const std::wstring &n
 // empty ProErrorList. `orientation_exact` says whether the chosen orientation
 // reference really is perpendicular, so sketch() can build helper planes.
 
+static std::string helper_label();
+
 static Frame sketch_frame(const J &op) {
     Frame f = {};
     J p = op.at("plane");
+    bool analytic_plane = false;
+    V analytic_requested_n = {};
     if (p.is_string()) {
         std::string name = p;
         int axis = name == "XY" ? 2 : name == "XZ" ? 1 : 0;
@@ -124,6 +129,11 @@ static Frame sketch_frame(const J &op) {
             f.surface = mi.id;
             ProSelectionFree(&s);
         }
+    } else if (!p.contains("reference") || p.at("reference").is_null()) {
+        // FEAT-158 (P1-1): reference-free analytic sketch plane.
+        analytic_plane = true;
+        f.surface = build_analytic_sketch_plane_surface(p, helper_label(), helper_label(),
+                                                        analytic_requested_n);
     } else {
         ProSelection s = resolve(p.at("reference"));
         ProModelitem mi;
@@ -159,10 +169,15 @@ static Frame sketch_frame(const J &op) {
         f.origin = support_origin;
         f.u = normalized(add(f.u, scale(f.n, -dot(f.u, f.n))));
     } else {
-        // BUG-187: a dict plane may pin the side it publishes. flip keeps the
-        // selected support but reverses its normal, which reverses v_axis and
-        // the extrusion direction without moving the sketch plane.
-        f.n = p.value("flip", false) ? scale(support_normal, -1) : support_normal;
+        // BUG-187 / FEAT-158: for analytic planes, align the support normal to
+        // the caller's requested normal direction (which already accounts for flip).
+        // For support-referenced dict planes, flip reverses the support normal.
+        if (analytic_plane) {
+            f.n = dot(support_normal, analytic_requested_n) < 0 ? scale(support_normal, -1)
+                                                                : support_normal;
+        } else {
+            f.n = p.value("flip", false) ? scale(support_normal, -1) : support_normal;
+        }
         f.origin = p.contains("origin") ? vec(p["origin"]) : support_origin;
         // BUG-095: an explicit origin is rejected against the actual support
         // plane, and the rejection now carries the measured evidence instead

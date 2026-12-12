@@ -727,17 +727,21 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                 f"operations inside the same plan: {offenders}"
             )
 
-    # FEAT-053: a through_points reference names datum_points feature labels
-    # created earlier in this same plan. Each producer must be a single-point
-    # datum_points operation; a plan cannot forward-reference features that do
-    # not exist yet when the plane runs, and it never guesses a point out of a
-    # multi-point feature.
+    # FEAT-053 / FEAT-158 (P2-1): a through_points reference names either
+    # single-point datum_points feature labels OR per-point names defined inside
+    # an earlier multi-point datum_points operation in this same plan.
     producers: dict[str, tuple[int, str, int]] = {}
+    point_producers: dict[str, list[tuple[int, str]]] = {}
     for index, operation in enumerate(dumped):
         label = operation.get("label")
         if isinstance(label, str):
             point_count = len(operation["points"]) if operation["op"] == "datum_points" else -1
             producers[label] = (index, operation["op"], point_count)
+            if operation["op"] == "datum_points":
+                for pt in operation.get("points") or []:
+                    pt_name = pt.get("name") if isinstance(pt, dict) else None
+                    if isinstance(pt_name, str) and pt_name:
+                        point_producers.setdefault(pt_name, []).append((index, label))
     for index, operation in enumerate(dumped):
         if operation["op"] != "datum_plane":
             continue
@@ -748,11 +752,28 @@ def validate_operations(operations: list[dict]) -> list[dict]:
             where = f"operations[{index}].reference.points[{slot}]"
             entry = producers.get(label)
             if entry is None:
-                raise ValueError(
-                    f"{where}: through_points label '{label}': this plan does not create it "
-                    "(must be created by a single-point datum_points operation earlier in the same "
-                    "plan; multi-point datum_points operations do not expose per-point labels)"
-                )
+                pt_hits = point_producers.get(label) or []
+                if not pt_hits:
+                    raise ValueError(
+                        f"{where}: through_points label '{label}': this plan does not create it "
+                        "(must be a single-point datum_points feature label or a point 'name' "
+                        "defined by an earlier datum_points operation in the same plan)"
+                    )
+                earlier_hits = [h for h in pt_hits if h[0] < index]
+                if not earlier_hits:
+                    first_idx = pt_hits[0][0]
+                    raise ValueError(
+                        f"{where}: through_points point name '{label}' is created later in this "
+                        f"plan (operations[{first_idx}]); the three points must exist "
+                        "before the datum_plane runs"
+                    )
+                if len(earlier_hits) > 1:
+                    feats = [h[1] for h in earlier_hits]
+                    raise ValueError(
+                        f"{where}: through_points point name '{label}' is ambiguous across "
+                        f"multiple datum_points operations ({feats}); use unique point names"
+                    )
+                continue
             producer_index, producer_op, point_count = entry
             if producer_index == index:
                 raise ValueError(
@@ -772,9 +793,13 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                     "requires a datum_points feature"
                 )
             if point_count != 1:
+                pt_hits = [h for h in (point_producers.get(label) or []) if h[0] < index]
+                if len(pt_hits) == 1:
+                    continue
                 raise ValueError(
                     f"{where}: datum_points label '{label}' defines {point_count} points; "
-                    "through_points requires a single-point datum_points feature"
+                    "through_points requires a single-point datum_points feature label or "
+                    "each point's individual 'name' from that datum_points operation"
                 )
 
     # FEAT-065/M3: a surface_loft convergence point named by label must, when

@@ -260,7 +260,7 @@ class Bug230To234Feat115To116Tests(unittest.TestCase):
                     {
                         "op": "sketch",
                         "label": "sk2",
-                        "plane": {"origin": [0, 0, 0], "normal": [0, 1, 0]},
+                        "plane": {"axis": "y", "offset": 0},
                         "entities": [
                             {"type": "circle", "name": "c1", "center": [0, 0], "radius": 5}
                         ],

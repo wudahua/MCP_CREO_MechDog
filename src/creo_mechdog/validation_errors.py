@@ -134,6 +134,15 @@ class ValidationMCPServer(MCPServer):
                 if unknown:
                     hints = []
                     for key in unknown[:5]:
+                        # BUG-279 (P3-1): 'mode' on creo_execute_plan fuzzy-matches 'model_id'
+                        # via difflib, misleading callers. Explain inline-wait + get_job instead.
+                        if key == "mode" and "operations" in properties:
+                            hints.append(
+                                "unknown argument 'mode' (this tool has no 'mode' argument; "
+                                "submissions wait briefly inline by default and return a job_id "
+                                "you can poll with creo_get_job)"
+                            )
+                            continue
                         close = difflib.get_close_matches(key, allowed, n=1, cutoff=0.6)
                         if close:
                             hints.append(f"unknown argument '{key}'; did you mean '{close[0]}'?")

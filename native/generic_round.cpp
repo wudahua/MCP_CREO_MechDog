@@ -380,99 +380,11 @@ J diagnose_round_edges(const J &refs, double mm_scale) {
     return diagnostics;
 }
 
-// BUG-268: a constant-radius round whose requested size consumes the whole
-// local width (two selected edges about 2*size apart) is geometrically a full
-// round, not a fillet. Detect that pair so the failure names the real cause
-// instead of bouncing between reference_mode suggestions.
-struct DegenerateRoundPair {
-    int a = -1;
-    int b = -1;
-    double distance_mm = 0.0;
-};
+#include "round_per_edge.h"
 
-static bool edge_ref_id(const J &ref, int &id) {
-    if (!ref.is_object() || !ref.contains("edge"))
-        return false;
-    const J &edge = ref.at("edge");
-    if (!edge.is_object() || !edge.contains("id") || !edge["id"].is_number_integer())
-        return false;
-    id = edge["id"].get<int>();
-    return id >= 0;
-}
-
-static bool sample_edge_points(int edge_id, double mm_scale,
-                               std::vector<std::array<double, 3>> &out) {
-    ProEdge edge = nullptr;
-    if (ProEdgeInit((ProSolid)board, edge_id, &edge) != PRO_TK_NO_ERROR || !edge)
-        return false;
-    for (int step = 0; step <= 8; ++step) {
-        ProVector p = {}, d1 = {}, d2 = {}, dir = {};
-        if (ProEdgeXyzdataEval(edge, step / 8.0, p, d1, d2, dir) != PRO_TK_NO_ERROR)
-            return false;
-        out.push_back({p[0] * mm_scale, p[1] * mm_scale, p[2] * mm_scale});
-    }
-    return true;
-}
-
-static bool find_degenerate_full_round_pair(const J &refs, double size_mm, double mm_scale,
-                                            DegenerateRoundPair &pair) {
-    if (!(size_mm > 0.0))
-        return false;
-    std::vector<int> ids;
-    for (const auto &ref : refs) {
-        int id = -1;
-        if (edge_ref_id(ref, id))
-            ids.push_back(id);
-    }
-    if (ids.size() < 2)
-        return false;
-    std::vector<std::vector<std::array<double, 3>>> samples(ids.size());
-    for (size_t i = 0; i < ids.size(); ++i)
-        sample_edge_points(ids[i], mm_scale, samples[i]);
-    // Constant-radius edges are parallel curves; a pair whose minimum sampled
-    // separation is 2*size within a construction tolerance is the full-round
-    // condition. Keep the smallest relative miss so the receipt names one pair.
-    const double target = 2.0 * size_mm;
-    const double tol = std::max(0.05, 0.02 * target);
-    bool found = false;
-    double best_miss = std::numeric_limits<double>::infinity();
-    for (size_t i = 0; i < ids.size(); ++i) {
-        if (samples[i].empty())
-            continue;
-        for (size_t j = i + 1; j < ids.size(); ++j) {
-            if (samples[j].empty())
-                continue;
-            double min_distance = std::numeric_limits<double>::infinity();
-            for (const auto &pa : samples[i]) {
-                for (const auto &pb : samples[j]) {
-                    const double dx = pa[0] - pb[0], dy = pa[1] - pb[1], dz = pa[2] - pb[2];
-                    min_distance = std::min(min_distance, std::sqrt(dx * dx + dy * dy + dz * dz));
-                }
-            }
-            if (!std::isfinite(min_distance) || min_distance <= 1e-6)
-                continue;
-            const double miss = std::fabs(min_distance - target);
-            if (miss <= tol && miss < best_miss) {
-                best_miss = miss;
-                pair = {ids[i], ids[j], min_distance};
-                found = true;
-            }
-        }
-    }
-    return found;
-}
-
-static std::string degenerate_full_round_guidance(double size_mm, const DegenerateRoundPair &pair) {
-    char buf[640];
-    std::snprintf(
-        buf, sizeof(buf),
-        "edges %d and %d are %.4g mm apart, which is 2*requested size (%.4g mm): the radius "
-        "consumes the full local width, so this is a degenerate full round, not a smaller "
-        "fillet. Re-submit with surface_type='full_round' and "
-        "references=[{\"edges\":[{\"kind\":\"edge\",\"id\":%d},{\"kind\":\"edge\",\"id\":%d}]}], "
-        "or choose a radius below half the edge separation",
-        pair.a, pair.b, pair.distance_mm, size_mm, pair.a, pair.b);
-    return buf;
+static J diagnose_full_round_reference(const J &ref_obj, double mm_scale) {
+    return diagnose_full_round_reference_impl(ref_obj, mm_scale, diagnose_round_edges,
+                                              round_surface_type_name);
 }
 
 // BUG-179: measure actual created surface count, total area, and chamfered edge
@@ -1060,6 +972,7 @@ J generic_round(const J &op, bool chamfer) {
             find_degenerate_full_round_pair(resolved_refs, seq_req_size, mm_scale, pre_degenerate);
         J seq_ids = J::array();
         J per_ref = J::array();
+        J per_edge = J::array();
         J failed_per_ref = J::array();
         ProFeature first_feat = {};
         int total_created_surfaces = 0;
@@ -1125,17 +1038,30 @@ J generic_round(const J &op, bool chamfer) {
                 if (pre_degenerate_full_round)
                     msg += ", failure_class=degenerate_full_round; " + degenerate_guidance;
                 if (skip_failed) {
-                    // FEAT-130: record the failure and continue with the next reference
-                    // instead of rolling back the features already created.
+                    // FEAT-130 / BUG-279 (P1-2): record the failure with per-edge status
+                    // and classified reason and continue with the next reference.
+                    int eid = -1;
+                    edge_ref_id(resolved_refs[i], eid);
+                    const std::string skip_reason = classify_skipped_edge_reason(
+                        eid, seq_req_size,
+                        diag.contains("edge_diagnostics") ? diag["edge_diagnostics"] : J::array(),
+                        pre_degenerate_full_round, pre_degenerate);
                     J failure = {{"index", (int)i},
+                                 {"edge_id", eid >= 0 ? J(eid) : J(nullptr)},
                                  {"reference", resolved_refs[i]},
                                  {"status", "failed"},
+                                 {"reason", skip_reason},
                                  {"error", msg}};
                     if (diag.contains("feature_status_name"))
                         failure["feature_status_name"] = diag["feature_status_name"];
                     if (diag.contains("edge_diagnostics"))
                         failure["edge_diagnostics"] = diag["edge_diagnostics"];
                     failed_per_ref.push_back(std::move(failure));
+                    per_edge.push_back({{"index", (int)i},
+                                        {"edge_id", eid >= 0 ? J(eid) : J(nullptr)},
+                                        {"status", "failed"},
+                                        {"reason", skip_reason},
+                                        {"error", base}});
                     continue;
                 }
                 // BUG-264: probe every not-yet-attempted reference (the failed one
@@ -1205,18 +1131,26 @@ J generic_round(const J &op, bool chamfer) {
             if (metrics.contains("created_surface_area_mm2") &&
                 metrics["created_surface_area_mm2"].is_number())
                 total_created_area_mm2 += metrics["created_surface_area_mm2"].get<double>();
+            int succ_eid = -1;
+            edge_ref_id(resolved_refs[i], succ_eid);
             per_ref.push_back(
                 {{"index", (int)i},
+                 {"edge_id", succ_eid >= 0 ? J(succ_eid) : J(nullptr)},
                  {"feature_id", sf.id},
                  {"feature_name", feat_name},
                  {"status", "succeeded"},
                  {"created_surface_count", metrics.value("created_surface_count", 0)}});
+            per_edge.push_back({{"index", (int)i},
+                                {"edge_id", succ_eid >= 0 ? J(succ_eid) : J(nullptr)},
+                                {"status", "succeeded"},
+                                {"feature_id", sf.id}});
         }
         if (skip_failed && !failed_per_ref.empty() && seq_ids.empty()) {
             // FEAT-130: nothing survived the skip_failed pass — fail the op with the
             // full per-reference evidence instead of silently returning an empty set.
             J diag = {{"reference_mode", "sequential"},
                       {"on_reference_failure", on_ref_fail},
+                      {"per_edge", per_edge},
                       {"failed_references", failed_per_ref},
                       {"per_reference_results", per_ref}};
             stage_operation_result({{"round_failure", diag}});
@@ -1229,6 +1163,7 @@ J generic_round(const J &op, bool chamfer) {
         J details = {{"size", op.at("size")},
                      {"reference_mode", "sequential"},
                      {"sequential_feature_ids", seq_ids},
+                     {"per_edge", per_edge},
                      {"per_reference_results", per_ref},
                      {"created_surface_count", total_created_surfaces},
                      {"created_surface_area_mm2", total_created_area_mm2}};
@@ -1240,6 +1175,7 @@ J generic_round(const J &op, bool chamfer) {
                 {"created_reference_count", (int)seq_ids.size()},
                 {"skipped_reference_count", (int)failed_per_ref.size()},
                 {"degradation_reason", "some_references_failed_in_sequential_skip_failed_mode"},
+                {"per_edge", per_edge},
                 {"failed_references", failed_per_ref}};
             details.update(deg);
             details["degraded"] = true;
@@ -1275,7 +1211,13 @@ J generic_round(const J &op, bool chamfer) {
             delete_feature_quiet(f.id);
         f = {};
         const std::string base_label = op.at("label").get<std::string>();
+        const double salv_req_size =
+            op.contains("size") && op["size"].is_number() ? op["size"].get<double>() : 0.0;
+        DegenerateRoundPair salv_deg;
+        const bool salv_has_deg = !chamfer && find_degenerate_full_round_pair(
+                                                  resolved_refs, salv_req_size, mm_scale, salv_deg);
         J salvage_ids = J::array();
+        J salvage_per_edge = J::array();
         J salvage_failed = J::array();
         ProFeature salvage_first = {};
         int salvage_surfaces = 0;
@@ -1304,6 +1246,8 @@ J generic_round(const J &op, bool chamfer) {
                 ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
                 rf_healthy = feature_is_healthy_active(&rf);
             }
+            int eid = -1;
+            edge_ref_id(resolved_refs[i], eid);
             if (rf_healthy) {
                 if (salvage_ids.empty())
                     salvage_first = rf;
@@ -1313,21 +1257,36 @@ J generic_round(const J &op, bool chamfer) {
                 if (metrics.contains("created_surface_area_mm2") &&
                     metrics["created_surface_area_mm2"].is_number())
                     salvage_area += metrics["created_surface_area_mm2"].get<double>();
+                salvage_per_edge.push_back({{"index", (int)i},
+                                            {"edge_id", eid >= 0 ? J(eid) : J(nullptr)},
+                                            {"status", "succeeded"},
+                                            {"feature_id", rf.id}});
             } else {
                 if (rf.id > 0)
                     delete_feature_quiet(rf.id);
-                J failure = {
-                    {"index", (int)i},
-                    {"reference", resolved_refs[i]},
-                    {"status", "failed"},
-                    {"error", rf_err.empty() ? "round reference failed regeneration" : rf_err}};
+                J ed = J::array();
                 try {
-                    J ed = diagnose_round_edges(J::array({resolved_refs[i]}), mm_scale);
-                    if (!ed.empty())
-                        failure["edge_diagnostics"] = std::move(ed);
+                    ed = diagnose_round_edges(J::array({resolved_refs[i]}), mm_scale);
                 } catch (...) {
                 }
+                const std::string skip_reason =
+                    classify_skipped_edge_reason(eid, salv_req_size, ed, salv_has_deg, salv_deg);
+                const std::string err_text =
+                    rf_err.empty() ? "round reference failed regeneration" : rf_err;
+                J failure = {{"index", (int)i},
+                             {"edge_id", eid >= 0 ? J(eid) : J(nullptr)},
+                             {"reference", resolved_refs[i]},
+                             {"status", "failed"},
+                             {"reason", skip_reason},
+                             {"error", err_text}};
+                if (!ed.empty())
+                    failure["edge_diagnostics"] = std::move(ed);
                 salvage_failed.push_back(std::move(failure));
+                salvage_per_edge.push_back({{"index", (int)i},
+                                            {"edge_id", eid >= 0 ? J(eid) : J(nullptr)},
+                                            {"status", "failed"},
+                                            {"reason", skip_reason},
+                                            {"error", err_text}});
             }
         }
         if (!salvage_ids.empty()) {
@@ -1342,6 +1301,7 @@ J generic_round(const J &op, bool chamfer) {
                      {"created_reference_count", (int)salvage_ids.size()},
                      {"skipped_reference_count", (int)salvage_failed.size()},
                      {"degradation_reason", deg_reason},
+                     {"per_edge", salvage_per_edge},
                      {"failed_references", salvage_failed}};
             J details = deg;
             details["size"] = op.contains("size") ? op.at("size") : J(nullptr);
@@ -1481,13 +1441,28 @@ J generic_round(const J &op, bool chamfer) {
                     : create_err;
             throw std::runtime_error(base + suffix);
         }
+        // BUG-279 (P1-2): surface_type='full_round' uses {edges:[e1,e2]} or
+        // {surfaces:[s1,s2,s3]}, which diagnose_round_edges() skips. Populate
+        // full_round_diagnostics so full_round failures report measured edge
+        // distance, shared band surface(s), and actionable guidance.
+        if (full_round && !resolved_refs.empty()) {
+            J fr_diag = diagnose_full_round_reference(resolved_refs[0], mm_scale);
+            if (!fr_diag.empty()) {
+                diag["full_round_diagnostics"] = fr_diag;
+                diag["failure_class"] = "full_round_regeneration_failed";
+                if (fr_diag.contains("edge_diagnostics"))
+                    diag["edge_diagnostics"] = fr_diag["edge_diagnostics"];
+            }
+        }
         // BUG-271: single-reference failure records failed_reference_index=0 & native_error_code.
         stage_operation_result(
             round_preview::build_single_ref_staged_failure(diag, resolved_refs, create_err));
         std::string base = create_err.empty() ? std::string(chamfer ? "chamfer" : "round") +
                                                     " feature failed regeneration"
                                               : create_err;
-        if (diag.contains("edge_diagnostics") && !diag["edge_diagnostics"].empty()) {
+        if (full_round && diag.contains("full_round_diagnostics")) {
+            base += format_full_round_error_suffix(diag["full_round_diagnostics"]);
+        } else if (diag.contains("edge_diagnostics") && !diag["edge_diagnostics"].empty()) {
             const J &e0 = diag["edge_diagnostics"][0];
             base += " (failed_reference_index=0, edge " + std::to_string(e0.value("edge_id", -1)) +
                     ", length_mm=" + std::to_string(e0.value("length_mm", 0.0));
@@ -1509,6 +1484,20 @@ J generic_round(const J &op, bool chamfer) {
     // single discrete edge.
     details["solving_mode"] = multi_ref ? "single_set_chain" : "single_edge";
     details["reference_count"] = (int)resolved_refs.size();
+    // BUG-279 (P1-2): always emit per_edge receipt for edge-based rounds so
+    // callers have a uniform per-edge contract across clean and skip_failed paths.
+    if (!chamfer && !full_round) {
+        J clean_per_edge = J::array();
+        for (size_t i = 0; i < resolved_refs.size(); ++i) {
+            int eid = -1;
+            edge_ref_id(resolved_refs[i], eid);
+            clean_per_edge.push_back({{"index", (int)i},
+                                      {"edge_id", eid >= 0 ? J(eid) : J(nullptr)},
+                                      {"status", "succeeded"},
+                                      {"feature_id", f.id}});
+        }
+        details["per_edge"] = std::move(clean_per_edge);
+    }
     if (two_distance_chamfer) {
         details["chamfer_type"] = "d1_d2";
         details["distance_1"] = op.at("distance_1");

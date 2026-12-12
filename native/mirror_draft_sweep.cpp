@@ -84,6 +84,86 @@ void surface_collection(ProElement element, const J &refs) {
     CK(ProElementCollectionSet(element, coll));
     ProCollectionFree(&coll);
 }
+static J reflect_entity_v(const J &ent) {
+    J e = ent;
+    auto flip_pt = [](const J &pt) -> J {
+        return J::array({pt.at(0).get<double>(), -pt.at(1).get<double>()});
+    };
+    const std::string kind = e.value("type", "");
+    if (kind == "line" || kind == "centerline") {
+        e["start"] = flip_pt(e.at("start"));
+        e["end"] = flip_pt(e.at("end"));
+    } else if (kind == "circle") {
+        e["center"] = flip_pt(e.at("center"));
+    } else if (kind == "ellipse" || kind == "polygon") {
+        e["center"] = flip_pt(e.at("center"));
+        if (e.contains("rotation_deg") && e["rotation_deg"].is_number())
+            e["rotation_deg"] = -e["rotation_deg"].get<double>();
+    } else if (kind == "rectangle" || kind == "rounded_rectangle") {
+        double x0 = e.at("min").at(0).get<double>(), y0 = -e.at("min").at(1).get<double>();
+        double x1 = e.at("max").at(0).get<double>(), y1 = -e.at("max").at(1).get<double>();
+        e["min"] = J::array({std::min(x0, x1), std::min(y0, y1)});
+        e["max"] = J::array({std::max(x0, x1), std::max(y0, y1)});
+    } else if (kind == "slot") {
+        e["start"] = flip_pt(e.at("start"));
+        e["end"] = flip_pt(e.at("end"));
+    } else if (kind == "polyline" || kind == "spline") {
+        J pts = J::array();
+        for (const auto &pt : e.at("points"))
+            pts.push_back(flip_pt(pt));
+        e["points"] = std::move(pts);
+    } else if (kind == "b_spline") {
+        J pts = J::array();
+        for (const auto &pt : e.at("control_points"))
+            pts.push_back(flip_pt(pt));
+        e["control_points"] = std::move(pts);
+    } else if (kind == "arc") {
+        if (e.contains("center") && e["center"].is_array())
+            e["center"] = flip_pt(e["center"]);
+        if (e.contains("start") && e["start"].is_array())
+            e["start"] = flip_pt(e["start"]);
+        if (e.contains("end") && e["end"].is_array())
+            e["end"] = flip_pt(e["end"]);
+        if (e.contains("mid") && e["mid"].is_array())
+            e["mid"] = flip_pt(e["mid"]);
+        if (e.contains("three_points") && e["three_points"].is_array()) {
+            J tp = J::array();
+            for (const auto &pt : e["three_points"])
+                tp.push_back(flip_pt(pt));
+            e["three_points"] = std::move(tp);
+        }
+        if (e.contains("dir") && e["dir"].is_number_integer())
+            e["dir"] = -e["dir"].get<int>();
+        else
+            e["dir"] = -1;
+        if (e.contains("start_deg") && e["start_deg"].is_number() && e.contains("end_deg") &&
+            e["end_deg"].is_number()) {
+            double s_deg = -e["end_deg"].get<double>();
+            double e_deg = -e["start_deg"].get<double>();
+            e["start_deg"] = s_deg;
+            e["end_deg"] = e_deg;
+        }
+    }
+    return e;
+}
+
+static std::string unique_mirror_label(const std::string &base, const std::string &suffix) {
+    std::string prefix =
+        base.substr(0, base.size() + suffix.size() > 28 ? 28 - suffix.size() : base.size());
+    std::string cand = prefix + suffix;
+    if (!aliases.contains(cand))
+        return cand;
+    for (int i = 2; i < 1000; ++i) {
+        std::string tag = suffix + std::to_string(i);
+        std::string p =
+            base.substr(0, base.size() + tag.size() > 28 ? 28 - tag.size() : base.size());
+        cand = p + tag;
+        if (!aliases.contains(cand))
+            return cand;
+    }
+    return base.substr(0, 20) + "_m" + std::to_string(aliases.size());
+}
+
 J generic_mirror(const J &op) {
     J refs = op.value("references", J::array());
     if (refs.empty())
@@ -92,6 +172,7 @@ J generic_mirror(const J &op) {
     int feature_references = 0;
     J kinds = J::array();
     J resolved_refs = J::array();
+    std::vector<std::string> replay_extrude_labels;
     for (auto r : refs) {
         std::string kind = r.at("kind");
         if (kind == "part")
@@ -99,9 +180,14 @@ J generic_mirror(const J &op) {
         if (kind == "feature" || kind == "quilt_feature") {
             // Feedback 2026-12-03 S4: PRO_E_MIRROR_REF_ITEMS never accepts a raw
             // PRO_FEATURE (it hangs Creo 10's main thread), so resolve a surface/quilt
-            // or curve feature to its owned PRO_QUILT / PRO_CURVE geometry items
-            // before calling create().
+            // or curve feature to its owned PRO_QUILT / PRO_CURVE geometry items.
+            // FEAT-158 (P2-3): for an existing solid extrude feature (even from an
+            // earlier job, on any plane, across any planar mirror plane), replay
+            // the exact 3D-reflected sketch + extrude using the analytic sketch plane.
             feature_references++;
+            std::string feat_label = r.contains("label") && r["label"].is_string()
+                                         ? r["label"].get<std::string>()
+                                         : std::string();
             ProFeature target = feature(r.contains("label") ? r.at("label") : r.at("id"));
             J owned_quilts = J::array();
             ProFeatureGeomitemVisit(&target, PRO_QUILT, collect_geom_ids, nullptr, &owned_quilts);
@@ -115,6 +201,10 @@ J generic_mirror(const J &op) {
                 if (!owned_curves.empty()) {
                     for (const auto &c : owned_curves)
                         resolved_refs.push_back({{"kind", "curve"}, {"id", c.at("id")}});
+                } else if (!feat_label.empty() && aliases.contains(feat_label) &&
+                           aliases[feat_label].is_object() &&
+                           aliases[feat_label].contains("extrude_spec")) {
+                    replay_extrude_labels.push_back(feat_label);
                 } else {
                     const std::string tail =
                         " Nothing was created or modified: no mirror feature, no geometry copy and "
@@ -122,9 +212,10 @@ J generic_mirror(const J &op) {
                     throw std::runtime_error(
                         "mirror could not resolve solid feature '" +
                         r.value("label", std::to_string(target.id)) +
-                        "' to a mirrorable quilt or curve (ProMirror.h forbids raw PRO_FEATURE). "
-                        "For a solid extrude, use mirror in the same plan as the source extrude, "
-                        "set ExtrudeOp.mirror_plane, or mirror the whole part with {kind:'part'}." +
+                        "' to a mirrorable quilt, curve, or replayable extrude feature "
+                        "(ProMirror.h forbids raw PRO_FEATURE). For an extrude created in an "
+                        "older version without extrude_spec, recreate it or mirror the whole part "
+                        "with {kind:'part'}." +
                         tail);
                 }
             }
@@ -137,6 +228,120 @@ J generic_mirror(const J &op) {
                 known = true;
         if (!known)
             kinds.push_back(kind);
+    }
+    if (!replay_extrude_labels.empty()) {
+        if (whole || !resolved_refs.empty())
+            throw std::runtime_error(
+                "Solid extrude mirror replay cannot be mixed with part/quilt/curve mirror "
+                "references in one operation; split into separate mirror operations");
+        // Read exact 3D mirror plane (P0, M) from Creo so any planar surface or
+        // datum plane (principal, offset, angled, or through_points) is supported.
+        ProSelection plane_sel = resolve(op["plane"]);
+        ProModelitem pmi = {};
+        CK(ProSelectionModelitemGet(plane_sel, &pmi));
+        ProSelectionFree(&plane_sel);
+        ProSurface plane_srf = nullptr;
+        CK(ProSurfaceInit((ProSolid)board, pmi.id, &plane_srf));
+        ProGeomitemdata *pdata = nullptr;
+        CK(ProSurfaceDataGet(plane_srf, &pdata));
+        auto pshape = pdata ? pdata->data.p_surface_data : nullptr;
+        bool is_planar = pshape && pshape->type == PRO_SRF_PLANE;
+        V p0 = {}, m_n = {};
+        if (is_planar) {
+            p0 = {pshape->srf_shape.plane.origin[0], pshape->srf_shape.plane.origin[1],
+                  pshape->srf_shape.plane.origin[2]};
+            m_n = normalized({pshape->srf_shape.plane.e3[0], pshape->srf_shape.plane.e3[1],
+                              pshape->srf_shape.plane.e3[2]});
+        }
+        if (pdata)
+            ProGeomitemdataFree(&pdata);
+        if (!is_planar)
+            throw std::runtime_error("Mirror plane must be planar");
+
+        auto reflect_vec = [&](const V &w) -> V { return add(w, scale(m_n, -2.0 * dot(w, m_n))); };
+        auto reflect_pt = [&](const V &pt) -> V {
+            V d = add(pt, scale(p0, -1.0));
+            return add(pt, scale(m_n, -2.0 * dot(d, m_n)));
+        };
+
+        const std::string base_label = op.at("label").get<std::string>();
+        J created_features = J::array();
+        for (size_t idx = 0; idx < replay_extrude_labels.size(); ++idx) {
+            const std::string &src_label = replay_extrude_labels[idx];
+            const J &ext_spec = aliases.at(src_label).at("extrude_spec");
+            const std::string src_sk_label = ext_spec.at("sketch").get<std::string>();
+            if (!aliases.contains(src_sk_label) || !aliases[src_sk_label].is_object() ||
+                !aliases[src_sk_label].contains("geometry") ||
+                !aliases[src_sk_label].contains("origin") ||
+                !aliases[src_sk_label].contains("u_axis") ||
+                !aliases[src_sk_label].contains("v_axis") ||
+                !aliases[src_sk_label].contains("normal")) {
+                throw std::runtime_error("mirror cannot replay extrude '" + src_label +
+                                         "': source sketch '" + src_sk_label +
+                                         "' lacks saved frame/geometry metadata");
+            }
+            const J &sk_meta = aliases.at(src_sk_label);
+            V orig = vec(sk_meta.at("origin"));
+            V u_ax = normalized(vec(sk_meta.at("u_axis")));
+            V v_ax = normalized(vec(sk_meta.at("v_axis")));
+            V n_ax = normalized(vec(sk_meta.at("normal")));
+
+            V m_orig = reflect_pt(orig);
+            V m_u = normalized(reflect_vec(u_ax));
+            // Reflection reverses handedness; negate reflected v_axis and reflect
+            // 2D entities across v -> -v so (m_u, m_v, m_n) stays right-handed and
+            // m_n = reflect(n_ax) preserves the exact extrude direction.
+            V m_v = scale(normalized(reflect_vec(v_ax)), -1.0);
+            V m_norm = normalized(cross(m_u, m_v));
+
+            J mir_entities = J::array();
+            for (const auto &ent : sk_meta.at("geometry"))
+                mir_entities.push_back(reflect_entity_v(ent));
+
+            const std::string mir_sk_label = unique_mirror_label(src_sk_label, "_mir");
+            const std::string target_label =
+                replay_extrude_labels.size() == 1
+                    ? base_label
+                    : unique_mirror_label(base_label, "_" + std::to_string(idx + 1));
+
+            J mir_sk_op = {
+                {"op", "sketch"},
+                {"label", mir_sk_label},
+                {"plane",
+                 {{"origin", xyz(m_orig.data())},
+                  {"u_axis", xyz(m_u.data())},
+                  {"v_axis", xyz(m_v.data())},
+                  {"normal", xyz(m_norm.data())}}},
+                {"dimensioning", sk_meta.value("last_dimensioning", std::string("auto"))},
+                {"entities", std::move(mir_entities)}};
+            sketch(mir_sk_op);
+
+            J mir_ext_op = ext_spec;
+            mir_ext_op["label"] = target_label;
+            mir_ext_op["sketch"] = mir_sk_label;
+            if (mir_ext_op.contains("thin") && !mir_ext_op["thin"].is_null() &&
+                mir_ext_op.contains("thin_side") && mir_ext_op["thin_side"].is_string()) {
+                std::string ts = mir_ext_op["thin_side"].get<std::string>();
+                if (ts == "side_one")
+                    mir_ext_op["thin_side"] = "side_two";
+                else if (ts == "side_two")
+                    mir_ext_op["thin_side"] = "side_one";
+            }
+            J ext_res = extrude_or_revolve(mir_ext_op, false);
+            created_features.push_back({{"source_feature", src_label},
+                                        {"mirrored_sketch", mir_sk_label},
+                                        {"mirrored_extrude", target_label},
+                                        {"feature_id", ext_res.value("feature_id", -1)}});
+        }
+        return J{{"implementation", "solid_extrude_mirror_replay"},
+                 {"feature_level_mirror", false},
+                 {"mirror_expanded", true},
+                 {"reference_count", (int)refs.size()},
+                 {"feature_reference_count", feature_references},
+                 {"mirrored_features", std::move(created_features)},
+                 {"mirror_plane_origin_mm", xyz(p0.data())},
+                 {"mirror_plane_normal", xyz(m_n.data())},
+                 {"reference_kinds", kinds}};
     }
     if (whole && resolved_refs.size() != 1)
         throw std::runtime_error("Whole-part mirror cannot be mixed with geometry selections");

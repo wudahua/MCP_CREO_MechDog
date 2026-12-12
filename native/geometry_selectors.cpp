@@ -2,6 +2,7 @@
 #include "generic_api.h"
 #include "inspection_units.h"
 #include "assembly_units.h"
+#include "edge_dihedral.h"
 // DEV-089 T1: geometric anchor selectors resolved against the current model.
 //
 // Included by generic.cpp after inspection() and the vector helpers, so this
@@ -1535,35 +1536,19 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
     const bool exclude_tangent_edges = filter.contains("exclude_tangent_edges") &&
                                        filter.at("exclude_tangent_edges").is_boolean() &&
                                        filter.at("exclude_tangent_edges").get<bool>();
-    auto is_g1_tangent_edge = [&](int edge_id) -> bool {
-        ProEdge eh = nullptr;
-        if (ProEdgeInit((ProSolid)board, edge_id, &eh) != PRO_TK_NO_ERROR || !eh)
-            return false;
-        ProEdge n1 = nullptr, n2 = nullptr;
-        ProSurface s1 = nullptr, s2 = nullptr;
-        if (ProEdgeNeighborsGet(eh, &n1, &n2, &s1, &s2) != PRO_TK_NO_ERROR || !s1 || !s2)
-            return false;
-        ProVector pt = {}, d1 = {}, d2 = {}, dir = {};
-        if (ProEdgeXyzdataEval(eh, 0.5, pt, d1, d2, dir) != PRO_TK_NO_ERROR)
-            return false;
-        ProUvParam uv1 = {}, uv2 = {};
-        ProVector xyz1 = {}, du1[2] = {}, dv1[3] = {}, norm1 = {};
-        ProVector xyz2 = {}, du2[2] = {}, dv2[3] = {}, norm2 = {};
-        if (ProSurfaceParamEval((ProSolid)board, s1, pt, uv1) != PRO_TK_NO_ERROR ||
-            ProSurfaceXyzdataEval(s1, uv1, xyz1, du1, dv1, norm1) != PRO_TK_NO_ERROR)
-            return false;
-        if (ProSurfaceParamEval((ProSolid)board, s2, pt, uv2) != PRO_TK_NO_ERROR ||
-            ProSurfaceXyzdataEval(s2, uv2, xyz2, du2, dv2, norm2) != PRO_TK_NO_ERROR)
-            return false;
-        double l1 = std::sqrt(norm1[0] * norm1[0] + norm1[1] * norm1[1] + norm1[2] * norm1[2]);
-        double l2 = std::sqrt(norm2[0] * norm2[0] + norm2[1] * norm2[1] + norm2[2] * norm2[2]);
-        if (l1 <= 1e-12 || l2 <= 1e-12)
-            return false;
-        double cos_a = std::fabs((norm1[0] * norm2[0] + norm1[1] * norm2[1] + norm1[2] * norm2[2]) /
-                                 (l1 * l2));
-        // cos(1 deg) ~= 0.9998477: treat dihedral angle <= 1 deg as a G1 tangent edge.
-        return cos_a >= 0.999847695;
-    };
+    const bool exclude_coplanar_edges = filter.contains("exclude_coplanar_edges") &&
+                                        filter.at("exclude_coplanar_edges").is_boolean() &&
+                                        filter.at("exclude_coplanar_edges").get<bool>();
+    const bool has_min_dihedral =
+        filter.contains("min_dihedral_deg") && filter.at("min_dihedral_deg").is_number();
+    const bool has_max_dihedral =
+        filter.contains("max_dihedral_deg") && filter.at("max_dihedral_deg").is_number();
+    const double min_dihedral_deg =
+        has_min_dihedral ? filter.at("min_dihedral_deg").get<double>() : 0.0;
+    const double max_dihedral_deg =
+        has_max_dihedral ? filter.at("max_dihedral_deg").get<double>() : 180.0;
+    const bool need_dihedral_eval =
+        exclude_tangent_edges || exclude_coplanar_edges || has_min_dihedral || has_max_dihedral;
     std::vector<double> wanted_radii;
     for (const char *rkey : {"circle_radius_mm", "radius_mm"}) {
         if (!filter.contains(rkey) || filter.at(rkey).is_null())
@@ -1683,9 +1668,19 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
                 allowed_feature_edges.find(edge.at("id").get<int>()) == allowed_feature_edges.end())
                 continue;
         }
-        if (exclude_tangent_edges && edge.contains("id") && edge.at("id").is_number_integer() &&
-            is_g1_tangent_edge(edge.at("id").get<int>()))
-            continue;
+        if (need_dihedral_eval && edge.contains("id") && edge.at("id").is_number_integer()) {
+            const EdgeDihedralInfo dinfo = eval_edge_dihedral_info(edge.at("id").get<int>());
+            if (dinfo.valid) {
+                if (exclude_tangent_edges && dinfo.dihedral_deg <= 1.0)
+                    continue;
+                if (exclude_coplanar_edges && dinfo.both_planar && dinfo.dihedral_deg <= 1.0)
+                    continue;
+                if (has_min_dihedral && dinfo.dihedral_deg < min_dihedral_deg)
+                    continue;
+                if (has_max_dihedral && dinfo.dihedral_deg > max_dihedral_deg)
+                    continue;
+            }
+        }
         if (filter.contains("on_face") && !selector_edge_on_face(filter, edge))
             continue;
         if (has_adj) {

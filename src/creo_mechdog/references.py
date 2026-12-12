@@ -290,15 +290,36 @@ def validate_datum_plane_axis(value: Any, path: str) -> None:
 
 
 def validate_sketch_plane_frame(value: dict[str, Any], path: str) -> None:
-    """Check the dictionary wrapper and numeric frame before native resolution."""
+    """Check the dictionary wrapper and numeric frame before native resolution.
+
+    Supports both:
+    - support-referenced frame: ``{"reference": {kind: ...}, "origin"?: ..., "u_axis"?: ..., "v_axis"?: ..., "flip"?: ...}``
+    - reference-free analytic plane (FEAT-158 / P1-1): ``{"origin": [x,y,z], "normal"?: [nx,ny,nz], "u_axis"?: [...], "v_axis"?: [...], "flip"?: ...}``
+      requiring ``origin`` plus either ``normal`` or both ``u_axis`` and ``v_axis``.
+    """
     reference = value.get("reference")
-    if not isinstance(reference, dict) or not isinstance(reference.get("kind"), str):
-        raise ValueError(
-            f"{path}.reference requires a {{kind:...}} support selection "
-            '(for main coordinate planes pass plane="XY"|"XZ"|"YZ" with offset in mm, '
-            'or pass reference={"kind":"datum_feature","label":...} / {"kind":"surface","id":N})'
-        )
-    for key in ("origin", "u_axis", "v_axis"):
+    analytic = (
+        reference is None
+        and "origin" in value
+        and ("normal" in value or ("u_axis" in value and "v_axis" in value))
+    )
+    if not analytic:
+        if not isinstance(reference, dict) or not isinstance(reference.get("kind"), str):
+            raise ValueError(
+                f"{path}.reference requires a {{kind:...}} support selection, or supply an "
+                "analytic plane with {origin, normal, u_axis?} / {origin, u_axis, v_axis} "
+                '(for main coordinate planes pass plane="XY"|"XZ"|"YZ" with offset in mm, '
+                'or pass reference={"kind":"datum_feature","label":...} / {"kind":"surface","id":N})'
+            )
+    else:
+        allowed_analytic = {"origin", "normal", "u_axis", "v_axis", "flip"}
+        extra = sorted(k for k in value if k not in allowed_analytic and k != "reference")
+        if extra:
+            raise ValueError(
+                f"{path}: unknown analytic plane field(s) {extra}; "
+                f"allowed fields: {sorted(allowed_analytic)}"
+            )
+    for key in ("origin", "normal", "u_axis", "v_axis"):
         if key not in value:
             continue
         vector = value[key]
@@ -308,19 +329,47 @@ def validate_sketch_plane_frame(value: dict[str, Any], path: str) -> None:
             or any(type(item) not in (int, float) for item in vector)
         ):
             raise ValueError(f"{path}.{key} requires a numeric 3D vector")
-        if key in ("u_axis", "v_axis") and sum(item * item for item in vector) < 1e-18:
+        if key in ("normal", "u_axis", "v_axis") and sum(item * item for item in vector) < 1e-18:
             raise ValueError(f"{path}.{key} must be a nonzero direction vector")
     if "flip" in value and not isinstance(value["flip"], bool):
         raise ValueError(f"{path}.flip requires a boolean")
-    u_axis, v_axis = value.get("u_axis"), value.get("v_axis")
+    u_axis, v_axis, normal = value.get("u_axis"), value.get("v_axis"), value.get("normal")
     if isinstance(u_axis, list) and isinstance(v_axis, list):
         # BUG-187: an explicit frame must be orthonormal; otherwise the native
         # side would silently renormalize one axis and flip the other.
-        dot = sum(a * b for a, b in zip(u_axis, v_axis))
+        dot_uv = sum(a * b for a, b in zip(u_axis, v_axis))
         nu = sum(a * a for a in u_axis) ** 0.5
         nv = sum(b * b for b in v_axis) ** 0.5
-        if abs(dot) > 1e-6 * nu * nv:
+        if abs(dot_uv) > 1e-6 * nu * nv:
             raise ValueError(f"{path}.u_axis and {path}.v_axis must be orthogonal")
+    if isinstance(normal, list):
+        nn = sum(c * c for c in normal) ** 0.5
+        for axis_name, axis_vec in (("u_axis", u_axis), ("v_axis", v_axis)):
+            if not isinstance(axis_vec, list):
+                continue
+            na = sum(a * a for a in axis_vec) ** 0.5
+            cx = axis_vec[1] * normal[2] - axis_vec[2] * normal[1]
+            cy = axis_vec[2] * normal[0] - axis_vec[0] * normal[2]
+            cz = axis_vec[0] * normal[1] - axis_vec[1] * normal[0]
+            if (cx * cx + cy * cy + cz * cz) ** 0.5 < 1e-6 * na * nn:
+                raise ValueError(f"{path}.{axis_name} is parallel to {path}.normal")
+        if isinstance(u_axis, list) and isinstance(v_axis, list):
+            uxv = [
+                u_axis[1] * v_axis[2] - u_axis[2] * v_axis[1],
+                u_axis[2] * v_axis[0] - u_axis[0] * v_axis[2],
+                u_axis[0] * v_axis[1] - u_axis[1] * v_axis[0],
+            ]
+            n_uxv = sum(c * c for c in uxv) ** 0.5
+            align = sum(a * b for a, b in zip(uxv, normal)) / (n_uxv * nn)
+            if abs(align) < 1.0 - 1e-4:
+                raise ValueError(
+                    f"{path}.normal must be perpendicular to both {path}.u_axis and {path}.v_axis"
+                )
+            if align < 0.0 and not value.get("flip", False):
+                raise ValueError(
+                    f"{path}.u_axis x {path}.v_axis opposes {path}.normal; "
+                    "reverse u_axis/v_axis or normal (or set flip=true)"
+                )
 
 
 _REVOLVE_AXIS_SCHEMA = {
@@ -405,7 +454,32 @@ def reference_capabilities() -> dict[str, Any]:
                 "reference1/reference2 may be omitted). Bare {type:'point', ...} without 'kind' "
                 "is rejected offline."
             ),
-            "plane_by_position": "kind:'plane' resolves by geometric position and is the safe form for a neutral/support plane: {kind:'plane',normal:[0,0,1],offset:N}. kind:'datum_plane' resolves by axis+offset and is refused when several parallel datum planes sit at that offset; pass an explicit plane/surface id when the position is ambiguous",
+            "plane_by_position": (
+                "IMPORTANT distinction: {kind:'plane', normal:[0,1,0], offset:0.5} matches ANY "
+                "existing planar solid face or datum plane at that geometric position; "
+                "{kind:'datum_plane', axis:'y', offset:0.5} ONLY matches an existing datum plane "
+                "sitting at that exact offset and is refused when none or several parallel datum "
+                "planes sit at that offset. For a sketch on an arbitrary analytic plane that does "
+                "not yet exist in the model, pass plane={'origin':[x,y,z], 'normal':[nx,ny,nz], "
+                "'u_axis'?:[...], 'v_axis'?:[...]} directly on the sketch op — no separate "
+                "datum_points/datum_plane ops needed"
+            ),
+            "analytic_sketch_plane": (
+                "SketchOp.plane accepts a reference-free analytic plane dict "
+                "{'origin':[x,y,z], 'normal':[nx,ny,nz], 'u_axis'?:[...], 'v_axis'?:[...]} "
+                "(or {'origin':[x,y,z], 'u_axis':[...], 'v_axis':[...]}). The executor creates "
+                "the supporting datum plane automatically and pins the exact local frame."
+            ),
+            "through_points_multi_point": (
+                "datum_plane {kind:'through_points', points:[a, b, c]} accepts either three "
+                "single-point datum_points feature labels OR three individual point 'name' values "
+                "defined in a single earlier multi-point datum_points operation."
+            ),
+            "edge_filter_dihedral": (
+                "edge_filter supports min_dihedral_deg / max_dihedral_deg ([0, 180] deg between "
+                "adjacent surface normals), exclude_tangent_edges (<=1 deg), and "
+                "exclude_coplanar_edges (excludes 180-deg planar seam edges)."
+            ),
             "sketch_tolerance_order": (
                 "Endpoint welding accepts 1e-9 mm; closed-profile detection samples the sketch "
                 "with 1e-4 mm; the post-solve geometry deviation gate then uses "

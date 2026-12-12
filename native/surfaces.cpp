@@ -74,7 +74,32 @@ void generic_points(const J &op) {
     }
     ProFeature f = create(root);
     ProElementFree(&root);
-    remember(op, f);
+    // FEAT-158 (P2-1): record each created PRO_POINT's geomitem id alongside its
+    // requested name so through_points can reference individual points from a
+    // multi-point datum_points operation without requiring one op per point.
+    J ids = J::array();
+    J point_records = J::array();
+    if (ProFeatureGeomitemVisit(&f, PRO_POINT, collect_geom_ids, nullptr, &ids) ==
+        PRO_TK_NO_ERROR) {
+        for (size_t i = 0; i < ids.size(); ++i) {
+            int pid = ids[i]["id"].get<int>();
+            std::string req_name = (i < op["points"].size() && op["points"][i].contains("name") &&
+                                    op["points"][i]["name"].is_string())
+                                       ? op["points"][i]["name"].get<std::string>()
+                                       : std::string();
+            ProModelitem mi = {};
+            std::string native_name;
+            if (ProModelitemInit(board, pid, PRO_POINT, &mi) == PRO_TK_NO_ERROR) {
+                ProName wname = {};
+                if (ProModelitemNameGet(&mi, wname) == PRO_TK_NO_ERROR)
+                    native_name = utf8(wname);
+            }
+            point_records.push_back({{"name", req_name.empty() ? native_name : req_name},
+                                     {"native_name", native_name},
+                                     {"point_id", pid}});
+        }
+    }
+    remember(op, f, {{"points", point_records}});
 }
 static int verified_feature_quilt(ProFeature &f) {
     J ids = J::array();

@@ -8,13 +8,13 @@
 
 诊断交付不等于根因修复；部分交付不关整卡；缺其他版本证据不自动判未修。观察项等自然新现场，不制造故障。已完成且无保留范围的行移入 [完成档案](BACKLOG_COMPLETED.md#已完成事项)。原进展/证据保留日期，不再回填第二份待办。小修复沿用卡与证据，复杂跨模块任务才另建完整计划。
 
-当前唯一 ID **434**（BUG **224**、FEAT **154**、DEV **56**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
+当前唯一 ID **436**（BUG **225**、FEAT **155**、DEV **56**）；2026-11-07整理时移入完成档案23项（含DEV-073、DEV-075），该句为历史时点，归档项不计入当前行数。DEV-077起运行 `python tools/check_backlog_counts.py` 自检声明行、表行与分类表三方计数，不一致exit 1；该脚本只校验计数，不替代逐ID人工核对。
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 仍需修复 | 3 |
 | 待复现/待核实 | 32 |
-| 已有修复但待验收 | 227 |
+| 已有修复但待验收 | 229 |
 | 观察中 | 5 |
 | 其它 agent 处理范围 | 20 |
 | 开发中 | 0 |
@@ -75,6 +75,8 @@ BUG 分类是互斥主分类；“其它 agent”行仍写明已完成子项与�
 
 | ID / 工作卡 | 优先级 | 当前状态 | 目标版本 | 简短剩余工作 / 依赖 |
 | --- | --- | --- | --- | --- |
+| [FEAT-158](work-items/FEAT-158.md) | P1 | 已有修复但待验收 | 0.70.0 | 无引用解析草图平面（`origin+normal/u_axis/v_axis`）、多点 `datum_points` 单点名被 `through_points` 引用、`edge_filter` 二面角范围与共面边排除、`mirror` 跨任务已有实体拉伸特征 3D 镜像重放及巡检 `merged_counts.logical_edges`；单测 9/9、全量 `dev_check` 与 Creo 10 实机 4 组场景（全部重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
+| [BUG-279](work-items/BUG-279.md) | P1 | 已有修复但待验收 | 0.70.0 | `round` 统一逐边回执 `per_edge`（含 `skip_failed` 分类原因）与 `full_round` 失败双边边距/共享面诊断、`creo_get_job` 单条超预算 op 降级摘要与 `operations_result[i]`/`operations_result_entries` 字段子树分页、`mode` 误传引导、`datum_plane` vs `plane` 能力说明、`compact` 截断显式告警与允许归档 `failed` 模型；单测 9/9、全量 `dev_check` 与 Creo 10 实机通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-157](work-items/FEAT-157.md) | P2 | 已有修复但待验收 | 0.69.0 | 移植工程图副本导入、原生尺寸公差（含可选 `label`/`enable_tol_display`）、形位公差框、Ra 粗糙度四项工具（公开工具 126→130）及 `drawing_delete` 支持 `gtol`/`roughness`，修复 ISO 毫米图逗号小数回读、Creo 10 空窗/未显示依赖窗擦除死锁与热连接释放；单测 7/7、全量 `dev_check` 与 Creo 10 实机 16 作业（英寸法兰 + 毫米新建图与既有工程图回归 + PDF）全通过。剩：Creo 9/11/12.4 与 WorkBuddy 黑盒。 |
 | [BUG-278](work-items/BUG-278.md) | P0 | 已有修复但待验收 | 0.69.0 | 修复样条预检伪自交（真向心 Catmull-Rom）、样条与 `b_spline.through_points` 0.683 mm 漂移（`ProSectionSolveRigid` + `auto` 路由 `coordinates`）、`arc_reseat` 等距半径差与过期提示、`round` 单特征降级回执与 compact ΔV 透出、6 位小数弧刚体求解容差；单测 9/9 与 Creo 10 实机（job `bb91dc48…`/`119ffe45…`/`8c6fc3d0…`/`709299d7…`，样条/弧漂移 5.68e-14/8.88e-15 mm，全部重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |
 | [FEAT-156](work-items/FEAT-156.md) | P0 | 已有修复但待验收 | 0.69.0 | `b_spline.through_points` 默认向心参数化与 `bspline_fit`/`bspline_fairness` 回执及越界告警、`extrude(mode="cut")` 原生 `cut_side="outside"`/`keep="inside"`（`PRO_EXT_MATERIAL_SIDE_ONE` + 特征树回读）与 `material_area_basis`、`edge_filter` `expected_count="all"` 与 `exclude_tangent_edges`、镜像能力声明 `feature_level_mirror=false` 与 `mirror_expanded`、`ARC_MAJOR_SWEEP` `suggested_fix`；单测 9/9 与 Creo 10 实机（job `119ffe45…`/`ca08549b…`/`01466e81…`，全部重载 true）通过。剩：Creo 9/12.4 与 WorkBuddy 黑盒。 |

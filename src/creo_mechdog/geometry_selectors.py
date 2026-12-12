@@ -108,6 +108,9 @@ _EDGE_FILTER_KEYS = frozenset(
         "tolerance_mm",
         "merge_same_circle",
         "exclude_tangent_edges",
+        "exclude_coplanar_edges",
+        "min_dihedral_deg",
+        "max_dihedral_deg",
     }
 )
 _EDGE_FILTER_FIELD_HINTS: dict[str, str] = {
@@ -491,6 +494,31 @@ def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any
         if not isinstance(ete, bool):
             raise ValueError(f"{path}.exclude_tangent_edges must be a boolean")
         normalized["exclude_tangent_edges"] = ete
+
+    if "exclude_coplanar_edges" in value and value["exclude_coplanar_edges"] is not None:
+        ece = value["exclude_coplanar_edges"]
+        if not isinstance(ece, bool):
+            raise ValueError(f"{path}.exclude_coplanar_edges must be a boolean")
+        normalized["exclude_coplanar_edges"] = ece
+
+    min_dih: float | None = None
+    max_dih: float | None = None
+    if "min_dihedral_deg" in value and value["min_dihedral_deg"] is not None:
+        min_dih = _number(value["min_dihedral_deg"], f"{path}.min_dihedral_deg")
+        if not 0.0 <= min_dih <= 180.0:
+            raise ValueError(f"{path}.min_dihedral_deg must be within [0, 180]")
+        normalized["min_dihedral_deg"] = min_dih
+        has_criterion = True
+    if "max_dihedral_deg" in value and value["max_dihedral_deg"] is not None:
+        max_dih = _number(value["max_dihedral_deg"], f"{path}.max_dihedral_deg")
+        if not 0.0 <= max_dih <= 180.0:
+            raise ValueError(f"{path}.max_dihedral_deg must be within [0, 180]")
+        normalized["max_dihedral_deg"] = max_dih
+        has_criterion = True
+    if min_dih is not None and max_dih is not None and min_dih > max_dih:
+        raise ValueError(
+            f"{path}.min_dihedral_deg ({min_dih}) cannot exceed max_dihedral_deg ({max_dih})"
+        )
 
     if not has_criterion:
         raise ValueError(

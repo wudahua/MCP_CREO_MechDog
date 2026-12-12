@@ -126,7 +126,15 @@ def _status_core(record: dict[str, Any], *, failed: bool) -> dict[str, Any]:
         from creo_mechdog.geometry_deviation import compact_geometry_deviation
 
         core["geometry_deviation"] = compact_geometry_deviation(record["geometry_deviation"])
+    dropped_fields = sorted(k for k in record if k not in core and k != "detail_truncated")
     core["detail_truncated"] = True
+    if dropped_fields:
+        core["truncated_fields"] = dropped_fields[:20]
+    core["truncation_warning"] = (
+        "Compact view omitted large detail fields to stay within the 32 KiB budget; "
+        "fetch full operation fields via creo_get_job(detail='full', section='operations_result') "
+        "or section='operations_result[i]'."
+    )
     return core
 
 

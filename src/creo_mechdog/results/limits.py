@@ -189,6 +189,7 @@ OUTCOME_OPERATION_KEYS = (
     "applied_feature_count",
     "skipped_reference_count",
     "degradation_reason",
+    "per_edge",
     "round_degradation",
     "cut_side",
     "material_side_readback",

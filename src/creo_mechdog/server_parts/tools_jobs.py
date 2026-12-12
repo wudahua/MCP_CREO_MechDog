@@ -77,8 +77,11 @@ async def creo_get_job(
         str | None,
         Field(
             description=(
-                'Full-detail pagination section ("operations_input", "operations_result", or '
-                '"result_entries"). Requires detail="full" (rejected for compact/poll).'
+                'Full-detail pagination section ("operations_input", "operations_result", '
+                '"result_entries", "status", "operations_result_entries", '
+                '"operations_input_entries", or single-op subtree "operations_result[i]" / '
+                '"operations_input[i]" when one operation exceeds the 32 KiB page budget). '
+                'Requires detail="full" (rejected for compact/poll).'
             )
         ),
     ] = None,

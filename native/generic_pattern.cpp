@@ -259,24 +259,17 @@ struct ThruPointRef {
     int point_id;
     V position;
 };
-static ThruPointRef resolve_through_point(const std::string &label) {
+static std::string ascii_lower(std::string s) {
+    for (char &ch : s)
+        if (ch >= 'A' && ch <= 'Z')
+            ch = static_cast<char>(ch - 'A' + 'a');
+    return s;
+}
+static ThruPointRef finish_through_point(const std::string &label, int feat_id, int pt_id) {
     ThruPointRef result;
     result.label = label;
-    result.feature_id = feature_id(label);
-    ProFeature f;
-    CK(ProModelitemInit(board, result.feature_id, PRO_FEATURE, &f));
-    ProFeattype type = {};
-    CK(ProFeatureTypeGet(&f, &type));
-    if (type != PRO_FEAT_DATUM_POINT)
-        throw std::runtime_error("through_points label '" + label +
-                                 "' does not identify a datum point feature");
-    J ids = J::array();
-    CK(ProFeatureGeomitemVisit(&f, PRO_POINT, collect_geom_ids, nullptr, &ids));
-    if (ids.size() != 1)
-        throw std::runtime_error("through_points label '" + label +
-                                 "' must contain exactly one point (a single PRO_POINT); found " +
-                                 std::to_string(ids.size()));
-    result.point_id = ids[0]["id"].get<int>();
+    result.feature_id = feat_id;
+    result.point_id = pt_id;
     ProPoint point;
     CK(ProPointInit((ProSolid)board, result.point_id, &point));
     ProVector coordinates;
@@ -287,6 +280,98 @@ static ThruPointRef resolve_through_point(const std::string &label) {
             throw std::runtime_error("through_points label '" + label +
                                      "' has non-finite coordinates; cannot determine the plane");
     return result;
+}
+static ThruPointRef resolve_through_point(const std::string &label) {
+    const std::string target_lower = ascii_lower(label);
+    // 1. Direct feature alias (single-point datum_points feature, legacy FEAT-053 path).
+    if (aliases.contains(label)) {
+        int feat_id = feature_id(label);
+        ProFeature f;
+        CK(ProModelitemInit(board, feat_id, PRO_FEATURE, &f));
+        ProFeattype type = {};
+        CK(ProFeatureTypeGet(&f, &type));
+        if (type != PRO_FEAT_DATUM_POINT)
+            throw std::runtime_error("through_points label '" + label +
+                                     "' does not identify a datum point feature");
+        J ids = J::array();
+        CK(ProFeatureGeomitemVisit(&f, PRO_POINT, collect_geom_ids, nullptr, &ids));
+        if (ids.size() == 1)
+            return finish_through_point(label, feat_id, ids[0]["id"].get<int>());
+        // Check if this multi-point feature happens to contain a point with the same name.
+        const J &entry = aliases.at(label);
+        if (entry.is_object() && entry.contains("points") && entry["points"].is_array()) {
+            for (const auto &pt : entry["points"]) {
+                if (pt.is_object() && pt.contains("point_id") &&
+                    (ascii_lower(pt.value("name", "")) == target_lower ||
+                     ascii_lower(pt.value("native_name", "")) == target_lower)) {
+                    return finish_through_point(label, feat_id, pt["point_id"].get<int>());
+                }
+            }
+        }
+        throw std::runtime_error("through_points label '" + label +
+                                 "' must contain exactly one point (a single PRO_POINT); found " +
+                                 std::to_string(ids.size()));
+    }
+    // 2. FEAT-158 (P2-1): per-point name inside any multi-point datum_points feature.
+    struct Candidate {
+        int feat_id;
+        int pt_id;
+        std::string feat_label;
+    };
+    std::vector<Candidate> exact_hits;
+    std::vector<Candidate> ci_hits;
+    for (auto it = aliases.begin(); it != aliases.end(); ++it) {
+        const J &entry = it.value();
+        if (!entry.is_object() || entry.value("op", "") != "datum_points")
+            continue;
+        if (!entry.contains("feature_id") || !entry["feature_id"].is_number_integer())
+            continue;
+        int feat_id = entry["feature_id"].get<int>();
+        if (entry.contains("points") && entry["points"].is_array()) {
+            for (const auto &pt : entry["points"]) {
+                if (!pt.is_object() || !pt.contains("point_id") ||
+                    !pt["point_id"].is_number_integer())
+                    continue;
+                std::string pname = pt.value("name", "");
+                std::string nname = pt.value("native_name", "");
+                int pid = pt["point_id"].get<int>();
+                if (pname == label || nname == label)
+                    exact_hits.push_back({feat_id, pid, it.key()});
+                else if (ascii_lower(pname) == target_lower || ascii_lower(nname) == target_lower)
+                    ci_hits.push_back({feat_id, pid, it.key()});
+            }
+        } else {
+            // Fallback for datum_points created before FEAT-158 recorded per-point metadata.
+            ProFeature f;
+            if (ProModelitemInit(board, feat_id, PRO_FEATURE, &f) != PRO_TK_NO_ERROR)
+                continue;
+            J ids = J::array();
+            if (ProFeatureGeomitemVisit(&f, PRO_POINT, collect_geom_ids, nullptr, &ids) !=
+                PRO_TK_NO_ERROR)
+                continue;
+            for (const auto &item : ids) {
+                int pid = item["id"].get<int>();
+                ProModelitem mi = {};
+                ProName wname = {};
+                if (ProModelitemInit(board, pid, PRO_POINT, &mi) == PRO_TK_NO_ERROR &&
+                    ProModelitemNameGet(&mi, wname) == PRO_TK_NO_ERROR) {
+                    std::string nname = utf8(wname);
+                    if (nname == label)
+                        exact_hits.push_back({feat_id, pid, it.key()});
+                    else if (ascii_lower(nname) == target_lower)
+                        ci_hits.push_back({feat_id, pid, it.key()});
+                }
+            }
+        }
+    }
+    const auto &hits = !exact_hits.empty() ? exact_hits : ci_hits;
+    if (hits.size() == 1)
+        return finish_through_point(label, hits[0].feat_id, hits[0].pt_id);
+    if (hits.size() > 1)
+        throw std::runtime_error("through_points point name '" + label +
+                                 "' is ambiguous across multiple datum_points features");
+    throw std::runtime_error("through_points label '" + label +
+                             "' does not match any datum_points feature label or point name");
 }
 static J classify_through_points(const std::vector<ThruPointRef> &points) {
     V a = points[0].position, b = points[1].position, c = points[2].position;

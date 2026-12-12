@@ -545,11 +545,13 @@ async def creo_list_models(
 ) -> dict[str, Any]:
     """List owned models, compact by default. Pass detail='status' for a lightweight scalar-only
     view (<300 bytes/model: id, name, type, status, revision, volume, area, bbox, counts, archived).
-    Optional status matches exactly (e.g. 'failed' or 'ready'). Archived (superseded) models are
-    hidden by default: pass include_archived=true to mix them in, or status='archived' to list
-    only archived models. Each item reports archived/archived_at/archive_reason; a model_id stays
-    readable through inspect_model, and its revision and saved file do not change on archiving.
-    Repeat next_cursor with the same detail, status and include_archived.
+    Optional status matches exactly (e.g. 'failed' or 'ready'). Archived (superseded or failed)
+    models are hidden by default: call creo_set_model_archived(model_id, archived=True) to hide
+    superseded or failed (revision=0) models from the default list; pass include_archived=true to
+    mix them in, or status='archived' to list only archived models. Each item reports
+    archived/archived_at/archive_reason; a model_id stays readable through inspect_model, and its
+    revision and saved file do not change on archiving. Repeat next_cursor with the same detail,
+    status and include_archived.
 
     limit remains 1–50; 32 KiB budget can return fewer models. complete describes
     the list page, while each full model may have its own inspection next_cursor.

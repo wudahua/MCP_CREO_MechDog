@@ -146,13 +146,16 @@ class SketchOp(_SketchWeldInput):
         default="XY",
         description=(
             "Named principal plane ('XY'|'XZ'|'YZ'), a direct support reference "
-            "({'kind':'datum_feature','label':'...'} or {'kind':'surface','id':N}), or a frame "
-            "dict with reference/origin/u_axis/v_axis/flip. Direct support dicts are normalized "
-            "to {'reference': ...}. For a planar surface/datum support, default u_axis projects "
-            "[1,0,0] onto the plane when |normal.x|<0.9 else [0,1,0], and "
-            "v_axis = normalize(normal x u_axis). Supplying both u_axis and v_axis pins the "
-            "exact frame (normal = u_axis x v_axis); origin must lie on the support plane; "
-            "flip reverses the support normal."
+            "({'kind':'datum_feature','label':'...'} or {'kind':'surface','id':N}), a frame "
+            "dict with reference/origin/u_axis/v_axis/flip, OR a reference-free analytic plane "
+            "({'origin':[x,y,z],'normal':[nx,ny,nz],'u_axis'?:[...],'v_axis'?:[...]} or "
+            "{'origin':[x,y,z],'u_axis':[...],'v_axis':[...]}) which automatically creates the "
+            "supporting datum plane in Creo without needing separate datum_points + datum_plane "
+            "ops. Direct support dicts are normalized to {'reference': ...}. For a planar "
+            "surface/datum support, default u_axis projects [1,0,0] onto the plane when "
+            "|normal.x|<0.9 else [0,1,0], and v_axis = normalize(normal x u_axis). Supplying "
+            "both u_axis and v_axis pins the exact frame (normal = u_axis x v_axis); origin "
+            "must lie on the support plane; flip reverses the support normal."
         ),
     )
 
