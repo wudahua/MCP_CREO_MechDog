@@ -21,15 +21,15 @@
 |---|---|
 | `reference_mode="single_feature"`（默认） | 所有边一个特征；任一边失败则整组回滚 |
 | `reference_mode="sequential"` | 每条边一个特征，按顺序建；任一失败仍整体回滚 |
-| `on_reference_failure="skip_failed"` | 能单独再生的边保留；回执 `degraded=true`、`skipped_reference_count`、`failed_references`。与 `single_feature` 合用时会退化为**逐边特征**，特征数会暴涨 |
-| `surface_type="full_round"` | 只接受一组边对或三面组；0.69.0 失败时诊断很少 |
+| `on_reference_failure="skip_failed"` | 能单独再生的边保留；回执 `degraded=true`、`skipped_reference_count`、`failed_references`，**0.70.0 起**统一带 `per_edge: [{index, edge_id, status, feature_id?, reason?, error?}]`（`compact` 可见）。与 `single_feature` 合用时会退化为**逐边特征**，特征数会暴涨 |
+| `surface_type="full_round"` | 只接受一组边对或三面组；**0.70.0 起**失败时回显 `edge_distance_min_mm`、`shared_surface_ids` 与三面指引（0.69.0 诊断很少） |
 
 - 整圆边：Creo 会拆成两段半圆弧，**每个圆只传一段**。
 - `skip_failed` 成功 ≠ 全部落成：**必须看 `degraded` 和 `skipped_reference_count`**，不要从 inspection 里手数棱边。
 
 ## edge_filter 注意
 
-- `exclude_tangent_edges=true` 也会把 180° 共面的假边当相切边排掉；0.69.0 没有按二面角筛选（`min_dihedral_deg` 类）的能力。需要“相邻面夹角 > 0 才算棱边”时，用 `adjacent_surface_ids` 自己算法向夹角再手选。
+- **0.70.0 起**：`edge_filter` 支持 `min_dihedral_deg` / `max_dihedral_deg`（相邻面法向夹角 `[0, 180]`）与 `exclude_coplanar_edges`（单独排除 180° 共面假边），一条过滤即可筛出逻辑锐边；**0.69.0** 无二面角过滤，需用 `adjacent_surface_ids` 自己算法向夹角再手选。
 - `curve_type` 没有“整圆”语义，只有 `arc`/`circle`。
 
 ## 反例（P02 压力杆，R0.5，板厚 1.0）

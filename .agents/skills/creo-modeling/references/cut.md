@@ -21,5 +21,5 @@
 ## 镜像
 
 - **同一 plan 内**：`mirror` op 引用同 plan 的坐标拉伸（`references=[{"kind":"feature","label":"<extrude>"}]`），或在拉伸上写 `mirror_plane`，会自动展开成“镜像草图 + 拉伸”，支持跨 XY/XZ/YZ 和链式两次镜像。**对称的坑/孔把原特征和镜像放在同一 plan 里**，省一次提交。
-- **已保存的实体特征不能做特征级镜像**（Creo 限制）。替代：整件镜像 `{kind:"part"}`、按对称坐标重建草图再切，或面组镜像后实体化。
+- **跨任务已保存的拉伸特征**：**0.70.0 起**可直接用 `mirror` op（`references=[{"kind":"feature","label":"<extrude>"}]`）跨任意平面镜像面（主/偏置/斜/三点基准面或平面实体面）精确反射草图并重放拉伸（回执标注 `implementation="solid_extrude_mirror_replay"`、`feature_level_mirror=false`、`mirror_expanded=true`）。**0.69.0** 不支持跨任务镜像实体特征，须用整件镜像 `{kind:"part"}` 或手动重建对称草图。
 - 展开或重建得到的是几何等价，特征树里**没有镜像特征**；规格书要求树结构时须在交付中声明。
