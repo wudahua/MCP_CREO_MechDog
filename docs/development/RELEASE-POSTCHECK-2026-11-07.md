@@ -13,6 +13,24 @@
 
 种子包 SHA256 为 `3faaf0ebfe61a825a45aa54a5ecc9a2dcd0a0de997aa0862985be008ea361e75`，12 枚种子共 30 个文件，两次独立构包一致。源码包与种子包的摘要分别位于同名 sidecar。发布后执行，当前未验证。[GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.70.0)
 
+### v0.70.0 发布后核对
+
+2026-12-12（UTC `2026-12-12T15:02:30Z` / 北京时间 `2026-12-12T23:02:30+08:00`）核对 GitHub Release（Release `479564594`，发布于 `2026-12-12T15:00:32Z`，非草稿、非 Pre-release，远端附注标签 `43617228f8023d382e913fc363bf993b4f3ed695` 解引用为目标提交 `bb4abcedb948c812bc627314c48b9de2729a2d50`）：四附件与 Release 正文均已通过 `gh release download v0.70.0` / `gh api` 从远端逐个下载复核，`tools/check_release_assets.py --tag v0.70.0 --dir ... --body-file ...` 退出码 0，输出 `local_verified: four assets present; both sidecars match (version 0.70.0); release body self-proof verified`（直接运行 `urllib` 遇瞬时 SSL EOF，经 `gh` 通道核验通过）。
+
+| 附件 | 字节数 | 下载实算及 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.70.0-source.zip` | 7,119,247 | `57a718842ec93c1485d01cbfa3e8f0fc05693afc47b6f4ad401a4fbbf4522ebf` |
+| `MCP_CREO_MechDog-0.70.0-source.zip.sha256` | 101 | `4aa8836bf29a4eba4cc32c8b93c1c9e23458783dac2d3fe072d4a77f41679b07` |
+| `MCP_CREO_MechDog-0.70.0-seed-library.zip` | 672,493 | `3faaf0ebfe61a825a45aa54a5ecc9a2dcd0a0de997aa0862985be008ea361e75` |
+| `MCP_CREO_MechDog-0.70.0-seed-library.zip.sha256` | 107 | `70c053348ea732f769d18d4723acb12cf73ba1b8170c0bca8f9fe32c2c355786` |
+
+- `MCP_CREO_MechDog-0.70.0-source.zip`
+- `MCP_CREO_MechDog-0.70.0-source.zip.sha256`
+- `MCP_CREO_MechDog-0.70.0-seed-library.zip`
+- `MCP_CREO_MechDog-0.70.0-seed-library.zip.sha256`
+
+工作树 `bb4abced` 上 `tools/test_unit.py`（run_id `0c69924e5efa426bae7a46ba40b6a70a`）共登记 5399 项，其中 14 项跳过，失败与错误均为 0。
+
 ## v0.69.0（2026-12-12，打包时点）
 
 交付 5 项能力增强与实建反馈修复（公开工具 126→130，内置种子 12 枚）：新增工程图 DRW 副本导入、原生尺寸公差、形位公差框、Ra 粗糙度四项工具（社区网友“笑哈哈”贡献并经 Creo 10 适配增强）及 `gtol`/`roughness` 删除，修复 ISO 毫米图逗号小数回读、Creo 10 空窗/未显示依赖窗擦除死锁与冷作业热连接释放；并交付特征局部包围盒、Body 稳定标签、跨闭环相交/椭圆面积、样条向心插值与防漂移、`cut_side="outside"` 及 `edge_filter` 全边/排除相切边。[版本说明](../release-notes/RELEASE_NOTES_0.69.0.md) · [发布记录](../validation/RELEASE-0.69.0.md)

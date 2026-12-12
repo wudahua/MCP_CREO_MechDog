@@ -4,7 +4,7 @@
   "previous_version": "0.69.0",
   "previous_release_tag": "v0.69.0",
   "previous_release_commit": "0136edc233449e2c20f53c24db2c96d2ff83fae9",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "FEAT-158",
     "BUG-279"
