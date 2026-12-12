@@ -246,7 +246,7 @@ class InputPrecisionToleranceTests(unittest.TestCase):
 
 class DegenerateFullRoundDiagnosticTests(unittest.TestCase):
     def test_native_classifies_and_guides(self):
-        source = read_native("generic_round.cpp")
+        source = read_native("generic_round.cpp") + "\n" + read_native("round_per_edge.h")
         for token in (
             "degenerate_full_round",
             "find_degenerate_full_round_pair",
