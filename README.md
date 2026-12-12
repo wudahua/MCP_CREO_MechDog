@@ -109,6 +109,20 @@
 
 </details>
 
+### 给 AI 用的建模 skill（推荐）
+
+仓库自带调用端建模手册 [`.agents/skills/creo-modeling/`](.agents/skills/creo-modeling/SKILL.md)：建模主流程、圆角分组、平面引用、切除方向、读 job 结果等决策表和踩坑经验。支持 skill 的 AI 客户端在本仓库目录下会自动加载；改 MCP 源码则用另一个 skill `creo-mechdog-dev`。
+
+想在其他目录建模时也自动加载，可把它链接到客户端的全局 skill 目录（按你实际使用的客户端选择）：
+
+```powershell
+$src = 'C:\MCP_CREO_MechDog\.agents\skills\creo-modeling'   # 改成你的仓库路径
+cmd /c mklink /J "$env:USERPROFILE\.codex\skills\creo-modeling" $src
+cmd /c mklink /J "$env:USERPROFILE\.workbuddy\skills\creo-modeling" $src
+```
+
+这份手册会随每次建模经验持续更新（见其中“经验回写”一节），用目录链接可自动跟随仓库更新。
+
 ---
 
 ## 关于我们 · 机械狗社区
@@ -146,6 +160,7 @@
 | --- | --- |
 | 安装、编译排错与版本升级 | [docs/INSTALL.md](docs/INSTALL.md) |
 | 查阅工具参数、引用格式与放样预检 | [docs/REFERENCE_SYNTAX.md](docs/REFERENCE_SYNTAX.md) |
+| 让 AI 少走弯路：调用端建模流程与踩坑经验 | [.agents/skills/creo-modeling/](.agents/skills/creo-modeling/SKILL.md) |
 | 找可直接参考的建模方案样例 | [examples/](examples/) |
 | 确认各 Creo 版本的已测/未测范围 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
 | 种子库说明 / 换电脑或迁移 Agent | [docs/SEED_LIBRARY.md](docs/SEED_LIBRARY.md)、[docs/MIGRATION.md](docs/MIGRATION.md) |
