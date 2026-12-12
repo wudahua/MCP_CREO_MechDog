@@ -96,6 +96,9 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
         # BUG-158: the budget pair travels with the compact view too; dropping it
         # here would make the terminal projection disagree with the receipt.
         "budgets",
+        # FEAT-155 / BUG-277: preserve plan expansion map and top-level sketch warnings.
+        "expansion_map",
+        "warnings",
     )
     summary = {key: manifest[key] for key in keys if key in manifest}
     summary["detail"] = "compact"

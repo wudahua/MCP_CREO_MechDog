@@ -271,6 +271,41 @@ class TestFeat155Bug277FrigateFixes(unittest.TestCase):
         self.assertIn("warnings", info)
         self.assertEqual(info["warnings"][0]["code"], "SERVICE_SOURCE_CHANGED_SINCE_STARTUP")
 
+    def test_job_compact_and_inline_wait_preserve_expansion_map_and_warnings(self) -> None:
+        from creo_mechdog import bridge, inline_wait
+        from creo_mechdog.bridge_parts import job_compact
+
+        manifest = {
+            "job_id": "a" * 32,
+            "status": "succeeded",
+            "operations": [{"op": "sketch", "label": "sk1"}],
+            "expansion_map": [
+                {
+                    "input_index": 1,
+                    "source_extrude": "boss",
+                    "expanded_indices": [1, 2],
+                    "expanded_labels": ["boss", "boss_neg"],
+                }
+            ],
+            "warnings": [{"code": "SKETCH_CONTOUR_INTERSECTION", "label": "sk1"}],
+            "result": {"success": True},
+        }
+        compact = job_compact.compact_job(bridge.runtime(), manifest)
+        self.assertEqual(compact.get("expansion_map"), manifest["expansion_map"])
+        self.assertEqual(compact.get("warnings"), manifest["warnings"])
+
+        merged = inline_wait._merge_terminal_receipt(
+            {
+                "job_id": "a" * 32,
+                "expansion_map": manifest["expansion_map"],
+                "warnings": manifest["warnings"],
+            },
+            {"job_id": "a" * 32, "status": "succeeded", "result": {"success": True}},
+            elapsed_ms=120,
+        )
+        self.assertEqual(merged.get("expansion_map"), manifest["expansion_map"])
+        self.assertEqual(merged.get("warnings"), manifest["warnings"])
+
 
 if __name__ == "__main__":
     unittest.main()

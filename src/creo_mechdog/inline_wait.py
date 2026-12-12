@@ -30,7 +30,7 @@ MAX_INLINE_WAIT_SECONDS = 25.0
 POLL_STEP_SECONDS = 0.08
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "unknown_outcome", "cancelled"})
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-_PRESERVED_SUBMIT_KEYS = ("ir_compilation", "plan_file")
+_PRESERVED_SUBMIT_KEYS = ("ir_compilation", "plan_file", "expansion_map", "warnings")
 
 
 def resolve_wait_seconds(explicit: float | None = None) -> float:
