@@ -127,8 +127,14 @@ class InvalidProfileAdmission(unittest.TestCase):
         )
 
     def test_unsupported_entities_disable_the_static_verdict(self):
+        # BUG-277: ellipse now has closed-form area; b_spline remains unsupported statically.
         entities = [
-            {"type": "ellipse", "name": "oval", "center": [0, 0], "x_radius": 5, "y_radius": 3}
+            {
+                "type": "b_spline",
+                "name": "bs1",
+                "degree": 3,
+                "control_points": [[0, 0], [1, 2], [3, 2], [4, 0]],
+            }
         ]
         report = validate_solid_profile(entities, "autodim")
         self.assertEqual(report["analysis"], "partial")

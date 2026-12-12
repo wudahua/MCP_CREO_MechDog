@@ -580,6 +580,36 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         ),
                     }
                 )
+            # BUG-277: also surface cross-contour intersections (e.g. overlapping
+            # rectangles placed in one sketch), which cause ProSectionSolve -1.
+            xi_bucket = (analysis.get("categories") or {}).get("intersecting") or {}
+            xi_items = xi_bucket.get("items") if isinstance(xi_bucket, dict) else xi_bucket
+            xi_count = (
+                int(xi_bucket.get("count") or 0)
+                if isinstance(xi_bucket, dict)
+                else len(xi_items or [])
+            )
+            if xi_count > 0 and isinstance(xi_items, list):
+                xi_names = [
+                    "+".join(str(n) for n in (item.get("entities") or []))
+                    for item in xi_items[:5]
+                    if isinstance(item, dict)
+                ]
+                sketch_warnings.append(
+                    {
+                        "code": "SKETCH_CONTOUR_INTERSECTION",
+                        "op_index": index,
+                        "label": operation.get("label"),
+                        "count": xi_count,
+                        "entities": xi_names,
+                        "message": (
+                            f"Sketch '{operation.get('label')}' has {xi_count} overlapping/crossing "
+                            f"contour intersection(s) ({', '.join(xi_names)}); Creo's section "
+                            "solver typically fails (-1) on overlapping closed loops—split "
+                            "overlapping shapes into separate sketch+extrude operations."
+                        ),
+                    }
+                )
         except Exception:  # noqa: BLE001 - diagnostic warning must never block valid sketches
             pass
         if sketch_warnings:

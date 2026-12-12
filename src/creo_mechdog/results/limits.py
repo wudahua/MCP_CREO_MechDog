@@ -173,6 +173,9 @@ OUTCOME_OPERATION_KEYS = (
     "has_interference",
     "interference_count",
     "total_interference_volume_mm3",
+    # FEAT-155: preserve feature extent and created body label across compact trimming.
+    "feature_extent_mm",
+    "body_label",
     "aabb_overlap_detected",
     "aabb_overlap_count",
     "warning",

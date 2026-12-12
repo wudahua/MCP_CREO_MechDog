@@ -132,6 +132,7 @@ void set_refs(ProElement e, const J &refs);
 bool created_this_job(const std::string &label);
 void mark_sketch_geometry_stale();
 void body_options(ProElement root, const J &op);
+int resolve_body_label_to_id(const std::string &label);
 int arc_direction(const J &e);
 ArcRepresentation arc_representation(double logical_start, double logical_end, int dir,
                                      bool mirrored);

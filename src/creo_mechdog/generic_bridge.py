@@ -690,6 +690,7 @@ def inspect_model(
     max_distance_mm: float | None = None,
     label: str | None = None,
     surface_filter: dict | None = None,
+    include_extent: bool = False,
 ) -> dict:
     return inspect_page(
         model_info(model_id),
@@ -701,6 +702,7 @@ def inspect_model(
         max_distance_mm=max_distance_mm,
         label=label,
         surface_filter=surface_filter,
+        include_extent=include_extent,
     )
 
 
@@ -2002,6 +2004,8 @@ def submit(
             request["b_spline_cut_adaptation"] = bspline_cut_adaptation
         if mirror_adaptation:
             request["mirror_adaptation"] = mirror_adaptation
+        if _symmetric_draft_adaptation:
+            request["expansion_map"] = _symmetric_draft_adaptation
         if panel_admission:
             # BUG-120/D1: which frozen profile and which mode (certified or
             # candidate) this job was admitted with. The native side ignores it; it
@@ -2052,6 +2056,8 @@ def submit(
             manifest["b_spline_cut_adaptation"] = bspline_cut_adaptation
         if mirror_adaptation:
             manifest["mirror_adaptation"] = mirror_adaptation
+        if _symmetric_draft_adaptation:
+            manifest["expansion_map"] = _symmetric_draft_adaptation
         plan_warnings: list[dict] = []
         for op_entry in operations:
             if isinstance(op_entry, dict) and isinstance(op_entry.get("sketch_warnings"), list):

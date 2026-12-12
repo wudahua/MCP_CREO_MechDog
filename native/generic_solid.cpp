@@ -540,13 +540,69 @@ static std::string cut_no_material_failure(bool revolve, const J &context) {
 // request is never echoed as the applied value: every unreadable step keeps
 // applied_body_ids null and stores its own query code, and a receipt whose
 // source cannot be read is not labelled "feature_tree".
-static J scope_applied_report(const J &op, ProFeature f, const J &before) {
-    J requested = op.at("scope").at("body_ids");
+static J feature_extent_mm_report(ProFeature *f) {
+    struct ExtentAcc {
+        bool has_any = false;
+        int surface_count = 0;
+        double min_pt[3] = {1e300, 1e300, 1e300};
+        double max_pt[3] = {-1e300, -1e300, -1e300};
+    } acc;
+    ProFeatureGeomitemVisit(
+        f, PRO_SURFACE,
+        [](ProGeomitem *item, ProError status, ProAppData data) -> ProError {
+            if (status != PRO_TK_NO_ERROR || !item)
+                return PRO_TK_NO_ERROR;
+            auto *a = (ExtentAcc *)data;
+            ProSurface surf = nullptr;
+            if (ProGeomitemToSurface(item, &surf) != PRO_TK_NO_ERROR || !surf)
+                return PRO_TK_NO_ERROR;
+            ProGeomitemdata *gdata = nullptr;
+            if (ProSurfaceDataGet(surf, &gdata) != PRO_TK_NO_ERROR || !gdata)
+                return PRO_TK_NO_ERROR;
+            auto *p = gdata->data.p_surface_data;
+            if (p) {
+                bool finite_ok = true;
+                for (int k = 0; k < 3; k++) {
+                    if (!std::isfinite(p->xyz_min[k]) || !std::isfinite(p->xyz_max[k]))
+                        finite_ok = false;
+                }
+                if (finite_ok) {
+                    a->has_any = true;
+                    a->surface_count++;
+                    for (int k = 0; k < 3; k++) {
+                        if (p->xyz_min[k] < a->min_pt[k])
+                            a->min_pt[k] = p->xyz_min[k];
+                        if (p->xyz_max[k] > a->max_pt[k])
+                            a->max_pt[k] = p->xyz_max[k];
+                    }
+                }
+            }
+            ProGeomitemdataFree(&gdata);
+            return PRO_TK_NO_ERROR;
+        },
+        nullptr, &acc);
+    if (!acc.has_any)
+        return nullptr;
+    auto units = inspect_length_units(board);
+    auto scale = length_scale_to_mm(board, units);
+    double s = scale.known ? scale.scale : 1.0;
+    return {{"min", J::array({acc.min_pt[0] * s, acc.min_pt[1] * s, acc.min_pt[2] * s})},
+            {"max", J::array({acc.max_pt[0] * s, acc.max_pt[1] * s, acc.max_pt[2] * s})},
+            {"surface_count", acc.surface_count}};
+}
+
+static J scope_applied_report(const J &op, ProFeature f, const J &before,
+                              const std::vector<int> &resolved_ids) {
+    J requested = J::array();
+    for (int id : resolved_ids)
+        requested.push_back(id);
     J report = {{"requested_body_ids", requested},
                 {"applied_body_ids", nullptr},
                 {"source", "feature_tree"},
                 {"query_code", nullptr},
                 {"non_target_bodies_unchanged", nullptr}};
+    if (op.at("scope").contains("body_labels") && op.at("scope")["body_labels"].is_array())
+        report["requested_body_labels"] = op.at("scope")["body_labels"];
     ProElement tree = nullptr;
     ProError code = ProFeatureElemtreeExtract(&f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &tree);
     if (code == PRO_TK_NO_ERROR) {
@@ -1759,6 +1815,17 @@ J extrude_or_revolve(const J &op, bool revolve) {
     }
     remember(op, f);
     J details = {{"feature_id", f.id}};
+    J fext = feature_extent_mm_report(&f);
+    if (!fext.is_null())
+        details["feature_extent_mm"] = fext;
+    if (op.value("new_body", false)) {
+        try {
+            int created_bid = resolve_body_label_to_id(op.at("label").get<std::string>());
+            details["body_id"] = created_bid;
+            details["body_label"] = op.at("label");
+        } catch (...) {
+        }
+    }
     if (!cut_direction.is_null())
         details["cut_direction"] = cut_direction;
     const bool is_thin = op.contains("thin") && !op["thin"].is_null();
@@ -1779,7 +1846,8 @@ J extrude_or_revolve(const J &op, bool revolve) {
         details["material_side_probe"] = thin_material_side_probe(f, op, revolve, ax_ptr);
     }
     if (!revolve && op.contains("scope")) {
-        details["scope_applied"] = scope_applied_report(op, f, bodies_before);
+        std::vector<int> resolved_scope_ids = scope_body_ids(op);
+        details["scope_applied"] = scope_applied_report(op, f, bodies_before, resolved_scope_ids);
         const J &applied = details["scope_applied"];
         // The receipt is evidence, not a formality: a scope the created feature
         // does not carry (unreadable element, "all bodies", or a different id)
@@ -1794,9 +1862,11 @@ J extrude_or_revolve(const J &op, bool revolve) {
             std::sort(v.begin(), v.end());
             return v;
         };
-        bool resolved =
-            applied["query_code"] == PRO_TK_NO_ERROR && applied["applied_body_ids"].is_array() &&
-            sorted_ids(applied["applied_body_ids"]) == sorted_ids(op.at("scope").at("body_ids"));
+        std::vector<int> expected_sorted = resolved_scope_ids;
+        std::sort(expected_sorted.begin(), expected_sorted.end());
+        bool resolved = applied["query_code"] == PRO_TK_NO_ERROR &&
+                        applied["applied_body_ids"].is_array() &&
+                        sorted_ids(applied["applied_body_ids"]) == expected_sorted;
         if (!resolved) {
             J staged = has_staged_operation_result ? staged_operation_result : J::object();
             staged["scope_applied"] = applied;

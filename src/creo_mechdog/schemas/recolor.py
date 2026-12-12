@@ -196,8 +196,12 @@ class RecolorPartTarget(StrictModel):
             if self.id is not None or self.label is not None:
                 raise ValueError("kind='part' must omit id and label")
         elif self.kind == "body":
-            if self.id is None or self.label is not None:
-                raise ValueError("kind='body' requires id (positive body_id or -5778) and no label")
+            if self.id is None and self.label is None:
+                raise ValueError(
+                    "kind='body' requires id (positive body_id or -5778) or body label"
+                )
+            if self.id is not None and self.label is not None:
+                raise ValueError("kind='body' accepts either id or label, not both")
         elif self.kind == "surface":
             if self.id is None or self.id < 0 or self.label is not None:
                 raise ValueError("kind='surface' requires nonnegative surface id and no label")

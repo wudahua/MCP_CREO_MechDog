@@ -279,8 +279,8 @@ class F08NativeWiring(unittest.TestCase):
         # Readback is evidence: an element that reads as "all bodies", a
         # different id, an unreadable reference or a same-numbered reference of
         # another kind must not report success.
-        self.assertIn('sorted_ids(applied["applied_body_ids"]) ==', self.source)
-        self.assertIn('sorted_ids(op.at("scope").at("body_ids"))', self.source)
+        self.assertIn('sorted_ids(applied["applied_body_ids"]) == expected_sorted', self.source)
+        self.assertIn("std::vector<int> resolved_scope_ids = scope_body_ids(op);", self.source)
         self.assertIn('applied["query_code"] == PRO_TK_NO_ERROR', self.source)
         self.assertIn("if (!resolved)", self.source)
         self.assertIn("feature_tree_unreadable", self.source)

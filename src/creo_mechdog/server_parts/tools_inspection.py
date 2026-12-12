@@ -393,6 +393,17 @@ async def creo_inspect_model(
             ),
         ),
     ] = None,
+    include_extent: Annotated[
+        bool,
+        Field(
+            default=False,
+            description=(
+                "FEAT-155: when detail='full' and section='features', aggregate each feature's "
+                "3D bounding box in mm (extent_mm: {min, max, surface_count}) from its owned "
+                "surfaces to quickly locate out-of-bounds features."
+            ),
+        ),
+    ] = False,
 ) -> dict[str, Any]:
     """Read a saved verified snapshot, compact by default (identity/revision/status/volume/total_surface_area_mm2/bounding_box_mm/counts/merged_counts).
 
@@ -463,6 +474,7 @@ async def creo_inspect_model(
         max_distance_mm,
         label,
         surface_filter,
+        include_extent,
     )
     if detail != "full" or not isinstance(response, dict):
         return response

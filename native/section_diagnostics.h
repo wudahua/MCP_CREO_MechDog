@@ -96,8 +96,11 @@ inline std::string build_section_create_failure(const J &op, bool revolve, ProEr
                          "thin feature.";
                 else
                     m += std::string(revolve ? " Thin revolve" : " Thin extrude") +
-                         " with an open contour failed; check curve geometry (especially arc "
-                         "radii <= wall offset), thickness, and thin_side settings.";
+                         " with an open contour failed (Toolkit rejected the open thin profile). "
+                         "Check sharp corners / arc radii <= wall offset, thickness, and "
+                         "thin_side; if the open polyline still fails, close it into a thin band "
+                         "profile (e.g. using an 'offset' entity with cap_ends=true) and extrude "
+                         "as a closed solid.";
             } else {
                 m += " The section carries open ends, so it is not a closed profile.";
             }

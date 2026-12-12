@@ -193,6 +193,9 @@ RESULT_SECTIONS = (
     # sidecar when explicitly selected (compact/poll only).
     "component_bounds",
     "component_cylindrical_axes",
+    # FEAT-155: symmetric drafted extrude expansion map and aggregated failure preset.
+    "expansion_map",
+    "failure",
 )
 
 #: Per-operation keys of a compact result, in projection order.
@@ -317,6 +320,9 @@ OPERATION_KEYS = (
     "unexpected_volume_sign",
     "regen_method",
     "resolved_remove_surface_ids",
+    # FEAT-155: per-feature measured extent and created body label.
+    "feature_extent_mm",
+    "body_label",
 )
 
 #: Selectable per-operation blocks; identity, status, message and failure
@@ -385,17 +391,71 @@ def apply_sections(summary: dict[str, Any], sections: list[str]) -> dict[str, An
         else []
     )
     keep_full_operations = "operations" in selected
+    keep_failure_view = "failure" in selected
     operation_selected = [name for name in sections if name in OPERATION_SECTIONS]
+    failure_result_keys = frozenset(
+        {
+            "feature_errors",
+            "failed_model_cleanup",
+            "failed_transform",
+            "verify_stages",
+            "geometry_deviation",
+            "inspection_warnings",
+        }
+    )
+    failure_op_keys = frozenset(
+        {
+            "solver",
+            "feature_errors",
+            "failed_model_cleanup",
+            "round_failure",
+            "draft_failure",
+            "scope_rejection",
+            "failed_reference_index",
+            "failed_reference",
+            "native_section",
+            "profile",
+            "sketch_warnings",
+            "edge_geometry_diagnostic",
+            "geometry_selector_diagnostic",
+            "cut_direction",
+            "geometry_deviation",
+        }
+    )
     kept: dict[str, Any] = {}
     for key, value in result.items():
         if key == "operations":
             continue
-        if key in PROTECTED_RESULT_KEYS or key in selected:
+        if (
+            key in PROTECTED_RESULT_KEYS
+            or key in selected
+            or (keep_failure_view and key in failure_result_keys)
+        ):
             kept[key] = value
         elif key in _KNOWN_SECTIONS:
             omitted.add(key)
     if keep_full_operations:
         kept["operations"] = list(operations) if isinstance(operations, list) else []
+    elif keep_failure_view and not operation_selected:
+        failed_ops = [
+            {
+                key: value
+                for key, value in record.items()
+                if key in PROTECTED_OPERATION_KEYS
+                or key in FAILED_EVIDENCE_KEYS
+                or key in failure_op_keys
+            }
+            for record in records
+            if record.get("succeeded") is False
+            or any(
+                k in record
+                for k in ("feature_errors", "round_failure", "draft_failure", "scope_rejection")
+            )
+        ]
+        if failed_ops:
+            kept["operations"] = failed_ops
+        elif isinstance(operations, list) and operations:
+            omitted.add("operations")
     elif operation_selected:
         kept["operations"] = [
             {

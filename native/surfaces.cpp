@@ -397,16 +397,28 @@ void generic_boolean(const J &op) {
     } catch (...) {
         volume_before_known = false;
     }
-    auto validate_bodies = [&](const J &bodies) {
+    auto resolve_body_list = [&](const J &bodies) -> std::vector<int> {
+        std::vector<int> ids;
         for (const auto &body_ref : bodies) {
-            if (!body_ref.is_object() || body_ref.value("kind", "") != "body" ||
-                !body_ref.contains("id") || !body_ref["id"].is_number_integer())
-                throw std::runtime_error("Explicit body IDs are required for boolean_bodies");
-            require_boolean_body(body_ref["id"].get<int>());
+            if (!body_ref.is_object() || body_ref.value("kind", "") != "body")
+                throw std::runtime_error(
+                    "Explicit body IDs or body labels are required for boolean_bodies");
+            int bid = -1;
+            if (body_ref.contains("label") && body_ref["label"].is_string()) {
+                bid = resolve_body_label_to_id(body_ref["label"].get<std::string>());
+            } else if (body_ref.contains("id") && body_ref["id"].is_number_integer()) {
+                bid = body_ref["id"].get<int>();
+            } else {
+                throw std::runtime_error(
+                    "Explicit body IDs or body labels are required for boolean_bodies");
+            }
+            require_boolean_body(bid);
+            ids.push_back(bid);
         }
+        return ids;
     };
-    validate_bodies(op["targets"]);
-    validate_bodies(op["tools"]);
+    std::vector<int> target_ids = resolve_body_list(op["targets"]);
+    std::vector<int> tool_ids = resolve_body_list(op["tools"]);
 
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_BOOLEANBODIES);
@@ -415,17 +427,17 @@ void generic_boolean(const J &op) {
             method == "union"       ? PRO_MERGE_BOOL_TYPE
             : method == "intersect" ? PRO_INTERSECT_BOOL_TYPE
                                     : PRO_SUBTRACT_BOOL_TYPE);
-    auto set_bodies = [&](int elem_id, const J &bodies) {
-        if (bodies.size() == 1) {
-            ProSelection s = selection(bodies[0]["id"].get<int>(), PRO_BODY);
+    auto set_bodies = [&](int elem_id, const std::vector<int> &body_ids) {
+        if (body_ids.size() == 1) {
+            ProSelection s = selection(body_ids[0], PRO_BODY);
             ref(root, elem_id, s);
             ProSelectionFree(&s);
         } else {
             ProElement elem = node(root, elem_id);
             ProReference *values = nullptr;
-            CK(ProArrayAlloc((int)bodies.size(), sizeof(ProReference), 1, (ProArray *)&values));
-            for (size_t i = 0; i < bodies.size(); i++) {
-                ProSelection s = selection(bodies[i]["id"].get<int>(), PRO_BODY);
+            CK(ProArrayAlloc((int)body_ids.size(), sizeof(ProReference), 1, (ProArray *)&values));
+            for (size_t i = 0; i < body_ids.size(); i++) {
+                ProSelection s = selection(body_ids[i], PRO_BODY);
                 CK(ProSelectionToReference(s, &values[i]));
                 ProSelectionFree(&s);
             }
@@ -433,8 +445,8 @@ void generic_boolean(const J &op) {
             ProArrayFree((ProArray *)&values);
         }
     };
-    set_bodies(PRO_E_TARGET_BODY, op["targets"]);
-    set_bodies(PRO_E_TOOL_BODIES, op["tools"]);
+    set_bodies(PRO_E_TARGET_BODY, target_ids);
+    set_bodies(PRO_E_TOOL_BODIES, tool_ids);
     if (method == "subtract")
         integer(root, PRO_E_KEEP_TOOLS,
                 op.value("keep_tools", false) ? PRO_KEEP_TOOL_YES : PRO_KEEP_TOOL_NO);

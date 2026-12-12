@@ -226,8 +226,25 @@ def _expand(entities: list[dict]) -> tuple[list[Curve], list[str]]:
                         end=sampled[index + 1],
                     )
                 )
+        elif kind == "ellipse":
+            # BUG-277: support ellipse closed-form area (pi * rx * ry) and
+            # sampled polygon for contour nesting instead of marking it unsupported.
+            center = _point(entity["center"])
+            rx = float(entity["x_radius"])
+            ry = float(entity["y_radius"])
+            rot_rad = math.radians(float(entity.get("rotation_deg") or 0.0))
+            curves.append(
+                Curve(
+                    name,
+                    "ellipse",
+                    center=center,
+                    radius=rx,
+                    start_angle=rot_rad,
+                    sweep=ry,
+                )
+            )
         else:
-            # Ellipse/b_spline topology is checked by the native solver; a static
+            # b_spline topology is checked by the native solver; a static
             # verdict here would be a guess.
             unsupported.append(name)
     return curves, unsupported
@@ -325,6 +342,18 @@ def _area(curve: Curve, forward: bool) -> float:
 def _sample(curve: Curve, forward: bool) -> list[Point]:
     if curve.kind == "line":
         return [curve.start, curve.end] if forward else [curve.end, curve.start]
+    if curve.kind == "ellipse":
+        cx, cy = curve.center
+        rx, ry = curve.radius, curve.sweep
+        cos_r, sin_r = math.cos(curve.start_angle), math.sin(curve.start_angle)
+        steps = 48
+        pts: list[Point] = []
+        for idx in range(steps + 1):
+            t = _TWO_PI * idx / steps
+            lx = rx * math.cos(t)
+            ly = ry * math.sin(t)
+            pts.append((cx + lx * cos_r - ly * sin_r, cy + lx * sin_r + ly * cos_r))
+        return pts if forward else list(reversed(pts))
     steps = max(8, math.ceil(abs(curve.sweep) / (math.pi / 18)))
     angles = [curve.start_angle + curve.sweep * index / steps for index in range(steps + 1)]
     if not forward:
@@ -781,13 +810,21 @@ def analyze_profile(entities: list[dict], tolerance: float = CLOSURE_TOLERANCE_M
             open_ends = [vertex for vertex in vertices if degrees[vertex] == 1]
             branches = [vertex for vertex in vertices if degrees[vertex] > 2]
             if open_ends:
-                categories["open"].append(
-                    _item(
-                        "open",
-                        names,
-                        points=[nodes.representative[vertex] for vertex in open_ends],
+                open_pts = [nodes.representative[vertex] for vertex in open_ends]
+                extra_open: dict[str, object] = {"points": open_pts}
+                if len(open_pts) >= 2:
+                    min_gap = min(
+                        _distance(open_pts[a], open_pts[b])
+                        for a in range(len(open_pts))
+                        for b in range(a + 1, len(open_pts))
                     )
-                )
+                    extra_open["min_open_gap_mm"] = min_gap
+                    extra_open["hint"] = (
+                        f"Closest open endpoints are {min_gap:.6g} mm apart; pass "
+                        f"snap_endpoints=true (e.g. max_endpoint_move_mm={max(min_gap, 0.001):.6g}) "
+                        "to snap near-coincident line/arc ends."
+                    )
+                categories["open"].append(_item("open", names, **extra_open))
             if branches:
                 categories["branched"].append(
                     _item(
@@ -802,6 +839,14 @@ def analyze_profile(entities: list[dict], tolerance: float = CLOSURE_TOLERANCE_M
     circle_curves = [index for index, curve in enumerate(curves) if curve.kind == "circle"]
     for index in circle_curves:
         contour = _Contour(curves=[index], closed=True, area=math.pi * curves[index].radius ** 2)
+        contour.polygon = _dedupe(_sample(curves[index], True))
+        contours.append(contour)
+
+    ellipse_curves = [index for index, curve in enumerate(curves) if curve.kind == "ellipse"]
+    for index in ellipse_curves:
+        rx = abs(curves[index].radius)
+        ry = abs(curves[index].sweep)
+        contour = _Contour(curves=[index], closed=True, area=math.pi * rx * ry)
         contour.polygon = _dedupe(_sample(curves[index], True))
         contours.append(contour)
 

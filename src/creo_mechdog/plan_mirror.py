@@ -740,7 +740,7 @@ def adapt_symmetric_draft_extrudes(
     out: list[dict[str, Any]] = []
     adaptations: list[dict[str, Any]] = []
 
-    for op in operations:
+    for input_index, op in enumerate(operations):
         if (
             isinstance(op, dict)
             and op.get("op") == "extrude"
@@ -761,15 +761,21 @@ def adapt_symmetric_draft_extrudes(
                 "depth": half_depth,
                 "new_body": False,
             }
+            pos_idx = len(out)
             out.append(pos_op)
+            neg_idx = len(out)
             out.append(neg_op)
             adaptations.append(
                 {
+                    "input_index": input_index,
                     "source_extrude": op["label"],
+                    "expanded_indices": [pos_idx, neg_idx],
+                    "expanded_labels": [pos_op["label"], neg_label],
                     "positive_extrude": pos_op["label"],
                     "negative_extrude": neg_label,
                     "half_depth_mm": half_depth,
                     "draft_angle": float(op["draft_angle"]),
+                    "reason": "symmetric_drafted_extrude",
                 }
             )
             continue

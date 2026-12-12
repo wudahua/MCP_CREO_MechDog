@@ -23,10 +23,17 @@ from creo_mechdog.schemas.sketch import SketchOp
 
 
 class ExtrudeScope(StrictModel):
-    """B4/F08: optional cut scope. Shape only; ``f08_contract`` owns the rules."""
+    """B4/F08 + FEAT-155: optional cut scope. Shape only; ``f08_contract`` owns the rules."""
 
     kind: Literal["bodies"]
-    body_ids: Annotated[list[int], Field(min_length=1, max_length=100)]
+    body_ids: Annotated[list[int], Field(min_length=1, max_length=100)] | None = None
+    body_labels: Annotated[list[str], Field(min_length=1, max_length=100)] | None = None
+
+    @model_validator(mode="after")
+    def require_body_ids_or_labels(self):
+        if self.body_ids is None and self.body_labels is None:
+            raise ValueError("scope requires at least one of body_ids or body_labels")
+        return self
 
 
 class SketchRegionSelector(StrictModel):
@@ -1204,16 +1211,33 @@ class BooleanOp(StrictModel):
         if self.method != "subtract" and self.keep_tools:
             raise ValueError("keep_tools only applies to subtraction")
         refs = [*self.targets, *self.tools]
-        if any(r.get("kind") != "body" or type(r.get("id")) is not int for r in refs):
-            raise ValueError("Explicit body IDs are required")
-        if any(r["id"] < 0 and r["id"] != -5778 for r in refs):
-            raise ValueError(
-                "BOOLEAN_BODY_REFERENCE_UNSUPPORTED: negative body IDs other than Creo's "
-                "initial body ID (-5778) are not supported by this Boolean feature path; "
-                "sheetmetal-to-solid fusion remains unverified even with valid IDs"
-            )
-        if len({r["id"] for r in refs}) != len(refs):
-            raise ValueError("Target and tool bodies must be distinct")
+        seen_keys: set[tuple[str, Any]] = set()
+        for r in refs:
+            if not isinstance(r, dict) or r.get("kind") != "body":
+                raise ValueError("Explicit body IDs or body labels are required")
+            has_id = "id" in r and r["id"] is not None
+            has_label = "label" in r and r["label"] is not None
+            if has_id == has_label:
+                raise ValueError(
+                    "Each body reference requires either an integer id or a string label, not both"
+                )
+            if has_id:
+                if type(r["id"]) is not int:
+                    raise ValueError("Explicit body IDs are required")
+                if r["id"] < 0 and r["id"] != -5778:
+                    raise ValueError(
+                        "BOOLEAN_BODY_REFERENCE_UNSUPPORTED: negative body IDs other than Creo's "
+                        "initial body ID (-5778) are not supported by this Boolean feature path; "
+                        "sheetmetal-to-solid fusion remains unverified even with valid IDs"
+                    )
+                key = ("id", r["id"])
+            else:
+                if not isinstance(r["label"], str) or not r["label"].strip():
+                    raise ValueError("Body label must be a non-empty string")
+                key = ("label", r["label"])
+            if key in seen_keys:
+                raise ValueError("Target and tool bodies must be distinct")
+            seen_keys.add(key)
         return self
 
 

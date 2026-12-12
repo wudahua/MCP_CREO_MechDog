@@ -40,7 +40,7 @@ DEFAULT = None
 OPERATIONS = ("extrude",)
 MODE = "cut"
 SUPPORTED_KIND = "bodies"
-SCOPE_ALLOWED_KEYS = ("kind", "body_ids")
+SCOPE_ALLOWED_KEYS = ("kind", "body_ids", "body_labels")
 MIN_BODY_ID = 1
 MAX_BODY_ID = (1 << 31) - 1
 INITIAL_BODY_ID = -5778
@@ -66,9 +66,8 @@ MAX_ERROR_MESSAGE_CHARS = 600
 
 ERROR_MESSAGES = {
     "F08_SCOPE_INVALID_SHAPE": (
-        "scope must be an object with kind='bodies' and a non-empty body_ids list; "
-        "remove target_labels/feature_labels and see creo_capabilities "
-        "known_limitations.cut_scope"
+        "scope must be an object with kind='bodies' and a non-empty body_ids and/or body_labels "
+        "list; see creo_capabilities known_limitations.cut_scope"
     ),
     "F08_SCOPE_UNSUPPORTED_KIND": (
         "scope.kind must be 'bodies'; feature-label and surface scopes are not "
@@ -138,13 +137,23 @@ def error_message(code: str) -> str:
     return ERROR_MESSAGES.get(code, _FALLBACK_MESSAGE)
 
 
-def _verdict(accepted: bool, *, defaulted: bool, body_ids: list[int] | None, code: str | None):
-    return {
+def _verdict(
+    accepted: bool,
+    *,
+    defaulted: bool,
+    body_ids: list[int] | None,
+    code: str | None,
+    body_labels: list[str] | None = None,
+):
+    result = {
         "accepted": accepted,
         "defaulted": defaulted,
         "body_ids": body_ids,
         "code": code,
     }
+    if body_labels is not None:
+        result["body_labels"] = body_labels
+    return result
 
 
 def _reject(code: str):
@@ -178,25 +187,45 @@ def validate_scope(operation: dict[str, Any]) -> dict[str, Any]:
         )
     if operation.get("op") not in OPERATIONS or operation.get("mode") != MODE:
         return _reject("F08_SCOPE_MODE_UNSUPPORTED")
-    if (
-        not isinstance(scope, dict)
-        or set(scope) - set(SCOPE_ALLOWED_KEYS)
-        or not set(SCOPE_ALLOWED_KEYS) <= set(scope)
-    ):
+    if not isinstance(scope, dict) or set(scope) - set(SCOPE_ALLOWED_KEYS) or "kind" not in scope:
         return _reject("F08_SCOPE_INVALID_SHAPE")
     if scope.get("kind") != SUPPORTED_KIND:
         return _reject("F08_SCOPE_UNSUPPORTED_KIND")
-    body_ids = scope.get("body_ids")
-    if not isinstance(body_ids, list) or not body_ids:
+    has_ids = "body_ids" in scope and scope["body_ids"] is not None
+    has_labels = "body_labels" in scope and scope["body_labels"] is not None
+    if not has_ids and not has_labels:
         return _reject("F08_SCOPE_INVALID_SHAPE")
-    if any(not is_cut_scope_body_id(value) for value in body_ids):
-        return _reject("F08_SCOPE_INVALID_BODY_ID")
-    # Duplicates are reported before the count rule so [12, 12] explains the
-    # repeat instead of only complaining about two entries.
-    if len(set(body_ids)) != len(body_ids):
-        return _reject("F08_SCOPE_DUPLICATE_BODY_ID")
-    if len(body_ids) > MAX_BODY_IDS:
+    body_ids: list[int] | None = None
+    body_labels: list[str] | None = None
+    total_targets = 0
+    if has_ids:
+        raw_ids = scope.get("body_ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return _reject("F08_SCOPE_INVALID_SHAPE")
+        if any(not is_cut_scope_body_id(value) for value in raw_ids):
+            return _reject("F08_SCOPE_INVALID_BODY_ID")
+        if len(set(raw_ids)) != len(raw_ids):
+            return _reject("F08_SCOPE_DUPLICATE_BODY_ID")
+        body_ids = list(raw_ids)
+        total_targets += len(body_ids)
+    if has_labels:
+        raw_labels = scope.get("body_labels")
+        if not isinstance(raw_labels, list) or not raw_labels:
+            return _reject("F08_SCOPE_INVALID_SHAPE")
+        if any(not isinstance(value, str) or not value.strip() for value in raw_labels):
+            return _reject("F08_SCOPE_INVALID_SHAPE")
+        if len(set(raw_labels)) != len(raw_labels):
+            return _reject("F08_SCOPE_DUPLICATE_BODY_ID")
+        body_labels = list(raw_labels)
+        total_targets += len(body_labels)
+    if total_targets > MAX_BODY_IDS:
         return _reject("F08_SCOPE_TOO_MANY_BODIES")
     if operation.get("new_body") is True:
         return _reject("F08_SCOPE_NEW_BODY_UNSUPPORTED")
-    return _verdict(True, defaulted=False, body_ids=list(body_ids), code=None)
+    return _verdict(
+        True,
+        defaulted=False,
+        body_ids=body_ids,
+        body_labels=body_labels,
+        code=None,
+    )

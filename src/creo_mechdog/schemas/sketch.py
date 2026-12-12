@@ -143,14 +143,29 @@ class SketchOp(_SketchWeldInput):
     plane: Literal["XY", "XZ", "YZ"] | dict[str, Any] = Field(
         default="XY",
         description=(
-            "Named principal plane or a dict with a verified support reference "
-            "(reference/origin/u_axis/v_axis/flip). For a planar surface/datum support "
-            "(e.g. {'reference':{'kind':'surface','id':N}}), default u_axis projects [1,0,0] "
-            "onto the plane when |normal.x|<0.9 else [0,1,0], and v_axis = normalize(normal x u_axis). "
-            "Supplying both u_axis and v_axis pins the exact frame (normal = u_axis x v_axis); "
-            "origin must lie on the support plane; flip reverses the support normal."
+            "Named principal plane ('XY'|'XZ'|'YZ'), a direct support reference "
+            "({'kind':'datum_feature','label':'...'} or {'kind':'surface','id':N}), or a frame "
+            "dict with reference/origin/u_axis/v_axis/flip. Direct support dicts are normalized "
+            "to {'reference': ...}. For a planar surface/datum support, default u_axis projects "
+            "[1,0,0] onto the plane when |normal.x|<0.9 else [0,1,0], and "
+            "v_axis = normalize(normal x u_axis). Supplying both u_axis and v_axis pins the "
+            "exact frame (normal = u_axis x v_axis); origin must lie on the support plane; "
+            "flip reverses the support normal."
         ),
     )
+
+    @field_validator("plane", mode="before")
+    @classmethod
+    def _normalize_shorthand_plane_reference(cls, value):
+        if (
+            isinstance(value, dict)
+            and "reference" not in value
+            and isinstance(value.get("kind"), str)
+            and value["kind"] in ("datum_feature", "surface", "plane", "datum_plane")
+        ):
+            return {"reference": value}
+        return value
+
     offset: float = Field(
         default=0,
         description=(

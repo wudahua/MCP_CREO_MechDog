@@ -1455,6 +1455,13 @@ J inspection(bool require_healthy) {
         CK(ProSolidBodiesCollect((ProSolid)board, &list));
         CK(ProArraySizeGet((ProArray)list, &n));
     }
+    std::map<int, std::string> feat_id_to_alias;
+    for (auto it = aliases.begin(); it != aliases.end(); ++it) {
+        if (it.value().is_object() && it.value().contains("feature_id") &&
+            it.value()["feature_id"].is_number_integer()) {
+            feat_id_to_alias[it.value()["feature_id"].get<int>()] = it.key();
+        }
+    }
     int active_bodies = 0, material_bodies = 0;
     for (int i = 0; i < n; i++) {
         ProSolidBodyState state;
@@ -1462,6 +1469,32 @@ J inspection(bool require_healthy) {
         J b = {{"id", list[i].id}, {"state", (int)state}, {"state_name", body_state_name(state)}};
         if (state == PRO_BODY_STATE_ACTIVE) {
             active_bodies++;
+            ProFeature *bfeats = nullptr;
+            J flabels = J::array();
+            int created_fid = -1;
+            std::string body_label;
+            if (ProSolidBodyFeaturesGet(&list[i], &bfeats) == PRO_TK_NO_ERROR && bfeats) {
+                int fcount = 0;
+                ProArraySizeGet((ProArray)bfeats, &fcount);
+                std::set<std::string> seen_lbls;
+                for (int k = 0; k < fcount; k++) {
+                    if (created_fid < 0)
+                        created_fid = bfeats[k].id;
+                    auto fit = feat_id_to_alias.find(bfeats[k].id);
+                    if (fit != feat_id_to_alias.end()) {
+                        if (body_label.empty()) {
+                            body_label = fit->second;
+                            created_fid = bfeats[k].id;
+                        }
+                        if (seen_lbls.insert(fit->second).second && flabels.size() < 16)
+                            flabels.push_back(fit->second);
+                    }
+                }
+                ProArrayFree((ProArray *)&bfeats);
+            }
+            b["label"] = body_label.empty() ? J(nullptr) : J(body_label);
+            b["created_by_feature_id"] = created_fid >= 0 ? J(created_fid) : J(nullptr);
+            b["feature_labels"] = flabels;
             size_t previous_surfaces = gsurfaces.size();
             CK(ProSolidBodySurfaceVisit(&list[i], inspect_surface,
                                         (ProAppData)(intptr_t)list[i].id));

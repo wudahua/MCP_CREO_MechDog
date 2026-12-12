@@ -45,7 +45,7 @@ async def creo_server_info() -> dict[str, Any]:
     cfg = bridge.config() if (bridge.ROOT / "config.json").exists() else {}
     source_version = _read_source_version() or _facade.VERSION
     source_changed = _facade._source_fingerprints() != _facade._LOADED_FINGERPRINTS
-    return {
+    payload: dict[str, Any] = {
         "server_name": "MCP_CREO_MechDog",
         "version": _facade.VERSION,
         "startup_version": _facade.VERSION,
@@ -56,6 +56,20 @@ async def creo_server_info() -> dict[str, Any]:
         "units": {"length": "mm", "angle": "deg"},
         "creo_root": cfg.get("creo_root"),
     }
+    if source_changed:
+        payload["warnings"] = [
+            {
+                "code": "SERVICE_SOURCE_CHANGED_SINCE_STARTUP",
+                "message": (
+                    f"Running MCP service ({_facade.VERSION}) differs from source tree "
+                    f"({source_version}). Resident callback tools (creo_loft, creo_surface_loft) "
+                    "are blocked until the MCP service is restarted and creo_callback_status "
+                    "reports readiness='ready'."
+                ),
+                "next_action": "restart_mcp_service_and_wait_callback_ready",
+            }
+        ]
+    return payload
 
 
 async def creo_capabilities(

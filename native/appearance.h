@@ -722,7 +722,12 @@ static void recolor_part(const J &op) {
         if (kind == "part") {
             surface_ids = collect_all_part_surfaces();
         } else if (kind == "body") {
-            surface_ids = collect_body_surfaces(target.at("id").get<int>());
+            int bid = -1;
+            if (target.contains("label") && target["label"].is_string())
+                bid = resolve_body_label_to_id(target["label"].get<std::string>());
+            else
+                bid = target.at("id").get<int>();
+            surface_ids = collect_body_surfaces(bid);
         } else if (kind == "feature") {
             surface_ids = collect_feature_surfaces(target);
         } else if (kind == "surface") {

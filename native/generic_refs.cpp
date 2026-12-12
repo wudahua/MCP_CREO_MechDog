@@ -406,11 +406,16 @@ ProSelection resolve(const J &r) {
     if (kind == "feature")
         return selection(feature_id(r.contains("label") ? r["label"] : r["id"]), PRO_FEATURE);
     if (kind == "body") {
-        int id = r.value("id", -1);
-        if (id < 0) {
-            ProSolidBody b;
-            CK(ProSolidDefaultBodyGet((ProSolid)board, &b));
-            id = b.id;
+        int id = -1;
+        if (r.contains("label") && r["label"].is_string()) {
+            id = resolve_body_label_to_id(r["label"].get<std::string>());
+        } else {
+            id = r.value("id", -1);
+            if (id < 0) {
+                ProSolidBody b;
+                CK(ProSolidDefaultBodyGet((ProSolid)board, &b));
+                id = b.id;
+            }
         }
         return selection(id, PRO_BODY);
     }
@@ -673,30 +678,161 @@ J non_target_bodies_unchanged(const J &before, const J &after, const J &requeste
             return false;
     return unknown ? J(nullptr) : J(true);
 }
-static std::vector<int> scope_body_ids(const J &op) {
-    const J &arr = op.at("scope").at("body_ids");
-    if (!arr.is_array() || arr.empty())
+int resolve_body_label_to_id(const std::string &label) {
+    int fid = -1;
+    try {
+        fid = feature_id(J(label));
+    } catch (const std::exception &) {
         throw std::runtime_error(
-            "F08_SCOPE_INVALID_SHAPE: scope.body_ids must be a non-empty list");
+            "F08_SCOPE_RESOLVE_FAILED: unknown body label '" + label +
+            "' (no feature with that label exists in this part); inspect bodies[].label");
+    }
+    ProSolidBody *list = nullptr;
+    int n = 0;
+    CK(ProSolidBodiesCollect((ProSolid)board, &list));
+    CK(ProArraySizeGet((ProArray)list, &n));
+    int matched_id = -1;
+    bool matched = false;
+    std::vector<int> active_ids;
+    std::vector<std::string> active_labels;
+    std::map<int, std::string> feat_to_label;
+    for (auto it = aliases.begin(); it != aliases.end(); ++it) {
+        if (it.value().is_object() && it.value().contains("feature_id") &&
+            it.value()["feature_id"].is_number_integer()) {
+            feat_to_label[it.value()["feature_id"].get<int>()] = it.key();
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        if (list[i].owner != board || list[i].type != PRO_BODY)
+            continue;
+        ProSolidBodyState st = PRO_BODY_STATE_NONE;
+        if (ProSolidBodyStateGet(&list[i], &st) != PRO_TK_NO_ERROR || st != PRO_BODY_STATE_ACTIVE)
+            continue;
+        active_ids.push_back(list[i].id);
+        ProFeature *feats = nullptr;
+        if (ProSolidBodyFeaturesGet(&list[i], &feats) == PRO_TK_NO_ERROR && feats) {
+            int fcount = 0;
+            ProArraySizeGet((ProArray)feats, &fcount);
+            std::string body_lbl;
+            for (int k = 0; k < fcount; k++) {
+                if (feats[k].id == fid && !matched) {
+                    matched = true;
+                    matched_id = list[i].id;
+                }
+                if (body_lbl.empty()) {
+                    auto fit = feat_to_label.find(feats[k].id);
+                    if (fit != feat_to_label.end())
+                        body_lbl = fit->second;
+                }
+            }
+            if (!body_lbl.empty())
+                active_labels.push_back(body_lbl);
+            ProArrayFree((ProArray *)&feats);
+        }
+    }
+    if (list)
+        ProArrayFree((ProArray *)&list);
+    if (!matched) {
+        // Fallback: probe surfaces owned by the feature via ProGeomitemBodyGet.
+        ProFeature feat = {};
+        if (ProFeatureInit((ProSolid)board, fid, &feat) == PRO_TK_NO_ERROR) {
+            struct BodyProbe {
+                bool found = false;
+                int body_id = -1;
+            } probe;
+            ProFeatureGeomitemVisit(
+                &feat, PRO_SURFACE,
+                [](ProGeomitem *item, ProError, ProAppData data) -> ProError {
+                    auto *p = (BodyProbe *)data;
+                    if (p->found || !item)
+                        return PRO_TK_NO_ERROR;
+                    ProSolidBody body = {};
+                    if (ProGeomitemBodyGet(item, &body) == PRO_TK_NO_ERROR) {
+                        ProSolidBodyState st = PRO_BODY_STATE_NONE;
+                        if (ProSolidBodyStateGet(&body, &st) == PRO_TK_NO_ERROR &&
+                            st == PRO_BODY_STATE_ACTIVE) {
+                            p->found = true;
+                            p->body_id = body.id;
+                        }
+                    }
+                    return PRO_TK_NO_ERROR;
+                },
+                nullptr, &probe);
+            if (probe.found) {
+                matched = true;
+                matched_id = probe.body_id;
+            }
+        }
+    }
+    if (!matched) {
+        std::string ids_str = "[";
+        for (size_t i = 0; i < active_ids.size(); i++) {
+            if (i > 0)
+                ids_str += ", ";
+            ids_str += std::to_string(active_ids[i]);
+        }
+        ids_str += "]";
+        std::string lbls_str = "[";
+        for (size_t i = 0; i < active_labels.size(); i++) {
+            if (i > 0)
+                lbls_str += ", ";
+            lbls_str += "'" + active_labels[i] + "'";
+        }
+        lbls_str += "]";
+        throw std::runtime_error(
+            "F08_SCOPE_RESOLVE_FAILED: body label '" + label + "' (feature #" +
+            std::to_string(fid) + ") does not belong to any active body (available_body_ids=" +
+            ids_str + ", available_body_labels=" + lbls_str + "); inspect bodies[] and retry");
+    }
+    return matched_id;
+}
+std::vector<int> scope_body_ids(const J &op) {
+    const J &scope = op.at("scope");
+    const bool has_ids = scope.contains("body_ids") && !scope["body_ids"].is_null();
+    const bool has_labels = scope.contains("body_labels") && !scope["body_labels"].is_null();
+    if (!has_ids && !has_labels)
+        throw std::runtime_error(
+            "F08_SCOPE_INVALID_SHAPE: scope requires a non-empty body_ids or body_labels list");
     std::vector<int> result;
     std::set<int> seen;
     constexpr int initial_body_id = -5778;
-    for (const auto &value : arr) {
-        if (!value.is_number_integer())
-            throw std::runtime_error(
-                "F08_SCOPE_INVALID_BODY_ID: use a positive 32-bit integer or Creo's initial body "
-                "ID");
-        const double id = value.get<double>();
-        if (!(id == initial_body_id || (id > 0 && id <= std::numeric_limits<int>::max())))
-            throw std::runtime_error(
-                "F08_SCOPE_INVALID_BODY_ID: use a positive 32-bit integer or Creo's initial body "
-                "ID");
-        int bid = value.get<int>();
-        if (!seen.insert(bid).second)
-            throw std::runtime_error(
-                "F08_SCOPE_DUPLICATE_BODY_ID: scope.body_ids must not repeat a body ID");
-        result.push_back(bid);
+    if (has_ids) {
+        const J &arr = scope["body_ids"];
+        if (!arr.is_array())
+            throw std::runtime_error("F08_SCOPE_INVALID_SHAPE: scope.body_ids must be a list");
+        for (const auto &value : arr) {
+            if (!value.is_number_integer())
+                throw std::runtime_error(
+                    "F08_SCOPE_INVALID_BODY_ID: use a positive 32-bit integer or Creo's initial "
+                    "body ID");
+            const double id = value.get<double>();
+            if (!(id == initial_body_id || (id > 0 && id <= std::numeric_limits<int>::max())))
+                throw std::runtime_error(
+                    "F08_SCOPE_INVALID_BODY_ID: use a positive 32-bit integer or Creo's initial "
+                    "body ID");
+            int bid = value.get<int>();
+            if (!seen.insert(bid).second)
+                throw std::runtime_error(
+                    "F08_SCOPE_DUPLICATE_BODY_ID: scope.body_ids must not repeat a body ID");
+            result.push_back(bid);
+        }
     }
+    if (has_labels) {
+        const J &arr = scope["body_labels"];
+        if (!arr.is_array())
+            throw std::runtime_error("F08_SCOPE_INVALID_SHAPE: scope.body_labels must be a list");
+        for (const auto &value : arr) {
+            if (!value.is_string() || value.get<std::string>().empty())
+                throw std::runtime_error(
+                    "F08_SCOPE_INVALID_SHAPE: scope.body_labels entries must be non-empty labels");
+            int bid = resolve_body_label_to_id(value.get<std::string>());
+            if (seen.insert(bid).second)
+                result.push_back(bid);
+        }
+    }
+    if (result.empty())
+        throw std::runtime_error(
+            "F08_SCOPE_INVALID_SHAPE: scope requires at least one body id or body label");
     return result;
 }
 // The requested body must exist and hold material before the feature is built;

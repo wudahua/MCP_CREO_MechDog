@@ -152,6 +152,8 @@ ArcRepresentation arc_representation(double logical_start, double logical_end, i
 bool assembly_model();
 J body_fingerprints();
 void body_options(ProElement root, const J &op);
+int resolve_body_label_to_id(const std::string &label);
+std::vector<int> scope_body_ids(const J &op);
 void check_dimension_targets(const std::vector<DimensionTarget> &targets, const J &values);
 void check_model_health();
 J choice_inspection(const J &holder, const char *key);

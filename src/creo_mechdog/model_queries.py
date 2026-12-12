@@ -618,6 +618,10 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
     available, state_label = _surface_area_state(state, counts, is_assembly)
     summary["surface_areas_available"] = available
     summary["surface_areas_state"] = state_label
+    if "bounding_box_extremes" in summary:
+        summary["bounding_box_extremes"] = _enrich_part_bounding_box_extremes(
+            summary["bounding_box_extremes"], state
+        )
     if "native_outline_mm" in summary and summary["native_outline_mm"] is not None:
         summary["primary_envelope_key"] = "native_outline_mm"
         summary["envelope_basis_note"] = (
@@ -840,6 +844,133 @@ def decode_cursor(cursor: str | None) -> dict[str, Any] | None:
     if not isinstance(value, dict) or type(value.get("offset")) is not int or value["offset"] < 0:
         raise ValueError("Invalid query cursor")
     return value
+
+
+def _surface_owner_map(
+    state: dict[str, Any], aliases: dict[str, Any] | None = None
+) -> dict[int, tuple[int, str | None]]:
+    """Map surface_id -> (feature_id, feature_label) from a part inspection snapshot."""
+    surfaces = state.get("surfaces")
+    features = state.get("features")
+    if not isinstance(surfaces, list) or not isinstance(features, list):
+        return {}
+    known_surface_ids = {
+        s.get("id") for s in surfaces if isinstance(s, dict) and type(s.get("id")) is int
+    }
+    if not known_surface_ids:
+        return {}
+    fid_to_label: dict[int, str] = {}
+    if isinstance(aliases, dict):
+        for lbl, meta in aliases.items():
+            if isinstance(meta, dict) and type(meta.get("feature_id")) is int:
+                fid_to_label[meta["feature_id"]] = str(lbl)
+    owners: dict[int, tuple[int, str | None]] = {}
+    for feat in features:
+        if not isinstance(feat, dict) or type(feat.get("id")) is not int:
+            continue
+        fid = feat["id"]
+        flabel = fid_to_label.get(fid) or (feat.get("label") or feat.get("name") or None)
+        for item in feat.get("geometry_items") or ():
+            if not isinstance(item, dict):
+                continue
+            sid = item.get("id")
+            if type(sid) is int and sid in known_surface_ids and sid not in owners:
+                owners[sid] = (fid, str(flabel) if flabel else None)
+    return owners
+
+
+def _enrich_part_bounding_box_extremes(
+    extremes: Any, state: dict[str, Any], aliases: dict[str, Any] | None = None
+) -> Any:
+    """Attach owning feature_id and feature_label onto part bounding_box_extremes entries."""
+    if not isinstance(extremes, dict) or state.get("model_type") == "assembly":
+        return extremes
+    owners = _surface_owner_map(state, aliases)
+    if not owners:
+        return extremes
+    enriched: dict[str, Any] = {}
+    for axis, bounds in extremes.items():
+        if not isinstance(bounds, dict):
+            enriched[axis] = bounds
+            continue
+        axis_out: dict[str, Any] = {}
+        for side, entry in bounds.items():
+            if not isinstance(entry, dict):
+                axis_out[side] = entry
+                continue
+            sid = entry.get("surface_id")
+            if type(sid) is int and sid in owners and "feature_id" not in entry:
+                fid, flabel = owners[sid]
+                updated = {**entry, "feature_id": fid}
+                if flabel:
+                    updated["feature_label"] = flabel
+                axis_out[side] = updated
+            else:
+                axis_out[side] = entry
+        enriched[axis] = axis_out
+    return enriched
+
+
+def _feature_extents_mm(state: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    """Aggregate per-feature [min, max] mm bounding boxes from surface bboxes."""
+    surfaces = state.get("surfaces")
+    features = state.get("features")
+    if not isinstance(surfaces, list) or not isinstance(features, list):
+        return {}
+    length_unit = state.get("length_unit")
+    scale = 1.0
+    if isinstance(length_unit, dict):
+        raw_scale = length_unit.get("scale_to_mm")
+        if type(raw_scale) in (int, float) and math.isfinite(raw_scale) and raw_scale > 0:
+            scale = float(raw_scale)
+    surf_bbox: dict[int, tuple[list[float], list[float]]] = {}
+    for surf in surfaces:
+        if not isinstance(surf, dict) or type(surf.get("id")) is not int:
+            continue
+        bbox = surf.get("bbox")
+        if (
+            isinstance(bbox, list)
+            and len(bbox) == 2
+            and isinstance(bbox[0], list)
+            and isinstance(bbox[1], list)
+            and len(bbox[0]) == 3
+            and len(bbox[1]) == 3
+        ):
+            try:
+                lo = [float(v) * scale for v in bbox[0]]
+                hi = [float(v) * scale for v in bbox[1]]
+            except (TypeError, ValueError):
+                continue
+            if all(math.isfinite(v) for v in lo + hi):
+                surf_bbox[surf["id"]] = (lo, hi)
+    if not surf_bbox:
+        return {}
+    extents: dict[int, dict[str, Any]] = {}
+    for feat in features:
+        if not isinstance(feat, dict) or type(feat.get("id")) is not int:
+            continue
+        mins = [float("inf")] * 3
+        maxs = [float("-inf")] * 3
+        count = 0
+        for item in feat.get("geometry_items") or ():
+            if not isinstance(item, dict):
+                continue
+            sid = item.get("id")
+            if type(sid) is int and sid in surf_bbox:
+                lo, hi = surf_bbox[sid]
+                count += 1
+                for k in range(3):
+                    if lo[k] < mins[k]:
+                        mins[k] = lo[k]
+                    if hi[k] > maxs[k]:
+                        maxs[k] = hi[k]
+        if count > 0:
+            extents[feat["id"]] = {
+                "min": [round(v, 6) for v in mins],
+                "max": [round(v, 6) for v in maxs],
+                "surface_count": count,
+            }
+    return extents
 
 
 def _body_records(records: list[Any]) -> list[Any]:
@@ -1259,6 +1390,7 @@ def inspect_page(
     max_distance_mm: float | None = None,
     label: str | None = None,
     surface_filter: dict[str, Any] | None = None,
+    include_extent: bool = False,
 ) -> dict[str, Any]:
     if detail not in ("compact", "full"):
         raise ValueError("detail must be compact or full")
@@ -1269,9 +1401,11 @@ def inspect_page(
             or max_distance_mm is not None
             or label is not None
             or surface_filter is not None
+            or include_extent
         ):
             raise ValueError(
-                "section='status' does not accept cursor, near, max_distance_mm, label or surface_filter"
+                "section='status' does not accept cursor, near, max_distance_mm, label, "
+                "surface_filter or include_extent"
             )
         return {
             **_status_view(model),
@@ -1289,8 +1423,11 @@ def inspect_page(
         or near is not None
         or max_distance_mm is not None
         or surface_filter is not None
+        or include_extent
     ):
-        raise ValueError("section/cursor/near/surface_filter require detail=full")
+        raise ValueError("section/cursor/near/surface_filter/include_extent require detail=full")
+    if include_extent and section != "features":
+        raise ValueError("include_extent requires section=features")
     if max_distance_mm is not None and near is None:
         raise ValueError("max_distance_mm requires near=[x, y, z]")
     if label is not None:
@@ -1349,6 +1486,8 @@ def inspect_page(
     }
     if label is not None:
         identity["label"] = label
+    if include_extent:
+        identity["include_extent"] = True
     if parsed_surface_filter is not None:
         identity["surface_filter"] = parsed_surface_filter
     if near_point is not None:
@@ -1509,6 +1648,17 @@ def inspect_page(
                 if record.get("label") == label or record.get("name") == label
             ]
             response["label_filter"] = {"label": label, "matched_total": len(records)}
+        if include_extent and section == "features":
+            extents = _feature_extents_mm(full_inspection_of_model(model))
+            records = [
+                (
+                    name,
+                    {**record, "extent_mm": extents.get(record.get("id"))}
+                    if isinstance(record, dict)
+                    else record,
+                )
+                for name, record in records
+            ]
         if parsed_surface_filter is not None:
             scanned = len(records)
             records = [
