@@ -1,6 +1,6 @@
 # 统一开发台账
 
-最新正式版 **0.69.0**（2026-12-12 MINOR，公开工具 130，内置种子 12 枚）。交付 [FEAT-155](work-items/FEAT-155.md)–[FEAT-157](work-items/FEAT-157.md)、[BUG-277](work-items/BUG-277.md) 与 [BUG-278](work-items/BUG-278.md)（工程图 DRW 副本导入、原生尺寸公差、形位公差框与 Ra 粗糙度四项工具及删除能力，特征局部包围盒/Body 标签/跨闭环相交/椭圆面积，以及样条向心插值/防漂移、切轮廓外 `cut_side="outside"` 与 `edge_filter` 全边/排除相切边）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
+最新正式版 **0.70.0**（2026-12-12 MINOR，公开工具 130，内置种子 12 枚）。交付 [FEAT-158](work-items/FEAT-158.md) 与 [BUG-279](work-items/BUG-279.md)（无引用解析草图平面、多点 `datum_points` 单点名引用、`round` 统一逐边回执 `per_edge` 与 `full_round` 失败诊断、`creo_get_job` 单条超预算 op 字段子树分页、`edge_filter` 二面角/共面边过滤、`mirror` 跨任务已有拉伸特征 3D 镜像重放、`merged_counts.logical_edges`、`failed` 模型归档、P3 易踩坑修复及 `creo-modeling` 调用端 skill）。完整近况见 [近期动态](#近期动态)，当前分类统计见 [使用与计数](#使用与计数)，更早记录见 历史时间线。
 
 ## 使用与计数
 
