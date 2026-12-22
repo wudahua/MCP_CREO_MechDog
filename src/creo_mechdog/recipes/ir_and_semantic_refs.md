@@ -1,6 +1,15 @@
 # Batch Feature Graph IR (`creo_execute_ir`) & Semantic References
 
-## 1. IR Document Structure (`creo-ir/1.0`)
+## 0. Preferred Format: SW Feature Graph IR (`0.8.0-mechdog-draft`, MechDog Exchange Profile)
+`creo_execute_ir` dispatches by `schema_version`:
+- **`0.8.0-mechdog-draft` (preferred, `units="meters"`)**: validated and compiled offline by `src/creo_mechdog/crosscad/` according to `docs/interop/MECHDOG_EXCHANGE_PROFILE.md` and `src/creo_mechdog/contracts/mapping_matrix.json`.
+  - Pass either inline `ir` or `ir_file` (absolute local path to a graph JSON or a SW `.analysis.json` envelope; `.analysis.json` extracts `artifact["ir"]`).
+  - **Fail-closed**: any profile error or GAP rejects the entire graph offline with zero Creo calls and returns every GAP (`node_id`, `reason_code`, `hint`) plus per-node `compatibility`.
+  - Offline CLI: `python -m creo_mechdog.crosscad compile <analysis.json|graph.json> --out <plan.json> [--report <gaps.json>]`.
+- **`creo-ir/1.0` (deprecated, `units="mm"`)**: routed to the legacy `ir_compiler.py` path and returns `ir_compilation.deprecation` warning. Do not invest new workflows in `creo-ir/1.0`.
+- Any other or missing `schema_version`: rejected offline with `IR_INVALID_SCHEMA_VERSION`.
+
+## 1. Legacy IR Document Structure (`creo-ir/1.0`, Deprecated)
 ```json
 {
   "schema_version": "creo-ir/1.0",

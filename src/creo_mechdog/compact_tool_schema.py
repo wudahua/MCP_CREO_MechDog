@@ -130,11 +130,12 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
         "native release/session. No manual paths/feature IDs are needed for auto-selected lofts."
     ),
     "creo_execute_ir": (
-        "Validate and execute a declarative Creo Feature Graph JSON IR batch. Requires "
-        "schema_version='creo-ir/1.0', units='mm', and ordered nodes with unique labels and "
-        "optional semantic_ref selectors (bbox_mm, normal, length_mm). Invalid IR is rejected "
-        "offline with zero Creo calls. Call creo_get_recipe(topic='ir_and_semantic_refs') for the "
-        "full IR grammar and examples."
+        "Validate and execute a declarative Feature Graph JSON IR batch. Prefers SW Feature Graph "
+        "IR (schema_version='0.8.0-mechdog-draft', units='meters') via the offline crosscad "
+        "compiler (fail-closed on any GAP, zero Creo calls). Pass inline ir or ir_file (absolute "
+        "path to graph JSON or SW .analysis.json reading artifact['ir']). Legacy 'creo-ir/1.0' "
+        "(mm/deg) remains supported with a deprecation warning. Call "
+        "creo_get_recipe(topic='ir_and_semantic_refs') for grammar and examples."
     ),
     "creo_set_dimensions": (
         "Modify native model dimensions by IDs returned in inspection. values=[{id:int, "

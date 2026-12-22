@@ -1,0 +1,811 @@
+{
+  "matrix_version": "1.0.0",
+  "license": "MIT",
+  "profile_version": "1.0.0",
+  "ir_schema_versions": [
+    "0.8.0-mechdog-draft"
+  ],
+  "node_count": 32,
+  "tiers": [
+    "Core",
+    "Expanded",
+    "Ext",
+    "GAP-v1"
+  ],
+  "nodes": [
+    {
+      "index": 1,
+      "node_type": "sketch",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "sketch",
+      "creo_ops": [
+        "sketch"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "profile",
+        "frame|ref.frame"
+      ],
+      "preconditions": [
+        "frame provides orthonormal unit vectors xdir and ydir (tol 1e-6)",
+        "profile contains non-empty valid 2D primitives in meters",
+        "closed loops for solid extrude have no self-intersection and weld gap <= 0.01 mm",
+        "closed=true periodic spline is GAP/approximated per D18"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "sketch",
+      "notes": "m->mm conversion at compiler boundary; slot/slot_arc expand to lines+arcs; ellipse converts analytically (D3); spline supports exact NURBS or through_points (D18)."
+    },
+    {
+      "index": 2,
+      "node_type": "extrude",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "extrude",
+      "creo_ops": [
+        "extrude"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch",
+        "operation"
+      ],
+      "preconditions": [
+        "sketch immediately precedes this node",
+        "operation in {boss, cut}",
+        "blind or mid_plane specifies positive depth (meters)",
+        "up_to_surface/offset_from_surface face anchor is resolved and non-zero (unless origin_anchor_verified=true)"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "extrude",
+      "notes": "mid_plane maps to symmetric; reversed maps to negative direction; draft_angle in [0, pi/2) rad; degraded up_to face anchor triggers ANCHOR_UNRESOLVED."
+    },
+    {
+      "index": 3,
+      "node_type": "revolve",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "revolve",
+      "creo_ops": [
+        "revolve"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch",
+        "axis|axis_ref"
+      ],
+      "preconditions": [
+        "sketch immediately precedes this node",
+        "axis segment endpoints do not coincide",
+        "angle and angle2 (when provided) are positive radians; omitted angle means full 2*pi"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "revolve",
+      "notes": "angles convert rad->deg; full 2*pi maps to 360 deg; adapts axis to Creo RevolveAxis."
+    },
+    {
+      "index": 4,
+      "node_type": "fillet",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "round",
+      "creo_ops": [
+        "round"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "radius|face_sets",
+        "edges|edge_indices|edge_conditions|select_all_edges|face_sets"
+      ],
+      "preconditions": [
+        "constant-radius mode specifies positive radius (meters)",
+        "all edge/face anchors are resolved (anchor_unresolved!=true) and non-zero (unless origin_anchor_verified=true)",
+        "edge selection mode is mutually exclusive"
+      ],
+      "gap_reason_code": "GAP_ANCHOR_MATCH_FAILED",
+      "sw_phase2_op": "fillet",
+      "notes": "maps to Creo round; propagate_tangent maps to chain propagation; cross-kernel face splitting may require multi-attribute selector or GAP fallback."
+    },
+    {
+      "index": 5,
+      "node_type": "chamfer",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": "Ext",
+      "creo_op": "chamfer",
+      "creo_ops": [
+        "chamfer"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "distance",
+        "edges|edge_indices|edge_conditions|select_all_edges"
+      ],
+      "preconditions": [
+        "distance > 0 (meters)",
+        "distance_angle angle is positive radians (omitted means pi/4)",
+        "distance_distance requires distance2 > 0 (Ext tier)",
+        "all edge anchors are resolved and non-zero (unless origin_anchor_verified=true)"
+      ],
+      "gap_reason_code": "GAP_ANCHOR_MATCH_FAILED",
+      "sw_phase2_op": "chamfer",
+      "notes": "equal-setback distance_angle is Core; asymmetric distance_distance (d1_d2) is Ext."
+    },
+    {
+      "index": 6,
+      "node_type": "hole",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": "Ext",
+      "creo_op": "hole",
+      "creo_ops": [
+        "hole"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "diameter",
+        "point|on|ref"
+      ],
+      "preconditions": [
+        "simple drilled hole only for Core (counterbore/countersink/threaded holes are Ext)",
+        "diameter > 0 (meters)",
+        "through=true or depth > 0 (meters)",
+        "face anchor (if used) is resolved and non-zero (unless origin_anchor_verified=true)"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "hole",
+      "notes": "simple hole is Core; standard/threaded/counterbore variants are Ext due to cross-CAD standard library differences."
+    },
+    {
+      "index": 7,
+      "node_type": "shell",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "shell",
+      "creo_ops": [
+        "shell"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "thickness"
+      ],
+      "preconditions": [
+        "thickness > 0 (meters)",
+        "remove_faces face anchors are resolved and non-zero (unless origin_anchor_verified=true)"
+      ],
+      "gap_reason_code": "GAP_ANCHOR_MATCH_FAILED",
+      "sw_phase2_op": "shell",
+      "notes": "unmatched removed-face anchor triggers GAP fail-closed."
+    },
+    {
+      "index": 8,
+      "node_type": "mirror",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "mirror",
+      "creo_ops": [
+        "mirror"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "plane",
+        "features|bodies"
+      ],
+      "preconditions": [
+        "plane specifies either canonical datum (+ optional offset in m) or resolved face anchor",
+        "all referenced features/bodies are strictly earlier nodes"
+      ],
+      "gap_reason_code": "GAP_ANCHOR_MATCH_FAILED",
+      "sw_phase2_op": "mirror",
+      "notes": "features maps to references; planar face mirror plane requires resolved face anchor."
+    },
+    {
+      "index": 9,
+      "node_type": "linear_pattern",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "linear_pattern",
+      "creo_ops": [
+        "linear_pattern"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "feature|bodies",
+        "direction",
+        "spacing",
+        "count"
+      ],
+      "preconditions": [
+        "direction in {x, y, z}",
+        "spacing > 0 (meters)",
+        "count integer >= 2",
+        "referenced feature is a strictly earlier feature producer"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "linear_pattern",
+      "notes": "single-direction pattern; maps feature->leader and direction->unit 3D vector; grids compose as pattern-of-pattern."
+    },
+    {
+      "index": 10,
+      "node_type": "circular_pattern",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "axis_pattern",
+      "creo_ops": [
+        "axis_pattern"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "feature|features|bodies",
+        "axis",
+        "count",
+        "angle_deg"
+      ],
+      "preconditions": [
+        "axis.datums contains 2 distinct canonical datums from {front, top, right}",
+        "count integer >= 2",
+        "angle_deg is in DEGREES in (0, 360] (D9 exception)",
+        "referenced seed(s) are strictly earlier feature producers"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "circular_pattern",
+      "notes": "D9: angle_deg is degrees (not radians); maps to Creo axis_pattern using full_circle / total_angle_deg / increment_deg."
+    },
+    {
+      "index": 11,
+      "node_type": "loft",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "loft",
+      "creo_ops": [
+        "loft"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "profiles"
+      ],
+      "preconditions": [
+        "profiles references >= 2 strictly earlier sketch nodes",
+        "MVP admission: 2-6 parallel planar sections without conflicting twist/tangency controls",
+        "optional guide_curves reference earlier sketch or sketch_3d nodes"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "loft",
+      "notes": "mid-tree loft must use plan op 'loft' (LoftOp), never creo_new_loft_part."
+    },
+    {
+      "index": 12,
+      "node_type": "sweep",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "sweep",
+      "creo_ops": [
+        "sweep"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch|circular_diameter",
+        "path"
+      ],
+      "preconditions": [
+        "when sketch is given it immediately precedes this node and differs from path",
+        "path references an earlier sketch, sketch_3d, or helix node",
+        "MVP admission: constant normal / non-twisted simple trajectory"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "sweep",
+      "notes": "variable-section or twisted sweep falls back to GAP-v1."
+    },
+    {
+      "index": 13,
+      "node_type": "rib",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "rib",
+      "creo_ops": [
+        "rib"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch",
+        "thickness"
+      ],
+      "preconditions": [
+        "sketch immediately precedes this node",
+        "thickness > 0 (meters)"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "rib",
+      "notes": "verify thickness side and material direction flags during boundary mapping."
+    },
+    {
+      "index": 14,
+      "node_type": "curve_pattern",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "curve_pattern",
+      "creo_ops": [
+        "curve_pattern"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "curve",
+        "feature|features|bodies",
+        "count"
+      ],
+      "preconditions": [
+        "curve references an earlier sketch, sketch_3d, or helix node",
+        "count integer >= 2",
+        "spacing (when provided) > 0 (meters)"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "curve_pattern",
+      "notes": "curve reference must resolve to a Creo datum curve or sampled point chain."
+    },
+    {
+      "index": 15,
+      "node_type": "box",
+      "domain": "part",
+      "tier": "Expanded",
+      "secondary_tier": null,
+      "creo_op": "sketch+extrude",
+      "creo_ops": [
+        "sketch",
+        "extrude"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "width",
+        "depth",
+        "height"
+      ],
+      "preconditions": [
+        "width, depth, height > 0 (meters)",
+        "ref (if present) specifies datum+offset or resolved face anchor"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "box",
+      "notes": "deterministically expands into a rectangular sketch followed by a boss blind extrude."
+    },
+    {
+      "index": 16,
+      "node_type": "sketch_3d",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "datum_points+curve_from_points/project_curve",
+      "creo_ops": [
+        "datum_points",
+        "curve_from_points",
+        "project_curve"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "profile"
+      ],
+      "preconditions": [
+        "profile contains non-empty valid 3D primitives (line/spline/arc_3point/point) in meters"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "sketch_3d",
+      "notes": "no single planar frame; translates to 3D datum points and curves."
+    },
+    {
+      "index": 17,
+      "node_type": "helix",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "helical_sweep",
+      "creo_ops": [
+        "helical_sweep"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch"
+      ],
+      "preconditions": [
+        "sketch immediately precedes this node",
+        "defined_by selects mutually consistent pitch/revolutions/height positive values",
+        "start_angle and taper_angle (when present) are radians"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "helix",
+      "notes": "check handedness (clockwise) and start angle conversion rad->deg."
+    },
+    {
+      "index": 18,
+      "node_type": "sheet_metal",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "sheetmetal_wall/sheetmetal_base_flange/sheetmetal_planar_wall",
+      "creo_ops": [
+        "sheetmetal_wall",
+        "sheetmetal_base_flange",
+        "sheetmetal_planar_wall"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch",
+        "thickness"
+      ],
+      "preconditions": [
+        "sketch immediately precedes this node",
+        "thickness > 0 (meters)",
+        "k_factor (when present) in (0, 1)"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "sheet_metal",
+      "notes": "K-factor and bend deduction differ between kernels; flat-pattern length equivalence is non-goal in v1."
+    },
+    {
+      "index": 19,
+      "node_type": "sketched_bend",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "sheetmetal_bend",
+      "creo_ops": [
+        "sheetmetal_bend"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch",
+        "fixed"
+      ],
+      "preconditions": [
+        "sketch immediately precedes this node",
+        "fixed.near is resolved and non-zero (unless origin_anchor_verified=true)",
+        "angle (when present) is positive radians"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "sketched_bend",
+      "notes": "align bend position enums across SW and Creo."
+    },
+    {
+      "index": 20,
+      "node_type": "edge_flange",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "sheetmetal_flange",
+      "creo_ops": [
+        "sheetmetal_flange"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "edge|edges",
+        "length|frame+profile"
+      ],
+      "preconditions": [
+        "attach edge anchor(s) are resolved and non-zero (unless origin_anchor_verified=true)",
+        "length mode and custom frame+profile mode are mutually exclusive",
+        "custom mode frame is orthonormal (tol 1e-6)",
+        "angle (when present) is positive radians"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "edge_flange",
+      "notes": "align flange length measurement basis (virtual sharp vs tangent bend)."
+    },
+    {
+      "index": 21,
+      "node_type": "hem",
+      "domain": "part",
+      "tier": "GAP-v1",
+      "secondary_tier": null,
+      "creo_op": null,
+      "creo_ops": [],
+      "required_fields": [
+        "id",
+        "type",
+        "edges"
+      ],
+      "preconditions": [
+        "no native hem operation in v1 Creo plan surface"
+      ],
+      "gap_reason_code": "GAP_UNSUPPORTED_NODE_V1",
+      "sw_phase2_op": "hem",
+      "notes": "fail-closed in deterministic compiler; AI may substitute profile+flange/bend approximation marked approximated (caps verdict at approximated_geometry)."
+    },
+    {
+      "index": 22,
+      "node_type": "surface_extrude",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "extrude",
+      "creo_ops": [
+        "extrude"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch",
+        "depth"
+      ],
+      "preconditions": [
+        "sketch immediately precedes this node",
+        "depth > 0 (meters)"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "surface_extrude",
+      "notes": "compiles to extrude with mode='surface'."
+    },
+    {
+      "index": 23,
+      "node_type": "surface_loft",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "surface_loft",
+      "creo_ops": [
+        "surface_loft"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "profiles"
+      ],
+      "preconditions": [
+        "profiles references >= 2 strictly earlier sketch nodes",
+        "optional guide_curves reference earlier sketch or sketch_3d nodes"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "surface_loft",
+      "notes": "requires section/guide readiness matching Creo surface_loft constraints."
+    },
+    {
+      "index": 24,
+      "node_type": "surface_planar",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "surface_fill",
+      "creo_ops": [
+        "surface_fill"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch"
+      ],
+      "preconditions": [
+        "sketch references an earlier closed planar sketch node"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "surface_planar",
+      "notes": "maps closed planar sketch to Creo surface_fill."
+    },
+    {
+      "index": 25,
+      "node_type": "knit_surface",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": "Expanded",
+      "creo_op": "quilt_merge",
+      "creo_ops": [
+        "quilt_merge"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "surfaces"
+      ],
+      "preconditions": [
+        "surfaces is a non-empty array of strictly earlier surface-producing node ids",
+        "knit_tolerance (when present) > 0 (meters)"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "knit_surface",
+      "notes": "multiple surfaces may expand to chained quilt_merge ops; align default stitching tolerances."
+    },
+    {
+      "index": 26,
+      "node_type": "thicken",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "thicken",
+      "creo_ops": [
+        "thicken"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "surface",
+        "thickness"
+      ],
+      "preconditions": [
+        "surface references an earlier surface-producing node",
+        "thickness > 0 (meters)",
+        "side in {side1, side2, both}"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "thicken",
+      "notes": "side='both' symmetry semantics pending dual-CAD live calibration (D6)."
+    },
+    {
+      "index": 27,
+      "node_type": "trim_surface",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "surface_trim",
+      "creo_ops": [
+        "surface_trim"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "pick_points",
+        "trim_tool|surface_bodies"
+      ],
+      "preconditions": [
+        "pick_points non-empty 3D coordinates (meters)",
+        "mutual=true requires >= 2 earlier surface nodes in surface_bodies",
+        "must pass Creo SURFACE_TRIM_OFFSET_LIMIT admission"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "trim_surface",
+      "notes": "keep/remove pick point semantics must be verified against target quilt orientation."
+    },
+    {
+      "index": 28,
+      "node_type": "mirror_body",
+      "domain": "part",
+      "tier": "Expanded",
+      "secondary_tier": "Ext",
+      "creo_op": "mirror/boolean_bodies",
+      "creo_ops": [
+        "mirror",
+        "boolean_bodies"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "plane",
+        "bodies"
+      ],
+      "preconditions": [
+        "plane.datum in {front, top, right}",
+        "bodies references strictly earlier solid/surface-producing node ids"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "mirror_body",
+      "notes": "merge behavior and det=-1 handedness rule apply; do not silently flip orientation."
+    },
+    {
+      "index": 29,
+      "node_type": "combine",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "boolean_bodies",
+      "creo_ops": [
+        "boolean_bodies"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "main_body",
+        "tool_bodies"
+      ],
+      "preconditions": [
+        "main_body and tool_bodies reference strictly earlier body-producing nodes",
+        "tool_bodies must not include main_body",
+        "combine_type in {add, subtract, common}"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "combine",
+      "notes": "add->union, subtract->subtract, common->intersect."
+    },
+    {
+      "index": 30,
+      "node_type": "move_copy_body",
+      "domain": "part",
+      "tier": "Core",
+      "secondary_tier": "Ext",
+      "creo_op": "geometry_transform",
+      "creo_ops": [
+        "geometry_transform"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "bodies"
+      ],
+      "preconditions": [
+        "bodies references strictly earlier solid/surface-producing node ids",
+        "pure translation is Core; rotation is Ext pending Euler order calibration (D7)"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "move_copy_body",
+      "notes": "rotate vector is in radians; num_copies > 1 expands deterministically."
+    },
+    {
+      "index": 31,
+      "node_type": "component",
+      "domain": "assembly",
+      "tier": "Core",
+      "secondary_tier": null,
+      "creo_op": "assemble_component",
+      "creo_ops": [
+        "assemble_component"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "source|subassembly_graph|subassembly_artifact",
+        "transform"
+      ],
+      "preconditions": [
+        "assembly graphs must not mix part nodes",
+        "all component nodes appear before any mate node",
+        "transform is 13 numbers: row-major 3x3 R (or transposed if rotation_order=column_major) + [tx,ty,tz] m + scale > 0",
+        "R is proper orthogonal with det(R) = +1 (tol 1e-5)"
+      ],
+      "gap_reason_code": null,
+      "sw_phase2_op": "component",
+      "notes": "D5: isomorphic with Creo assemble_component(placement='fixed'); default configuration only; M3 single-component rotation smoke test pending."
+    },
+    {
+      "index": 32,
+      "node_type": "mate",
+      "domain": "assembly",
+      "tier": "GAP-v1",
+      "secondary_tier": "Core/Ext (post-M3)",
+      "creo_op": "component_constraints",
+      "creo_ops": [
+        "component_constraints"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "mate_type",
+        "sides"
+      ],
+      "preconditions": [
+        "deferred past v1 fixed-pose assembly milestone (M4)",
+        "sides entries reference earlier component nodes, '<component_id>/<child>', or '@assembly'",
+        "non-datum/non-origin anchors must be resolved and non-zero (unless origin_anchor_verified=true)"
+      ],
+      "gap_reason_code": "GAP_DEFERRED_ASSEMBLY_MATE",
+      "sw_phase2_op": "mate",
+      "notes": "post-M3 milestone M4 adds concentric/coincident/distance/parallel subset; gear remains GAP-v1; angle value is radians; D8 alignment calibration pending."
+    }
+  ]
+}

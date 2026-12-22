@@ -7,6 +7,7 @@ facade are resolved at call time.
 
 from __future__ import annotations
 
+import json
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -14,8 +15,8 @@ from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 
 import creo_mechdog.server as _facade
+from creo_mechdog import crosscad, model_replay, plan_files, seeds
 from creo_mechdog import generic_bridge as general
-from creo_mechdog import model_replay, plan_files, seeds
 from creo_mechdog.ir_compiler import IRValidationError, compile_ir
 from creo_mechdog.schema import (
     AirfoilProfile,
@@ -450,7 +451,7 @@ async def creo_set_airfoil_parameters(
 
 
 async def creo_execute_ir(
-    ir: dict[str, Any],
+    ir: dict[str, Any] | None = None,
     model_id: str | None = None,
     expected_revision: int | None = None,
     timeout_seconds: int | None = None,
@@ -459,29 +460,121 @@ async def creo_execute_ir(
     verify_mode: VerifyMode = "final_reload",
     replace_if_exists: bool = False,
     skip_preview: bool = False,
+    ir_file: str | None = None,
 ) -> dict[str, Any]:
-    """Validate and execute a declarative Creo Feature Graph JSON IR batch.
+    """Validate and execute a declarative Feature Graph JSON IR batch.
 
-    Requires schema_version='creo-ir/1.0', units='mm', and ordered nodes with
-    unique labels and optional semantic_ref selectors (bbox_mm, normal, length_mm).
-    Invalid IR is rejected offline with zero Creo calls. Call
-    creo_get_recipe(topic='ir_and_semantic_refs') for the full IR grammar and examples.
+    Preferred format: SW Feature Graph IR with schema_version='0.8.0-mechdog-draft'
+    and units='meters' (compiled via the offline crosscad compiler; fail-closed on
+    any GAP with zero Creo calls). Pass either inline ``ir`` or ``ir_file`` (an
+    absolute local path to a graph JSON or SW ``.analysis.json`` reading
+    ``artifact['ir']``). Legacy ``schema_version='creo-ir/1.0'`` (mm/deg) remains
+    supported during its deprecation window and returns a deprecation warning.
     """
+    if (ir is not None) == (ir_file is not None):
+        payload = {
+            "status": "rejected",
+            "error_code": "IR_INVALID_INPUT",
+            "node_id": None,
+            "message": "Provide exactly one of 'ir' or 'ir_file' (not both and not neither).",
+            "errors": [
+                {
+                    "code": "IR_INVALID_INPUT",
+                    "message": "Provide exactly one of 'ir' or 'ir_file'.",
+                }
+            ],
+            "native_called": False,
+        }
+        return CallToolResult(
+            is_error=True,
+            content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
+            structured_content=payload,
+        )
+
+    ir_file_record: dict[str, Any] | None = None
+    if ir_file is not None:
+        try:
+            ir_doc, ir_file_record = crosscad.load_ir_document(ir_file, require_absolute=True)
+        except ValueError as exc:
+            payload = {
+                "status": "rejected",
+                "error_code": "IR_INVALID_FILE",
+                "node_id": None,
+                "message": str(exc),
+                "errors": [{"code": "IR_INVALID_FILE", "message": str(exc)}],
+                "native_called": False,
+            }
+            return CallToolResult(
+                is_error=True,
+                content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
+                structured_content=payload,
+            )
+    else:
+        ir_doc = ir
+
+    if not isinstance(ir_doc, dict):
+        payload = {
+            "status": "rejected",
+            "error_code": "IR_INVALID_DOCUMENT",
+            "node_id": None,
+            "message": "IR document must be a JSON object.",
+            "errors": [
+                {"code": "IR_INVALID_DOCUMENT", "message": "IR document must be a JSON object."}
+            ],
+            "native_called": False,
+        }
+        return CallToolResult(
+            is_error=True,
+            content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
+            structured_content=payload,
+        )
+
+    schema_version = ir_doc.get("schema_version")
+    allow_external = model_id is not None
+    compiler_name = "legacy_creo_ir"
+    deprecation_info: dict[str, Any] | None = None
+    compatibility: list[dict[str, Any]] | None = None
+    profile_version: str | None = None
+
     try:
-        compiled = compile_ir(ir, allow_external_refs=model_id is not None)
+        if schema_version == "creo-ir/1.0":
+            compiled = compile_ir(ir_doc, allow_external_refs=allow_external)
+            deprecation_info = {
+                "deprecated": True,
+                "deprecated_schema": "creo-ir/1.0",
+                "replacement_schema": "0.8.0-mechdog-draft",
+                "message": (
+                    "schema_version='creo-ir/1.0' is deprecated. Migrate to the unified "
+                    "MechDog Exchange Profile ('0.8.0-mechdog-draft', units='meters'); see "
+                    "docs/interop/MECHDOG_EXCHANGE_PROFILE.md."
+                ),
+            }
+        elif isinstance(schema_version, str) and schema_version in crosscad.ALLOWED_SCHEMA_VERSIONS:
+            compiler_name = "crosscad"
+            compiled = crosscad.compile_sw_graph(ir_doc, allow_external_refs=allow_external)
+            compatibility = compiled.compatibility
+            profile_version = compiled.profile_version
+        else:
+            allowed_list = sorted({"creo-ir/1.0", *crosscad.ALLOWED_SCHEMA_VERSIONS})
+            raise IRValidationError(
+                f"Unsupported or missing schema_version: {schema_version!r}; "
+                f"expected one of {allowed_list}",
+                code="IR_INVALID_SCHEMA_VERSION",
+            )
     except IRValidationError as exc:
         return CallToolResult(
             is_error=True,
             content=[TextContent(type="text", text=str(exc))],
             structured_content=exc.payload,
         )
+
     result = await _facade.invoke(
         general.submit,
         compiled.raw_operations or compiled.operations,
         model_id,
         compiled.model_name if model_id is None else None,
         expected_revision,
-        compiled.assertions,
+        getattr(compiled, "assertions", None),
         model_type=compiled.model_type,
         timeout_seconds=timeout_seconds,
         response_detail=response_detail,
@@ -491,17 +584,26 @@ async def creo_execute_ir(
         _wait_seconds=wait_seconds,
     )
     if isinstance(result, dict):
-        result["ir_compilation"] = {
+        compilation: dict[str, Any] = {
+            "compiler": compiler_name,
             "schema_version": compiled.schema_version,
             "units": compiled.units,
-            "node_count": len(ir.get("nodes") or ()),
+            "node_count": len(ir_doc.get("nodes") or ()),
             "operation_count": len(compiled.operations),
             "node_to_labels": compiled.node_to_labels,
         }
-        # FEAT-176: static preflight warnings (e.g. b_spline degeneracy) ride
-        # along the compile receipt next to the node mapping.
+        if profile_version is not None:
+            compilation["profile_version"] = profile_version
+        if compatibility is not None:
+            compilation["compatibility"] = compatibility
+        if deprecation_info is not None:
+            compilation["deprecation"] = deprecation_info
         if compiled.warnings:
-            result["ir_compilation"]["preflight_warnings"] = compiled.warnings
+            compilation["preflight_warnings"] = compiled.warnings
+        if ir_file_record is not None:
+            compilation["ir_file"] = ir_file_record
+            result["ir_file"] = ir_file_record
+        result["ir_compilation"] = compilation
     return result
 
 

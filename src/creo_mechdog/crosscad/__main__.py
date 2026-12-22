@@ -1,0 +1,101 @@
+"""Offline CLI for compiling SW Feature Graph IR or .analysis.json to Creo plan JSON (MIT).
+
+Usage:
+    python -m creo_mechdog.crosscad compile <analysis.json|graph.json> --out <plan.json> [--report <gaps.json>]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from creo_mechdog.crosscad.compiler import CrossCADCompilationError, compile_sw_graph
+from creo_mechdog.crosscad.profile import load_ir_document
+
+
+def _write_json(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+
+    parser = argparse.ArgumentParser(
+        prog="python -m creo_mechdog.crosscad",
+        description="Offline SW Feature Graph IR -> Creo plan compiler (zero Creo calls).",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+    compile_cmd = sub.add_parser(
+        "compile",
+        help="Validate and compile a SW graph JSON or .analysis.json to a Creo operations array.",
+    )
+    compile_cmd.add_argument("input_file", help="Path to graph.json or .analysis.json")
+    compile_cmd.add_argument(
+        "--out", required=True, type=Path, help="Output path for Creo plan operations JSON array"
+    )
+    compile_cmd.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help="Optional output path for full compilation/GAP report JSON",
+    )
+    compile_cmd.add_argument(
+        "--allow-external-refs",
+        action="store_true",
+        help="Allow references to labels defined on an existing target model",
+    )
+
+    args = parser.parse_args(argv)
+    try:
+        graph, source_record = load_ir_document(args.input_file, require_absolute=False)
+    except ValueError as exc:
+        err_payload = {
+            "status": "rejected",
+            "error_code": "IR_INVALID_FILE",
+            "message": str(exc),
+            "errors": [{"code": "IR_INVALID_FILE", "message": str(exc)}],
+            "gaps": [],
+            "native_called": False,
+        }
+        if args.report is not None:
+            _write_json(args.report, err_payload)
+        print(json.dumps(err_payload, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+    try:
+        compiled = compile_sw_graph(graph, allow_external_refs=args.allow_external_refs)
+    except CrossCADCompilationError as exc:
+        report_payload = {**exc.payload, "source": source_record}
+        if args.report is not None:
+            _write_json(args.report, report_payload)
+        print(json.dumps(report_payload, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+    _write_json(args.out, compiled.raw_operations)
+    ok_report = {
+        "status": "compiled",
+        "source": source_record,
+        "output_plan": str(args.out),
+        "schema_version": compiled.schema_version,
+        "profile_version": compiled.profile_version,
+        "units": compiled.units,
+        "operation_count": len(compiled.operations),
+        "node_to_labels": compiled.node_to_labels,
+        "compatibility": compiled.compatibility,
+        "warnings": compiled.warnings,
+        "native_called": False,
+    }
+    if args.report is not None:
+        _write_json(args.report, ok_report)
+    print(json.dumps(ok_report, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
