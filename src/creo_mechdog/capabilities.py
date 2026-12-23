@@ -98,6 +98,7 @@ REGISTERED_OPERATIONS = (
     "surface_quality_inspect",
     "edge_nearest",
     "probe_points",
+    "export_ir_source",
     "quilt_merge",
     "project_curve",
     "curve_from_points",

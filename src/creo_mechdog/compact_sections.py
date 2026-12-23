@@ -404,6 +404,8 @@ OPERATION_KEYS = (
     "material_area_basis",
     # BUG-338: preserve probe_points results in compact/poll sections=['operations'] views.
     "probe_points",
+    # M5 C3: preserve read-only export_ir_source payload when requested via sections.
+    "ir_source",
     # FEAT-224: preserve extrude(mode="add") disconnected lump connectivity check.
     "connectivity",
 )

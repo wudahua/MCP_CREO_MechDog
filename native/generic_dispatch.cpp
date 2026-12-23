@@ -677,6 +677,8 @@ const std::unordered_map<std::string_view, OpHandler> &operation_registry() {
         {"mass_properties", dispatch_mass_properties},
         {"edge_nearest", dispatch_edge_nearest},
         {"probe_points", dispatch_probe_points},
+        {"export_ir_source",
+         [](const J &op, const std::string &) { return generic_export_ir_source(op); }},
         {"regenerate", dispatch_regenerate},
         {"save", dispatch_save},
     };
@@ -727,7 +729,7 @@ static void execute_operation_body(const J &op) {
     if (kind != "export" && kind != "dump_tree" && kind != "udf_inspect" &&
         kind != "mass_properties" && kind != "surface_group_measure" &&
         kind != "surface_curvature" && kind != "surface_quality_inspect" &&
-        kind != "edge_nearest" && kind != "probe_points")
+        kind != "edge_nearest" && kind != "probe_points" && kind != "export_ir_source")
         CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
     const bool needs_full_post_state =
         has_staged_operation_result &&

@@ -294,6 +294,7 @@ void generic_curve_two_projections(const J &op);
 void generic_curve_from_surface_uv(const J &op);
 J generic_edge_nearest(const J &op);
 J generic_probe_points(const J &op);
+J generic_export_ir_source(const J &op);
 void generic_surface_round(const J &op);
 void generic_surface_boundary_fill(const J &op);
 void generic_quilt_merge(const J &op);

@@ -8,9 +8,18 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from creo_mechdog.schema_base import Label, StrictModel
+
+
+class ExportIrSourceOp(StrictModel):
+    """C3 read-only native export of source feature tree, sections, anchors, and baseline."""
+
+    op: Literal["export_ir_source"]
+    include_history_anchors: StrictBool = True
+    include_constraints: StrictBool = True
+    include_suppressed: StrictBool = True
 
 
 class UdfInspectOp(StrictModel):

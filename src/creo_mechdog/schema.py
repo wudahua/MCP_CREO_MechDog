@@ -165,6 +165,7 @@ from creo_mechdog.schemas.pattern import (  # noqa: F401
 )
 from creo_mechdog.schemas.query import (  # noqa: F401
     DumpTreeOp,
+    ExportIrSourceOp,
     MassPropertiesOp,
     UdfCreateOp,
     UdfInspectOp,
@@ -364,6 +365,7 @@ Operation = Annotated[
         ExportOp,
         ImportGeometryOp,
         DumpTreeOp,
+        ExportIrSourceOp,
         MassPropertiesOp,
         DrawingModelOp,
         DrawingSheetOp,

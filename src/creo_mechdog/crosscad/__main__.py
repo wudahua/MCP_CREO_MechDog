@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from creo_mechdog.crosscad.compiler import CrossCADCompilationError, compile_sw_graph
+from creo_mechdog.crosscad.exporter import normalize_creo_ir_source
 from creo_mechdog.crosscad.profile import load_ir_document
 
 
@@ -51,7 +52,49 @@ def main(argv: list[str] | None = None) -> int:
         help="Allow references to labels defined on an existing target model",
     )
 
+    norm_cmd = sub.add_parser(
+        "normalize-creo",
+        help="Normalize raw export_ir_source JSON into MechDog Exchange Profile IR + baseline JSON.",
+    )
+    norm_cmd.add_argument("input_file", type=Path, help="Path to raw export_ir_source JSON")
+    norm_cmd.add_argument("--out", required=True, type=Path, help="Output path for SW graph JSON")
+    norm_cmd.add_argument(
+        "--baseline-out", type=Path, default=None, help="Output path for external baseline JSON"
+    )
+    norm_cmd.add_argument(
+        "--source-sha256", default=None, help="Optional SHA-256 hex digest of source .prt file"
+    )
+    norm_cmd.add_argument(
+        "--allow-approximated",
+        action="store_true",
+        help="Allow approximated expansion of unsupported Creo pattern types",
+    )
+
     args = parser.parse_args(argv)
+    if args.command == "normalize-creo":
+        raw_obj = json.loads(args.input_file.read_text(encoding="utf-8"))
+        raw_ir = raw_obj.get("ir_source", raw_obj) if isinstance(raw_obj, dict) else {}
+        exported = normalize_creo_ir_source(
+            raw_ir,
+            source_sha256=args.source_sha256,
+            allow_approximated=args.allow_approximated,
+        )
+        _write_json(args.out, exported.graph)
+        if args.baseline_out is not None:
+            _write_json(args.baseline_out, exported.baseline)
+        summary = {
+            "status": "exported" if exported.ok else "gap_blocked",
+            "output_graph": str(args.out),
+            "output_baseline": str(args.baseline_out) if args.baseline_out else None,
+            "node_count": len(exported.graph.get("nodes") or []),
+            "gaps": exported.gaps,
+            "warnings": exported.warnings,
+            "omitted_features": exported.omitted_features,
+            "approximated": exported.approximated,
+        }
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0 if exported.ok else 1
+
     try:
         graph, source_record = load_ir_document(args.input_file, require_absolute=False)
     except ValueError as exc:

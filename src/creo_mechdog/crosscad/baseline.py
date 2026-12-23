@@ -734,7 +734,9 @@ def _evaluate_metrics(
                 "max_abs_m": max_axis,
                 "tolerance_abs_m": tol.bbox_abs_m,
             }
-        elif sw.bbox_basis not in COMPATIBLE_SW_BBOX_BASES:
+        elif sw.bbox_basis not in COMPATIBLE_SW_BBOX_BASES and not (
+            creo.bbox_basis is not None and sw.bbox_basis == creo.bbox_basis
+        ):
             metrics["bbox"] = {
                 "status": "UNKNOWN",
                 "reason": f"bbox_basis_mismatch:{sw.bbox_basis}",

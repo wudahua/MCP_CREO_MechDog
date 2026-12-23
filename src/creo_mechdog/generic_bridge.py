@@ -94,6 +94,7 @@ INSPECTION_ONLY_OPERATIONS = (
     "surface_quality_inspect",
     "edge_nearest",
     "probe_points",
+    "export_ir_source",
     "check_interference",
 )
 
@@ -621,6 +622,7 @@ def submit(
                 "mass_properties",
                 "feature_tree",
                 "probe_points",
+                "export_ir_source",
             }:
                 raise ValueError("This operation requires a part model")
         # BUG-046 / DEV-051 T04: adding solid material into a sheetmetal body is

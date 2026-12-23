@@ -90,6 +90,21 @@ def service_families() -> dict:
                 "up to 64 points per call"
             ),
         },
+        "export_ir_source": {
+            "enabled": True,
+            "tool": "creo_execute_plan",
+            "read_only": True,
+            "scope": (
+                "C3 read-only export of feature tree order, suppressed features, 2D sketch "
+                "sections with 3D frames/constraints/secdims, extrude/revolve/hole/shell/"
+                "round/chamfer/pattern element trees, history-sampled edge/face anchors via "
+                "in-memory copy Insert Mode, and model baseline metrics"
+            ),
+            "guarantees": (
+                "exempts expected_revision, acquires single-channel guard, never calls "
+                "ProMdlSave, erases temporary history copy before returning"
+            ),
+        },
         "job_reporting": {
             "failed_stage": "Terminal failed jobs prefer the native failed_stage when reported; otherwise retain the last known stage",
             "busy": "Busy requests are rejected without a job; blocking owner fields are preserved",
