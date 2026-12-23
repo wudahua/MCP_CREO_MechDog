@@ -464,12 +464,14 @@ async def creo_execute_ir(
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
-    Preferred format: SW Feature Graph IR with schema_version='0.8.0-mechdog-draft'
-    and units='meters' (compiled via the offline crosscad compiler; fail-closed on
-    any GAP with zero Creo calls). Pass either inline ``ir`` or ``ir_file`` (an
-    absolute local path to a graph JSON or SW ``.analysis.json`` reading
-    ``artifact['ir']``). Legacy ``schema_version='creo-ir/1.0'`` (mm/deg) remains
-    supported during its deprecation window and returns a deprecation warning.
+    Preferred format: Feature Graph IR with schema_version='crosscad-ir/1.0' or
+    '0.8.0-mechdog-draft' and units='meters' (compiled via the offline crosscad
+    compiler; fail-closed on any GAP with zero Creo calls). Pass either inline
+    ``ir`` or ``ir_file`` (an absolute local path to a graph JSON, a SW
+    ``.analysis.json`` reading ``artifact['ir']``, or a crosscad-package/1
+    ``parts/<key>.ir.json`` whose sibling ``<key>.baseline.json`` is located and
+    reported in the ``ir_file`` receipt metadata). Legacy ``schema_version='creo-ir/1.0'``
+    (mm/deg) remains supported during its deprecation window and returns a deprecation warning.
     """
     if (ir is not None) == (ir_file is not None):
         payload = {

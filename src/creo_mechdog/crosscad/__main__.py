@@ -13,7 +13,7 @@ from pathlib import Path
 
 from creo_mechdog.crosscad.compiler import CrossCADCompilationError, compile_sw_graph
 from creo_mechdog.crosscad.exporter import normalize_creo_ir_source
-from creo_mechdog.crosscad.profile import load_ir_document
+from creo_mechdog.crosscad.profile import ALLOWED_SCHEMA_VERSIONS, load_ir_document
 
 
 def _write_json(path: Path, payload: object) -> None:
@@ -69,6 +69,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Allow approximated expansion of unsupported Creo pattern types",
     )
+    norm_cmd.add_argument(
+        "--schema-version",
+        default=None,
+        choices=sorted(ALLOWED_SCHEMA_VERSIONS),
+        help="Output IR schema_version (default: crosscad-ir/1.0)",
+    )
 
     args = parser.parse_args(argv)
     if args.command == "normalize-creo":
@@ -78,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             raw_ir,
             source_sha256=args.source_sha256,
             allow_approximated=args.allow_approximated,
+            schema_version=args.schema_version,
         )
         _write_json(args.out, exported.graph)
         if args.baseline_out is not None:

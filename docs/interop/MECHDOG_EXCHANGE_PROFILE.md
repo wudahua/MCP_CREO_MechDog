@@ -3,8 +3,8 @@
 > **Copyright (c) 2026 MechDog Project Contributors**  
 > **License**: MIT  
 > **Profile Version**: `1.0.0`  
-> **Initial Accepted IR `schema_version` Allowlist**: `{"0.8.0-mechdog-draft"}`  
-> **Status**: M7 实现冻结候选（Profile `1.0.0` 与 `schema_version` 白名单保持 M0 不变；M1–M6 编译、装配与双向导出已落地，待正式发版）
+> **Accepted IR `schema_version` Allowlist**: `{"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`（P2 起双兼容；初始仅 `0.8.0-mechdog-draft`）  
+> **Status**: P2 双兼容对齐版（Profile `1.0.0` 不变；`ALLOWED_SCHEMA_VERSIONS` 扩为双 schema，C4 默认输出 `crosscad-ir/1.0`，支持 `crosscad-package/1` 基准与 SW `v0.17.4` `NODE_TYPES=49` 词表子集契约，待正式发版）
 
 ---
 
@@ -41,7 +41,7 @@
 
 | 字段 | 必填 | 约束 | 违例错误码 |
 | --- | --- | --- | --- |
-| `schema_version` | 是 | 非空字符串，且必须属于 §2.2 定义的允许集合（初始 `{"0.8.0-mechdog-draft"}`） | `MISSING_SCHEMA_VERSION` / `UNSUPPORTED_SCHEMA_VERSION` |
+| `schema_version` | 是 | 非空字符串，且必须属于 §2.2/§2.3 定义的允许集合 `{"0.8.0-mechdog-draft", "crosscad-ir/1.0"}` | `MISSING_SCHEMA_VERSION` / `UNSUPPORTED_SCHEMA_VERSION` |
 | `units` | 是 | 恒为字符串 `"meters"` | `INVALID_UNITS` |
 | `nodes` | 是 | 非空数组，按特征树顺序排列（顺序即建模时序） | `MISSING_OR_EMPTY_NODES` |
 | `require_sketch_frame` | 否 | 无论根对象是否填写或填何值，本 profile 下恒视为 `true` | — |
@@ -67,7 +67,9 @@
 
 当前源端结构校验器暂不校验 `schema_version` 字段值，因此**本 profile 校验器是 `schema_version` 的唯一权威守门人**。
 
-- **初始允许集合**：`ALLOWED_SCHEMA_VERSIONS = {"0.8.0-mechdog-draft"}`。缺失或不在集合内的取值一律离线拒收，零 CAD 调用。
+- **当前允许集合**：`ALLOWED_SCHEMA_VERSIONS = {"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`（P2 扩增 `crosscad-ir/1.0`，兼容源端 `crosscad_package.py` 与 C4 导出默认版本串）。缺失或不在集合内的取值一律离线拒收，零 CAD 调用。
+- **C4 导出默认版本**：`normalize_creo_ir_source` 默认输出 `schema_version="crosscad-ir/1.0"`，调用方可显式传 `schema_version="0.8.0-mechdog-draft"` 回退；CLI `python -m creo_mechdog.crosscad normalize-creo` 对应 `--schema-version` 参数。
+- **词表子集关系（P2 对齐 SW v0.17.4）**：SW `ir_schema.NODE_TYPES` 在 `v0.17.4` 已扩至 **49 项**；本 Profile 保持自有 **32 节点**（30 零件 + 2 装配）不变，桥接契约改为断言 **`Creo 32 词表 ⊆ SW NODE_TYPES`**。SW 多出的 **17 个扩展节点**为：`belt_chain`, `delete_body`, `delete_face`, `dome`, `intersection_curve`, `move_face`, `projected_curve`, `ruled_surface`, `split_line`, `surface_boundary`, `surface_cut`, `surface_extend`, `surface_fill`, `surface_offset`, `surface_revolve`, `surface_sweep`, `var_fillet`。桥接门禁显式核对这 17 项差集，任何后续新增 SW 节点或子集外移都必须显式评审，禁止静默遗漏；这 17 个节点不属于本 Profile 32 词表，进入 `validate_profile` 时按 `UNKNOWN_NODE_TYPE` 离线拒收（fail-closed）。
 - **递增规则（SemVer 风格，两仓同步）**：
   1. **主版本（Major）**：破坏性字段结构或语义变更（如重命名字段、改变单位、移除 `-mechdog-draft` 正式定稿至 `1.0.0`），目标端校验器必须在更新实现与契约样例后再把新版本加入白名单。
   2. **次版本（Minor）**：向后兼容的词表扩展（如未来按 D10 新增 `draft` 节点）或新增可选字段。
@@ -104,7 +106,18 @@
 | `helix` | `start_angle` | 弧度（rad） | 任意有限实数 |
 | `helix` | `taper_angle` | 弧度（rad） | `>= 0` |
 | `mate` (`mate_type="angle"`) | `value` | 弧度（rad） | 任意有限实数 |
-| `move_copy_body` | `rotate` | 弧度（rad） | 3 元有限向量（欧拉角顺序见 D7，M2 实测冻结） |
+| `move_copy_body` | `rotate` | 弧度（rad） | 3 元有限向量（欧拉角顺序与 Creo 映射见 §3.6 D7） |
+
+### 3.6 曲面增厚与移动/复制实体的厚度/变换口径（D6 / D7）
+
+- **D6 `thicken(side="both")` 厚度口径（P2 源码与实测记录核对并修正）**：
+  - 源端 SW `FeatureBossThicken(thickness=T, side="both")` 实测口径为**两侧各 `T`、总厚 `2T`**。
+  - Creo 原生 `thicken` 的 `side="symmetric"`（`PRO_THICKEN_BOTH_SIDES`）中 `thickness` 字段表示**总壁厚**（即每侧 `thickness/2`；实机标定 `T=2 mm` 得外径 `R+1`、内径 `R-1` 球壳及面积×2 体积）。
+  - 因此 C1 编译映射为：`side="both"` → Creo `side="symmetric"` 且 **`thickness_mm = m_to_mm(T) * 2`**；`side="side1"` / `"side2"` → `side="positive"` / `"negative"` 且 `thickness_mm = m_to_mm(T)`（单侧厚不变）。
+- **D7 `move_copy_body` 欧拉角顺序与 `geometry_transform` 对应关系**：
+  - IR `rotate=[rx, ry, rz]` 为**弧度**（`rot_x, rot_y, rot_z`），源端 lowering 转为 `rot_x_deg / rot_y_deg / rot_z_deg`（`deg = degrees(rad)`）；源端 C# 内部把参数按 `(raz, ray, rax)` 传给 `InsertMoveCopyBody2` 的 `(RotZ, RotY, RotX)` 槽位只是 SW API 槽位命名怪癖，不改变用户入参 `(rot_x, rot_y, rot_z)` 语义。
+  - Creo `geometry_transform` 的 `rotation` 为**度数** `[rx_deg, ry_deg, rz_deg]`，原生执行顺序为绕固定 `coordinate_system` 轴依次 `XROT → YROT → ZROT` 再 `XMOVE → YMOVE → ZMOVE`（列向量等价矩阵 `R = Rz(z) · Ry(y) · Rx(x)`），平移单位为 mm。`GeometryTransformOp` 还要求每个分量在 `(-180, 180]` 度内。
+  - **C1 守门边界**：Creo `geometry_transform` 旋转支点为坐标系原点，而 SW 有独立 `rot_origin`，且 SW 在 `copy=false` 同时含平移+旋转时分两步执行（先平移后绕 `rot_origin` 旋转）；在缺乏显式 pivot CSYS 与实机 D7 标定前，C1 对非零 `rotate` 继续 fail-closed 报 `GAP_EXT_PRECONDITION_FAILED`（整件拒收、零 Creo 调用），仅直通纯平移（`rotation=[0,0,0]`、`translation` 转 mm、`copy/num_copies` 展开为顺序实例）。
 
 ### 3.3 坐标系与草图 `frame` 必填正交性（D4）
 
@@ -245,7 +258,7 @@
 | `kind` | 必填字段（米制） | 可选字段 | 跨软件语义与边界规则 |
 | --- | --- | --- | --- |
 | `rectangle` | `width > 0`, `height > 0` | `cx=0`, `cy=0` | **D1 已确认**：唯一合法写法为**中心 + 宽高** |
-| `circle` | `diameter > 0` | `cx=0`, `cy=0` | 双校验线上必须给 `diameter`；目标端按需换算半径 |
+| `circle` | `diameter > 0` **或** `radius > 0`（至少其一） | `cx=0`, `cy=0` | 对齐源端 `normalize_crosscad_ir`：兼容 `radius` 与 `diameter`（米）；`diameter` 非空时优先，否则取 `radius`；C1 换算 `radius_mm = diameter*500` 或 `radius*1000`。两者均缺或非正数报 `INVALID_PROFILE_PRIMITIVE` |
 | `line` | `x1, y1, x2, y2` | `construction` | 2D 直线段 |
 | `arc` | `cx, cy, x1, y1, x2, y2, dir` | `construction` | `dir` 仅限 `1`（CCW）或 `-1`（CW）；编译端按源 `(u,v)` 求真实中点转三点弧，禁止按文字猜旋向 |
 | `arc_3point` | `x1, y1, xm, ym, x2, y2` | `construction` | 跨软件首选圆弧表达 |
@@ -279,15 +292,35 @@
 
 ---
 
-## 7. `.analysis.json` 基准提取规范（D17）
+## 7. `.analysis.json` 与 `crosscad-package/1` 基准提取规范（D17 / P2 双格式）
 
-当离线编译器或验收器直接读取源端导出的 `.analysis.json` 时，按以下固定路径取值：
+### 7.1 旧格式 `.analysis.json`（D17）
 
-| 逻辑内容 | JSON 路径 | 单位与口径说明 | 已知待补元数据（S3） |
-| --- | --- | --- | --- |
-| 特征图（IR） | `artifact["ir"]` | 本规范定义的米/弧度特征图 | — |
-| 质量属性 | `recipe.mass_properties` | 体积/表面积/质心/惯性张量 `inertia_com_kg_m2`（`Ixx..Iyz`）。**符号注意**：SW 导出惯性积沿用工程符号 `+∫xy dm`（与物理张量 `-∫xy dm` 相反） | 缺 `inertia_product_sign`；对比器优先比较主惯性矩特征值，或显式对惯性积取反 |
-| 包围盒 | `recipe.bbox` | 米制 min/max。**口径注意**：当前源端在面数 `<= 300` 时用 `GetExtremePoint`、`> 300` 时切至 `GetBodyBox` | 缺 `bbox_basis`；不一致时该项判 `UNKNOWN`，严禁跨口径混比 |
+当离线编译器或验收器读取源端导出的 `.analysis.json` 时，按以下固定路径取值：
+
+| 逻辑内容 | JSON 路径 | 单位与口径说明 |
+| --- | --- | --- |
+| 特征图（IR） | `artifact["ir"]`（或根级 `ir.graph`） | 本规范定义的米/弧度特征图 |
+| 质量属性 | `recipe.mass_properties` | 体积 `volume_m3`、表面积 `surface_area_m2`、质心 `cg`（或 `center_of_mass_m`）、惯性张量 `inertia_com_kg_m2`（`Ixx..Iyz`）。惯性积符号由 `inertia_product_sign`（亦兼容写在 `inertia_com_kg_m2` 内）指定：`solidworks_engineering`（`+∫xy dm`）转物理张量时非对角元取负，`physics_iso` 不变；非零惯性积缺该标志判 `UNKNOWN` |
+| 包围盒 | `recipe.bbox`（或 `recipe.geometry.bounding_box`） | 米制 `min_x..max_z`（或 `min/max` 数组），`basis` / `bbox_basis` 指定口径 |
+
+### 7.2 `crosscad-package/1` 交换包格式（P2 对齐 `crosscad_package.py`）
+
+源端 `crosscad_package.py` 导出的目录结构为 `manifest.json`（`package_schema="crosscad-package/1"`）+ `parts/<key>.ir.json` + `parts/<key>.baseline.json`（装配另有 `assemblies/<key>.ir.json` 与 `.baseline.json`）。
+
+- **入口 `ir_file` / `load_ir_document`**：可直接传 `parts/<key>.ir.json` 的绝对路径（根级即 graph，`schema_version="crosscad-ir/1.0"`）。加载器自动在同目录查找 `<key>.baseline.json`，并在回执 `ir_file` / `source` 记录中附带 `baseline_path`、`baseline_sha256`，在包内发现 `manifest.json` 时附带 `package_schema="crosscad-package/1"`。
+- **`extract_sw_baseline` 输入兼容**：既可传 `.analysis.json` dict 或文件路径，也可传：
+  1. `<key>.ir.json` 文件路径（自动定位同目录 `<key>.baseline.json`）或 `<key>.baseline.json` 文件路径；
+  2. 直接传 `.baseline.json` 字典（或 `extract_sw_baseline(ir_dict, baseline_doc=...)`、`{"baseline": ..., "graph"/"ir": ...}` 包装）。
+- **`.baseline.json` 字段映射**：
+  - 体积/面积/密度：`mass_properties.volume_m3`（兼容 `volume`）、`mass_properties.surface_area_m2`（兼容 `surface_area`）、`material_density_kg_m3`（用于把 `kg*m^2` 惯性张量换算为 `m^5`）；
+  - 质心：`mass_properties.center_of_mass_m`（`[x,y,z]` 数组或 `{x,y,z}` 字典；兼容顶层 `center_of_mass_m` 与 `cg`）；
+  - 惯性积符号：顶层 `inertia_product_sign`、`mass_properties.inertia_product_sign` 或 `mass_properties.inertia_com_kg_m2.inertia_product_sign`（`crosscad_package.py` 写在 `inertia_com_kg_m2` 内）；
+  - 拓扑与分体体积：顶层 `topology`（`bodies/faces/edges/vertices`）与可选 `per_body_volumes_m3_sorted`（原样提取到 `GeometricBaseline.per_body_volumes_m3_sorted`）；
+  - 包围盒：`tight_bbox_m`（兼容 `bbox_meters` / `bbox`，支持 `min`/`max` 三元数组或 `min_x..max_z`），并读取 `tight_bbox_m` 或顶层的 `basis`、`bbox_method`、`bbox_is_conservative`（兼容源端 `v0.17.4` 口径名）。
+- **bbox 口径归一与跨口径保护**：
+  - 紧包络口径（归一为规范值 `"extreme_point"`，与 Creo 紧包络 `tessellated_solid_union` 可比）：`"extreme_point"`、`"extreme_point_tight"`、`"solidworks_GetExtremePoint_tight (faces<=300)"`（含 `GetExtremePoint_tight` 字样），或 `bbox_method="extreme_point_tight"` 且未声明 `bbox_is_conservative=true`。
+  - 保守包络口径（**保留为非紧包络字符串**，如 `"body_box"`、`"body_box_conservative"`、`"solidworks_GetBodyBox (faces>300)"`）：凡 `bbox_is_conservative=true`、`bbox_method` 为 `body_box_conservative`/`body_box` 或 `basis` 含 `GetBodyBox` / 为 `body_box*` 均判保守口径，继续触发跨口径保护（`bbox` 指标 `UNKNOWN` → 总结论 `METRIC_UNKNOWN` 拒过，严禁跨口径混比）。
 
 ---
 
@@ -355,20 +388,20 @@
 
 ### 10.1 实现状态与 Profile 版本治理
 
-- `profile_version` 维持 **`1.0.0`**，`ALLOWED_SCHEMA_VERSIONS` 维持 **`{"0.8.0-mechdog-draft"}`**，`src/creo_mechdog/contracts/mapping_matrix.json` 32 节点词表与 SolidWorks `ir_schema.NODE_TYPES` 保持一致。M0–M7 的演进均为实现落地、映射矩阵 `creo_op`/`preconditions` 对齐与验收标定，未收紧或改变线上字段语义，因此按 §2.3 不递增 `profile_version`。
+- `profile_version` 维持 **`1.0.0`**，P2 起 `ALLOWED_SCHEMA_VERSIONS` 为 **`{"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`**，`src/creo_mechdog/contracts/mapping_matrix.json` 32 节点词表是 SW v0.17.4 `ir_schema.NODE_TYPES`（49 项）的**子集**（M7 时两者为 32==32 精确相等）。扩白名单属向后兼容的入口扩展，未收紧或改变 Profile 线上字段语义，因此按 §2.3 不递增 `profile_version`。
 - **离线编译边界（C1）**：Profile 词表为 32 节点，但 C1 确定性零件编译器 `compile_sw_graph`（`_CORE_COMPILED_NODES`）当前只自动编译 **18 个 Core 零件节点**：`box`, `chamfer`, `circular_pattern`, `combine`, `extrude`, `fillet`, `hole`, `knit_surface`, `linear_pattern`, `mirror`, `move_copy_body`, `revolve`, `rib`, `shell`, `sketch`, `surface_extrude`, `surface_planar`, `thicken`。其余 12 个零件词表节点通过 Profile 校验后仍在 C1 编译阶段以 `CROSSCAD_GAP_REJECTED` 整件拒收，需改用 `creo_execute_plan` 或对应扩展管线。
 - **装配管线**：`compile_assembly_fixed` 仅生成 `placement="fixed"` 固定组件位姿并将 `mate` 放入 `deferred_mates`；配合由 `compile_assembly_mates` 与桥接 `orchestrator/mates_pipeline.py` 按 `concentric → coincident → distance_parallel_perp → ext` 四阶段在 fixed 之后分阶段执行与回读验收。`component.source` 推荐相对 `path`；无 `source` 的内联子装配节点（`subassembly_graph`）不被 C1 固定编译接受，报 `MISSING_PART_SOURCE`。
 
-### 10.2 双向版本兼容矩阵（M7 冻结候选）
+### 10.2 双向版本兼容矩阵（P2 对齐 SW v0.17.4）
 
 | 维度 | SolidWorks 侧 | Creo 侧 | 守门规则 |
 | --- | --- | --- | --- |
 | CAD 软件版本 | SolidWorks 2026 | Creo Parametric 10.0.0.0（`release_numeric=42`） | 跨版本验收以 DEV-140 为准，Creo 9/12.4/13 非本轮门槛 |
-| 包版本线 | `MCP_Solidworks_Mechdog` **0.9.x**（M7 基线 `0.9.16`，0.9.x 线候选 `0.9.18`） | `MCP_CREO_MechDog` **0.10x.x**（基线 `0.103.0`，M7 拟发布候选 `0.104.0`） | 版本号以各仓 `VERSION`/`version.py` 为准；候选未批准前不改 |
-| `schema_version` | `0.8.0-mechdog-draft`（`SCHEMA_VERSION_POLICY.current_draft`） | `{"0.8.0-mechdog-draft"}` | D16：本 Profile 校验器为唯一权威白名单守门人，未知版本拒收 |
-| Profile / 矩阵 | `profile_version` 缺省 `1.0.0`，32 节点词表 | `PROFILE_VERSION="1.0.0"`，`mapping_matrix.json` 32 节点 | 32 节点集合须与 SW `NODE_TYPES` 精确相等 |
-| 单位 / 角度 | 米 / 弧度（`circular_pattern.angle_deg` 用度） | 边界 ×1000 → mm、度 | D9 唯一度数例外 |
-| 基线口径 | `.analysis.json` `recipe.mass_properties` / `recipe.bbox`（需 `bbox_basis="extreme_point"` 与 `inertia_product_sign`） | `export_ir_source` → `normalize_creo_ir_source`（`bbox_basis="tessellated_solid_union"`） | 缺 `bbox_basis`、`body_box` 跨口径或缺 `inertia_product_sign`（非零惯性积）判 `UNKNOWN` 并拒过 |
+| 包版本线 | `MCP_Solidworks_Mechdog` **0.17.x**（P2 对齐主线 `v0.17.4` @ `eb537e5`；旧 M7 0.9.x 分叉线已放弃，仅保留其离线样例作回归输入） | `MCP_CREO_MechDog` **0.10x.x**（基线 `0.103.0`，拟发布候选 `0.104.0`） | 版本号以各仓 `VERSION`/`version.py` 为准 |
+| `schema_version` | 包导出 `crosscad-ir/1.0`；`normalize_crosscad_ir` 兼容 `crosscad-ir/1.0` / `0.8.0-mechdog-draft` / `1.0.0`（v0.17.4 已无 `SCHEMA_VERSION_POLICY` 常量） | `ALLOWED_SCHEMA_VERSIONS = {"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`；C4 默认发 `crosscad-ir/1.0`（可选回退 `0.8.0-mechdog-draft`） | D16：本 Profile 校验器为唯一权威白名单守门人，未知版本拒收；`creo-ir/1.0` 仍按 D19 走 legacy 弃用路由 |
+| Profile / 矩阵 | `profile_version` 缺省 `1.0.0`；`NODE_TYPES` 共 **49** 项 | `PROFILE_VERSION="1.0.0"`，`mapping_matrix.json` 32 节点 | 词表满足 **Creo 32 ⊆ SW 49**，SW 多出的 **17 个扩展节点**在桥接脚本显式列出核对，无静默遗漏 |
+| 单位 / 角度 | 米 / 弧度（`circular_pattern.angle_deg` 用度） | 边界 ×1000 → mm、度 | D9 唯一度数例外；circle 兼容 `radius`/`diameter`；D6 `thicken(both)` 原生总厚传 `2T` |
+| 基线口径 | ① `.analysis.json`（`recipe.mass_properties` / `recipe.bbox`）；② `crosscad-package/1`（`<key>.ir.json` + `<key>.baseline.json`，`tight_bbox_m`/`center_of_mass_m`/`inertia_product_sign`/`bbox_method`/`bbox_is_conservative`） | `export_ir_source` → `normalize_creo_ir_source`（`bbox_basis="tessellated_solid_union"`） | 紧包络标签归一为 `extreme_point`；`body_box*` / `body_box_conservative` 跨口径或缺 `inertia_product_sign`（非零惯性积）判 `UNKNOWN` 并拒过 |
 
 ### 10.3 冻结容差与标定状态
 
@@ -396,5 +429,5 @@
 
 1. **未验证项**：M6 实机阶段 SolidWorks 连接失败（`blocked_not_installed`），M6 双向几何通过结论来自 Creo 自回环，**真 SW 2026 ↔ Creo 跨端实机双向尚未验证**；跨 CAD 噪声底亦依赖 SW 2026 实机补标定。C4 归一化中的非精确模式展开/省略特征最高判 `approximated_geometry`。
 2. **已知结构限制**：C1 仅 18 Core 节点；`loft` 走 `creo_new_loft_part` 或常驻回调 plan `loft` 两条路；内联无 `source` 子装配报 `MISSING_PART_SOURCE`；D8 `angle` GAP（`ANGLE_READBACK_UNVERIFIED_IN_CREO10`）、`width` 近似、`gear` GAP（`GEAR_MATE_GAP_V1`）、`perpendicular` 仅保持已正交基线；历史 M3/M4 桥接包 10 个装配 `.ir.json` 采用 `source.part_key` 方言，Creo Profile 与 fixed 编译通过，但当前 SW `ir_schema.validate`（要求 `source.path`）拒收，正式交换图统一用相对 `source.path`。
-3. **SW 分支漂移**：SW 远端 `main` 已推进至 `0.17.x` 线（含另一套 `crosscad-ir/1.0` 命名实现），本 M7 SW 0.9.x 分支基线为 `v0.9.16`（`3cec585`）。SW 发版或合入前必须明确维护线归属并重跑 R12 全量双校验。
-4. **离线门禁分工**：Creo 仓 CI（纯 MIT）只跑自身 `test_crosscad_*.py`、`check_doc_links.py`、`check_doc_drift.py` 与 `tools/check_worktree_clean.py`（R9），**严禁拉取或依赖 AGPL 的 SW 仓**；SW 仓离线门禁为受跟踪脚本 `scripts/crosscad_offline_gate.py`（因其 CI workflow 按项目决定本地私有）；跨仓双端全量样例校验、Mode B 对比与 SW 发版后 R12 指纹复查统一在独立桥接层 `crosscad_bridge/` 通过 `python -B tests/verify_full_drift.py` 执行（详见桥接 `README.md` 与 `reports/m7/` 发布检查单）。
+3. **SW 版本对齐状态**：P2 已将 Creo 白名单、桥接词表断言（32⊆49 + 显式 17 扩展节点）与双包基准格式对齐到 SW 主线 `main` **v0.17.4 @ `eb537e5`**；旧 M7 `0.9.16` 分叉分支（`feat/crosscad-m7-offline-gate`）不再作为对齐目标。SW 后续每次发版仍须重跑 R12 全量双校验。
+4. **离线门禁分工**：Creo 仓 CI（纯 MIT）只跑自身 `test_crosscad_*.py`、`check_doc_links.py`、`check_doc_drift.py` 与 `tools/check_worktree_clean.py`（R9），**严禁拉取或依赖 AGPL 的 SW 仓**；SW v0.17.4 `main` 上**不含** `scripts/crosscad_offline_gate.py`（该脚本仅存在于未合入的旧 M7 分支），因此桥接层在脚本缺失时改调 SW 既有离线单测入口（README 的 adapter unittest discover 与 `test_schema_contract.py`，外加 `test_ir_schema_contract.py`）并做前后 `git status --porcelain` 零变化断言；跨仓双端全量样例校验、Mode B 对比与 SW 发版后 R12 指纹复查统一在独立桥接层 `crosscad_bridge/` 通过 `python -B tests/verify_full_drift.py` 执行。

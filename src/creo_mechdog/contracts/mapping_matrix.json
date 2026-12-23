@@ -3,7 +3,8 @@
   "license": "MIT",
   "profile_version": "1.0.0",
   "ir_schema_versions": [
-    "0.8.0-mechdog-draft"
+    "0.8.0-mechdog-draft",
+    "crosscad-ir/1.0"
   ],
   "node_count": 32,
   "tiers": [

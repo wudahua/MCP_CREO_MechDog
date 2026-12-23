@@ -10,10 +10,13 @@ Pure Python with zero numpy dependency.
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 
+from creo_mechdog.crosscad.profile import locate_sibling_baseline
 from creo_mechdog.crosscad.units import is_finite_number, is_vec3
 
 
@@ -67,6 +70,8 @@ CALIBRATION_METADATA: dict[str, Any] = {
 }
 
 # SW bbox basis values compatible with Creo's tight tessellated_solid_union AABB.
+# Raw tight labels ("extreme_point_tight", "solidworks_GetExtremePoint_tight (faces<=300)",
+# bbox_method="extreme_point_tight" with bbox_is_conservative=false) normalize to "extreme_point".
 COMPATIBLE_SW_BBOX_BASES = frozenset({"extreme_point"})
 
 
@@ -199,6 +204,7 @@ class GeometricBaseline:
     )
     has_approximated_nodes: bool = False
     omitted_features: list[str] = field(default_factory=list)
+    per_body_volumes_m3_sorted: list[float] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -232,6 +238,9 @@ def _extract_sw_inertia(
 ]:
     raw_i = mass_props.get("inertia_com_kg_m2")
     sign_mode = mass_props.get("inertia_product_sign")
+    if not isinstance(sign_mode, str) and isinstance(raw_i, dict):
+        # crosscad-package/1 writes inertia_product_sign inside inertia_com_kg_m2.
+        sign_mode = raw_i.get("inertia_product_sign")
     if not isinstance(raw_i, dict):
         return (
             None,
@@ -303,16 +312,209 @@ def _extract_sw_inertia(
     return tensor, evals, evecs, sign_mode if isinstance(sign_mode, str) else None, None
 
 
-def extract_sw_baseline(analysis_doc: dict[str, Any]) -> GeometricBaseline:
-    """Extract a normalized SI baseline from a SolidWorks ``.analysis.json`` document."""
-    identity, recipe, graph = _unwrap_analysis_doc(analysis_doc)
-    mass_props = (
-        recipe.get("mass_properties") if isinstance(recipe.get("mass_properties"), dict) else {}
+def _as_bool_flag(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        low = value.strip().lower()
+        if low == "true":
+            return True
+        if low == "false":
+            return False
+    return None
+
+
+def _normalize_sw_bbox_basis(
+    raw_basis: Any,
+    *,
+    bbox_method: Any = None,
+    bbox_is_conservative: Any = None,
+) -> str | None:
+    """Normalize SW bbox basis / bbox_method labels to a canonical comparison basis.
+
+    Tight labels map to ``"extreme_point"`` (compatible with Creo's tight AABB).
+    Conservative labels (``body_box``, ``body_box_conservative``, ``GetBodyBox`` or
+    ``bbox_is_conservative=true``) are preserved as non-tight strings so the
+    cross-basis guard reports ``UNKNOWN`` instead of mixing envelopes.
+    """
+    basis_str = raw_basis.strip() if isinstance(raw_basis, str) and raw_basis.strip() else ""
+    method_str = bbox_method.strip() if isinstance(bbox_method, str) and bbox_method.strip() else ""
+    basis_low, method_low = basis_str.lower(), method_str.lower()
+    cons_flag = _as_bool_flag(bbox_is_conservative)
+
+    is_conservative = (
+        cons_flag is True
+        or method_low in ("body_box", "body_box_conservative")
+        or "getbodybox" in basis_low
+        or basis_low in ("body_box", "body_box_conservative")
     )
-    geometry = recipe.get("geometry") if isinstance(recipe.get("geometry"), dict) else {}
+    if is_conservative:
+        return basis_str or method_str or "body_box_conservative"
+
+    is_tight = (
+        basis_low in ("extreme_point", "extreme_point_tight")
+        or "getextremepoint_tight" in basis_low
+        or basis_low.startswith("solidworks_getextremepoint")
+        or method_low == "extreme_point_tight"
+    )
+    if is_tight:
+        return "extreme_point"
+    return basis_str or method_str or None
+
+
+def _package_bbox_dict(raw_bbox: Any) -> dict[str, Any] | None:
+    """Convert package ``tight_bbox_m`` ({min, max, size}) to SW bbox min_x..max_z form."""
+    if not isinstance(raw_bbox, dict):
+        return None
+    out = dict(raw_bbox)
+    bmin, bmax = raw_bbox.get("min"), raw_bbox.get("max")
+    if is_vec3(bmin) and is_vec3(bmax):
+        out["min_x"], out["min_y"], out["min_z"] = float(bmin[0]), float(bmin[1]), float(bmin[2])
+        out["max_x"], out["max_y"], out["max_z"] = float(bmax[0]), float(bmax[1]), float(bmax[2])
+    return out
+
+
+def _is_package_baseline_dict(doc: Any) -> bool:
+    if not isinstance(doc, dict) or "recipe" in doc or "artifact" in doc:
+        return False
+    return (
+        "tight_bbox_m" in doc
+        or "bbox_meters" in doc
+        or "material_density_kg_m3" in doc
+        or ("mass_properties" in doc and "source_cad" in doc)
+    )
+
+
+def extract_sw_baseline(
+    analysis_doc: dict[str, Any] | str | Path,
+    *,
+    baseline_doc: dict[str, Any] | None = None,
+) -> GeometricBaseline:
+    """Extract a normalized SI baseline from a SW ``.analysis.json`` or ``crosscad-package/1`` baseline.
+
+    Accepts:
+      - an ``.analysis.json`` envelope dict (``recipe.mass_properties`` / ``recipe.bbox``);
+      - a ``crosscad-package/1`` ``<key>.baseline.json`` dict (``mass_properties.center_of_mass_m``,
+        ``tight_bbox_m``, ``topology``, ``per_body_volumes_m3_sorted``, ``inertia_product_sign``,
+        ``bbox_method`` / ``bbox_is_conservative``), or a ``{"baseline": ..., "graph"/"ir": ...}`` wrapper;
+      - a filesystem path to ``<key>.ir.json`` (auto-locates sibling ``<key>.baseline.json``),
+        ``<key>.baseline.json``, or ``.analysis.json``.
+    """
+    doc: dict[str, Any]
+    graph_from_path: dict[str, Any] | None = None
+    if isinstance(analysis_doc, (str, Path)):
+        p = Path(analysis_doc)
+        loaded = json.loads(p.read_text(encoding="utf-8-sig"))
+        if not isinstance(loaded, dict):
+            raise ValueError(f"Baseline/IR file must contain a JSON object: {p}")
+        if "nodes" in loaded and "recipe" not in loaded and "ir" not in loaded:
+            graph_from_path = loaded
+            sibling_path = locate_sibling_baseline(p)
+            sibling = baseline_doc or (
+                json.loads(sibling_path.read_text(encoding="utf-8-sig"))
+                if sibling_path is not None
+                else None
+            )
+            if sibling is None:
+                raise ValueError(f"Missing sibling <key>.baseline.json for IR file: {p}")
+            doc = {}
+            baseline_doc = sibling
+        else:
+            doc = loaded
+    else:
+        doc = analysis_doc
+
+    if baseline_doc is None and isinstance(doc.get("baseline"), dict):
+        baseline_doc = doc["baseline"]
+
+    graph_part: dict[str, Any] = graph_from_path or {}
+    if isinstance(doc.get("nodes"), list) and not graph_part:
+        graph_part = doc
+    if isinstance(doc.get("ir"), dict) and isinstance(doc["ir"].get("graph"), dict):
+        graph_part = doc["ir"]["graph"]
+    if isinstance(doc.get("graph"), dict) and isinstance(doc["graph"].get("nodes"), list):
+        graph_part = doc["graph"]
+
+    identity, recipe, analysis_graph = _unwrap_analysis_doc(doc)
+    if analysis_graph and not graph_part:
+        graph_part = analysis_graph
+
+    package_mode = _is_package_baseline_dict(baseline_doc) or _is_package_baseline_dict(doc)
+    if _is_package_baseline_dict(doc):
+        baseline_doc = doc
+        package_mode = True
+
+    mass_props = dict(recipe.get("mass_properties") or {})
+    geometry = dict(recipe.get("geometry") or {})
     bbox = recipe.get("bbox") if isinstance(recipe.get("bbox"), dict) else None
     if bbox is None and isinstance(geometry.get("bounding_box"), dict):
         bbox = geometry["bounding_box"]
+
+    bbox_method: Any = geometry.get("bbox_method")
+    bbox_is_cons: Any = geometry.get("bbox_is_conservative")
+    source_hash = (
+        identity.get("source_hash") if isinstance(identity.get("source_hash"), str) else None
+    )
+    source_filename = (
+        identity.get("source_filename")
+        if isinstance(identity.get("source_filename"), str)
+        else None
+    )
+    per_body_volumes: list[float] | None = None
+
+    if package_mode and isinstance(baseline_doc, dict):
+        b = baseline_doc
+        bmp = b.get("mass_properties") if isinstance(b.get("mass_properties"), dict) else {}
+        for key in ("volume_m3", "surface_area_m2", "density_kg_m3", "mass_kg"):
+            if bmp.get(key) is not None:
+                mass_props[key] = bmp[key]
+        if mass_props.get("volume_m3") is None and bmp.get("volume") is not None:
+            mass_props["volume_m3"] = bmp.get("volume")
+        if mass_props.get("surface_area_m2") is None and bmp.get("surface_area") is not None:
+            mass_props["surface_area_m2"] = bmp.get("surface_area")
+        cg_b = bmp.get("center_of_mass_m") or b.get("center_of_mass_m")
+        if cg_b is not None:
+            mass_props["center_of_mass_m"] = cg_b
+        inertia_b = bmp.get("inertia_com_kg_m2") or b.get("inertia_com_kg_m2")
+        if isinstance(inertia_b, dict):
+            mass_props["inertia_com_kg_m2"] = inertia_b
+        if b.get("inertia_product_sign") is not None:
+            mass_props["inertia_product_sign"] = b.get("inertia_product_sign")
+        if mass_props.get("density_kg_m3") is None and b.get("material_density_kg_m3") is not None:
+            mass_props["density_kg_m3"] = b.get("material_density_kg_m3")
+
+        bb_raw = (
+            b.get("tight_bbox_m")
+            or b.get("bbox_meters")
+            or b.get("bbox")
+            or (b.get("geometry") or {}).get("bounding_box")
+        )
+        pb = _package_bbox_dict(bb_raw)
+        if pb is not None:
+            bbox = pb
+        if b.get("bbox_method") is not None:
+            bbox_method = b.get("bbox_method")
+        if b.get("bbox_is_conservative") is not None:
+            bbox_is_cons = b.get("bbox_is_conservative")
+
+        topo_b = b.get("topology")
+        if isinstance(topo_b, dict):
+            geometry = {**geometry, **topo_b}
+
+        if source_hash is None and isinstance(b.get("source_sha256"), str):
+            source_hash = b.get("source_sha256")
+        if source_filename is None and isinstance(b.get("source_filename"), str):
+            source_filename = b.get("source_filename")
+
+    raw_pbvols = (
+        (baseline_doc or {}).get("per_body_volumes_m3_sorted")
+        if package_mode and isinstance(baseline_doc, dict)
+        else doc.get("per_body_volumes_m3_sorted")
+    )
+    if isinstance(raw_pbvols, list):
+        nums = [_to_float(v) for v in raw_pbvols]
+        if all(v is not None for v in nums):
+            per_body_volumes = [float(v) for v in nums if v is not None]
 
     volume_m3 = _to_float(mass_props.get("volume_m3"))
     surface_area_m2 = _to_float(mass_props.get("surface_area_m2"))
@@ -327,7 +529,9 @@ def extract_sw_baseline(analysis_doc: dict[str, Any]) -> GeometricBaseline:
     ):
         density_kg_m3 = mass_kg / volume_m3
 
-    cg_raw = mass_props.get("cg")
+    cg_raw = mass_props.get("center_of_mass_m")
+    if cg_raw is None:
+        cg_raw = mass_props.get("cg")
     cg_m: list[float] | None = None
     if isinstance(cg_raw, dict):
         cx, cy, cz = (
@@ -360,10 +564,17 @@ def extract_sw_baseline(analysis_doc: dict[str, Any]) -> GeometricBaseline:
             else:
                 bbox_size_m = [bbox_max_m[i] - bbox_min_m[i] for i in range(3)]
         raw_basis = bbox.get("basis") or geometry.get("bbox_basis")
-        if isinstance(raw_basis, str) and raw_basis.strip():
-            bbox_basis = raw_basis.strip()
-    elif isinstance(geometry.get("bbox_basis"), str):
-        bbox_basis = str(geometry["bbox_basis"]).strip() or None
+        b_method = bbox.get("bbox_method", bbox_method)
+        b_cons = bbox.get("bbox_is_conservative", bbox_is_cons)
+        bbox_basis = _normalize_sw_bbox_basis(
+            raw_basis, bbox_method=b_method, bbox_is_conservative=b_cons
+        )
+    elif bbox_is_cons is not None or bbox_method is not None:
+        bbox_basis = _normalize_sw_bbox_basis(
+            geometry.get("bbox_basis"),
+            bbox_method=bbox_method,
+            bbox_is_conservative=bbox_is_cons,
+        )
 
     tensor, evals, evecs, sign_mode, inertia_reason = _extract_sw_inertia(mass_props, density_kg_m3)
 
@@ -374,23 +585,21 @@ def extract_sw_baseline(analysis_doc: dict[str, Any]) -> GeometricBaseline:
         "vertices": _to_int(geometry.get("vertices")),
     }
 
-    nodes = graph.get("nodes") if isinstance(graph.get("nodes"), list) else []
+    nodes = graph_part.get("nodes") if isinstance(graph_part.get("nodes"), list) else []
     has_approx = any(isinstance(n, dict) and bool(n.get("approximated")) for n in nodes)
+    if baseline_doc and isinstance(baseline_doc.get("approximated"), bool):
+        has_approx = has_approx or baseline_doc["approximated"]
     omitted: list[str] = []
-    raw_omitted = analysis_doc.get("omitted_features")
+    raw_omitted = doc.get("omitted_features")
     if isinstance(raw_omitted, list):
         omitted = [str(item) for item in raw_omitted]
-    elif isinstance(graph.get("omitted_features"), list):
-        omitted = [str(item) for item in graph["omitted_features"]]
+    elif isinstance(graph_part.get("omitted_features"), list):
+        omitted = [str(item) for item in graph_part["omitted_features"]]
 
     return GeometricBaseline(
-        source="solidworks_analysis",
-        source_hash=identity.get("source_hash")
-        if isinstance(identity.get("source_hash"), str)
-        else None,
-        source_filename=identity.get("source_filename")
-        if isinstance(identity.get("source_filename"), str)
-        else None,
+        source="solidworks_analysis" if not package_mode else "crosscad_package_baseline",
+        source_hash=source_hash,
+        source_filename=source_filename,
         volume_m3=volume_m3,
         surface_area_m2=surface_area_m2,
         cg_m=cg_m,
@@ -408,6 +617,7 @@ def extract_sw_baseline(analysis_doc: dict[str, Any]) -> GeometricBaseline:
         topology=topology,
         has_approximated_nodes=has_approx,
         omitted_features=omitted,
+        per_body_volumes_m3_sorted=per_body_volumes,
     )
 
 

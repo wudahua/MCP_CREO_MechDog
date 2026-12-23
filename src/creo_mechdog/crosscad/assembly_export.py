@@ -17,10 +17,10 @@ import re
 from typing import Any
 
 from creo_mechdog.crosscad.assembly_map import derive_part_key
-from creo_mechdog.crosscad.profile import ALLOWED_SCHEMA_VERSIONS, PROFILE_VERSION
+from creo_mechdog.crosscad.profile import PROFILE_VERSION
 from creo_mechdog.crosscad.units import det3, is_finite_number, is_vec3, vec_norm
 
-DEFAULT_SCHEMA_VERSION = sorted(ALLOWED_SCHEMA_VERSIONS)[0]
+DEFAULT_SCHEMA_VERSION = "crosscad-ir/1.0"
 
 _CREO_TO_SW_MATE: dict[str, str] = {
     "mate": "coincident",
@@ -177,8 +177,10 @@ def normalize_assembly_level(
     gaps: list[dict[str, Any]],
     warnings: list[dict[str, Any]],
     omitted: list[dict[str, Any]],
+    schema_version: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[int, str], list[dict[str, Any]]]:
     """Normalize one assembly level. Returns ``(nodes, feat_id_to_comp_id, pose_records)``."""
+    sv = schema_version or DEFAULT_SCHEMA_VERSION
     comp_nodes: list[dict[str, Any]] = []
     mate_nodes: list[dict[str, Any]] = []
     feat_to_cid: dict[int, str] = {}
@@ -250,9 +252,10 @@ def normalize_assembly_level(
                 gaps=gaps,
                 warnings=warnings,
                 omitted=omitted,
+                schema_version=sv,
             )
             cnode["subassembly_graph"] = {
-                "schema_version": DEFAULT_SCHEMA_VERSION,
+                "schema_version": sv,
                 "profile_version": PROFILE_VERSION,
                 "units": "meters",
                 "nodes": sub_nodes,

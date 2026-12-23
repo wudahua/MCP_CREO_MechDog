@@ -92,11 +92,16 @@ def map_sketch_profile(
         elif kind == "circle":
             cx = float(prim.get("cx", 0.0))
             cy = float(prim.get("cy", 0.0))
+            radius_mm = (
+                float(prim["diameter"]) * 500.0
+                if prim.get("diameter") is not None
+                else float(prim["radius"]) * 1000.0
+            )
             ent = {
                 "type": "circle",
                 "name": name,
                 "center": pt2_m_to_mm([cx, cy]),
-                "radius": float(prim["diameter"]) * 500.0,
+                "radius": radius_mm,
             }
             if construction:
                 ent["construction"] = True

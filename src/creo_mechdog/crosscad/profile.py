@@ -26,7 +26,7 @@ from creo_mechdog.crosscad.units import (
 )
 
 MATRIX_PATH = Path(__file__).resolve().parents[1] / "contracts" / "mapping_matrix.json"
-ALLOWED_SCHEMA_VERSIONS = frozenset({"0.8.0-mechdog-draft"})
+ALLOWED_SCHEMA_VERSIONS = frozenset({"0.8.0-mechdog-draft", "crosscad-ir/1.0"})
 PROFILE_VERSION = "1.0.0"
 MAX_IR_FILE_BYTES = 16 * 1024 * 1024
 
@@ -285,7 +285,44 @@ def load_ir_with_envelope(
         "sha256": hashlib.sha256(raw).hexdigest(),
         "source_format": source_format,
     }
+    if "nodes" in graph:
+        baseline_path = locate_sibling_baseline(candidate)
+        if baseline_path is not None:
+            record["baseline_path"] = str(baseline_path.resolve())
+            record["baseline_sha256"] = hashlib.sha256(baseline_path.read_bytes()).hexdigest()
+        package_schema = _detect_package_schema(candidate)
+        if package_schema is not None:
+            record["package_schema"] = package_schema
     return graph, parsed, record
+
+
+def locate_sibling_baseline(ir_path: Path) -> Path | None:
+    """Locate ``<key>.baseline.json`` next to ``parts/<key>.ir.json`` (crosscad-package/1)."""
+    name = ir_path.name
+    if name.endswith(".ir.json"):
+        candidate = ir_path.with_name(name[: -len(".ir.json")] + ".baseline.json")
+    elif name.endswith(".json"):
+        candidate = ir_path.with_name(name[: -len(".json")] + ".baseline.json")
+    else:
+        candidate = ir_path.with_name(name + ".baseline.json")
+    return candidate if candidate.is_file() else None
+
+
+def _detect_package_schema(ir_path: Path) -> str | None:
+    """Best-effort check of a nearby manifest.json for ``crosscad-package/1``."""
+    for manifest_path in (
+        ir_path.parent / "manifest.json",
+        ir_path.parent.parent / "manifest.json",
+    ):
+        if not manifest_path.is_file():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(manifest, dict) and isinstance(manifest.get("package_schema"), str):
+            return manifest["package_schema"]
+    return None
 
 
 def load_ir_document(
@@ -522,13 +559,24 @@ def _check_profile_2d(
                         message=f"rectangle.{k} must be a finite number.",
                     )
         elif kind == "circle":
-            if not is_positive_number(prim.get("diameter")):
+            # Align with source-side normalize_crosscad_ir: diameter takes precedence when
+            # present; otherwise accept radius (meters) and derive diameter = 2 * radius.
+            if prim.get("diameter") is not None:
+                if not is_positive_number(prim.get("diameter")):
+                    _issue(
+                        errors,
+                        code="INVALID_PROFILE_PRIMITIVE",
+                        path=f"{ppath}.diameter",
+                        node_id=node_id,
+                        message="circle.diameter must be > 0 (meters).",
+                    )
+            elif not is_positive_number(prim.get("radius")):
                 _issue(
                     errors,
                     code="INVALID_PROFILE_PRIMITIVE",
-                    path=f"{ppath}.diameter",
+                    path=f"{ppath}.radius",
                     node_id=node_id,
-                    message="circle.diameter must be > 0 (meters).",
+                    message="circle requires diameter > 0 or radius > 0 (meters).",
                 )
             for k in ("cx", "cy"):
                 if prim.get(k) is not None and not is_finite_number(prim.get(k)):

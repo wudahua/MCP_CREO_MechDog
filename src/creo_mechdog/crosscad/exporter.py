@@ -38,7 +38,7 @@ from creo_mechdog.crosscad.units import (
     vec_norm,
 )
 
-DEFAULT_SCHEMA_VERSION = sorted(ALLOWED_SCHEMA_VERSIONS)[0]
+DEFAULT_SCHEMA_VERSION = "crosscad-ir/1.0"
 
 # Creo ProExtDepthToType / ProExtDepthFromType constants (verified vs Creo 10 ProExtrude.h)
 _PRO_EXT_DEPTH_TO_BLIND = 1 << 18
@@ -1057,8 +1057,18 @@ def normalize_creo_ir_source(
     *,
     source_sha256: str | None = None,
     allow_approximated: bool = False,
+    schema_version: str | None = None,
 ) -> ExportedCrossCAD:
-    """Normalize a Creo ``export_ir_source`` payload (part or assembly) into Profile IR."""
+    """Normalize a Creo ``export_ir_source`` payload (part or assembly) into Profile IR.
+
+    ``schema_version`` defaults to ``crosscad-ir/1.0`` and may be set to
+    ``0.8.0-mechdog-draft`` for callers still on the legacy draft label.
+    """
+    sv = DEFAULT_SCHEMA_VERSION if schema_version is None else schema_version
+    if sv not in ALLOWED_SCHEMA_VERSIONS:
+        raise ValueError(
+            f"Unsupported schema_version {sv!r}; allowed={sorted(ALLOWED_SCHEMA_VERSIONS)}"
+        )
     if raw.get("model_type") == "assembly":
         gaps_a: list[dict[str, Any]] = []
         warnings_a: list[dict[str, Any]] = []
@@ -1068,6 +1078,7 @@ def normalize_creo_ir_source(
             gaps=gaps_a,
             warnings=warnings_a,
             omitted=omitted_a,
+            schema_version=sv,
         )
         base_a = build_creo_external_baseline(raw, source_sha256=source_sha256)
         base_a["model_type"] = "assembly"
@@ -1075,7 +1086,7 @@ def normalize_creo_ir_source(
         base_a["mate_count"] = sum(1 for n in nodes_a if n.get("type") == "mate")
         base_a["components"] = pose_records
         graph_a: dict[str, Any] = {
-            "schema_version": DEFAULT_SCHEMA_VERSION,
+            "schema_version": sv,
             "profile_version": PROFILE_VERSION,
             "units": "meters",
             "nodes": nodes_a,
@@ -1729,7 +1740,7 @@ def normalize_creo_ir_source(
             feat_to_nodes[fid] = emitted_for_feat
 
     graph: dict[str, Any] = {
-        "schema_version": DEFAULT_SCHEMA_VERSION,
+        "schema_version": sv,
         "profile_version": PROFILE_VERSION,
         "units": "meters",
         "require_sketch_frame": True,

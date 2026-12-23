@@ -1088,14 +1088,21 @@ def _compile_node(
             used_labels.add(node_id)
 
     elif ntype == "thicken":
+        side_key = node.get("side", "both")
         side_map = {"side1": "positive", "side2": "negative", "both": "symmetric"}
-        side = side_map[node.get("side", "both")]
+        side = side_map[side_key]
+        # D6: SW thicken(side="both") thickens T on EACH side (total 2T), whereas Creo
+        # native thicken side="symmetric" (PRO_THICKEN_BOTH_SIDES) interprets thickness
+        # as TOTAL wall thickness (verified: T=2 mm gives R-1..R+1 shell on a 1 mm wall).
+        thickness_mm = m_to_mm(node["thickness"])
+        if side_key == "both":
+            thickness_mm *= 2.0
         ops.append(
             {
                 "op": "thicken",
                 "label": node_id,
                 "reference": {"kind": "quilt_feature", "label": node["surface"]},
-                "thickness": m_to_mm(node["thickness"]),
+                "thickness": thickness_mm,
                 "side": side,
                 "mode": "add",
             }
@@ -1144,6 +1151,11 @@ def _compile_node(
             used_labels.add(node_id)
 
     elif ntype == "move_copy_body":
+        # D7: IR rotate=[rx,ry,rz] (rad) maps to geometry_transform rotation=[rx_deg,ry_deg,rz_deg]
+        # (Creo geometry_transform applies XROT, YROT, ZROT then XMOVE/YMOVE/ZMOVE about the fixed
+        # coordinate_system axes, i.e. column-vector R = Rz @ Ry @ Rx). Rotated move_copy_body is
+        # still gated offline because SW rot_origin / two-step (translate-then-rotate for copy=false)
+        # semantics do not have a lossless single geometry_transform equivalent without a pivot CSYS.
         rot = node.get("rotate")
         if is_vec3(rot) and vec_norm(rot) > 1e-12:
             _add_gap(
