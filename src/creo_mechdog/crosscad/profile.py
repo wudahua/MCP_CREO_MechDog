@@ -179,14 +179,26 @@ def _no_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def load_ir_document(
+def load_ir_with_envelope(
     path: str | Path, *, require_absolute: bool = True
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Read, hash, and parse a graph JSON or SW .analysis.json file exactly once.
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Read, hash, and parse a graph JSON, SW ``.analysis.json``, or IR package once.
 
-    Per D17, when the top-level JSON is a SW ``.analysis.json`` envelope
-    (contains ``artifact["ir"]`` dict and no top-level ``nodes`` list), the
-    embedded IR graph is extracted automatically.
+    Returns ``(graph, raw_parsed_doc, file_record)`` so downstream baseline
+    comparators can read both ``ir.graph`` and ``recipe``/``identity`` from a
+    single hashed read.
+
+    Extraction priority:
+      1. Bare graph JSON (top-level ``nodes`` key present).
+      2. Real SW ``.analysis.json`` / ``mechdog-ir-package/1`` envelope
+         (top-level ``ir`` key present without top-level ``nodes``):
+         - ``ir=None`` -> raises ValueError (no embedded parametric IR).
+         - ``ir["graph"]`` dict -> unwraps ``ir["graph"]``.
+         - ``ir["graph"]`` None/non-dict -> raises ValueError citing
+           ``verification.detail.reason`` when available.
+         - ``ir["nodes"]`` present -> uses ``ir`` directly.
+      3. Legacy M1 envelope (``artifact["ir"]`` dict, unwrapping nested
+         ``artifact["ir"]["graph"]`` when present).
     """
     if not isinstance(path, (str, Path)) or not str(path).strip():
         raise ValueError("ir_file must be a non-empty file path")
@@ -225,14 +237,46 @@ def load_ir_document(
 
     source_format = "graph_json"
     graph = parsed
-    artifact = parsed.get("artifact")
-    if (
-        "nodes" not in parsed
-        and isinstance(artifact, dict)
-        and isinstance(artifact.get("ir"), dict)
-    ):
-        graph = artifact["ir"]
-        source_format = "analysis_json"
+    if "nodes" in parsed:
+        source_format = "graph_json"
+        graph = parsed
+    elif "ir" in parsed:
+        ir_env = parsed.get("ir")
+        if ir_env is None:
+            raise ValueError("ir_file has ir=null (no parametric Feature Graph IR embedded)")
+        if not isinstance(ir_env, dict):
+            raise ValueError("ir_file field 'ir' must be a JSON object or null")
+        if "graph" in ir_env:
+            inner_graph = ir_env.get("graph")
+            if isinstance(inner_graph, dict):
+                graph = inner_graph
+                source_format = "analysis_json" if "recipe" in parsed else "ir_package_json"
+            else:
+                verif = (
+                    ir_env.get("verification")
+                    if isinstance(ir_env.get("verification"), dict)
+                    else {}
+                )
+                detail = verif.get("detail") if isinstance(verif.get("detail"), dict) else {}
+                reason = detail.get("reason") or verif.get("status") or "missing_graph"
+                raise ValueError(f"ir_file envelope has no valid ir.graph (reason: {reason})")
+        elif "nodes" in ir_env:
+            graph = ir_env
+            source_format = "analysis_json"
+        else:
+            raise ValueError("ir_file field 'ir' contains neither 'graph' nor 'nodes'")
+    else:
+        artifact = parsed.get("artifact")
+        if isinstance(artifact, dict) and isinstance(artifact.get("ir"), dict):
+            art_ir = artifact["ir"]
+            if "graph" in art_ir:
+                inner_graph = art_ir.get("graph")
+                if not isinstance(inner_graph, dict):
+                    raise ValueError("ir_file artifact.ir.graph is missing or not a JSON object")
+                graph = inner_graph
+            else:
+                graph = art_ir
+            source_format = "analysis_json"
 
     record = {
         "path": str(candidate),
@@ -241,6 +285,14 @@ def load_ir_document(
         "sha256": hashlib.sha256(raw).hexdigest(),
         "source_format": source_format,
     }
+    return graph, parsed, record
+
+
+def load_ir_document(
+    path: str | Path, *, require_absolute: bool = True
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Read, hash, and parse a graph JSON or SW ``.analysis.json`` file once."""
+    graph, _parsed, record = load_ir_with_envelope(path, require_absolute=require_absolute)
     return graph, record
 
 

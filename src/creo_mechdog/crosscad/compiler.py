@@ -22,8 +22,8 @@ from creo_mechdog.crosscad.profile import (
 from creo_mechdog.crosscad.refs_map import (
     CANONICAL_AXIS_VEC,
     DATUM_ORTHO_AXES,
-    DATUM_TO_CREO_PLANE,
     DATUM_TO_NORMAL_AXIS,
+    DATUM_TO_NORMAL_VEC,
     WORLD_AXIS_TO_DATUMS,
     datum_pair_to_axis_refs,
     edge_anchor_to_ref,
@@ -31,6 +31,7 @@ from creo_mechdog.crosscad.refs_map import (
     make_unique_label,
     normal_to_analytic_plane,
     surface_anchor_to_ref,
+    sw_datum_to_analytic_plane,
 )
 from creo_mechdog.crosscad.sketch_map import map_sketch_profile
 from creo_mechdog.crosscad.units import (
@@ -40,6 +41,8 @@ from creo_mechdog.crosscad.units import (
     pt2_m_to_mm,
     pt3_m_to_mm,
     rad_to_deg,
+    vec_cross,
+    vec_dot,
     vec_norm,
 )
 from creo_mechdog.ir_compiler import (
@@ -268,6 +271,7 @@ def _compile_node(
     *,
     by_type: dict[str, dict[str, Any]],
     node_types: dict[str, str],
+    sketch_nodes: dict[str, dict[str, Any]],
     used_labels: set[str],
     gaps: list[dict[str, Any]],
     warnings: list[dict[str, Any]],
@@ -346,12 +350,12 @@ def _compile_node(
         hd = float(node["depth"]) * 500.0
         height_mm = m_to_mm(node["height"])
         sk_label = make_unique_label(node_id, "_sk", used_labels)
+        plane = sw_datum_to_analytic_plane(datum, offset_m)
         ops.append(
             {
                 "op": "sketch",
                 "label": sk_label,
-                "plane": DATUM_TO_CREO_PLANE.get(datum, "XY"),
-                "offset": m_to_mm(offset_m),
+                "plane": plane,
                 "dimensioning": "coordinates",
                 "entities": [
                     {
@@ -394,8 +398,34 @@ def _compile_node(
 
         mode = "add" if node["operation"] == "boss" else "cut"
         end = node.get("end")
+        has_explicit_reversed = "reversed" in node and node.get("reversed") is not None
         reversed_flag = bool(node.get("reversed", False))
+        # Align explicit reversed against SW canonical datum normal when sketch frame is flipped.
+        if has_explicit_reversed and node.get("sketch") in sketch_nodes:
+            sk_node = sketch_nodes[node["sketch"]]
+            sk_ref = sk_node.get("ref") if isinstance(sk_node.get("ref"), dict) else {}
+            sk_datum = sk_ref.get("datum")
+            sk_frame = (
+                sk_node.get("frame")
+                if isinstance(sk_node.get("frame"), dict)
+                else sk_ref.get("frame")
+            )
+            if (
+                sk_datum in DATUM_TO_NORMAL_VEC
+                and isinstance(sk_frame, dict)
+                and is_vec3(sk_frame.get("xdir"))
+                and is_vec3(sk_frame.get("ydir"))
+            ):
+                f_normal = vec_cross(sk_frame["xdir"], sk_frame["ydir"])
+                d_normal = DATUM_TO_NORMAL_VEC[sk_datum]
+                if vec_dot(f_normal, d_normal) < -0.99:
+                    reversed_flag = not reversed_flag
         direction = "negative" if reversed_flag else "positive"
+        use_into_material = (
+            mode == "cut"
+            and not has_explicit_reversed
+            and end not in ("mid_plane", "through_all_both")
+        )
         op_dict: dict[str, Any] = {
             "op": "extrude",
             "label": node_id,
@@ -419,10 +449,18 @@ def _compile_node(
                 )
                 return ops, op_nodes, produced
             op_dict["depth_type"] = "through_all"
-            op_dict["direction"] = "symmetric" if end == "through_all_both" else direction
+            if end == "through_all_both":
+                op_dict["direction"] = "symmetric"
+            elif use_into_material:
+                op_dict["into_material"] = True
+            else:
+                op_dict["direction"] = direction
         elif end == "up_to_next":
             op_dict["depth_type"] = "to_next"
-            op_dict["direction"] = direction
+            if use_into_material:
+                op_dict["into_material"] = True
+            else:
+                op_dict["direction"] = direction
         elif end == "up_to_surface":
             up_to = node.get("up_to") or {}
             face = up_to.get("face")
@@ -437,7 +475,10 @@ def _compile_node(
                 )
                 return ops, op_nodes, produced
             op_dict["depth_type"] = "to_surface"
-            op_dict["direction"] = direction
+            if use_into_material:
+                op_dict["into_material"] = True
+            else:
+                op_dict["direction"] = direction
             op_dict["to_surface_ref"] = surface_anchor_to_ref(face)
         elif end in ("offset_from_surface", "up_to_body"):
             _add_gap(
@@ -463,10 +504,16 @@ def _compile_node(
                     )
                     return ops, op_nodes, produced
                 op_dict["depth_type"] = "through_all"
-                op_dict["direction"] = direction
+                if use_into_material:
+                    op_dict["into_material"] = True
+                else:
+                    op_dict["direction"] = direction
             else:
                 op_dict["depth_type"] = "blind"
-                op_dict["direction"] = direction
+                if use_into_material:
+                    op_dict["into_material"] = True
+                else:
+                    op_dict["direction"] = direction
                 op_dict["depth"] = m_to_mm(node["depth"])
 
         if node.get("depth2") is not None:
@@ -605,7 +652,7 @@ def _compile_node(
             "size": m_to_mm(node["radius"]),
             "references": refs,
         }
-        if node.get("propagate_tangent") is True:
+        if node.get("propagate_tangent", True) is not False:
             op_dict["propagate"] = "chain"
         ops.append(op_dict)
         op_nodes.append(node_id)
@@ -640,7 +687,7 @@ def _compile_node(
             op_dict["chamfer_type"] = "distance_angle"
             op_dict["angle_deg"] = angle_deg
             op_dict["angle_reference"] = "auto_planar_neighbor"
-        if node.get("propagate_tangent") is True:
+        if node.get("propagate_tangent", True) is not False:
             op_dict["propagate"] = "chain"
         ops.append(op_dict)
         op_nodes.append(node_id)
@@ -801,6 +848,25 @@ def _compile_node(
                 code="GAP_UNSUPPORTED_SUBMODE",
                 message="mirror with bodies[] is not lowered in M1 Core compiler.",
                 hint="Use mirror.features[] referencing earlier feature nodes.",
+            )
+            return ops, op_nodes, produced
+        non_extrude = [
+            (fid, node_types.get(fid))
+            for fid in (node.get("features") or [])
+            if node_types.get(fid) != "extrude"
+        ]
+        if non_extrude:
+            detail = ", ".join(f"{fid}({ft})" for fid, ft in non_extrude)
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_UNSUPPORTED_SUBMODE",
+                message=(
+                    f"mirror cannot auto-expand non-extrude feature(s) [{detail}] in Creo "
+                    "(ProMirror.h disallows raw PRO_FEATURE items)."
+                ),
+                hint="Mirror the whole body or mirror the base extrude before patterning.",
             )
             return ops, op_nodes, produced
         plane_in = node["plane"]
@@ -1161,6 +1227,7 @@ def compile_sw_graph(
     node_to_labels: dict[str, list[str]] = {}
     used_labels: set[str] = set()
     node_types: dict[str, str] = {}
+    sketch_nodes: dict[str, dict[str, Any]] = {}
 
     if isinstance(nodes, list):
         for pos, node in enumerate(nodes):
@@ -1170,6 +1237,8 @@ def compile_sw_graph(
             ntype = node.get("type")
             if isinstance(nid, str) and isinstance(ntype, str):
                 node_types[nid] = ntype
+                if ntype == "sketch":
+                    sketch_nodes[nid] = node
 
             compat_entry = compat_by_idx[pos] if pos < len(compat_by_idx) else None
             # Only skip compilation for nodes with structural errors or unresolved profile GAPs;
@@ -1184,6 +1253,7 @@ def compile_sw_graph(
                 node,
                 by_type=by_type,
                 node_types=node_types,
+                sketch_nodes=sketch_nodes,
                 used_labels=used_labels,
                 gaps=gaps,
                 warnings=warnings,

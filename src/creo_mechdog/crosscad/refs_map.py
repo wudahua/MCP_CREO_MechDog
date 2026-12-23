@@ -14,29 +14,39 @@ from creo_mechdog.crosscad.units import (
     vec_norm,
 )
 
-# Canonical datum plane mapping (D4: sketch.frame always overrides ref when present).
+# Canonical SW Y-up datum plane mapping (D4: sketch.frame always overrides ref when present).
+# SW world coordinates: front = XY (+Z), top = XZ (+Y), right = YZ (+X).
 DATUM_TO_CREO_PLANE: dict[str, str] = {
-    "top": "XY",
-    "front": "XZ",
+    "front": "XY",
+    "top": "XZ",
     "right": "YZ",
 }
 
 DATUM_TO_NORMAL_AXIS: dict[str, str] = {
-    "top": "z",
-    "front": "y",
+    "front": "z",
+    "top": "y",
     "right": "x",
 }
 
 DATUM_TO_NORMAL_VEC: dict[str, list[float]] = {
-    "top": [0.0, 0.0, 1.0],
-    "front": [0.0, 1.0, 0.0],
+    "front": [0.0, 0.0, 1.0],
+    "top": [0.0, 1.0, 0.0],
     "right": [1.0, 0.0, 0.0],
+}
+
+# SW canonical right-handed sketch frames matching world (X, Y, Z) directly.
+# Notice top (XZ) has normal +Y = [1,0,0] x [0,0,-1], whereas Creo's built-in XZ
+# datum plane points along -Y.
+SW_DATUM_FRAMES: dict[str, tuple[list[float], list[float]]] = {
+    "front": ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    "top": ([1.0, 0.0, 0.0], [0.0, 0.0, -1.0]),
+    "right": ([0.0, 0.0, -1.0], [0.0, 1.0, 0.0]),
 }
 
 # Orthogonal datum pairs used to place planar holes on a canonical datum.
 DATUM_ORTHO_AXES: dict[str, tuple[str, str]] = {
-    "top": ("x", "y"),
-    "front": ("x", "z"),
+    "front": ("x", "y"),
+    "top": ("x", "z"),
     "right": ("y", "z"),
 }
 
@@ -48,9 +58,9 @@ CANONICAL_AXIS_VEC: dict[str, list[float]] = {
 
 # Axis pair -> canonical datum pairs for datum_axis intersection.
 WORLD_AXIS_TO_DATUMS: dict[str, tuple[str, str]] = {
-    "X": ("top", "front"),
-    "Y": ("top", "right"),
-    "Z": ("front", "right"),
+    "X": ("front", "top"),
+    "Y": ("front", "right"),
+    "Z": ("top", "right"),
 }
 
 DEFAULT_EDGE_TOL_MM = 0.5
@@ -90,6 +100,23 @@ def frame_to_analytic_plane(frame: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def sw_datum_to_analytic_plane(datum: str, offset_m: float = 0.0) -> dict[str, Any]:
+    """Build a Creo analytic plane matching SW's right-handed canonical datum frame.
+
+    Using an explicit frame guarantees ``top`` extrudes toward ``+Y`` (matching SW),
+    avoiding the opposite normal of Creo's built-in ``XZ`` datum (``[0, -1, 0]``).
+    """
+    normal = DATUM_TO_NORMAL_VEC[datum]
+    u_axis, v_axis = SW_DATUM_FRAMES[datum]
+    offset_mm = m_to_mm(offset_m)
+    origin_mm = [axis * offset_mm for axis in normal]
+    return {
+        "origin": origin_mm,
+        "u_axis": list(u_axis),
+        "v_axis": list(v_axis),
+    }
+
+
 def normal_to_analytic_plane(origin_m: list[float], axis: list[float]) -> dict[str, Any]:
     """Build a right-handed orthonormal analytic plane (mm) centered at origin with given normal."""
     n = normalize_vec3(axis)
@@ -114,6 +141,7 @@ def edge_anchor_to_ref(anchor: dict[str, Any]) -> dict[str, Any]:
             "target": "edge",
             "point_mm": pt3_m_to_mm(anchor["near"]),
             "tolerance_mm": tol_mm,
+            "ambiguity": "nearest",
         }
     }
 

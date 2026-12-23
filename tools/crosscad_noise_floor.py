@@ -1,0 +1,994 @@
+"""§8.4 Cross-CAD measurement noise-floor calibration (Creo 10 vs SW 2026).
+
+Builds 12 representative parts in Creo 10, exports each as STEP, imports the
+EXACT SAME STEP into both Creo 10 (via ``import_geometry``) and SolidWorks 2026
+(via isolated SW venv subprocess), measures volume, surface area, tight bbox,
+centroid, and principal moments of inertia on both sides, and computes frozen
+strict tolerances = max(§8.2 defaults, 3 * max_noise_floor).
+
+Usage:
+    .venv\\Scripts\\python.exe tools\\crosscad_noise_floor.py --mode creo-only
+    .venv\\Scripts\\python.exe tools\\crosscad_noise_floor.py --mode sw-only
+    .venv\\Scripts\\python.exe tools\\crosscad_noise_floor.py --mode full
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import math
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from mcp import Client
+from mcp.client.stdio import StdioServerParameters
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from creo_mechdog.crosscad.baseline import (  # noqa: E402
+    DEFAULT_CORE_TOLERANCES,
+    extract_creo_measurement,
+    extract_sw_baseline,
+    symmetric_eigen_3x3,
+)
+from creo_mechdog.schema import validate_operations  # noqa: E402
+
+SW_VENV_PYTHON = Path(r"D:\my\MCP_Solidworks_Mechdog\.venv\Scripts\python.exe")
+SW_ADAPTER_DIR = Path(r"D:\my\MCP_Solidworks_Mechdog\adapters\claude")
+SW_EXEC_EXE = Path(
+    r"D:\my\MCP_Solidworks_Mechdog\execution\solidworks\SolidworksExecution\bin\Debug\SolidworksExecution.exe"
+)
+SW_BASE_URL = "http://localhost:5000"
+REPORT_DIR = Path(r"D:\机械三维软件互通项目研究\crosscad_bridge\reports\m2")
+STEP_DIR = REPORT_DIR / "calibration_steps"
+REPORT_PATH = REPORT_DIR / "noise_floor_calibration.json"
+
+TERMINAL_STATUSES = frozenset({"succeeded", "failed", "unknown_outcome", "cancelled", "aborted"})
+
+
+def _build_calibration_plans() -> list[tuple[str, list[dict[str, Any]]]]:
+    """Return 12 representative Creo part plans spanning all Core geometry kinds."""
+    return [
+        (
+            "nf01_box_prismatic",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [-50, -30], "max": [50, 30]}
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 40, "mode": "add"},
+            ],
+        ),
+        (
+            "nf02_boss_cut_pocket",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [-40, -30], "max": [40, 30]}
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 20, "mode": "add"},
+                {
+                    "op": "sketch",
+                    "label": "sk_pocket",
+                    "plane": "XY",
+                    "offset": 20,
+                    "entities": [
+                        {"type": "rectangle", "name": "r2", "min": [-20, -15], "max": [20, 15]}
+                    ],
+                },
+                {
+                    "op": "extrude",
+                    "label": "c1",
+                    "sketch": "sk_pocket",
+                    "depth": 8,
+                    "mode": "cut",
+                    "direction": "negative",
+                },
+                {
+                    "op": "sketch",
+                    "label": "sk_slot",
+                    "plane": "XY",
+                    "offset": 12,
+                    "entities": [
+                        {"type": "circle", "name": "c_hole", "center": [0, 0], "radius": 6}
+                    ],
+                },
+                {
+                    "op": "extrude",
+                    "label": "c2",
+                    "sketch": "sk_slot",
+                    "depth_type": "through_all",
+                    "mode": "cut",
+                    "direction": "negative",
+                },
+            ],
+        ),
+        (
+            "nf03_revolve_shaft",
+            [
+                {
+                    "op": "datum_axis",
+                    "label": "rev_ax",
+                    "references": [
+                        {"kind": "datum_plane", "axis": "y"},
+                        {"kind": "datum_plane", "axis": "z"},
+                    ],
+                },
+                {
+                    "op": "sketch",
+                    "label": "sk_prof",
+                    "plane": "XZ",
+                    "entities": [
+                        {"type": "line", "name": "l1", "start": [0, 0], "end": [15, 0]},
+                        {"type": "line", "name": "l2", "start": [15, 0], "end": [15, 20]},
+                        {"type": "line", "name": "l3", "start": [15, 20], "end": [10, 20]},
+                        {"type": "line", "name": "l4", "start": [10, 20], "end": [10, 60]},
+                        {"type": "line", "name": "l5", "start": [10, 60], "end": [0, 60]},
+                        {"type": "line", "name": "l6", "start": [0, 60], "end": [0, 0]},
+                    ],
+                },
+                {
+                    "op": "revolve",
+                    "label": "rev1",
+                    "sketch": "sk_prof",
+                    "axis": {"kind": "datum_axis_feature", "label": "rev_ax"},
+                    "angle": 360,
+                    "mode": "add",
+                },
+            ],
+        ),
+        (
+            "nf04_revolve_partial",
+            [
+                {
+                    "op": "datum_axis",
+                    "label": "rev_ax",
+                    "references": [
+                        {"kind": "datum_plane", "axis": "y"},
+                        {"kind": "datum_plane", "axis": "z"},
+                    ],
+                },
+                {
+                    "op": "sketch",
+                    "label": "sk_prof",
+                    "plane": "XZ",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [8, 0], "max": [22, 30]}
+                    ],
+                },
+                {
+                    "op": "revolve",
+                    "label": "rev1",
+                    "sketch": "sk_prof",
+                    "axis": {"kind": "datum_axis_feature", "label": "rev_ax"},
+                    "angle": 180,
+                    "mode": "add",
+                },
+            ],
+        ),
+        (
+            "nf05_fillet_edges",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [-30, -20], "max": [30, 20]}
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 25, "mode": "add"},
+                {
+                    "op": "round",
+                    "label": "rnd1",
+                    "size": 5.0,
+                    "references": [
+                        {
+                            "edge": {
+                                "kind": "geometry_selector",
+                                "target": "edge",
+                                "point_mm": [30, 0, 25],
+                                "tolerance_mm": 1.0,
+                            }
+                        },
+                        {
+                            "edge": {
+                                "kind": "geometry_selector",
+                                "target": "edge",
+                                "point_mm": [-30, 0, 25],
+                                "tolerance_mm": 1.0,
+                            }
+                        },
+                    ],
+                },
+            ],
+        ),
+        (
+            "nf06_chamfer_edges",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [-30, -20], "max": [30, 20]}
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 25, "mode": "add"},
+                {
+                    "op": "chamfer",
+                    "label": "chm1",
+                    "size": 3.0,
+                    "references": [
+                        {
+                            "edge": {
+                                "kind": "geometry_selector",
+                                "target": "edge",
+                                "point_mm": [0, 20, 25],
+                                "tolerance_mm": 1.0,
+                            }
+                        },
+                        {
+                            "edge": {
+                                "kind": "geometry_selector",
+                                "target": "edge",
+                                "point_mm": [0, -20, 25],
+                                "tolerance_mm": 1.0,
+                            }
+                        },
+                    ],
+                },
+            ],
+        ),
+        (
+            "nf07_shell_enclosure",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [-30, -25], "max": [30, 25]}
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 30, "mode": "add"},
+                {
+                    "op": "shell",
+                    "label": "shl1",
+                    "thickness": 3.0,
+                    "remove_surfaces": [{"kind": "plane", "axis": "z", "offset": 30}],
+                },
+            ],
+        ),
+        (
+            "nf08_linear_pattern_holes",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [-40, -25], "max": [40, 25]}
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 10, "mode": "add"},
+                {
+                    "op": "hole",
+                    "label": "h1",
+                    "placement": {"kind": "feature_face", "feature": "b1", "face": "top"},
+                    "reference1": {"kind": "datum_plane", "axis": "x"},
+                    "reference2": {"kind": "datum_plane", "axis": "y"},
+                    "offset1": -20.0,
+                    "offset2": 0.0,
+                    "diameter": 6.0,
+                    "depth": 10.0,
+                },
+                {
+                    "op": "linear_pattern",
+                    "label": "lp1",
+                    "leader": "h1",
+                    "direction": [1, 0, 0],
+                    "spacing": 20.0,
+                    "count": 3,
+                },
+            ],
+        ),
+        (
+            "nf09_circular_pattern_flange",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_disc",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "circle", "name": "c_out", "center": [0, 0], "radius": 40},
+                        {"type": "circle", "name": "c_in", "center": [0, 0], "radius": 14},
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_disc", "depth": 12, "mode": "add"},
+                {
+                    "op": "datum_axis",
+                    "label": "z_ax",
+                    "references": [
+                        {"kind": "datum_plane", "axis": "x"},
+                        {"kind": "datum_plane", "axis": "y"},
+                    ],
+                },
+                {
+                    "op": "hole",
+                    "label": "h1",
+                    "placement": {"kind": "feature_face", "feature": "b1", "face": "top"},
+                    "reference1": {"kind": "datum_plane", "axis": "x"},
+                    "reference2": {"kind": "datum_plane", "axis": "y"},
+                    "offset1": 28.0,
+                    "offset2": 0.0,
+                    "diameter": 6.5,
+                    "depth": 12.0,
+                },
+                {
+                    "op": "axis_pattern",
+                    "label": "ap1",
+                    "leader": "h1",
+                    "axis": {"kind": "datum_axis_feature", "label": "z_ax"},
+                    "count": 6,
+                    "full_circle": True,
+                },
+            ],
+        ),
+        (
+            "nf10_asymmetric_l_bracket",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "line", "name": "l1", "start": [0, 0], "end": [60, 0]},
+                        {"type": "line", "name": "l2", "start": [60, 0], "end": [60, 12]},
+                        {"type": "line", "name": "l3", "start": [60, 12], "end": [15, 12]},
+                        {"type": "line", "name": "l4", "start": [15, 12], "end": [15, 45]},
+                        {"type": "line", "name": "l5", "start": [15, 45], "end": [0, 45]},
+                        {"type": "line", "name": "l6", "start": [0, 45], "end": [0, 0]},
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 28, "mode": "add"},
+                {
+                    "op": "sketch",
+                    "label": "sk_cut",
+                    "plane": "XY",
+                    "offset": 28,
+                    "entities": [
+                        {"type": "circle", "name": "c1", "center": [42, 6], "radius": 3.5}
+                    ],
+                },
+                {
+                    "op": "extrude",
+                    "label": "c1",
+                    "sketch": "sk_cut",
+                    "depth": 14,
+                    "mode": "cut",
+                    "direction": "negative",
+                },
+            ],
+        ),
+        (
+            "nf11_mirror_yoke",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [0, -15], "max": [40, 15]}
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 10, "mode": "add"},
+                {
+                    "op": "sketch",
+                    "label": "sk_arm",
+                    "plane": "XY",
+                    "offset": 10,
+                    "entities": [
+                        {"type": "rectangle", "name": "r2", "min": [20, -10], "max": [35, 10]}
+                    ],
+                },
+                {
+                    "op": "extrude",
+                    "label": "arm1",
+                    "sketch": "sk_arm",
+                    "depth": 25,
+                    "mode": "add",
+                },
+                {
+                    "op": "mirror",
+                    "label": "mir1",
+                    "plane": {"kind": "datum_plane", "axis": "x"},
+                },
+            ],
+        ),
+        (
+            "nf12_tilted_plane_boss",
+            [
+                {
+                    "op": "sketch",
+                    "label": "sk_base",
+                    "plane": "XY",
+                    "entities": [
+                        {"type": "rectangle", "name": "r1", "min": [-20, -15], "max": [20, 15]}
+                    ],
+                },
+                {"op": "extrude", "label": "b1", "sketch": "sk_base", "depth": 40, "mode": "add"},
+                {
+                    "op": "sketch",
+                    "label": "sk_oblique",
+                    "plane": {
+                        "origin": [0, 0, 20],
+                        "normal": [0, 0.5, 0.8660254037844386],
+                        "u_axis": [1, 0, 0],
+                    },
+                    "entities": [
+                        {"type": "rectangle", "name": "r2", "min": [-10, -8], "max": [10, 8]}
+                    ],
+                },
+                {
+                    "op": "extrude",
+                    "label": "oblique_cut",
+                    "sketch": "sk_oblique",
+                    "depth_type": "through_all",
+                    "direction": "symmetric",
+                    "mode": "cut",
+                },
+            ],
+        ),
+    ]
+
+
+def _extract_payload(reply: Any) -> dict[str, Any]:
+    structured = getattr(reply, "structured_content", None)
+    if isinstance(structured, dict):
+        return structured
+    content = getattr(reply, "content", None) or []
+    texts = [c.text for c in content if getattr(c, "text", None)]
+    if texts:
+        try:
+            parsed = json.loads("\n".join(texts))
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            return {"_raw_text": "\n".join(texts)}
+    return {}
+
+
+async def _wait_job(
+    client: Client, init: dict[str, Any], timeout_s: float = 180.0
+) -> dict[str, Any]:
+    job_id = init.get("job_id")
+    if not job_id or init.get("status") in TERMINAL_STATUSES:
+        return init
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        rep = await client.call_tool(
+            "creo_get_job", {"job_id": job_id, "detail": "full", "wait_seconds": 30}
+        )
+        payload = _extract_payload(rep)
+        if payload.get("status") in TERMINAL_STATUSES:
+            return payload
+        await asyncio.sleep(1.0)
+    raise TimeoutError(f"Job {job_id} did not reach terminal state within {timeout_s}s")
+
+
+def _find_exported_step(payload: dict[str, Any]) -> Path | None:
+    def _walk(obj: Any) -> Path | None:
+        if isinstance(obj, dict):
+            for k in ("path", "file", "export_path", "output_path", "artifact_path"):
+                val = obj.get(k)
+                if (
+                    isinstance(val, str)
+                    and val.lower().endswith((".step", ".stp"))
+                    and Path(val).is_file()
+                ):
+                    return Path(val)
+            for v in obj.values():
+                found = _walk(v)
+                if found is not None:
+                    return found
+        elif isinstance(obj, list):
+            for item in obj:
+                found = _walk(item)
+                if found is not None:
+                    return found
+        return None
+
+    return _walk(payload)
+
+
+def _check_creo_tensor_sign(mp: dict[str, Any]) -> dict[str, Any]:
+    inertia = mp.get("inertia") or {}
+    about_cg = inertia.get("about_cg") or {}
+    raw_t = about_cg.get("tensor")
+    pm = inertia.get("principal_moments")
+    if not (isinstance(raw_t, list) and isinstance(pm, list) and len(pm) == 3):
+        return {"checked": False}
+    evals_raw, _ = symmetric_eigen_3x3(raw_t)
+    pm_sorted = sorted(float(x) for x in pm)
+    max_rel = max(
+        abs(evals_raw[i] - pm_sorted[i]) / max(abs(pm_sorted[i]), 1e-30) for i in range(3)
+    )
+    neg_t = [
+        [raw_t[0][0], -raw_t[0][1], -raw_t[0][2]],
+        [-raw_t[1][0], raw_t[1][1], -raw_t[1][2]],
+        [-raw_t[2][0], -raw_t[2][1], raw_t[2][2]],
+    ]
+    evals_neg, _ = symmetric_eigen_3x3(neg_t)
+    max_rel_neg = max(
+        abs(evals_neg[i] - pm_sorted[i]) / max(abs(pm_sorted[i]), 1e-30) for i in range(3)
+    )
+    return {
+        "checked": True,
+        "tensor_matches_principal_rel": max_rel,
+        "neg_offdiag_matches_principal_rel": max_rel_neg,
+        "likely_creo_sign": "physics_iso" if max_rel <= max_rel_neg else "solidworks_engineering",
+    }
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _axis_angle_deg(u: list[float], v: list[float]) -> float:
+    dot = abs(u[0] * v[0] + u[1] * v[1] + u[2] * v[2])
+    return math.degrees(math.acos(min(1.0, max(0.0, dot))))
+
+
+def _p95(vals: list[float]) -> float:
+    if not vals:
+        return 0.0
+    s = sorted(vals)
+    idx = min(len(s) - 1, math.ceil(0.95 * len(s)) - 1)
+    return s[idx]
+
+
+def _pairwise_diffs(a: Any, b: Any) -> dict[str, float]:
+    out: dict[str, float] = {}
+    if a.volume_m3 and b.volume_m3:
+        out["volume_rel"] = abs(a.volume_m3 - b.volume_m3) / max(abs(b.volume_m3), 1e-30)
+    if a.surface_area_m2 and b.surface_area_m2:
+        out["surface_area_rel"] = abs(a.surface_area_m2 - b.surface_area_m2) / max(
+            abs(b.surface_area_m2), 1e-30
+        )
+    if a.bbox_min_m and a.bbox_max_m and b.bbox_min_m and b.bbox_max_m:
+        out["bbox_abs_m"] = max(
+            max(
+                abs(a.bbox_min_m[i] - b.bbox_min_m[i]),
+                abs(a.bbox_max_m[i] - b.bbox_max_m[i]),
+            )
+            for i in range(3)
+        )
+    if a.cg_m and b.cg_m:
+        out["cg_dist_m"] = math.sqrt(sum((a.cg_m[i] - b.cg_m[i]) ** 2 for i in range(3)))
+    if a.principal_moments_m5 and b.principal_moments_m5:
+        out["principal_inertia_rel"] = max(
+            abs(a.principal_moments_m5[i] - b.principal_moments_m5[i])
+            / max(abs(b.principal_moments_m5[i]), 1e-30)
+            for i in range(3)
+        )
+        if a.principal_axes and b.principal_axes:
+            angles = []
+            ref = b.principal_moments_m5
+            for i in range(3):
+                near = any(
+                    i != j and abs(ref[i] - ref[j]) / max(abs(ref[i]), abs(ref[j]), 1e-30) < 1e-3
+                    for j in range(3)
+                )
+                if not near:
+                    angles.append(_axis_angle_deg(a.principal_axes[i], b.principal_axes[i]))
+            if angles:
+                out["principal_axis_deg"] = max(angles)
+    return out
+
+
+async def _wait_creo_ready(client: Client, timeout_s: float = 180.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        rep = await client.call_tool("creo_startup_status", {})
+        payload = _extract_payload(rep)
+        state = payload.get("state")
+        if (
+            payload.get("connected") is True
+            or payload.get("admission_open") is True
+            or state == "ready"
+        ):
+            print(f"[CREO] Ready (state={state}).", flush=True)
+            return
+        if state in ("failed", "blocked", "error"):
+            raise RuntimeError(f"Creo startup failed: {payload}")
+        print(f"  [CREO] Waiting for startup (state={state})...", flush=True)
+        await asyncio.sleep(2.0)
+    raise TimeoutError(f"Creo startup did not become ready within {timeout_s}s")
+
+
+async def _run_creo_phase(plans: list[tuple[str, list[dict[str, Any]]]]) -> dict[str, Any]:
+    STEP_DIR.mkdir(parents=True, exist_ok=True)
+    params = StdioServerParameters(
+        command=str(REPO_ROOT / ".venv" / "Scripts" / "python.exe"),
+        args=["server.py"],
+        cwd=str(REPO_ROOT),
+    )
+    results: dict[str, Any] = {}
+    async with Client(params) as client:
+        await _wait_creo_ready(client)
+        for name, ops in plans:
+            print(f"[CREO] {name} ...", flush=True)
+            t0 = time.monotonic()
+            rep = await client.call_tool(
+                "creo_execute_plan",
+                {
+                    "operations": ops,
+                    "model_name": f"m2_{name[:22]}",
+                    "replace_if_exists": True,
+                    "verify_mode": "final_reload",
+                    "wait_seconds": 25,
+                },
+            )
+            init = _extract_payload(rep)
+            term = await _wait_job(client, init)
+            if term.get("status") != "succeeded":
+                msg = term.get("error") or term.get("message") or str(term)[:300]
+                print(f"  [CREO] BUILD FAILED: {msg}", flush=True)
+                results[name] = {"status": "build_failed", "error": term}
+                continue
+            model_id = term.get("model_id") or init.get("model_id")
+
+            # Measure native Creo part before STEP export
+            nat_mp = _extract_payload(
+                await client.call_tool("creo_get_mass_properties", {"model_id": model_id})
+            )
+            nat_insp = _extract_payload(
+                await client.call_tool(
+                    "creo_inspect_model", {"model_id": model_id, "detail": "compact"}
+                )
+            )
+            native_meas = extract_creo_measurement(nat_mp, nat_insp)
+
+            # Export STEP
+            exp_rep = await client.call_tool(
+                "creo_export_model",
+                {"model_id": model_id, "format": "step"},
+            )
+            exp_term = await _wait_job(client, _extract_payload(exp_rep))
+            step_src = _find_exported_step(exp_term)
+            if step_src is None:
+                print(f"  [CREO] EXPORT FAILED: {str(exp_term)[:300]}", flush=True)
+                results[name] = {"status": "export_failed", "error": exp_term}
+                continue
+            step_dst = STEP_DIR / f"{name}.step"
+            shutil.copy2(step_src, step_dst)
+            step_sha = _sha256_file(step_dst)
+
+            # Re-import the exact same STEP into a fresh Creo part
+            imp_rep = await client.call_tool(
+                "creo_execute_plan",
+                {
+                    "operations": [
+                        {"op": "import_geometry", "file": str(step_dst.resolve()), "format": "step"}
+                    ],
+                    "model_name": f"m2i_{name[:20]}",
+                    "replace_if_exists": True,
+                    "verify_mode": "final_reload",
+                    "wait_seconds": 25,
+                },
+            )
+            imp_init = _extract_payload(imp_rep)
+            imp_term = await _wait_job(client, imp_init)
+            if imp_term.get("status") != "succeeded":
+                msg = imp_term.get("error") or imp_term.get("message") or str(imp_term)[:300]
+                print(f"  [CREO] REIMPORT FAILED: {msg}", flush=True)
+                results[name] = {
+                    "status": "reimport_failed",
+                    "step_path": str(step_dst),
+                    "step_sha256": step_sha,
+                    "error": imp_term,
+                }
+                continue
+            imp_model_id = imp_term.get("model_id") or imp_init.get("model_id")
+
+            # Measure imported STEP in Creo 10
+            mp = _extract_payload(
+                await client.call_tool("creo_get_mass_properties", {"model_id": imp_model_id})
+            )
+            insp = _extract_payload(
+                await client.call_tool(
+                    "creo_inspect_model", {"model_id": imp_model_id, "detail": "compact"}
+                )
+            )
+            sign_check = _check_creo_tensor_sign(mp)
+            creo_meas = extract_creo_measurement(mp, insp)
+            self_rt = _pairwise_diffs(creo_meas, native_meas)
+            elapsed = time.monotonic() - t0
+            print(
+                f"  [CREO] OK {elapsed:.1f}s V={creo_meas.volume_m3:.6e} "
+                f"self_dV={self_rt.get('volume_rel', -1):.2e} "
+                f"self_dBox={self_rt.get('bbox_abs_m', -1):.2e}m "
+                f"sign={sign_check.get('likely_creo_sign')}",
+                flush=True,
+            )
+            results[name] = {
+                "status": "ok",
+                "step_path": str(step_dst.resolve()),
+                "step_sha256": step_sha,
+                "native_model_id": model_id,
+                "imported_model_id": imp_model_id,
+                "native_measured": native_meas.to_dict(),
+                "creo_measured": creo_meas.to_dict(),
+                "mass_properties_raw": mp,
+                "inspect_raw": insp,
+                "creo_tensor_sign_check": sign_check,
+                "creo_self_roundtrip_diffs": self_rt,
+                "elapsed_s": round(elapsed, 2),
+            }
+    return results
+
+
+def _run_sw_phase(step_files: list[tuple[str, str]]) -> dict[str, Any]:
+    """Import each STEP into SW 2026 via isolated subprocess and read mass/geometry."""
+    sw_script = r"""
+import json, os, sys
+os.environ["EXECUTION_EXE_PATH"] = sys.argv[1]
+os.environ["EXECUTION_BASE_URL"] = sys.argv[3]
+sys.path.insert(0, sys.argv[2])
+import server, execution_client
+
+ready = execution_client.ensure_ready()
+if not ready.get("comAttached"):
+    print("___JSON_START___")
+    print(json.dumps({"sw_version": None, "error": ready.get("launchError") or "com_not_attached", "items": {}}))
+    raise SystemExit(0)
+
+payload = json.loads(sys.stdin.read())
+out = {}
+sw_version = None
+for item in payload:
+    name = item["name"]
+    step_path = item["step_path"]
+    try:
+        open_r = server._call_raw("open_document", {"file_path": step_path})
+        if open_r.get("status") != "COMPLETED":
+            out[name] = {"status": "open_failed", "error": open_r.get("error")}
+            continue
+        vs = server._call_raw("verify_state", {})
+        if sw_version is None:
+            sw_version = ((vs.get("cadState") or {}).get("solidworks_version"))
+        geo_r = server._call_raw("analyze_model", {"analysis_type": "geometry", "name": ""})
+        geo = server._kv_dict(server._analysis_items(geo_r))
+        mp_r = server._call_raw("analyze_model", {"analysis_type": "mass_properties", "name": ""})
+        mp_kv = server._kv_dict(server._analysis_items(mp_r)) if mp_r.get("status") == "COMPLETED" else {}
+        bbox_keys = ("min_x", "min_y", "min_z", "max_x", "max_y", "max_z", "dx", "dy", "dz")
+        bbox_dict = None
+        if all(isinstance(geo.get(f"bbox_{k}"), (int, float)) for k in bbox_keys):
+            bbox_basis = server._resolve_bbox_basis(geo)
+            bbox_dict = {k: geo[f"bbox_{k}"] for k in bbox_keys}
+            bbox_dict["basis"] = bbox_basis
+            geo["bbox_basis"] = bbox_basis
+        mass = {
+            "volume_m3": mp_kv.get("volume"),
+            "surface_area_m2": mp_kv.get("surface_area"),
+            "cg": {"x": mp_kv.get("cx"), "y": mp_kv.get("cy"), "z": mp_kv.get("cz")},
+            "mass_kg": mp_kv.get("mass"),
+            "density_kg_m3": mp_kv.get("density"),
+        }
+        if all(mp_kv.get(k) is not None for k in ("Ixx", "Iyy", "Izz", "Ixy", "Ixz", "Iyz")):
+            mass["inertia_com_kg_m2"] = {k: mp_kv.get(k) for k in ("Ixx", "Iyy", "Izz", "Ixy", "Ixz", "Iyz")}
+            mass["inertia_product_sign"] = mp_kv.get("inertia_product_sign") or "solidworks_engineering"
+        server._call_raw("close_document", {"save": False, "close_all": True})
+        out[name] = {
+            "status": "ok",
+            "analysis_doc": {
+                "identity": {"source_filename": os.path.basename(step_path), "source_hash": None},
+                "recipe": {"mass_properties": mass, "geometry": geo, "bbox": bbox_dict},
+                "ir": None,
+            },
+        }
+    except Exception as exc:
+        out[name] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+        try:
+            server._call_raw("close_document", {"save": False, "close_all": True})
+        except Exception:
+            pass
+
+print("___JSON_START___")
+print(json.dumps({"sw_version": sw_version, "items": out}))
+"""
+    proc = subprocess.run(
+        [str(SW_VENV_PYTHON), "-c", sw_script, str(SW_EXEC_EXE), str(SW_ADAPTER_DIR), SW_BASE_URL],
+        input=json.dumps([{"name": n, "step_path": p} for n, p in step_files]),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=900,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"SW subprocess failed (rc={proc.returncode}):\n"
+            f"STDOUT:{proc.stdout[-800:]}\nSTDERR:{proc.stderr[-800:]}"
+        )
+    marker = "___JSON_START___"
+    idx = proc.stdout.rfind(marker)
+    if idx < 0:
+        raise RuntimeError(
+            f"SW subprocess missing JSON marker:\n{proc.stdout[-800:]}\nSTDERR:{proc.stderr[-800:]}"
+        )
+    return json.loads(proc.stdout[idx + len(marker) :].strip())
+
+
+def _summarize_noise_floor(rows: list[dict[str, float]]) -> dict[str, dict[str, Any]]:
+    keys = (
+        "volume_rel",
+        "surface_area_rel",
+        "bbox_abs_m",
+        "cg_dist_m",
+        "principal_inertia_rel",
+        "principal_axis_deg",
+    )
+    summary: dict[str, dict[str, Any]] = {}
+    for k in keys:
+        vals = [r[k] for r in rows if k in r]
+        summary[k] = {
+            "count": len(vals),
+            "max": max(vals) if vals else None,
+            "p95": _p95(vals) if vals else None,
+        }
+    return summary
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--mode",
+        choices=("creo-only", "sw-only", "full"),
+        default="full",
+        help="Run Creo export/reimport only, SW import only (reusing saved calibration JSON), or full.",
+    )
+    parser.add_argument(
+        "--only",
+        default="",
+        help="Optional comma-separated part names to run and merge into existing report.",
+    )
+    args = parser.parse_args()
+
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    defaults = DEFAULT_CORE_TOLERANCES.to_dict()
+    only_set = {x.strip() for x in args.only.split(",") if x.strip()}
+
+    if args.mode in ("creo-only", "full"):
+        plans = _build_calibration_plans()
+        if only_set:
+            plans = [p for p in plans if p[0] in only_set]
+        for _name, ops in plans:
+            validate_operations(ops)
+        print(f"Validated {len(plans)} calibration plans offline.", flush=True)
+        new_creo = asyncio.run(_run_creo_phase(plans))
+        if only_set and REPORT_PATH.is_file():
+            prev = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+            creo_results = dict(prev.get("creo_results") or {})
+            creo_results.update(new_creo)
+        else:
+            creo_results = new_creo
+    else:
+        if not REPORT_PATH.is_file():
+            raise SystemExit(f"Cannot run --mode sw-only without existing {REPORT_PATH}")
+        prev = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+        creo_results = prev.get("creo_results") or {}
+
+    self_rows = [
+        info["creo_self_roundtrip_diffs"]
+        for info in creo_results.values()
+        if info.get("status") == "ok" and isinstance(info.get("creo_self_roundtrip_diffs"), dict)
+    ]
+    creo_self_noise = _summarize_noise_floor(self_rows)
+    ok_creo = sum(1 for v in creo_results.values() if v.get("status") == "ok")
+    print(f"\n[CREO SUMMARY] {ok_creo}/{len(creo_results)} STEP round-trips OK.", flush=True)
+
+    sw_version = None
+    sw_items: dict[str, Any] = {}
+    sw_error = None
+    if args.mode in ("sw-only", "full"):
+        step_files = [
+            (name, info["step_path"])
+            for name, info in creo_results.items()
+            if info.get("status") == "ok"
+        ]
+        print(f"\n[SW] Importing {len(step_files)} STEP files into SolidWorks 2026 ...", flush=True)
+        sw_resp = _run_sw_phase(step_files)
+        sw_version = sw_resp.get("sw_version")
+        sw_items = sw_resp.get("items") or {}
+        sw_error = sw_resp.get("error")
+
+    comparisons: list[dict[str, Any]] = []
+    cross_rows: list[dict[str, float]] = []
+    if sw_items:
+        for name, c_info in creo_results.items():
+            if c_info.get("status") != "ok":
+                comparisons.append({"name": name, "status": c_info.get("status")})
+                continue
+            s_info = sw_items.get(name, {})
+            if s_info.get("status") != "ok":
+                comparisons.append(
+                    {
+                        "name": name,
+                        "status": f"sw_{s_info.get('status')}",
+                        "error": s_info.get("error"),
+                    }
+                )
+                continue
+            creo_b = extract_creo_measurement(c_info["mass_properties_raw"], c_info["inspect_raw"])
+            sw_b = extract_sw_baseline(s_info["analysis_doc"])
+            row_diff = _pairwise_diffs(creo_b, sw_b)
+            cross_rows.append(row_diff)
+            comparisons.append(
+                {
+                    "name": name,
+                    "status": "ok",
+                    "sw_bbox_basis": sw_b.bbox_basis,
+                    "creo_bbox_basis": creo_b.bbox_basis,
+                    "creo_tensor_sign_check": c_info["creo_tensor_sign_check"],
+                    **row_diff,
+                }
+            )
+
+    if cross_rows:
+        noise_floor = _summarize_noise_floor(cross_rows)
+        frozen = {
+            k: max(float(defaults[k]), 3.0 * float(noise_floor[k]["max"] or 0.0))
+            for k in noise_floor
+        }
+        status = "calibrated_frozen"
+    else:
+        noise_floor = None
+        frozen = None
+        status = "creo_only_pending_sw2026"
+
+    report = {
+        "status": status,
+        "mode": args.mode,
+        "calibrated_at": datetime.now(timezone.utc).isoformat(),
+        "creo_version": "Creo Parametric 10.0.0.0 (release_numeric=42)",
+        "sw_version": sw_version,
+        "sw_error": sw_error,
+        "multiplier": 3.0,
+        "section_8_2_defaults": defaults,
+        "creo_self_roundtrip_noise_floor": creo_self_noise,
+        "cross_cad_noise_floor": noise_floor,
+        "frozen_strict_tolerances": frozen,
+        "creo_ok_count": ok_creo,
+        "total_parts": len(creo_results),
+        "creo_results": creo_results,
+        "comparisons": comparisons,
+    }
+    REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"\nSaved calibration report: {REPORT_PATH}", flush=True)
+    print("STATUS:", status, flush=True)
+    print("CREO_SELF_NOISE_FLOOR:", json.dumps(creo_self_noise, indent=2), flush=True)
+    if frozen is not None:
+        print("FROZEN_STRICT_TOLERANCES:", json.dumps(frozen, indent=2), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

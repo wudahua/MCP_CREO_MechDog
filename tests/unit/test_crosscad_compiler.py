@@ -556,5 +556,164 @@ class ExecuteIRDispatchAndCLITests(unittest.TestCase):
             self.assertFalse(rep_data["native_called"])
 
 
+class CrossCADM2LiveFixTests(unittest.TestCase):
+    def test_cut_into_material_and_flipped_frame_explicit_reversed(self) -> None:
+        # 1) Omitted reversed on cut -> into_material=True
+        g_omitted = _graph(
+            [
+                _rect_sketch("sk_b", 0.04, 0.04, 0.0),
+                {
+                    "id": "ext_b",
+                    "type": "extrude",
+                    "sketch": "sk_b",
+                    "operation": "boss",
+                    "end": "blind",
+                    "depth": 0.01,
+                },
+                _rect_sketch("sk_c", 0.01, 0.01, 0.01),
+                {
+                    "id": "cut_c",
+                    "type": "extrude",
+                    "sketch": "sk_c",
+                    "operation": "cut",
+                    "end": "blind",
+                    "depth": 0.005,
+                },
+            ]
+        )
+        compiled_om = compile_sw_graph(g_omitted)
+        cut_op = next(op for op in compiled_om.raw_operations if op.get("label") == "cut_c")
+        self.assertTrue(cut_op.get("into_material"))
+        self.assertNotIn("direction", cut_op)
+
+        # 2) Explicit reversed=False on flipped top frame (ydir=[0,0,1], normal=-Y) -> negative (+Y)
+        g_flipped = _graph(
+            [
+                {
+                    "id": "sk_base",
+                    "type": "sketch",
+                    "ref": {"datum": "top", "offset": 0.0},
+                    "frame": {
+                        "origin": [0.0, 0.0, 0.0],
+                        "xdir": [1.0, 0.0, 0.0],
+                        "ydir": [0.0, 0.0, -1.0],
+                    },
+                    "profile": [{"kind": "circle", "cx": 0.0, "cy": 0.0, "diameter": 0.02}],
+                },
+                {
+                    "id": "ext_base",
+                    "type": "extrude",
+                    "sketch": "sk_base",
+                    "operation": "boss",
+                    "end": "blind",
+                    "depth": 0.01,
+                },
+                {
+                    "id": "sk_cut",
+                    "type": "sketch",
+                    "ref": {"datum": "top", "offset": 0.0},
+                    "frame": {
+                        "origin": [0.0, 0.0, 0.0],
+                        "xdir": [1.0, 0.0, 0.0],
+                        "ydir": [0.0, 0.0, 1.0],
+                    },
+                    "profile": [{"kind": "circle", "cx": 0.0, "cy": 0.0, "diameter": 0.01}],
+                },
+                {
+                    "id": "cut_flip",
+                    "type": "extrude",
+                    "sketch": "sk_cut",
+                    "operation": "cut",
+                    "end": "blind",
+                    "depth": 0.005,
+                    "reversed": False,
+                },
+            ]
+        )
+        compiled_fl = compile_sw_graph(g_flipped)
+        cut_fl = next(op for op in compiled_fl.raw_operations if op.get("label") == "cut_flip")
+        self.assertEqual(cut_fl.get("direction"), "negative")
+
+    def test_fillet_propagate_tangent_default_and_edge_ambiguity_nearest(self) -> None:
+        g_default = _graph(
+            [
+                _rect_sketch("sk_b", 0.04, 0.04, 0.0),
+                {
+                    "id": "ext_b",
+                    "type": "extrude",
+                    "sketch": "sk_b",
+                    "operation": "boss",
+                    "end": "blind",
+                    "depth": 0.02,
+                },
+                {
+                    "id": "fil_def",
+                    "type": "fillet",
+                    "radius": 0.002,
+                    "edges": [{"near": [0.02, 0.0, 0.02]}],
+                },
+                {
+                    "id": "fil_single",
+                    "type": "fillet",
+                    "radius": 0.002,
+                    "propagate_tangent": False,
+                    "edges": [{"near": [-0.02, 0.0, 0.02]}],
+                },
+            ]
+        )
+        compiled = compile_sw_graph(g_default)
+        by_lbl = {op.get("label"): op for op in compiled.raw_operations}
+        self.assertEqual(by_lbl["fil_def"].get("propagate"), "chain")
+        self.assertNotIn("propagate", by_lbl["fil_single"])
+        self.assertEqual(by_lbl["fil_def"]["references"][0]["edge"]["ambiguity"], "nearest")
+
+    def test_mirror_non_extrude_feature_emits_offline_gap(self) -> None:
+        g = _graph(
+            [
+                _rect_sketch("sk_b", 0.08, 0.04, 0.0),
+                {
+                    "id": "ext_b",
+                    "type": "extrude",
+                    "sketch": "sk_b",
+                    "operation": "boss",
+                    "end": "blind",
+                    "depth": 0.01,
+                },
+                _rect_sketch("sk_p", 0.01, 0.01, 0.01),
+                {
+                    "id": "ext_p",
+                    "type": "extrude",
+                    "sketch": "sk_p",
+                    "operation": "boss",
+                    "end": "blind",
+                    "depth": 0.01,
+                },
+                {
+                    "id": "lpat_p",
+                    "type": "linear_pattern",
+                    "feature": "ext_p",
+                    "direction": "x",
+                    "spacing": 0.015,
+                    "count": 2,
+                },
+                {
+                    "id": "mir_pat",
+                    "type": "mirror",
+                    "plane": {"datum": "right", "offset": 0.0},
+                    "features": ["lpat_p"],
+                },
+            ]
+        )
+        with self.assertRaises(CrossCADCompilationError) as ctx:
+            compile_sw_graph(g)
+        self.assertEqual(ctx.exception.payload["error_code"], "CROSSCAD_GAP_REJECTED")
+        self.assertTrue(
+            any(
+                g_item["node_id"] == "mir_pat" and g_item["code"] == "GAP_UNSUPPORTED_SUBMODE"
+                for g_item in ctx.exception.gaps
+            )
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
