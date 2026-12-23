@@ -19,6 +19,7 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -42,15 +43,56 @@ from creo_mechdog.crosscad.baseline import (  # noqa: E402
 )
 from creo_mechdog.schema import validate_operations  # noqa: E402
 
-SW_VENV_PYTHON = Path(r"D:\my\MCP_Solidworks_Mechdog\.venv\Scripts\python.exe")
-SW_ADAPTER_DIR = Path(r"D:\my\MCP_Solidworks_Mechdog\adapters\claude")
-SW_EXEC_EXE = Path(
-    r"D:\my\MCP_Solidworks_Mechdog\execution\solidworks\SolidworksExecution\bin\Debug\SolidworksExecution.exe"
-)
-SW_BASE_URL = "http://localhost:5000"
+DEFAULT_SW_REPO = Path(os.environ.get("SW_REPO_ROOT", r"D:\my\MCP_Solidworks_Mechdog"))
+DEFAULT_SW_BASE_URL = os.environ.get("EXECUTION_BASE_URL", "http://localhost:5001")
 REPORT_DIR = Path(r"D:\机械三维软件互通项目研究\crosscad_bridge\reports\m2")
 STEP_DIR = REPORT_DIR / "calibration_steps"
 REPORT_PATH = REPORT_DIR / "noise_floor_calibration.json"
+
+
+def _resolve_sw_python(sw_repo: Path, explicit: Path | None = None) -> Path:
+    """Resolve an isolated Python interpreter for SW subprocess calls (§9.1).
+
+    Order:
+      1. Explicit ``--sw-python`` argument (must exist).
+      2. ``SW_PYTHON`` or ``SW_VENV_PYTHON`` environment variable (if set & exists).
+      3. ``<sw_repo>/.venv/Scripts/python.exe`` (if exists).
+      4. ``<sw_repo>/venv/Scripts/python.exe`` (if exists).
+      5. ``shutil.which("python")`` excluding this Creo repo's ``.venv``.
+    """
+    if explicit is not None:
+        if not explicit.is_file():
+            raise FileNotFoundError(f"Explicit --sw-python does not exist: {explicit}")
+        return explicit
+
+    creo_venv_dir = (REPO_ROOT / ".venv").resolve()
+    candidates: list[Path] = []
+    for env_key in ("SW_PYTHON", "SW_VENV_PYTHON"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw:
+            candidates.append(Path(raw))
+    candidates.extend(
+        [
+            sw_repo / ".venv" / "Scripts" / "python.exe",
+            sw_repo / "venv" / "Scripts" / "python.exe",
+        ]
+    )
+    which_py = shutil.which("python")
+    if which_py:
+        which_path = Path(which_py)
+        try:
+            which_path.resolve().relative_to(creo_venv_dir)
+        except ValueError:
+            candidates.append(which_path)
+
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    raise FileNotFoundError(
+        "Could not locate a SolidWorks Python interpreter outside Creo's .venv. "
+        "Pass --sw-python <path> or set SW_PYTHON."
+    )
+
 
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "unknown_outcome", "cancelled", "aborted"})
 
@@ -746,13 +788,22 @@ async def _run_creo_phase(plans: list[tuple[str, list[dict[str, Any]]]]) -> dict
     return results
 
 
-def _run_sw_phase(step_files: list[tuple[str, str]]) -> dict[str, Any]:
+def _run_sw_phase(
+    step_files: list[tuple[str, str]],
+    *,
+    sw_python: Path,
+    sw_adapter_dir: Path,
+    sw_base_url: str,
+    sw_exe: Path | None = None,
+) -> dict[str, Any]:
     """Import each STEP into SW 2026 via isolated subprocess and read mass/geometry."""
     sw_script = r"""
 import json, os, sys
-os.environ["EXECUTION_EXE_PATH"] = sys.argv[1]
-os.environ["EXECUTION_BASE_URL"] = sys.argv[3]
-sys.path.insert(0, sys.argv[2])
+adapter_dir, base_url, exe_path = sys.argv[1], sys.argv[2], sys.argv[3]
+if exe_path:
+    os.environ["EXECUTION_EXE_PATH"] = exe_path
+os.environ["EXECUTION_BASE_URL"] = base_url
+sys.path.insert(0, adapter_dir)
 import server, execution_client
 
 ready = execution_client.ensure_ready()
@@ -815,8 +866,9 @@ for item in payload:
 print("___JSON_START___")
 print(json.dumps({"sw_version": sw_version, "items": out}))
 """
+    exe_arg = str(sw_exe) if sw_exe is not None else os.environ.get("EXECUTION_EXE_PATH", "")
     proc = subprocess.run(
-        [str(SW_VENV_PYTHON), "-c", sw_script, str(SW_EXEC_EXE), str(SW_ADAPTER_DIR), SW_BASE_URL],
+        [str(sw_python), "-c", sw_script, str(sw_adapter_dir), sw_base_url, exe_arg],
         input=json.dumps([{"name": n, "step_path": p} for n, p in step_files]),
         capture_output=True,
         text=True,
@@ -870,6 +922,29 @@ def main() -> int:
         default="",
         help="Optional comma-separated part names to run and merge into existing report.",
     )
+    parser.add_argument(
+        "--sw-repo",
+        type=Path,
+        default=DEFAULT_SW_REPO,
+        help="SolidWorks MCP repo root (default: SW_REPO_ROOT env or D:\\my\\MCP_Solidworks_Mechdog).",
+    )
+    parser.add_argument(
+        "--sw-python",
+        type=Path,
+        default=None,
+        help="Explicit Python interpreter for isolated SW subprocess calls.",
+    )
+    parser.add_argument(
+        "--sw-base-url",
+        default=DEFAULT_SW_BASE_URL,
+        help="SolidWorks execution server base URL (default: EXECUTION_BASE_URL env or http://localhost:5001).",
+    )
+    parser.add_argument(
+        "--sw-exe",
+        type=Path,
+        default=None,
+        help="Optional explicit SolidWorks execution server binary; omit to use SW config.py default.",
+    )
     args = parser.parse_args()
 
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
@@ -914,8 +989,20 @@ def main() -> int:
             for name, info in creo_results.items()
             if info.get("status") == "ok"
         ]
-        print(f"\n[SW] Importing {len(step_files)} STEP files into SolidWorks 2026 ...", flush=True)
-        sw_resp = _run_sw_phase(step_files)
+        sw_python = _resolve_sw_python(args.sw_repo, args.sw_python)
+        sw_adapter_dir = args.sw_repo / "adapters" / "claude"
+        print(
+            f"\n[SW] Importing {len(step_files)} STEP files into SolidWorks "
+            f"(python={sw_python}, url={args.sw_base_url}) ...",
+            flush=True,
+        )
+        sw_resp = _run_sw_phase(
+            step_files,
+            sw_python=sw_python,
+            sw_adapter_dir=sw_adapter_dir,
+            sw_base_url=args.sw_base_url,
+            sw_exe=args.sw_exe,
+        )
         sw_version = sw_resp.get("sw_version")
         sw_items = sw_resp.get("items") or {}
         sw_error = sw_resp.get("error")

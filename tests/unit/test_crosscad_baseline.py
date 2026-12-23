@@ -372,5 +372,42 @@ class TestBaselineComparator(unittest.TestCase):
         self.assertTrue(res["metrics"]["principal_inertia"]["axis_skipped_degenerate"])
 
 
+class TestNoiseFloorConfig(unittest.TestCase):
+    def test_sw_base_url_default_and_python_resolution(self) -> None:
+        import os
+        import sys
+        from unittest import mock
+
+        tools_dir = str(Path(__file__).resolve().parents[2] / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import crosscad_noise_floor as nf
+
+        self.assertEqual(nf.DEFAULT_SW_BASE_URL, "http://localhost:5001")
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            fake_dot_venv = repo / ".venv" / "Scripts" / "python.exe"
+            fake_dot_venv.parent.mkdir(parents=True)
+            fake_dot_venv.write_text("", encoding="utf-8")
+
+            fake_venv = repo / "venv" / "Scripts" / "python.exe"
+            fake_venv.parent.mkdir(parents=True)
+            fake_venv.write_text("", encoding="utf-8")
+
+            explicit = repo / "custom_python.exe"
+            explicit.write_text("", encoding="utf-8")
+
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("SW_PYTHON", None)
+                os.environ.pop("SW_VENV_PYTHON", None)
+                self.assertEqual(nf._resolve_sw_python(repo, explicit), explicit)
+                self.assertEqual(nf._resolve_sw_python(repo), fake_dot_venv)
+                fake_dot_venv.unlink()
+                self.assertEqual(nf._resolve_sw_python(repo), fake_venv)
+                with self.assertRaises(FileNotFoundError):
+                    nf._resolve_sw_python(repo, repo / "does_not_exist.exe")
+
+
 if __name__ == "__main__":
     unittest.main()
