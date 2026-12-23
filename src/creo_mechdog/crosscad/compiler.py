@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -36,8 +37,10 @@ from creo_mechdog.crosscad.refs_map import (
 from creo_mechdog.crosscad.sketch_map import map_sketch_profile
 from creo_mechdog.crosscad.units import (
     is_finite_number,
+    is_positive_number,
     is_vec3,
     m_to_mm,
+    normalize_vec3,
     pt2_m_to_mm,
     pt3_m_to_mm,
     rad_to_deg,
@@ -74,6 +77,8 @@ _CORE_COMPILED_NODES = frozenset(
         "thicken",
         "combine",
         "move_copy_body",
+        "loft",
+        "sweep",
     }
 )
 
@@ -266,11 +271,793 @@ def _emit_datum_axis(
     return ax_label
 
 
+_LOFT_GAP_CODE = "GAP_EXT_PRECONDITION_FAILED"
+_SWEEP_GAP_CODE = "GAP_EXT_PRECONDITION_FAILED"
+
+
+def _sketch_local_frame_mm(
+    sk_node: dict[str, Any],
+) -> tuple[list[float], list[float], list[float]] | None:
+    frame = sk_node.get("frame")
+    if not isinstance(frame, dict) and isinstance(sk_node.get("ref"), dict):
+        frame = sk_node["ref"].get("frame")
+    if not isinstance(frame, dict):
+        return None
+    origin, xdir, ydir = frame.get("origin"), frame.get("xdir"), frame.get("ydir")
+    if not (is_vec3(origin) and is_vec3(xdir) and is_vec3(ydir)):
+        return None
+    try:
+        xu = normalize_vec3(xdir)
+        yu = normalize_vec3(ydir)
+    except ValueError:
+        return None
+    return pt3_m_to_mm(origin), xu, yu
+
+
+def _translate_entity_2d(ent: dict[str, Any], dx_mm: float, dy_mm: float) -> dict[str, Any]:
+    e = copy.deepcopy(ent)
+    kind = e.get("type")
+
+    def shift(pt: Any) -> Any:
+        return [float(pt[0]) + dx_mm, float(pt[1]) + dy_mm] if isinstance(pt, list) and len(pt) >= 2 else pt
+
+    for key in ("start", "end", "center", "min", "max"):
+        if key in e:
+            e[key] = shift(e[key])
+    for key in ("three_points", "points", "control_points"):
+        if isinstance(e.get(key), list):
+            e[key] = [shift(p) for p in e[key]]
+    if kind == "polyline" and isinstance(e.get("points"), list):
+        e["points"] = [shift(p) for p in e["points"]]
+    return e
+
+
+def _sweep_profile_entities(entities: list[dict[str, Any]], dx_mm: float, dy_mm: float) -> list[dict[str, Any]] | None:
+    out: list[dict[str, Any]] = []
+    for idx, ent in enumerate(entities):
+        etype = ent.get("type")
+        if etype == "rectangle":
+            x0, y0 = float(ent["min"][0]) + dx_mm, float(ent["min"][1]) + dy_mm
+            x1, y1 = float(ent["max"][0]) + dx_mm, float(ent["max"][1]) + dy_mm
+            corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+            for k in range(4):
+                out.append(
+                    {
+                        "type": "line",
+                        "name": f"{ent.get('name', 'r')}_l{k + 1}",
+                        "start": corners[k],
+                        "end": corners[(k + 1) % 4],
+                    }
+                )
+            continue
+        if etype not in ("line", "circle", "arc", "slot", "spline", "b_spline", "polyline"):
+            return None
+        shifted = _translate_entity_2d(ent, dx_mm, dy_mm)
+        shifted.pop("construction", None)
+        shifted["name"] = f"p{idx + 1}_{shifted.get('name', 'e')}"
+        out.append(shifted)
+    return out
+
+
+def _circumcircle_local(
+    p1: tuple[float, float], p2: tuple[float, float], p3: tuple[float, float]
+) -> tuple[float, float] | None:
+    ax, ay = p1
+    bx, by = p2
+    cx, cy = p3
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) <= 1e-12:
+        return None
+    a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+    ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+    uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+    return ux, uy
+
+
+def _path_chain_info(
+    path_sk: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Extract ordered 3D world-mm path polyline, start point, and unit start tangent.
+
+    Only simple line / arc / arc_3point chains in the path sketch's own frame are
+    admitted; returns None for unsupported, disconnected, branched, or closed paths.
+    """
+    frame = path_sk.get("frame")
+    if not isinstance(frame, dict) and isinstance(path_sk.get("ref"), dict):
+        frame = path_sk["ref"].get("frame")
+    if not isinstance(frame, dict):
+        return None
+    origin = frame.get("origin")
+    xdir, ydir = frame.get("xdir"), frame.get("ydir")
+    if not (is_vec3(origin) and is_vec3(xdir) and is_vec3(ydir)):
+        return None
+    try:
+        ou = pt3_m_to_mm(origin)
+        xu = normalize_vec3(xdir)
+        yu = normalize_vec3(ydir)
+    except ValueError:
+        return None
+
+    def to_world_mm(lx_mm: float, ly_mm: float) -> list[float]:
+        return [ou[k] + lx_mm * xu[k] + ly_mm * yu[k] for k in range(3)]
+
+    segs: list[dict[str, Any]] = []
+    for prim in path_sk.get("profile") or []:
+        if not isinstance(prim, dict) or prim.get("construction"):
+            continue
+        kind = prim.get("kind")
+        if kind == "line":
+            p1, p2 = (float(prim["x1"]), float(prim["y1"])), (float(prim["x2"]), float(prim["y2"]))
+            poly = [(p1[0], p1[1]), (p2[0], p2[1])]
+            t1 = (p2[0] - p1[0], p2[1] - p1[1])
+        elif kind == "arc":
+            p1 = (float(prim["x1"]), float(prim["y1"]))
+            p2 = (float(prim["x2"]), float(prim["y2"]))
+            c = (float(prim["cx"]), float(prim["cy"]))
+            direction = int(prim["dir"])
+            r1 = math.hypot(p1[0] - c[0], p1[1] - c[1])
+            r2 = math.hypot(p2[0] - c[0], p2[1] - c[1])
+            if r1 <= 1e-12 or abs(r1 - r2) > max(r1, r2) * 0.01:
+                return None
+            a1 = math.atan2(p1[1] - c[1], p1[0] - c[0])
+            a2 = math.atan2(p2[1] - c[1], p2[0] - c[0])
+            two_pi = 2.0 * math.pi
+            sweep = (a2 - a1) % two_pi if direction > 0 else (a1 - a2) % two_pi
+            if sweep <= 1e-10:
+                sweep = two_pi
+            amid = a1 + 0.5 * sweep if direction > 0 else a1 - 0.5 * sweep
+            pm = (c[0] + r1 * math.cos(amid), c[1] + r1 * math.sin(amid))
+            poly = [p1, pm, p2]
+            t1 = (-math.sin(a1) * direction, math.cos(a1) * direction)
+        elif kind == "arc_3point":
+            p1 = (float(prim["x1"]), float(prim["y1"]))
+            pm = (float(prim["xm"]), float(prim["ym"]))
+            p2 = (float(prim["x2"]), float(prim["y2"]))
+            cc = _circumcircle_local(p1, pm, p2)
+            if cc is None:
+                return None
+            r1 = math.hypot(p1[0] - cc[0], p1[1] - cc[1])
+            a1 = math.atan2(p1[1] - cc[1], p1[0] - cc[0])
+            a2 = math.atan2(p2[1] - cc[1], p2[0] - cc[0])
+            am = math.atan2(pm[1] - cc[1], pm[0] - cc[0])
+            cross_z = (p1[0] - cc[0]) * (pm[1] - cc[1]) - (p1[1] - cc[1]) * (pm[0] - cc[0])
+            direction = 1 if cross_z > 0 else -1
+            two_pi = 2.0 * math.pi
+            sweep = (a2 - a1) % two_pi if direction > 0 else (a1 - a2) % two_pi
+            mid_off = (am - a1) % two_pi if direction > 0 else (a1 - am) % two_pi
+            if sweep <= 1e-10 or mid_off > sweep + 1e-6 or r1 <= 1e-12:
+                return None
+            poly = [p1, pm, p2]
+            t1 = (-math.sin(a1) * direction, math.cos(a1) * direction)
+        else:
+            return None
+        poly_mm = [pt2_m_to_mm(pt) for pt in poly]
+        t_len = math.hypot(t1[0], t1[1])
+        if t_len <= 1e-12:
+            return None
+        t2d = (t1[0] / t_len, t1[1] / t_len)
+        world_pts = [to_world_mm(pt[0], pt[1]) for pt in poly_mm]
+        world_tan = normalize_vec3([t2d[0] * xu[k] + t2d[1] * yu[k] for k in range(3)])
+        segs.append({"poly_mm": poly_mm, "world_pts": world_pts, "tangent": world_tan})
+
+    if not segs:
+        return None
+
+    def key_of(pt_mm: list[float]) -> tuple[float, float, float]:
+        return (round(pt_mm[0], 3), round(pt_mm[1], 3), round(pt_mm[2], 3))
+
+    adj: dict[tuple[float, float, float], list[tuple[int, bool]]] = {}
+    pt_by_key: dict[tuple[float, float, float], list[float]] = {}
+    for si, seg in enumerate(segs):
+        k0 = key_of(seg["world_pts"][0])
+        k1 = key_of(seg["world_pts"][-1])
+        if k0 == k1:
+            return None
+        pt_by_key[k0] = seg["world_pts"][0]
+        pt_by_key[k1] = seg["world_pts"][-1]
+        adj.setdefault(k0, []).append((si, True))
+        adj.setdefault(k1, []).append((si, False))
+
+    ends = [k for k, edges in adj.items() if len(edges) == 1]
+    if len(ends) != 2 or len(adj) != len(segs) + 1:
+        return None
+    if any(len(edges) > 2 for edges in adj.values()):
+        return None
+
+    # Traverse chain from preferred_start_key (filled by caller-specific ordering).
+    return {"segs": segs, "adj": adj, "ends": ends, "pt_by_key": pt_by_key}  # type: ignore[return-value]
+
+
+def _walk_path_chain(chain: dict[str, Any], start_key: tuple[float, float, float]) -> tuple[list[list[float]], list[float]] | None:
+    adj = chain["adj"]
+    segs = chain["segs"]
+    pts_world = [list(chain["pt_by_key"][start_key])]
+    visited: set[int] = set()
+    cur = start_key
+    start_tangent: list[float] | None = None
+    for _ in range(len(segs) + 1):
+        candidates = [(si, fwd) for si, fwd in adj[cur] if si not in visited]
+        if not candidates:
+            break
+        if len(candidates) > 1:
+            return None
+        si, fwd = candidates[0]
+        visited.add(si)
+        seg = segs[si]
+        if fwd:
+            seg_pts = seg["world_pts"][1:]
+            t0 = seg["tangent"]
+        else:
+            seg_pts = list(reversed(seg["world_pts"][:-1]))
+            t0 = [-c for c in seg["tangent"]]
+        if start_tangent is None:
+            start_tangent = list(t0)
+        pts_world.extend([list(p) for p in seg_pts])
+        end_pt = seg["world_pts"][-1 if fwd else 0]
+        cur = (round(end_pt[0], 3), round(end_pt[1], 3), round(end_pt[2], 3))
+        if len(adj.get(cur, ())) == 1:
+            break
+    if len(visited) != len(segs) or start_tangent is None:
+        return None
+    return pts_world, start_tangent
+
+
+def _profile_local_center_2d(profile: Any) -> tuple[float, float] | None:
+    if not isinstance(profile, list) or not profile:
+        return None
+    pts: list[tuple[float, float]] = []
+    for e in profile:
+        if not isinstance(e, dict) or e.get("construction") is True:
+            continue
+        kind = e.get("kind")
+        if kind == "circle" and isinstance(e.get("cx"), (int, float)) and isinstance(e.get("cy"), (int, float)):
+            pts.append((float(e["cx"]), float(e["cy"])))
+        elif kind in ("line", "arc", "arc_3point") and all(
+            isinstance(e.get(k), (int, float)) for k in ("x1", "y1", "x2", "y2")
+        ):
+            pts.append((0.5 * (float(e["x1"]) + float(e["x2"])), 0.5 * (float(e["y1"]) + float(e["y2"]))))
+        elif kind == "rectangle" and isinstance(e.get("min"), list) and isinstance(e.get("max"), list):
+            if len(e["min"]) >= 2 and len(e["max"]) >= 2:
+                pts.append((0.5 * (float(e["min"][0]) + float(e["max"][0])), 0.5 * (float(e["min"][1]) + float(e["max"][1]))))
+            else:
+                return None
+        else:
+            return None
+    if not pts:
+        return None
+    return (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+
+
+def _compile_loft_into(
+    node: dict[str, Any],
+    *,
+    node_id: str,
+    sketch_nodes: dict[str, dict[str, Any]],
+    gaps: list[dict[str, Any]],
+    ops: list[dict[str, Any]],
+    op_nodes: list[str],
+    produced: list[str],
+    used_labels: set[str],
+) -> None:
+    profiles = node.get("profiles")
+    if not isinstance(profiles, list) or len(profiles) != 2 or not all(
+        isinstance(p, str) and p for p in profiles
+    ):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message=(
+                f"loft.profiles must list exactly 2 earlier sketch ids for C1 auto-compile "
+                f"(got {profiles!r}); although LoftOp accepts up to 20 sections, SW v0.17.4 loft "
+                "ignores interpolation and its multi-section smooth B-spline parameterization diverges "
+                "from Creo Blend (measured ~4% volume difference on 3 parallel circles)."
+            ),
+            hint="Use exactly 2 parallel section sketches for C1 loft, or call creo_execute_plan / creo_new_loft_part explicitly for multi-section lofts.",
+        )
+        return
+    if len(set(profiles)) != len(profiles):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message="loft.profiles must be distinct sketch nodes.",
+            hint="Remove duplicate section sketch ids from profiles.",
+        )
+        return
+    bad_refs = [p for p in profiles if p not in sketch_nodes]
+    if bad_refs:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message=f"loft.profiles must reference strictly earlier sketch nodes (invalid: {bad_refs}).",
+            hint="Place all section sketch nodes before the loft node and reference their ids.",
+        )
+        return
+
+    if node.get("guide_curves"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message="loft.guide_curves is not supported by Creo direct solid loft (LoftOp).",
+            hint="Remove guide_curves or model with an explicit surface boundary-blend pipeline.",
+        )
+        return
+    if node.get("closed") is True or node.get("closed_loft") is True:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message="Closed periodic loft (closed/closed_loft=true) is not supported by LoftOp.",
+            hint="Use an open section sequence loft.",
+        )
+        return
+    if node.get("operation", "boss") != "boss":
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message=f"Creo direct solid loft only supports boss/add into the default body (got operation={node.get('operation')!r}).",
+            hint="Use operation='boss' or model a cut with an explicit surface/cut pipeline.",
+        )
+        return
+    if node.get("merge_result") is False or node.get("new_body") is True:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message="loft with merge_result=false / new_body=true is rejected: native direct Blend only merges into the default body.",
+            hint="Omit new_body / set merge_result=true, or model a separate body and combine later.",
+        )
+        return
+    if node.get("thin") or node.get("thin_thickness") is not None:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code="GAP_UNSUPPORTED_SUBMODE",
+            message="Thin-walled loft is not exposed by Creo LoftOp.",
+            hint="Loft a solid body then apply shell, or remove thin options.",
+        )
+        return
+    for tk in ("start_tangency", "end_tangency"):
+        if node.get(tk) not in (None, "none", "default"):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="loft",
+                code=_LOFT_GAP_CODE,
+                message=f"loft.{tk}={node.get(tk)!r} tangency control is not exposed by Creo solid LoftOp.",
+                hint="Use start_tangency/end_tangency omitted or 'none'/'default'.",
+            )
+            return
+    if node.get("reverse_start_tangent") or node.get("reverse_end_tangent") or node.get("maintain_tangency"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message="loft tangent direction reversal / maintain_tangency flags are not exposed by Creo solid LoftOp.",
+            hint="Clear tangent reversal/maintain_tangency flags for auto-compiled loft.",
+        )
+        return
+
+    interpolation = node.get("interpolation", "straight")
+    if interpolation != "straight":
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message=(
+                f"Unsupported loft.interpolation {interpolation!r} for C1 auto-compile: only 'straight' "
+                "(or omitted) is admitted because SW v0.17.4 loft has no ruled parameter and ignores "
+                "interpolation, so non-straight options cannot be matched deterministically."
+            ),
+            hint="Omit interpolation or set interpolation='straight'.",
+        )
+        return
+
+    frames: list[tuple[list[float], list[float], list[float]]] = []
+    for pid in profiles:
+        f = _sketch_local_frame_mm(sketch_nodes[pid])
+        if f is None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="loft",
+                code=_LOFT_GAP_CODE,
+                message=f"loft section sketch '{pid}' has no valid 3D frame.",
+                hint="Provide explicit orthonormal sketch frame {origin, xdir, ydir} on each section.",
+            )
+            return
+        frames.append(f)
+
+    n0 = normalize_vec3(vec_cross(frames[0][1], frames[0][2]))
+    offsets: list[float] = [vec_dot(frames[0][0], n0)]
+    for idx in range(1, len(frames)):
+        ni = normalize_vec3(vec_cross(frames[idx][1], frames[idx][2]))
+        if abs(vec_dot(ni, n0)) < 1.0 - 1e-6:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="loft",
+                code=_LOFT_GAP_CODE,
+                message=f"loft section '{profiles[idx]}' plane is not parallel to first section '{profiles[0]}' plane.",
+                hint="Creo direct loft sections must lie on parallel planes.",
+            )
+            return
+        offsets.append(vec_dot(frames[idx][0], n0))
+    deltas = [b - a for a, b in zip(offsets, offsets[1:])]
+    if any(abs(d) <= 1e-4 for d in deltas) or not (
+        all(d > 0 for d in deltas) or all(d < 0 for d in deltas)
+    ):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message=f"loft section offsets along the section plane normal must be strictly monotonic; got {offsets} mm.",
+            hint="Reorder profiles along the section normal so offsets strictly increase or decrease.",
+        )
+        return
+
+    centers_world: list[list[float]] = []
+    for pid, (o, u_ax, v_ax) in zip(profiles, frames):
+        c_local = _profile_local_center_2d(sketch_nodes[pid].get("profile"))
+        if c_local is None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="loft",
+                code=_LOFT_GAP_CODE,
+                message=f"Cannot determine representative center for loft section sketch '{pid}'.",
+                hint="Use simple circle/rectangle/closed line-arc profiles centered along the loft axis.",
+            )
+            return
+        px_mm, py_mm, _ = pt3_m_to_mm([c_local[0], c_local[1], 0.0])
+        centers_world.append(
+            [o[k] + px_mm * u_ax[k] + py_mm * v_ax[k] for k in range(3)]
+        )
+    dv = [centers_world[1][k] - centers_world[0][k] for k in range(3)]
+    dv_normal = vec_dot(dv, n0)
+    lateral = [dv[k] - dv_normal * n0[k] for k in range(3)]
+    lateral_mm = vec_norm(lateral)
+    if lateral_mm > 0.05:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="loft",
+            code=_LOFT_GAP_CODE,
+            message=(
+                f"loft section profile centers are laterally offset by {lateral_mm:.4f} mm (>0.05 mm coaxial limit); "
+                "SW v0.17.4 loft always builds a non-ruled B-spline loft whose parameterization on eccentric "
+                "sections diverges from Creo straight ruled Blend (measured ~9.7% volume delta at 5 mm offset)."
+            ),
+            hint="Align section profile centers coaxially within 0.05 mm, or build explicitly via creo_execute_plan.",
+        )
+        return
+
+    op_dict = {
+        "op": "loft",
+        "label": node_id,
+        "sections": list(profiles),
+        "mode": "add",
+        "interpolation": interpolation,
+        "new_body": False,
+    }
+    ops.append(op_dict)
+    op_nodes.append(node_id)
+    produced.append(node_id)
+    used_labels.add(node_id)
+
+
+def _compile_sweep_into(
+    node: dict[str, Any],
+    *,
+    node_id: str,
+    node_types: dict[str, str],
+    nodes_order: dict[str, int],
+    pos: int,
+    sketch_nodes: dict[str, dict[str, Any]],
+    gaps: list[dict[str, Any]],
+    ops: list[dict[str, Any]],
+    op_nodes: list[str],
+    produced: list[str],
+    used_labels: set[str],
+) -> None:
+    path_id = node.get("path")
+    if not isinstance(path_id, str) or node_types.get(path_id) != "sketch" or path_id not in sketch_nodes:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code=_SWEEP_GAP_CODE,
+            message=f"sweep.path {path_id!r} must reference an earlier compiled sketch node in C1 B1.",
+            hint="Provide path as an earlier sketch node id (sketch_3d/helix paths are not compiled by C1 in B1).",
+        )
+        return
+
+    twist_ctrl = node.get("twist_ctrl")
+    twist_angle = node.get("twist_angle")
+    twist_turns = node.get("twist_turns")
+    if (
+        twist_ctrl not in (None, "none", "follow_path")
+        or (twist_angle is not None and (not is_finite_number(twist_angle) or abs(float(twist_angle)) > 1e-12))
+        or (twist_turns is not None and (not is_finite_number(twist_turns) or abs(float(twist_turns)) > 1e-12))
+    ):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code=_SWEEP_GAP_CODE,
+            message="Twisted sweep (twist_ctrl/twist_angle/twist_turns) is not auto-compiled in B1.",
+            hint="Use twist_ctrl omitted/'none'/'follow_path' with zero twist_angle/twist_turns.",
+        )
+        return
+    if node.get("guide_curves"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code=_SWEEP_GAP_CODE,
+            message="sweep.guide_curves (guide-curve driven section) is not supported by constant-section Creo sweep.",
+            hint="Remove guide_curves for constant-section sweep.",
+        )
+        return
+    if node.get("thin") or node.get("thin_thickness") is not None:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code="GAP_UNSUPPORTED_SUBMODE",
+            message="Thin sweep (thin/thin_thickness) side semantics are not auto-lowered in B1.",
+            hint="Sweep a solid profile then apply shell, or omit thin options.",
+        )
+        return
+    if node.get("is_surface") is True or node.get("operation", "boss") not in ("boss", "cut"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code=_SWEEP_GAP_CODE,
+            message=f"sweep operation={node.get('operation')!r} (is_surface={node.get('is_surface')!r}) is outside B1 solid boss/cut scope.",
+            hint="Use operation='boss' or 'cut'.",
+        )
+        return
+    if node.get("merge_result") is False:
+        new_body = True
+    elif node.get("merge_result") is True or node.get("merge_result") is None:
+        new_body = False
+    else:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code=_SWEEP_GAP_CODE,
+            message="sweep.merge_result must be a boolean when present.",
+            hint="Pass merge_result=true or false.",
+        )
+        return
+
+    sk_id = node.get("sketch")
+    circ_d = node.get("circular_diameter")
+    prof_sk: dict[str, Any] | None = None
+    prof_origin_mm: list[float] | None = None
+    prof_xdir: list[float] | None = None
+    prof_ydir: list[float] | None = None
+    prof_normal: list[float] | None = None
+
+    if circ_d is not None:
+        if not is_positive_number(circ_d) or sk_id is not None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message="circular_diameter must be a positive number (meters) and mutually exclusive with sketch.",
+                hint="Provide either circular_diameter or an earlier profile sketch, not both.",
+            )
+            return
+        profile_ents: list[dict[str, Any]] = [
+            {"type": "circle", "name": "c1", "center": [0.0, 0.0], "radius": m_to_mm(circ_d) / 2.0}
+        ]
+    else:
+        if not isinstance(sk_id, str) or sk_id not in sketch_nodes:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"sweep.sketch {sk_id!r} must reference an earlier sketch node (or supply circular_diameter).",
+                hint="Reference an earlier sketch node id in sweep.sketch.",
+            )
+            return
+        if sk_id == path_id or nodes_order.get(sk_id) != pos - 1:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"sweep.sketch '{sk_id}' must immediately precede sweep and differ from path '{path_id}'.",
+                hint="Place the profile sketch node immediately before the sweep node.",
+            )
+            return
+        prof_sk = sketch_nodes[sk_id]
+        pf = _sketch_local_frame_mm(prof_sk)
+        if pf is None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"sweep profile sketch '{sk_id}' has no valid 3D frame.",
+                hint="Provide sketch.frame with origin/xdir/ydir.",
+            )
+            return
+        prof_origin_mm, prof_xdir, prof_ydir = pf
+        prof_normal = normalize_vec3(vec_cross(prof_xdir, prof_ydir))
+        non_construction = [
+            p for p in (prof_sk.get("profile") or []) if isinstance(p, dict) and not p.get("construction")
+        ]
+        entities, sk_gaps, _sk_warns = map_sketch_profile(non_construction, node_id=sk_id)
+        if sk_gaps or not entities:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"sweep profile sketch '{sk_id}' could not be mapped to non-construction profile entities ({len(sk_gaps)} sketch gap(s)).",
+                hint="Use simple closed line/arc/circle/rectangle/spline profile primitives for sweep.",
+            )
+            return
+        profile_ents = entities  # placeholder until offset translation below
+
+    path_sk = sketch_nodes[path_id]
+    chain = _path_chain_info(path_sk)
+    if chain is None:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code=_SWEEP_GAP_CODE,
+            message=f"sweep.path sketch '{path_id}' must be one open non-branching chain of line/arc/arc_3point primitives.",
+            hint="Use a simple open path of lines and circular arcs without branches or closed loops.",
+        )
+        return
+
+    if prof_sk is not None and prof_origin_mm is not None and prof_normal is not None:
+        end_keys = list(chain["ends"])
+        candidates: list[tuple[float, tuple[float, float, float]]] = []
+        for k in end_keys:
+            wpt = chain["pt_by_key"][k]
+            dist = abs(vec_dot([wpt[i] - prof_origin_mm[i] for i in range(3)], prof_normal))
+            candidates.append((dist, k))
+        candidates.sort(key=lambda item: item[0])
+        if candidates[0][0] > 0.05:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"sweep path endpoints are not on the profile sketch plane (min plane distance {candidates[0][0]:.4f} mm > 0.05 mm).",
+                hint="B1 sweep requires the trajectory to start on the profile sketch plane (no mid-path or offset-plane start).",
+            )
+            return
+        start_key = candidates[0][1]
+    else:
+        first_seg = chain["segs"][0]
+        first_pt = first_seg["world_pts"][0]
+        start_key = (round(first_pt[0], 3), round(first_pt[1], 3), round(first_pt[2], 3))
+        if start_key not in chain["adj"]:
+            start_key = chain["ends"][0]
+
+    walked = _walk_path_chain(chain, start_key)
+    if walked is None:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code=_SWEEP_GAP_CODE,
+            message=f"Could not traverse a single ordered trajectory chain from '{path_id}'.",
+            hint="Simplify sweep path to one open continuous sketch chain.",
+        )
+        return
+    pts_world, t_start = walked
+
+    # Planarity check for the path trajectory (straight lines always pass).
+    plane_normal: list[float] | None = None
+    for i in range(1, len(pts_world)):
+        v1 = [pts_world[i][k] - pts_world[0][k] for k in range(3)]
+        if vec_norm(v1) <= 1e-3:
+            continue
+        for j in range(i + 1, len(pts_world)):
+            v2 = [pts_world[j][k] - pts_world[0][k] for k in range(3)]
+            cn = vec_cross(v1, v2)
+            if vec_norm(cn) > 1e-3:
+                plane_normal = normalize_vec3(cn)
+                break
+        if plane_normal is not None:
+            break
+    if plane_normal is not None:
+        max_dev = max(
+            abs(vec_dot([p[k] - pts_world[0][k] for k in range(3)], plane_normal))
+            for p in pts_world
+        )
+        if max_dev > 0.05:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"sweep path is non-planar (max out-of-plane deviation {max_dev:.4f} mm); B1 admits planar/straight paths.",
+                hint="Use a planar or straight trajectory for deterministic non-twisted sweep.",
+            )
+            return
+
+    if prof_sk is not None and prof_origin_mm is not None and prof_xdir is not None and prof_ydir is not None and prof_normal is not None:
+        # Section normal of Creo sweep is path tangent at start; profile plane must be parallel to it.
+        if abs(abs(vec_dot(prof_normal, t_start)) - 1.0) > 1e-5:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message="sweep profile plane normal is not parallel to trajectory start tangent.",
+                hint="Sketch profile on a plane perpendicular to the path start (standard SW sweep convention).",
+            )
+            return
+        d_vec = [prof_origin_mm[k] - pts_world[0][k] for k in range(3)]
+        du_mm = vec_dot(d_vec, prof_xdir)
+        dv_mm = vec_dot(d_vec, prof_ydir)
+        translated = _sweep_profile_entities(profile_ents, du_mm, dv_mm)
+        if translated is None or not translated:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"sweep profile sketch '{sk_id}' contains primitives not safely lowerable to section entities.",
+                hint="Use line/arc/circle/rectangle/slot/spline primitives in sweep profile sketch.",
+            )
+            return
+        profile_ents = translated
+        profile_frame = {"u_axis": list(prof_xdir), "v_axis": list(prof_ydir)}
+    else:
+        profile_frame = None
+
+    op_dict: dict[str, Any] = {
+        "op": "sweep",
+        "label": node_id,
+        "trajectory": path_id,
+        "profile": profile_ents,
+        "mode": "cut" if node.get("operation", "boss") == "cut" else "add",
+        "new_body": new_body,
+    }
+    if profile_frame is not None:
+        op_dict["profile_frame"] = profile_frame
+    ops.append(op_dict)
+    op_nodes.append(node_id)
+    produced.append(node_id)
+    used_labels.add(node_id)
+
+
 def _compile_node(
     node: dict[str, Any],
     *,
+    pos: int,
     by_type: dict[str, dict[str, Any]],
     node_types: dict[str, str],
+    nodes_order: dict[str, int],
     sketch_nodes: dict[str, dict[str, Any]],
     used_labels: set[str],
     gaps: list[dict[str, Any]],
@@ -288,7 +1075,7 @@ def _compile_node(
         code = meta.get("gap_reason_code") or "GAP_UNSUPPORTED_NODE_V1"
         tier = meta.get("tier", "Ext")
         hint = (
-            f"Node '{ntype}' (tier={tier}) is not auto-compiled in M1. "
+            f"Node '{ntype}' (tier={tier}) is not auto-compiled by C1. "
             f"See docs/interop/MECHDOG_EXCHANGE_PROFILE.md or mapping_matrix.json for preconditions."
         )
         _add_gap(
@@ -296,7 +1083,7 @@ def _compile_node(
             node_id=node_id,
             node_type=ntype,
             code=code,
-            message=f"Node type '{ntype}' (tier={tier}) is outside the M1 deterministic Core compiler.",
+            message=f"Node type '{ntype}' (tier={tier}) is outside the C1 deterministic compiler.",
             hint=hint,
         )
         return ops, op_nodes, produced
@@ -1223,6 +2010,32 @@ def _compile_node(
             produced.append(lbl)
             used_labels.add(lbl)
 
+    elif ntype == "loft":
+        _compile_loft_into(
+            node,
+            node_id=node_id,
+            sketch_nodes=sketch_nodes,
+            gaps=gaps,
+            ops=ops,
+            op_nodes=op_nodes,
+            produced=produced,
+            used_labels=used_labels,
+        )
+    elif ntype == "sweep":
+        _compile_sweep_into(
+            node,
+            node_id=node_id,
+            node_types=node_types,
+            nodes_order=nodes_order,
+            pos=pos,
+            sketch_nodes=sketch_nodes,
+            gaps=gaps,
+            ops=ops,
+            op_nodes=op_nodes,
+            produced=produced,
+            used_labels=used_labels,
+        )
+
     return ops, op_nodes, produced
 
 
@@ -1250,8 +2063,12 @@ def compile_sw_graph(
     used_labels: set[str] = set()
     node_types: dict[str, str] = {}
     sketch_nodes: dict[str, dict[str, Any]] = {}
+    nodes_order: dict[str, int] = {}
 
     if isinstance(nodes, list):
+        for idx, raw_node in enumerate(nodes):
+            if isinstance(raw_node, dict) and isinstance(raw_node.get("id"), str):
+                nodes_order[raw_node["id"]] = idx
         for pos, node in enumerate(nodes):
             if not isinstance(node, dict):
                 continue
@@ -1273,8 +2090,10 @@ def compile_sw_graph(
             gap_before = len(gaps)
             node_ops, node_op_ids, produced = _compile_node(
                 node,
+                pos=pos,
                 by_type=by_type,
                 node_types=node_types,
+                nodes_order=nodes_order,
                 sketch_nodes=sketch_nodes,
                 used_labels=used_labels,
                 gaps=gaps,
