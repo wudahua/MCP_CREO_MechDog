@@ -489,6 +489,9 @@ J generic_export_ir_source(const J &op) {
     auto ls = length_scale_to_mm(board, length_units);
     const double scale_mm = (ls.known && ls.scale > 0.0) ? ls.scale : 1.0;
 
+    if (assembly_model())
+        return irsrc::ir_source_export_assembly(scale_mm, include_suppressed);
+
     // 1. Model-level baseline (volume, area, cg, inertia, tight bbox, topology)
     J mp = mass_properties_json(J::object());
     J insp = inspection(false);

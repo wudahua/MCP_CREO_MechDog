@@ -21,6 +21,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from creo_mechdog.crosscad.assembly_export import normalize_assembly_level
 from creo_mechdog.crosscad.baseline import (
     GeometricBaseline,
     symmetric_eigen_3x3,
@@ -1057,7 +1058,41 @@ def normalize_creo_ir_source(
     source_sha256: str | None = None,
     allow_approximated: bool = False,
 ) -> ExportedCrossCAD:
-    """Normalize a Creo ``export_ir_source`` payload into a MechDog Exchange Profile IR."""
+    """Normalize a Creo ``export_ir_source`` payload (part or assembly) into Profile IR."""
+    if raw.get("model_type") == "assembly":
+        gaps_a: list[dict[str, Any]] = []
+        warnings_a: list[dict[str, Any]] = []
+        omitted_a: list[dict[str, Any]] = []
+        nodes_a, feat_map, pose_records = normalize_assembly_level(
+            list(raw.get("components") or []),
+            gaps=gaps_a,
+            warnings=warnings_a,
+            omitted=omitted_a,
+        )
+        base_a = build_creo_external_baseline(raw, source_sha256=source_sha256)
+        base_a["model_type"] = "assembly"
+        base_a["component_count"] = len(pose_records)
+        base_a["mate_count"] = sum(1 for n in nodes_a if n.get("type") == "mate")
+        base_a["components"] = pose_records
+        graph_a: dict[str, Any] = {
+            "schema_version": DEFAULT_SCHEMA_VERSION,
+            "profile_version": PROFILE_VERSION,
+            "units": "meters",
+            "nodes": nodes_a,
+        }
+        if omitted_a:
+            graph_a["extensions"] = {"creo": {"omitted_features": omitted_a}}
+        return ExportedCrossCAD(
+            graph=graph_a,
+            baseline=base_a,
+            gaps=gaps_a,
+            warnings=warnings_a,
+            omitted_features=omitted_a,
+            feat_id_to_node_ids={k: [v] for k, v in feat_map.items()},
+            approximated=False,
+            source_sha256=source_sha256,
+        )
+
     baseline = build_creo_external_baseline(raw, source_sha256=source_sha256)
     features: list[dict[str, Any]] = list(raw.get("features") or [])
 

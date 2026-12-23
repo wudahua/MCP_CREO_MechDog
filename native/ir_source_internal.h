@@ -73,5 +73,6 @@ J sample_edge(ProEdge edge, int edge_id, double scale_mm);
 J sample_surface(ProSurface surface, int surface_id, double scale_mm);
 J sample_reference_selection(ProSelection sel, double scale_mm);
 J sample_element_reference(ProElement root, const std::vector<ProElemId> &ids, double scale_mm);
+J ir_source_export_assembly(double scale_mm, bool include_suppressed);
 
 } // namespace irsrc
