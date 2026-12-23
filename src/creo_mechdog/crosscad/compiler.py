@@ -421,10 +421,20 @@ def _compile_node(
                 if vec_dot(f_normal, d_normal) < -0.99:
                     reversed_flag = not reversed_flag
         direction = "negative" if reversed_flag else "positive"
+        # Single-direction through_all cuts use into_material=True even when `reversed`
+        # is explicitly present: SW save_analysis IR exports through-hole cut-extrudes
+        # with reversed=False relative to canonical datum normal (pointing away from
+        # the solid on top-face holes). into_material measures material extent and
+        # always cuts into the existing body (never symmetric, so allowed).
+        is_through_all_cut = (
+            end == "through_all"
+            or node.get("through") is True
+            or node.get("depth") in ("through_all", "through")
+        )
         use_into_material = (
             mode == "cut"
-            and not has_explicit_reversed
             and end not in ("mid_plane", "through_all_both")
+            and (is_through_all_cut or not has_explicit_reversed)
         )
         op_dict: dict[str, Any] = {
             "op": "extrude",

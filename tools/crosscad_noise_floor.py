@@ -36,7 +36,8 @@ if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from creo_mechdog.crosscad.baseline import (  # noqa: E402
-    DEFAULT_CORE_TOLERANCES,
+    SECTION_8_2_CORE_TOLERANCES,
+    compute_frozen_core_tolerances,
     extract_creo_measurement,
     extract_sw_baseline,
     symmetric_eigen_3x3,
@@ -45,9 +46,45 @@ from creo_mechdog.schema import validate_operations  # noqa: E402
 
 DEFAULT_SW_REPO = Path(os.environ.get("SW_REPO_ROOT", r"D:\my\MCP_Solidworks_Mechdog"))
 DEFAULT_SW_BASE_URL = os.environ.get("EXECUTION_BASE_URL", "http://localhost:5001")
-REPORT_DIR = Path(r"D:\机械三维软件互通项目研究\crosscad_bridge\reports\m2")
+DEFAULT_REPORT_DIR = Path(r"D:\机械三维软件互通项目研究\crosscad_bridge\reports\p3")
+DEFAULT_REPORT_NAME = "noise_floor_calibration_sw2026_creo10.json"
+REPORT_DIR = DEFAULT_REPORT_DIR
 STEP_DIR = REPORT_DIR / "calibration_steps"
-REPORT_PATH = REPORT_DIR / "noise_floor_calibration.json"
+REPORT_PATH = DEFAULT_REPORT_DIR / DEFAULT_REPORT_NAME
+SW_ANALYZE_PRECISION = 9
+SW_FIXED_DENSITY_KG_M3 = 1000.0
+
+PRECISION_SETTINGS: dict[str, Any] = {
+    "sw_analyze_precision_param": SW_ANALYZE_PRECISION,
+    "sw_mass_area_cg_inertia_format": "G9 (9 significant digits, SI readback from GetMassProperties2)",
+    "sw_bbox_format": "R6(value) formatted with :G6 (6 significant digits), tight extreme_point unless >300 faces",
+    "sw_fixed_density_kg_m3": SW_FIXED_DENSITY_KG_M3,
+    "sw_inertia_product_sign": "solidworks_engineering (+∫xy dm; normalized to m^5 via /density)",
+    "creo_inertia_unit": "mm^5 (unit_density_geometric) converted ×1e-15 to m^5; principal_moments direct",
+    "creo_bbox_basis": "tessellated_solid_union AABB (mm → m)",
+    "sw_saved_reload_baseline": "authoritative SW measurement taken after save .SLDPRT → close → reopen",
+}
+
+
+def _saved_reloaded_flag(term: dict[str, Any]) -> bool:
+    return bool(
+        term.get("saved_file_reloaded_and_verified") is True
+        or (term.get("result") or {}).get("saved_file_reloaded_and_verified") is True
+    )
+
+
+def probe_sw_health(base_url: str = DEFAULT_SW_BASE_URL, timeout_s: float = 3.0) -> dict[str, Any]:
+    """GET /health with an explicit empty ProxyHandler (trust_env=False equivalent)."""
+    import urllib.request
+
+    url = base_url.rstrip("/") + "/health"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url, timeout=timeout_s) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            return {"ok": resp.status == 200, "http_status": resp.status, "body": body, "url": url}
+    except Exception as exc:
+        return {"ok": False, "url": url, "error": f"{type(exc).__name__}: {exc}"}
 
 
 def _resolve_sw_python(sw_repo: Path, explicit: Path | None = None) -> Path:
@@ -666,8 +703,11 @@ async def _wait_creo_ready(client: Client, timeout_s: float = 180.0) -> None:
     raise TimeoutError(f"Creo startup did not become ready within {timeout_s}s")
 
 
-async def _run_creo_phase(plans: list[tuple[str, list[dict[str, Any]]]]) -> dict[str, Any]:
-    STEP_DIR.mkdir(parents=True, exist_ok=True)
+async def _run_creo_phase(
+    plans: list[tuple[str, list[dict[str, Any]]]], step_dir: Path | None = None
+) -> dict[str, Any]:
+    step_dir = step_dir or STEP_DIR
+    step_dir.mkdir(parents=True, exist_ok=True)
     params = StdioServerParameters(
         command=str(REPO_ROOT / ".venv" / "Scripts" / "python.exe"),
         args=["server.py"],
@@ -720,7 +760,7 @@ async def _run_creo_phase(plans: list[tuple[str, list[dict[str, Any]]]]) -> dict
                 print(f"  [CREO] EXPORT FAILED: {str(exp_term)[:300]}", flush=True)
                 results[name] = {"status": "export_failed", "error": exp_term}
                 continue
-            step_dst = STEP_DIR / f"{name}.step"
+            step_dst = step_dir / f"{name}.step"
             shutil.copy2(step_src, step_dst)
             step_sha = _sha256_file(step_dst)
 
@@ -739,11 +779,16 @@ async def _run_creo_phase(plans: list[tuple[str, list[dict[str, Any]]]]) -> dict
             )
             imp_init = _extract_payload(imp_rep)
             imp_term = await _wait_job(client, imp_init)
-            if imp_term.get("status") != "succeeded":
-                msg = imp_term.get("error") or imp_term.get("message") or str(imp_term)[:300]
+            imp_reloaded = _saved_reloaded_flag(imp_term)
+            native_reloaded = _saved_reloaded_flag(term)
+            if imp_term.get("status") != "succeeded" or not imp_reloaded:
+                msg = imp_term.get("error") or imp_term.get("message") or "reimport_reload_unverified"
                 print(f"  [CREO] REIMPORT FAILED: {msg}", flush=True)
                 results[name] = {
-                    "status": "reimport_failed",
+                    "status": "reimport_failed" if imp_term.get("status") != "succeeded" else "reload_unverified",
+                    "native_executed": imp_term.get("status") == "succeeded",
+                    "saved_reloaded": imp_reloaded,
+                    "native_source_saved_reloaded": native_reloaded,
                     "step_path": str(step_dst),
                     "step_sha256": step_sha,
                     "error": imp_term,
@@ -773,6 +818,8 @@ async def _run_creo_phase(plans: list[tuple[str, list[dict[str, Any]]]]) -> dict
             )
             results[name] = {
                 "status": "ok",
+                "native_executed": True,
+                "saved_reloaded": bool(imp_reloaded and native_reloaded),
                 "step_path": str(step_dst.resolve()),
                 "step_sha256": step_sha,
                 "native_model_id": model_id,
@@ -794,12 +841,17 @@ def _run_sw_phase(
     sw_python: Path,
     sw_adapter_dir: Path,
     sw_base_url: str,
+    sw_saved_dir: Path | None = None,
     sw_exe: Path | None = None,
 ) -> dict[str, Any]:
-    """Import each STEP into SW 2026 via isolated subprocess and read mass/geometry."""
+    """Import each STEP into SW 2026, save .SLDPRT, close, reopen and measure post-reload."""
+    sw_saved_dir = sw_saved_dir or (REPORT_DIR / "sw_reloaded_parts")
+    sw_saved_dir.mkdir(parents=True, exist_ok=True)
     sw_script = r"""
-import json, os, sys
-adapter_dir, base_url, exe_path = sys.argv[1], sys.argv[2], sys.argv[3]
+import hashlib, json, os, subprocess, sys
+adapter_dir, base_url, exe_path, saved_dir = sys.argv[1:5]
+precision = int(sys.argv[5])
+fixed_density = float(sys.argv[6])
 if exe_path:
     os.environ["EXECUTION_EXE_PATH"] = exe_path
 os.environ["EXECUTION_BASE_URL"] = base_url
@@ -811,6 +863,67 @@ if not ready.get("comAttached"):
     print("___JSON_START___")
     print(json.dumps({"sw_version": None, "error": ready.get("launchError") or "com_not_attached", "items": {}}))
     raise SystemExit(0)
+# Fresh SW 2026 install on this host wrote nonexistent localized default templates
+# ('零件.prtdot'); point preferences 8/9/10 to real templates so STEP import can create docs.
+set_t = r"D:\crosscad_p3_runtime\SetT.exe"
+if os.path.isfile(set_t):
+    subprocess.run([set_t], capture_output=True, timeout=20, check=False)
+
+def safe_close():
+    try:
+        server._call_raw("close_document", {"save": False, "close_all": True})
+    except Exception:
+        pass
+
+def must_call(tool, params):
+    r = server._call_raw(tool, params)
+    if not isinstance(r, dict) or r.get("status") != "COMPLETED":
+        err = r.get("error") if isinstance(r, dict) else None
+        raise RuntimeError(f"{tool} failed: {json.dumps(err or r, ensure_ascii=False)[:500]}")
+    return r
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def measure(doc_label):
+    vs = must_call("verify_state", {})
+    vs_state = vs.get("cadState") or {}
+    geo_r = must_call("analyze_model", {"analysis_type": "geometry", "name": "", "precision": precision})
+    geo = server._kv_dict(server._analysis_items(geo_r))
+    mp_r = must_call("analyze_model", {"analysis_type": "mass_properties", "name": "", "precision": precision})
+    mp_kv = server._kv_dict(server._analysis_items(mp_r))
+    bbox_keys = ("min_x", "min_y", "min_z", "max_x", "max_y", "max_z", "dx", "dy", "dz")
+    bbox_dict = None
+    if all(isinstance(geo.get(f"bbox_{k}"), (int, float)) for k in bbox_keys):
+        raw_basis = server._resolve_bbox_basis(geo) if hasattr(server, "_resolve_bbox_basis") else None
+        if not raw_basis:
+            method = str(geo.get("bbox_method") or "").strip().lower()
+            cons = geo.get("bbox_is_conservative")
+            is_cons = cons is True or str(cons).lower() == "true" or method in ("body_box", "body_box_conservative")
+            raw_basis = "body_box_conservative" if is_cons else ("extreme_point" if method == "extreme_point_tight" else (method or "unknown"))
+        bbox_basis = "extreme_point" if raw_basis == "extreme_point_tight" else raw_basis
+        bbox_dict = {k: geo[f"bbox_{k}"] for k in bbox_keys}
+        bbox_dict["basis"] = bbox_basis
+        geo["bbox_basis"] = bbox_basis
+    mass = {
+        "volume_m3": mp_kv.get("volume"),
+        "surface_area_m2": mp_kv.get("surface_area"),
+        "center_of_mass_m": [mp_kv.get("cx"), mp_kv.get("cy"), mp_kv.get("cz")],
+        "mass_kg": mp_kv.get("mass"),
+        "density_kg_m3": mp_kv.get("density"),
+    }
+    if all(mp_kv.get(k) is not None for k in ("Ixx", "Iyy", "Izz", "Ixy", "Ixz", "Iyz")):
+        mass["inertia_com_kg_m2"] = {k: mp_kv.get(k) for k in ("Ixx", "Iyy", "Izz", "Ixy", "Ixz", "Iyz")}
+        mass["inertia_product_sign"] = mp_kv.get("inertia_product_sign") or "solidworks_engineering"
+    return vs_state.get("solidworks_version"), {
+        "identity": {"source_filename": doc_label, "source_hash": None},
+        "recipe": {"mass_properties": mass, "geometry": geo, "bbox": bbox_dict},
+        "ir": None,
+    }
 
 payload = json.loads(sys.stdin.read())
 out = {}
@@ -818,62 +931,79 @@ sw_version = None
 for item in payload:
     name = item["name"]
     step_path = item["step_path"]
+    saved_prt = os.path.join(saved_dir, name + ".SLDPRT")
+    density_note = None
     try:
-        open_r = server._call_raw("open_document", {"file_path": step_path})
-        if open_r.get("status") != "COMPLETED":
-            out[name] = {"status": "open_failed", "error": open_r.get("error")}
-            continue
-        vs = server._call_raw("verify_state", {})
-        if sw_version is None:
-            sw_version = ((vs.get("cadState") or {}).get("solidworks_version"))
-        geo_r = server._call_raw("analyze_model", {"analysis_type": "geometry", "name": ""})
-        geo = server._kv_dict(server._analysis_items(geo_r))
-        mp_r = server._call_raw("analyze_model", {"analysis_type": "mass_properties", "name": ""})
-        mp_kv = server._kv_dict(server._analysis_items(mp_r)) if mp_r.get("status") == "COMPLETED" else {}
-        bbox_keys = ("min_x", "min_y", "min_z", "max_x", "max_y", "max_z", "dx", "dy", "dz")
-        bbox_dict = None
-        if all(isinstance(geo.get(f"bbox_{k}"), (int, float)) for k in bbox_keys):
-            bbox_basis = server._resolve_bbox_basis(geo)
-            bbox_dict = {k: geo[f"bbox_{k}"] for k in bbox_keys}
-            bbox_dict["basis"] = bbox_basis
-            geo["bbox_basis"] = bbox_basis
-        mass = {
-            "volume_m3": mp_kv.get("volume"),
-            "surface_area_m2": mp_kv.get("surface_area"),
-            "cg": {"x": mp_kv.get("cx"), "y": mp_kv.get("cy"), "z": mp_kv.get("cz")},
-            "mass_kg": mp_kv.get("mass"),
-            "density_kg_m3": mp_kv.get("density"),
-        }
-        if all(mp_kv.get(k) is not None for k in ("Ixx", "Iyy", "Izz", "Ixy", "Ixz", "Iyz")):
-            mass["inertia_com_kg_m2"] = {k: mp_kv.get(k) for k in ("Ixx", "Iyy", "Izz", "Ixy", "Ixz", "Iyz")}
-            mass["inertia_product_sign"] = mp_kv.get("inertia_product_sign") or "solidworks_engineering"
-        server._call_raw("close_document", {"save": False, "close_all": True})
+        safe_close()
+        must_call("open_document", {"file_path": step_path})
+        try:
+            must_call("set_part_material", {
+                "material_name": "", "library": "SolidWorks Materials",
+                "density_override": fixed_density,
+            })
+        except Exception as d_exc:
+            density_note = f"set_part_material fallback to native density: {d_exc}"
+        sw_v1, initial_doc = measure(os.path.basename(step_path))
+        if os.path.isfile(saved_prt):
+            os.remove(saved_prt)
+        must_call("save_document", {"file_path": saved_prt})
+        if not os.path.isfile(saved_prt):
+            raise RuntimeError(f"save_document COMPLETED but file missing: {saved_prt}")
+        safe_close()
+        must_call("open_document", {"file_path": saved_prt})
+        vs_re = must_call("verify_state", {})
+        active_path = str(((vs_re.get("cadState") or {}).get("activeDocumentPath")) or "")
+        if os.path.basename(active_path).lower() != os.path.basename(saved_prt).lower():
+            raise RuntimeError(f"reopen activeDocumentPath mismatch: {active_path!r} != {saved_prt!r}")
+        sw_v2, reloaded_doc = measure(os.path.basename(saved_prt))
+        reloaded_doc["identity"]["source_path"] = saved_prt
+        reloaded_doc["identity"]["source_hash"] = sha256_of(saved_prt)
+        sw_version = sw_v2 or sw_v1 or sw_version
         out[name] = {
             "status": "ok",
-            "analysis_doc": {
-                "identity": {"source_filename": os.path.basename(step_path), "source_hash": None},
-                "recipe": {"mass_properties": mass, "geometry": geo, "bbox": bbox_dict},
-                "ir": None,
-            },
+            "native_executed": True,
+            "saved_reloaded": True,
+            "sw_version": sw_v2 or sw_v1,
+            "saved_part_path": saved_prt,
+            "saved_part_sha256": sha256_of(saved_prt),
+            "density_note": density_note,
+            "initial_analysis_doc": initial_doc,
+            "analysis_doc": reloaded_doc,
         }
     except Exception as exc:
-        out[name] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
-        try:
-            server._call_raw("close_document", {"save": False, "close_all": True})
-        except Exception:
-            pass
+        out[name] = {
+            "status": "error",
+            "native_executed": False,
+            "saved_reloaded": False,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+        safe_close()
 
 print("___JSON_START___")
 print(json.dumps({"sw_version": sw_version, "items": out}))
 """
     exe_arg = str(sw_exe) if sw_exe is not None else os.environ.get("EXECUTION_EXE_PATH", "")
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     proc = subprocess.run(
-        [str(sw_python), "-c", sw_script, str(sw_adapter_dir), sw_base_url, exe_arg],
+        [
+            str(sw_python),
+            "-B",
+            "-c",
+            sw_script,
+            str(sw_adapter_dir),
+            sw_base_url,
+            exe_arg,
+            str(sw_saved_dir.resolve()),
+            str(SW_ANALYZE_PRECISION),
+            str(SW_FIXED_DENSITY_KG_M3),
+        ],
         input=json.dumps([{"name": n, "step_path": p} for n, p in step_files]),
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=900,
+        timeout=1200,
+        cwd=str(sw_saved_dir.resolve()),
+        env=env,
     )
     if proc.returncode != 0:
         raise RuntimeError(
@@ -886,7 +1016,15 @@ print(json.dumps({"sw_version": sw_version, "items": out}))
         raise RuntimeError(
             f"SW subprocess missing JSON marker:\n{proc.stdout[-800:]}\nSTDERR:{proc.stderr[-800:]}"
         )
-    return json.loads(proc.stdout[idx + len(marker) :].strip())
+    data = json.loads(proc.stdout[idx + len(marker) :].strip())
+    for info in (data.get("items") or {}).values():
+        init_doc = info.get("initial_analysis_doc")
+        rel_doc = info.get("analysis_doc")
+        if info.get("status") == "ok" and init_doc and rel_doc:
+            info["sw_self_reload_diffs"] = _pairwise_diffs(
+                extract_sw_baseline(rel_doc), extract_sw_baseline(init_doc)
+            )
+    return data
 
 
 def _summarize_noise_floor(rows: list[dict[str, float]]) -> dict[str, dict[str, Any]]:
@@ -945,10 +1083,25 @@ def main() -> int:
         default=None,
         help="Optional explicit SolidWorks execution server binary; omit to use SW config.py default.",
     )
+    parser.add_argument(
+        "--report-dir",
+        type=Path,
+        default=DEFAULT_REPORT_DIR,
+        help="P3 report output directory (contains calibration_steps/ and sw_reloaded_parts/).",
+    )
+    parser.add_argument(
+        "--report-name",
+        default=DEFAULT_REPORT_NAME,
+        help="Calibration JSON filename inside --report-dir.",
+    )
     args = parser.parse_args()
 
-    REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    defaults = DEFAULT_CORE_TOLERANCES.to_dict()
+    report_dir = args.report_dir
+    report_path = report_dir / args.report_name
+    step_dir = report_dir / "calibration_steps"
+    sw_saved_dir = report_dir / "sw_reloaded_parts"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    defaults = SECTION_8_2_CORE_TOLERANCES.to_dict()
     only_set = {x.strip() for x in args.only.split(",") if x.strip()}
 
     if args.mode in ("creo-only", "full"):
@@ -958,17 +1111,17 @@ def main() -> int:
         for _name, ops in plans:
             validate_operations(ops)
         print(f"Validated {len(plans)} calibration plans offline.", flush=True)
-        new_creo = asyncio.run(_run_creo_phase(plans))
-        if only_set and REPORT_PATH.is_file():
-            prev = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+        new_creo = asyncio.run(_run_creo_phase(plans, step_dir=step_dir))
+        if only_set and report_path.is_file():
+            prev = json.loads(report_path.read_text(encoding="utf-8"))
             creo_results = dict(prev.get("creo_results") or {})
             creo_results.update(new_creo)
         else:
             creo_results = new_creo
     else:
-        if not REPORT_PATH.is_file():
-            raise SystemExit(f"Cannot run --mode sw-only without existing {REPORT_PATH}")
-        prev = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+        if not report_path.is_file():
+            raise SystemExit(f"Cannot run --mode sw-only without existing {report_path}")
+        prev = json.loads(report_path.read_text(encoding="utf-8"))
         creo_results = prev.get("creo_results") or {}
 
     self_rows = [
@@ -977,12 +1130,18 @@ def main() -> int:
         if info.get("status") == "ok" and isinstance(info.get("creo_self_roundtrip_diffs"), dict)
     ]
     creo_self_noise = _summarize_noise_floor(self_rows)
-    ok_creo = sum(1 for v in creo_results.values() if v.get("status") == "ok")
-    print(f"\n[CREO SUMMARY] {ok_creo}/{len(creo_results)} STEP round-trips OK.", flush=True)
+    ok_creo = sum(
+        1
+        for v in creo_results.values()
+        if v.get("status") == "ok" and v.get("native_executed") and v.get("saved_reloaded")
+    )
+    print(f"\n[CREO SUMMARY] {ok_creo}/{len(creo_results)} STEP round-trips saved+reloaded OK.", flush=True)
 
     sw_version = None
     sw_items: dict[str, Any] = {}
     sw_error = None
+    sw_health = probe_sw_health(args.sw_base_url)
+    print(f"[SW] /health trust_env=False probe: {sw_health}", flush=True)
     if args.mode in ("sw-only", "full"):
         step_files = [
             (name, info["step_path"])
@@ -996,30 +1155,49 @@ def main() -> int:
             f"(python={sw_python}, url={args.sw_base_url}) ...",
             flush=True,
         )
-        sw_resp = _run_sw_phase(
-            step_files,
-            sw_python=sw_python,
-            sw_adapter_dir=sw_adapter_dir,
-            sw_base_url=args.sw_base_url,
-            sw_exe=args.sw_exe,
-        )
-        sw_version = sw_resp.get("sw_version")
-        sw_items = sw_resp.get("items") or {}
-        sw_error = sw_resp.get("error")
+        try:
+            sw_resp = _run_sw_phase(
+                step_files,
+                sw_python=sw_python,
+                sw_adapter_dir=sw_adapter_dir,
+                sw_base_url=args.sw_base_url,
+                sw_saved_dir=sw_saved_dir,
+                sw_exe=args.sw_exe,
+            )
+            sw_version = sw_resp.get("sw_version")
+            sw_items = sw_resp.get("items") or {}
+            sw_error = sw_resp.get("error")
+        except Exception as exc:
+            sw_error = f"{type(exc).__name__}: {exc}"
+            print(f"[SW] PHASE ERROR: {sw_error}", flush=True)
 
     comparisons: list[dict[str, Any]] = []
     cross_rows: list[dict[str, float]] = []
+    full_ok_count = 0
     if sw_items:
         for name, c_info in creo_results.items():
+            c_flags = bool(c_info.get("native_executed") and c_info.get("saved_reloaded"))
             if c_info.get("status") != "ok":
-                comparisons.append({"name": name, "status": c_info.get("status")})
+                comparisons.append(
+                    {
+                        "name": name,
+                        "status": c_info.get("status"),
+                        "native_executed": bool(c_info.get("native_executed")),
+                        "saved_reloaded": bool(c_info.get("saved_reloaded")),
+                    }
+                )
                 continue
             s_info = sw_items.get(name, {})
+            s_flags = bool(s_info.get("native_executed") and s_info.get("saved_reloaded"))
+            step_now_sha = _sha256_file(Path(c_info["step_path"]))
+            step_unchanged = step_now_sha == c_info.get("step_sha256")
             if s_info.get("status") != "ok":
                 comparisons.append(
                     {
                         "name": name,
                         "status": f"sw_{s_info.get('status')}",
+                        "native_executed": False,
+                        "saved_reloaded": False,
                         "error": s_info.get("error"),
                     }
                 )
@@ -1027,54 +1205,108 @@ def main() -> int:
             creo_b = extract_creo_measurement(c_info["mass_properties_raw"], c_info["inspect_raw"])
             sw_b = extract_sw_baseline(s_info["analysis_doc"])
             row_diff = _pairwise_diffs(creo_b, sw_b)
-            cross_rows.append(row_diff)
+            has_all_core = all(
+                k in row_diff
+                for k in (
+                    "volume_rel",
+                    "surface_area_rel",
+                    "bbox_abs_m",
+                    "cg_dist_m",
+                    "principal_inertia_rel",
+                )
+            )
+            row_ok = c_flags and s_flags and step_unchanged and has_all_core
+            if row_ok:
+                full_ok_count += 1
+                cross_rows.append(row_diff)
             comparisons.append(
                 {
                     "name": name,
-                    "status": "ok",
+                    "status": "ok" if row_ok else "incomplete_evidence",
+                    "native_executed": c_flags and s_flags,
+                    "saved_reloaded": c_flags and s_flags,
+                    "creo_native_executed": bool(c_info.get("native_executed")),
+                    "creo_saved_reloaded": bool(c_info.get("saved_reloaded")),
+                    "sw_native_executed": bool(s_info.get("native_executed")),
+                    "sw_saved_reloaded": bool(s_info.get("saved_reloaded")),
+                    "step_sha256_unchanged": step_unchanged,
                     "sw_bbox_basis": sw_b.bbox_basis,
                     "creo_bbox_basis": creo_b.bbox_basis,
+                    "sw_self_reload_diffs": s_info.get("sw_self_reload_diffs"),
                     "creo_tensor_sign_check": c_info["creo_tensor_sign_check"],
                     **row_diff,
                 }
             )
 
+    all_12_ok = (
+        len(creo_results) == 12
+        and len(sw_items) == 12
+        and full_ok_count == 12
+        and sw_version is not None
+    )
     if cross_rows:
         noise_floor = _summarize_noise_floor(cross_rows)
-        frozen = {
-            k: max(float(defaults[k]), 3.0 * float(noise_floor[k]["max"] or 0.0))
-            for k in noise_floor
-        }
-        status = "calibrated_frozen"
     else:
         noise_floor = None
-        frozen = None
+
+    frozen = None
+    if all_12_ok and noise_floor is not None:
+        try:
+            frozen = compute_frozen_core_tolerances(
+                {k: v["max"] for k, v in noise_floor.items() if v["max"] is not None},
+                multiplier=3.0,
+            ).to_dict()
+        except ValueError as exc:
+            sw_error = f"freeze_guard_rejected: {exc}"
+
+    if frozen is not None:
+        status = "calibrated_sw2026_creo10"
+    elif sw_items or sw_error:
+        status = "partial_calibration_incomplete"
+    else:
         status = "creo_only_pending_sw2026"
 
     report = {
         "status": status,
         "mode": args.mode,
         "calibrated_at": datetime.now(timezone.utc).isoformat(),
+        "native_executed": bool(full_ok_count == 12),
+        "saved_reloaded": bool(full_ok_count == 12),
         "creo_version": "Creo Parametric 10.0.0.0 (release_numeric=42)",
         "sw_version": sw_version,
         "sw_error": sw_error,
+        "sw_health_trust_env_false": sw_health,
         "multiplier": 3.0,
+        "precision_settings": PRECISION_SETTINGS,
         "section_8_2_defaults": defaults,
         "creo_self_roundtrip_noise_floor": creo_self_noise,
         "cross_cad_noise_floor": noise_floor,
         "frozen_strict_tolerances": frozen,
         "creo_ok_count": ok_creo,
+        "cross_full_ok_count": full_ok_count,
         "total_parts": len(creo_results),
         "creo_results": creo_results,
+        "sw_items_summary": {
+            k: {
+                "status": v.get("status"),
+                "native_executed": v.get("native_executed"),
+                "saved_reloaded": v.get("saved_reloaded"),
+                "saved_part_path": v.get("saved_part_path"),
+                "error": v.get("error"),
+            }
+            for k, v in sw_items.items()
+        },
         "comparisons": comparisons,
     }
-    REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"\nSaved calibration report: {REPORT_PATH}", flush=True)
+    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"\nSaved calibration report: {report_path}", flush=True)
     print("STATUS:", status, flush=True)
-    print("CREO_SELF_NOISE_FLOOR:", json.dumps(creo_self_noise, indent=2), flush=True)
+    print("CROSS_NOISE_FLOOR:", json.dumps(noise_floor, indent=2), flush=True)
     if frozen is not None:
         print("FROZEN_STRICT_TOLERANCES:", json.dumps(frozen, indent=2), flush=True)
-    return 0
+    if status == "calibrated_sw2026_creo10" or args.mode == "creo-only":
+        return 0
+    return 2
 
 
 if __name__ == "__main__":

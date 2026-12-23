@@ -78,7 +78,7 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-021 | P1 | 待规划 | 未排期 | 受控长任务安全取消契约与通道中断恢复状态机（如后续确有长操作刚需再实施）。 |
-| FEAT-228 | P1 | 开发中 | 未排期 | SolidWorks ↔ Creo 双向特征级互转 M1–M7 + P2 对齐 SW `v0.17.4`（crosscad Profile 1.0.0；双 `schema_version` `crosscad-ir/1.0` / `0.8.0-mechdog-draft`，`crosscad-package/1` 双包基准，词表 32⊆49 与 17 扩展节点显式契约，D6 修正与 D7 离线守门，D19 保留 `creo-ir/1.0`）：代码、离线门禁、手册与双校验已在分支落地（P2 在 `codex/crosscad-p2-align-sw017` 待合入评审）；合 main 前须登记数字编号快照与发布元数据，补 SW 2026 实机跨端腿与跨 CAD 噪声底标定（或明确列为未验证限制），并由负责人批准候选 `0.104.0` / `v0.104.0` 后执行四道发版硬门禁。 |
+| FEAT-228 | P1 | 开发中 | 未排期 | SolidWorks ↔ Creo 双向特征级互转 M1–M7 + P2 对齐 SW `v0.17.4`（crosscad Profile 1.0.0；双 `schema_version` `crosscad-ir/1.0` / `0.8.0-mechdog-draft`，`crosscad-package/1` 双包基准，词表 32⊆49 与 17 扩展节点显式契约，D6 修正与 D7 离线守门，D19 保留 `creo-ir/1.0`）：代码、离线门禁、手册与双校验已在分支落地（P2 在 `codex/crosscad-p2-align-sw017` 待合入评审，P3 `codex/crosscad-p3-live-interop` 已完成 SW 2026 ↔ Creo 10 噪声底标定 `calibrated_sw2026_creo10` 与双向/双跳实机验收）；合 main 前须登记数字编号快照与发布元数据，并由负责人批准候选 `0.104.0` / `v0.104.0` 后执行四道发版硬门禁。 |
 
 ## 近期动态
 

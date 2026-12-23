@@ -41,7 +41,7 @@ class CrossCADLicenseIsolationTests(unittest.TestCase):
         for core_type in _CORE_COMPILED_NODES:
             self.assertIn(f"`{core_type}`", ref, msg=f"Missing Core node {core_type}")
         self.assertIn("D19", ref)
-        self.assertIn("最终标定尚未完成", ref)
+        self.assertIn("calibrated_sw2026_creo10", ref)
 
 
 if __name__ == "__main__":

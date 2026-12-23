@@ -37,8 +37,8 @@ class ToleranceProfile:
         return asdict(self)
 
 
-# Initial §8.2 suggested strict tolerances (updated after §8.4 calibration).
-DEFAULT_CORE_TOLERANCES = ToleranceProfile(
+# §8.2 suggested strict tolerances (reference baseline for §8.4 freezing).
+SECTION_8_2_CORE_TOLERANCES = ToleranceProfile(
     name="core_strict",
     volume_rel=1e-4,
     surface_area_rel=1e-4,
@@ -48,6 +48,9 @@ DEFAULT_CORE_TOLERANCES = ToleranceProfile(
     principal_axis_deg=0.01,
     principal_degeneracy_rel=1e-3,
 )
+
+# Active strict profile: equals §8.2 until §8.4 SW 2026 ↔ Creo 10 calibration freezes it.
+DEFAULT_CORE_TOLERANCES = ToleranceProfile(**SECTION_8_2_CORE_TOLERANCES.to_dict())
 
 APPROX_TOLERANCES = ToleranceProfile(
     name="approximated",
@@ -61,13 +64,154 @@ APPROX_TOLERANCES = ToleranceProfile(
 )
 
 CALIBRATION_METADATA: dict[str, Any] = {
-    "status": "creo_only_pending_sw2026",
-    "sw_version": None,
+    "status": "calibrated_sw2026_creo10",
+    "sw_version": "34.0.0",
+    "sw_build_version": "34.0.0.5070",
     "creo_version": "Creo Parametric 10.0.0.0 (release_numeric=42)",
-    "calibrated_at": None,
+    "calibrated_at": "2026-12-23T11:09:51.626682+00:00",
     "multiplier": 3.0,
-    "noise_floor": None,
+    # Max cross-kernel noise floor over 12/12 representative parts (SW STEP save+reload
+    # authoritative measurement vs Creo STEP final_reload measurement), unit SI / m / deg.
+    "noise_floor": {
+        "volume_rel": 8.790608226695507e-08,
+        "surface_area_rel": 3.1140685493025314e-09,
+        "bbox_abs_m": 1.3732910156202816e-06,
+        "cg_dist_m": 2.245198616840831e-09,
+        "principal_inertia_rel": 2.5385417955011527e-07,
+        "principal_axis_deg": 5.263014220319208e-06,
+    },
+    "frozen_strict_tolerances": {
+        "name": "core_strict",
+        "volume_rel": 0.0001,
+        "surface_area_rel": 0.0001,
+        "bbox_abs_m": 1e-05,
+        "cg_dist_m": 1e-05,
+        "principal_inertia_rel": 0.0001,
+        "principal_axis_deg": 0.01,
+        "principal_degeneracy_rel": 0.001,
+    },
+    "precision_settings": {
+        "sw_analyze_precision_param": 9,
+        "sw_mass_area_cg_inertia_format": "G9",
+        "sw_bbox_format": "R6 formatted :G6",
+        "sw_fixed_density_kg_m3": 1000.0,
+        "creo_inertia_unit": "mm^5 (unit_density_geometric)",
+        "creo_bbox_basis": "tessellated_solid_union",
+        "sw_saved_reload_baseline": True,
+    },
+    "report_path": (
+        r"D:\机械三维软件互通项目研究\crosscad_bridge\reports\p3"
+        r"\noise_floor_calibration_sw2026_creo10.json"
+    ),
 }
+
+
+def compute_frozen_core_tolerances(
+    noise_floor_max: dict[str, Any], *, multiplier: float = 3.0
+) -> ToleranceProfile:
+    """Compute §8.4 frozen strict tolerances ``max(§8.2, multiplier * noise_floor_max)``.
+
+    Fail-closed: every required metric must be present, finite and >= 0.
+    """
+    base = SECTION_8_2_CORE_TOLERANCES.to_dict()
+    values: dict[str, Any] = dict(base)
+    for key in (
+        "volume_rel",
+        "surface_area_rel",
+        "bbox_abs_m",
+        "cg_dist_m",
+        "principal_inertia_rel",
+        "principal_axis_deg",
+    ):
+        raw = noise_floor_max.get(key)
+        if not is_finite_number(raw) or float(raw) < 0.0:
+            raise ValueError(f"Invalid noise_floor_max[{key!r}]: {raw!r}")
+        values[key] = max(float(base[key]), float(multiplier) * float(raw))
+    return ToleranceProfile(**values)
+
+
+def build_sw_mode_b_baseline(
+    creo_baseline: dict[str, Any],
+    *,
+    sw_density_kg_m3: float,
+    tolerances: ToleranceProfile | None = None,
+    approximated: bool = False,
+) -> dict[str, Any]:
+    """Adapt ``build_creo_external_baseline`` output for SW Mode B ``baseline_path``.
+
+    Creo's baseline stores unit-density inertia in ``m^5`` with physics/ISO off-diagonals
+    (``T01 = -∫xy dV``). SW ``analyze_model(mass_properties)`` reports ``kg*m^2`` products
+    with engineering sign (``Ixy = +∫xy dm``). We scale by ``sw_density_kg_m3`` (set on the
+    rebuilt SW part via ``density_override``) and negate off-diagonals accordingly.
+    """
+    if not is_finite_number(sw_density_kg_m3) or float(sw_density_kg_m3) <= 0.0:
+        raise ValueError(f"sw_density_kg_m3 must be positive finite, got {sw_density_kg_m3!r}")
+    rho = float(sw_density_kg_m3)
+    tol = tolerances or DEFAULT_CORE_TOLERANCES
+
+    ic = creo_baseline.get("inertia_com_kg_m2")
+    inertia_kg_m2: dict[str, Any] | None = None
+    max_moment = 1.0
+    if isinstance(ic, dict) and all(is_finite_number(ic.get(k)) for k in ("Ixx", "Iyy", "Izz")):
+        ixx, iyy, izz = float(ic["Ixx"]), float(ic["Iyy"]), float(ic["Izz"])
+        ixy, ixz, iyz = (float(ic.get(k) or 0.0) for k in ("Ixy", "Ixz", "Iyz"))
+        inertia_kg_m2 = {
+            "Ixx": ixx * rho,
+            "Iyy": iyy * rho,
+            "Izz": izz * rho,
+            "Ixy": -ixy * rho,
+            "Ixz": -ixz * rho,
+            "Iyz": -iyz * rho,
+            "inertia_product_sign": "solidworks_engineering",
+        }
+        moments, _ = symmetric_eigen_3x3([[ixx, ixy, ixz], [ixy, iyy, iyz], [ixz, iyz, izz]])
+        max_moment = max(abs(m) for m in moments) * rho
+
+    bb = creo_baseline.get("bounding_box") if isinstance(creo_baseline.get("bounding_box"), dict) else {}
+    bmin, bmax = bb.get("min"), bb.get("max")
+    tight_bbox = None
+    if is_vec3(bmin) and is_vec3(bmax):
+        tight_bbox = {
+            "min": [float(v) for v in bmin],
+            "max": [float(v) for v in bmax],
+            "size": [float(bmax[i]) - float(bmin[i]) for i in range(3)],
+            "basis": bb.get("basis") or "tessellated_solid_union",
+        }
+
+    cg = creo_baseline.get("cg_m") or creo_baseline.get("cg")
+    vol = creo_baseline.get("volume_m3")
+    area = creo_baseline.get("surface_area_m2")
+    mass_props: dict[str, Any] = {
+        "volume_m3": vol,
+        "surface_area_m2": area,
+        "center_of_mass_m": list(cg) if is_vec3(cg) else cg,
+        "inertia_com_kg_m2": inertia_kg_m2,
+    }
+
+    return {
+        "schema": "crosscad-baseline/1.0-mode-b-creo-adapter",
+        "source_cad": "creo",
+        "source_sha256": creo_baseline.get("source_sha256"),
+        "source_model_name": creo_baseline.get("source_model_name"),
+        "approximated": bool(approximated),
+        "mass_properties": mass_props,
+        "tight_bbox_m": tight_bbox,
+        "topology": dict(creo_baseline.get("topology") or {}),
+        "acceptance_thresholds": {
+            "volume_rel_diff_max": tol.volume_rel,
+            "area_rel_diff_max": tol.surface_area_rel,
+            "cg_m_max": tol.cg_dist_m,
+            "bbox_m_max": tol.bbox_abs_m,
+            "inertia_diag_rel_diff_max": tol.principal_inertia_rel,
+            "inertia_prod_abs_diff_max": max_moment * tol.principal_inertia_rel,
+            "principal_moments_rel_diff_max": tol.principal_inertia_rel,
+            "principal_axis_angle_deg_max": tol.principal_axis_deg,
+            "per_body_volume_rel_diff_max": tol.volume_rel,
+        },
+        "density_basis_kg_m3": rho,
+        "inertia_conversion": "m^5 unit-density physics tensor × sw_density_kg_m3; Ixy=-T01*rho for SW engineering",
+    }
+
 
 # SW bbox basis values compatible with Creo's tight tessellated_solid_union AABB.
 # Raw tight labels ("extreme_point_tight", "solidworks_GetExtremePoint_tight (faces<=300)",

@@ -417,7 +417,7 @@
 | `principal_axis_deg` | `0.01` | `0.5` | deg |
 | `principal_degeneracy_rel` | `1e-3` | `1e-3` | 相对 |
 
-**标定状态声明**：以上阈值为当前代码生效的**预设工程阈值**；§8.4 跨 CAD 噪声底最终标定**尚未完成**——`CALIBRATION_METADATA.status = "creo_only_pending_sw2026"`（`multiplier=3.0`，`noise_floor=null`），M2 `noise_floor_calibration.json` 的 `frozen_strict_tolerances` 为 `null`。在 SW 2026 实机跨端噪声底标定回填前，不得将严格档宣称为“跨 CAD 噪声底验证冻结”。辅助结构/匹配容差：草图 frame 正交 `1e-6`，变换正交与 `det` `1e-5`，假零锚点 `1e-12 m`，微缝焊接 `0.01 mm`（`1e-5 m`），默认锚点匹配 `0.5 mm`。
+**标定状态声明**：§8.4 跨内核噪声底标定已于 **P3 真机完成**（`CALIBRATION_METADATA.status = "calibrated_sw2026_creo10"`，`sw_version="34.0.0"` / build `34.0.0.5070`，`creo_version="Creo Parametric 10.0.0.0 (release_numeric=42)"`，`calibrated_at="2026-12-23T11:09:51.626682+00:00"`，`multiplier=3.0`）。12/12 代表件经 Creo STEP 导出+重载（`final_reload`）与 SW 2026 STEP 导入+另存 `.SLDPRT` 重开两侧测量，全部满足 `native_executed=true` 与 `saved_reloaded=true`。实测最大跨内核噪声底：体积 `8.79e-8`、面积 `3.11e-9`、bbox `1.373e-6 m`、质心 `2.245e-9 m`、主惯性矩 `2.54e-7`、主轴 `5.26e-6°`。按 `max(§8.2, 3×noise_floor)` 冻结后，因各项 `3×noise_floor` 均小于 §8.2 建议值，冻结严格容差数值保持 §8.2 不变（`frozen_strict_tolerances` 与 `core_strict` 完全一致）。完整证据见 `crosscad_bridge/reports/p3/noise_floor_calibration_sw2026_creo10.json`。精度设置：SW `precision=9`（质量属性 `G9` 输出、bbox `:G6`）、SW 固定密度 `1000 kg/m³`、Creo 惯性单位密度 `mm^5`、bbox 口径为紧包络（`tessellated_solid_union` 与 `extreme_point` 差已计入 bbox 噪声底）。辅助结构/匹配容差：草图 frame 正交 `1e-6`，变换正交与 `det` `1e-5`，假零锚点 `1e-12 m`，微缝焊接 `0.01 mm`（`1e-5 m`），默认锚点匹配 `0.5 mm`。
 
 ### 10.4 D19 `creo-ir/1.0` 弃用与删除决议（M7 定案）
 
@@ -427,7 +427,7 @@
 
 ### 10.5 已知限制与离线门禁（R9 / R12）
 
-1. **未验证项**：M6 实机阶段 SolidWorks 连接失败（`blocked_not_installed`），M6 双向几何通过结论来自 Creo 自回环，**真 SW 2026 ↔ Creo 跨端实机双向尚未验证**；跨 CAD 噪声底亦依赖 SW 2026 实机补标定。C4 归一化中的非精确模式展开/省略特征最高判 `approximated_geometry`。
+1. **历史限制更新（P3 进展）**：M6 实机阶段 SolidWorks 连接失败（根因为本机未装 SW 与未启动执行服务，另有新装 SW 默认模板指向不存在的 `零件.prtdot` 导致 STEP `OpenDoc6` 报 2097152），M6 双向几何通过结论当时来自 Creo 自回环；**P3 已补齐真跨内核噪声底标定**（SW `34.0.0` ↔ Creo `10.0.0.0`，12/12 双侧重载通过并冻结容差），真 SW 2026 ↔ Creo 双向特征重建与双跳实机验收报告归档于 `crosscad_bridge/reports/p3/`（结论以该目录报告逐项 `native_executed`/`saved_reloaded` 记录为准）。C4 归一化中的非精确模式展开/省略特征最高判 `approximated_geometry`。
 2. **已知结构限制**：C1 仅 18 Core 节点；`loft` 走 `creo_new_loft_part` 或常驻回调 plan `loft` 两条路；内联无 `source` 子装配报 `MISSING_PART_SOURCE`；D8 `angle` GAP（`ANGLE_READBACK_UNVERIFIED_IN_CREO10`）、`width` 近似、`gear` GAP（`GEAR_MATE_GAP_V1`）、`perpendicular` 仅保持已正交基线；历史 M3/M4 桥接包 10 个装配 `.ir.json` 采用 `source.part_key` 方言，Creo Profile 与 fixed 编译通过，但当前 SW `ir_schema.validate`（要求 `source.path`）拒收，正式交换图统一用相对 `source.path`。
 3. **SW 版本对齐状态**：P2 已将 Creo 白名单、桥接词表断言（32⊆49 + 显式 17 扩展节点）与双包基准格式对齐到 SW 主线 `main` **v0.17.4 @ `eb537e5`**；旧 M7 `0.9.16` 分叉分支（`feat/crosscad-m7-offline-gate`）不再作为对齐目标。SW 后续每次发版仍须重跑 R12 全量双校验。
 4. **离线门禁分工**：Creo 仓 CI（纯 MIT）只跑自身 `test_crosscad_*.py`、`check_doc_links.py`、`check_doc_drift.py` 与 `tools/check_worktree_clean.py`（R9），**严禁拉取或依赖 AGPL 的 SW 仓**；SW v0.17.4 `main` 上**不含** `scripts/crosscad_offline_gate.py`（该脚本仅存在于未合入的旧 M7 分支），因此桥接层在脚本缺失时改调 SW 既有离线单测入口（README 的 adapter unittest discover 与 `test_schema_contract.py`，外加 `test_ir_schema_contract.py`）并做前后 `git status --porcelain` 零变化断言；跨仓双端全量样例校验、Mode B 对比与 SW 发版后 R12 指纹复查统一在独立桥接层 `crosscad_bridge/` 通过 `python -B tests/verify_full_drift.py` 执行。
