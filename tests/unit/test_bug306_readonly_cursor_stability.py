@@ -188,15 +188,19 @@ class ReadonlyCursorStabilityTests(unittest.IsolatedAsyncioTestCase):
             folder.mkdir()
             (folder / "model.json").write_text(json.dumps(model), encoding="utf-8")
         newest = self.folder / "model.json"
-        os.utime(newest, (time.time() + 5,) * 2)
+        stamp = time.time() + 5
+        os.utime(newest, (stamp, stamp))
         first = await self.call("creo_list_models", {"limit": 2})
         self.assertEqual(len(first["models"]), 2)
         # Rewriting an older model.json moves it to the top of the mtime order:
-        # the paged sequence itself changed, so the cursor must refuse.
+        # the paged sequence itself changed, so the cursor must refuse. Pin its
+        # mtime strictly above `newest` so the reorder does not depend on wall-clock
+        # ticks or the query index's racy-mtime cache window.
         older = self.root / ("0" * 32) / "model.json"
         stored = json.loads(older.read_text(encoding="utf-8"))
         stored["last_query_at"] = "2026-12-17T12:00:00+08:00"
         older.write_text(json.dumps(stored), encoding="utf-8")
+        os.utime(older, (stamp + 10, stamp + 10))
         with self.assertRaisesRegex(ToolError, "Model list changed"):
             await self.call("creo_list_models", {"limit": 2, "cursor": first["next_cursor"]})
 

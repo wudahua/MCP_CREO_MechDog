@@ -116,6 +116,7 @@ class TestV095AcceptanceFixes(unittest.TestCase):
         with (
             patch.object(creo_startup, "process_snapshot", return_value=snap),
             patch.object(creo_startup.Settings, "load", return_value=object()),
+            patch.object(creo_startup.bridge, "config", return_value={}),
         ):
             res = creo_startup.close_unresponsive_sessions(wait_seconds=0.0)
         self.assertEqual(res["terminated_pids"], [])

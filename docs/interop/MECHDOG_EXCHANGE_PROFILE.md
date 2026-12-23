@@ -4,7 +4,7 @@
 > **License**: MIT  
 > **Profile Version**: `1.0.0`  
 > **Accepted IR `schema_version` Allowlist**: `{"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`（P2 起双兼容；初始仅 `0.8.0-mechdog-draft`）  
-> **Status**: P2 双兼容对齐版（Profile `1.0.0` 不变；`ALLOWED_SCHEMA_VERSIONS` 扩为双 schema，C4 默认输出 `crosscad-ir/1.0`，支持 `crosscad-package/1` 基准与 SW `v0.17.4` `NODE_TYPES=49` 词表子集契约，待正式发版）
+> **Status**: P2 双兼容对齐版（Profile `1.0.0` 不变；`ALLOWED_SCHEMA_VERSIONS` 扩为双 schema，C4 默认输出 `crosscad-ir/1.0`，支持 `crosscad-package/1` 基准与 SW `v0.17.4` `NODE_TYPES=49` 词表子集契约，已随 `0.104.0` 正式版发布）
 
 ---
 
@@ -397,7 +397,7 @@
 | 维度 | SolidWorks 侧 | Creo 侧 | 守门规则 |
 | --- | --- | --- | --- |
 | CAD 软件版本 | SolidWorks 2026 | Creo Parametric 10.0.0.0（`release_numeric=42`） | 跨版本验收以 DEV-140 为准，Creo 9/12.4/13 非本轮门槛 |
-| 包版本线 | `MCP_Solidworks_Mechdog` **0.17.x**（P2 对齐主线 `v0.17.4` @ `eb537e5`；旧 M7 0.9.x 分叉线已放弃，仅保留其离线样例作回归输入） | `MCP_CREO_MechDog` **0.10x.x**（基线 `0.103.0`，拟发布候选 `0.104.0`） | 版本号以各仓 `VERSION`/`version.py` 为准 |
+| 包版本线 | `MCP_Solidworks_Mechdog` **0.17.x**（P2 对齐主线 `v0.17.4` @ `eb537e5`；旧 M7 0.9.x 分叉线已放弃，仅保留其离线样例作回归输入） | `MCP_CREO_MechDog` **0.10x.x**（正式版 ≥ `0.104.0`，crosscad 首发于 `0.104.0`） | 版本号以各仓 `VERSION`/`version.py` 为准 |
 | `schema_version` | 包导出 `crosscad-ir/1.0`；`normalize_crosscad_ir` 兼容 `crosscad-ir/1.0` / `0.8.0-mechdog-draft` / `1.0.0`（v0.17.4 已无 `SCHEMA_VERSION_POLICY` 常量） | `ALLOWED_SCHEMA_VERSIONS = {"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`；C4 默认发 `crosscad-ir/1.0`（可选回退 `0.8.0-mechdog-draft`） | D16：本 Profile 校验器为唯一权威白名单守门人，未知版本拒收；`creo-ir/1.0` 仍按 D19 走 legacy 弃用路由 |
 | Profile / 矩阵 | `profile_version` 缺省 `1.0.0`；`NODE_TYPES` 共 **49** 项 | `PROFILE_VERSION="1.0.0"`，`mapping_matrix.json` 32 节点 | 词表满足 **Creo 32 ⊆ SW 49**，SW 多出的 **17 个扩展节点**在桥接脚本显式列出核对，无静默遗漏 |
 | 单位 / 角度 | 米 / 弧度（`circular_pattern.angle_deg` 用度） | 边界 ×1000 → mm、度 | D9 唯一度数例外；circle 兼容 `radius`/`diameter`；D6 `thicken(both)` 原生总厚传 `2T` |
@@ -422,7 +422,7 @@
 ### 10.4 D19 `creo-ir/1.0` 弃用与删除决议（M7 定案）
 
 - **M7 决定：保留 `creo-ir/1.0` 兼容路由与 `ir_compilation.deprecation` 警告，不删除。**
-- 依据：① 该弃用提示随 crosscad M1 引入后**尚未经历任何正式发版周期**（最新正式版 `0.103.0` 早于 crosscad 分支），不满足 D19“经过至少一个正式发版周期的弃用警告”；② `creo-ir/1.0` 30 节点与 `semantic_ref` 对照表（见 `crosscad_interop.md` §9，已配 `test_crosscad_isolation.py` 回归用例）显示独立 `datum_*`、`project_curve`、`surface_offset`、`surface_round` 等节点或精确 `bbox_mm` 窗口容差尚无 crosscad 等价直通实现，不满足“对照表全部有等价实现”。
+- 依据：① 该弃用提示随 crosscad M1 引入、在本版 `0.104.0` 首次随正式版发布，需经历一个完整正式发版周期后再评估删除（下一评估窗口不早于 `0.105.0`）；② `creo-ir/1.0` 30 节点与 `semantic_ref` 对照表（见 `crosscad_interop.md` §9，已配 `test_crosscad_isolation.py` 回归用例）显示独立 `datum_*`、`project_curve`、`surface_offset`、`surface_round` 等节点或精确 `bbox_mm` 窗口容差尚无 crosscad 等价直通实现，不满足“对照表全部有等价实现”。
 - 下次评估条件：`0.104.0`（或实际首发版本）正式发出并经历完整下一发版周期之后（不早于 `0.105.0` 评估窗口），且补齐等价实现与回归用例，再单列删除 PR。
 
 ### 10.5 已知限制与离线门禁（R9 / R12）

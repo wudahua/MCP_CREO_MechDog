@@ -1,13 +1,13 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.103.0**（2026-12-22 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-339`、`BUG-340`、`FEAT-224`、`FEAT-225`、`FEAT-226`、`FEAT-227`：基于蜂鸟翅膀扑动机（8 零件 + 23 组件总装）两份 `0.102.0` 实机建模反馈，修复倾斜解析平面含大半径/相切圆弧链草图因未先钉住坐标系原点导致 `ProSectionSolveRigid` 退化漂移 0.157 mm（实测降至 `1.97e-13 mm`），并补齐 `rigid_solve`/`worst_entity`/>0.05% 面积漂移告警；修复只读 `dry_run` 失败时 `recovery_guidance` 误报“模型被锁定保护”；新增 `body_counts.connected_lumps` 与 `extrude(mode="add")` 悬空不连通实体块检测告警 `DISCONNECTED_LUMP_DETECTED`；新增装配 `component_constraints` `lock`/`fixed` 语义别名折叠为 `PRO_ASM_FIX`；新增 `creo_export_model(response_detail="summary")` 与 `creo_inspect_model(include_summary=false)` 且翻页游标解耦 `fields`；同步更新 `creo-modeling` 手册。功能能力全景见[功能能力地图](CAPABILITY_MATRIX.md)，历史归档见[完成档案](BACKLOG_COMPLETED.md)与标签 `archive/pre-docs-cleanup-v0.96.1`。
+最新正式版 **0.104.0**（2026-12-23 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `FEAT-228`：SolidWorks ↔ Creo 双向特征级互转（M1–M7 + P2 对齐 SW `v0.17.4` + P3 SW 2026 ↔ Creo 10 实机联调）。新增 MechDog Exchange Profile `1.0.0`（双 `schema_version` 白名单 `crosscad-ir/1.0` / `0.8.0-mechdog-draft`、32 节点词表为 SW `v0.17.4` 49 词表的子集并显式声明 17 个扩展节点）、C1 18 Core 零件节点离线确定性编译与失败关闭 GAP 拒收、原生只读 plan op `export_ir_source` 与 `normalize_creo_ir_source`（含 Mode B 外部基线对比）、`compile_assembly_fixed` + `compile_assembly_mates` 四阶段装配管线、几何基线对比与跨内核噪声底标定 `calibrated_sw2026_creo10` 冻结严格容差、`creo-ir/1.0` 弃用警告按 D19 保留，以及纯 MIT 离线 CI、R9/R12 门禁与 `creo-modeling` `crosscad_interop.md` 手册。详见[版本说明](release-notes/RELEASE_NOTES_0.104.0.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **14**（BUG **1**、FEAT **13**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **13**（BUG **1**、FEAT **12**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 1 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 1 |
-| MCP 协议、IR 与工程治理 | 2 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -78,9 +78,10 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-021 | P1 | 待规划 | 未排期 | 受控长任务安全取消契约与通道中断恢复状态机（如后续确有长操作刚需再实施）。 |
-| FEAT-228 | P1 | 开发中 | 未排期 | SolidWorks ↔ Creo 双向特征级互转 M1–M7 + P2 对齐 SW `v0.17.4`（crosscad Profile 1.0.0；双 `schema_version` `crosscad-ir/1.0` / `0.8.0-mechdog-draft`，`crosscad-package/1` 双包基准，词表 32⊆49 与 17 扩展节点显式契约，D6 修正与 D7 离线守门，D19 保留 `creo-ir/1.0`）：代码、离线门禁、手册与双校验已在分支落地（P2 在 `codex/crosscad-p2-align-sw017` 待合入评审，P3 `codex/crosscad-p3-live-interop` 已完成 SW 2026 ↔ Creo 10 噪声底标定 `calibrated_sw2026_creo10` 与双向/双跳实机验收）；合 main 前须登记数字编号快照与发布元数据，并由负责人批准候选 `0.104.0` / `v0.104.0` 后执行四道发版硬门禁。 |
 
 ## 近期动态
+
+- 2026-12-23（v0.104.0）：交付 `FEAT-228` SolidWorks ↔ Creo 双向特征级互转（M1–M7 + P2 对齐 SW `v0.17.4` + P3 SW 2026 实机跨端标定与双向/双跳验收），移入[完成档案](BACKLOG_COMPLETED.md)；C1 自动编译 18/32 Core 节点、D8 `angle`/`gear` GAP、`width` 近似与 SW `v0.17.4` 上游问题作为已知边界保留在发布说明与能力地图。
 
 - 2026-12-23（crosscad M7 固化候选，未合 main 未发版）：完成 SolidWorks ↔ Creo 双向特征级互转 M7 工程固化——Creo CI 接入纯 MIT 离线 `test_crosscad_*.py`（移除 M5/M6 测试内跨仓 subprocess 依赖并加许可证隔离守卫）、`check_doc_drift.py` 与测试前后 R9 工作树 clean 断言（新增 `tools/check_worktree_clean.py`）；桥接层新增 `tests/verify_full_drift.py`（37 规范图样例、24 个 M3/M4 包零件、10 个历史包装配 fixed+配合延后、4 负例 + Mode B/装配导出跨仓校验 + R12 指纹对比）与运行 `README.md`；新增 `creo-modeling` `references/crosscad_interop.md`（含 30 节点/`semantic_ref` 对照与 D19 保留弃用警告决议）、双向版本兼容矩阵与冻结容差状态说明；`creo-ir/1.0` 在 M7 保留弃用警告不删除。发布检查单归档于桥接层 `crosscad_bridge/reports/m7/`，合 main / Tag / GitHub Release 均待负责人批准。
 
