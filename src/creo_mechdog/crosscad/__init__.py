@@ -29,6 +29,12 @@ from creo_mechdog.crosscad.compiler import (
     CrossCADCompilationError,
     compile_sw_graph,
 )
+from creo_mechdog.crosscad.mate_map import (
+    STAGE_NAMES,
+    MateMappingResult,
+    compile_assembly_mates,
+    validate_mate_anchor,
+)
 from creo_mechdog.crosscad.profile import (
     ALLOWED_SCHEMA_VERSIONS,
     MATRIX_PATH,
@@ -47,18 +53,21 @@ __all__ = [
     "DEFAULT_CORE_TOLERANCES",
     "MATRIX_PATH",
     "PROFILE_VERSION",
+    "STAGE_NAMES",
     "AssemblyCompilationError",
     "AssemblyTransformError",
     "CompiledAssemblyFixed",
     "CompiledCrossCAD",
     "CrossCADCompilationError",
     "GeometricBaseline",
+    "MateMappingResult",
     "ParsedTransform",
     "ProfileReport",
     "ToleranceProfile",
     "compare_against_baseline",
     "compare_assembly_poses",
     "compile_assembly_fixed",
+    "compile_assembly_mates",
     "compile_sw_graph",
     "derive_part_key",
     "extract_creo_assembly_bbox",
@@ -70,6 +79,7 @@ __all__ = [
     "load_mapping_matrix",
     "parse_component_transform",
     "symmetric_eigen_3x3",
+    "validate_mate_anchor",
     "validate_part_key",
     "validate_profile",
 ]

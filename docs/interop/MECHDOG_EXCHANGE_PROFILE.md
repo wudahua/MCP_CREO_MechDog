@@ -341,3 +341,9 @@
 | `GAP_PERIODIC_SPLINE` | 闭合周期样条暂不直接支持 |
 | `GAP_EXT_PRECONDITION_FAILED` | `Ext` 分级节点未满足白名单前置条件 |
 | `GAP_ANCHOR_MATCH_FAILED` | 锚点在目标内核未能唯一匹配 |
+
+---
+
+## 附录
+
+- 装配配合方向、偏置符号与 FEAT-225 锁死实机标定真值表：[`MATE_ALIGNMENT_CALIBRATION.md`](MATE_ALIGNMENT_CALIBRATION.md)（D8 实测）。
