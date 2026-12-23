@@ -4,7 +4,7 @@
 > **License**: MIT  
 > **Profile Version**: `1.0.0`  
 > **Initial Accepted IR `schema_version` Allowlist**: `{"0.8.0-mechdog-draft"}`  
-> **Status**: M0 冻结初稿（可作为离线校验器与确定性编译器的实现依据）
+> **Status**: M7 实现冻结候选（Profile `1.0.0` 与 `schema_version` 白名单保持 M0 不变；M1–M6 编译、装配与双向导出已落地，待正式发版）
 
 ---
 
@@ -337,7 +337,7 @@
 | --- | --- |
 | `ANCHOR_UNRESOLVED` | 锚点带 `anchor_unresolved: true`，无法确定目标边/面 |
 | `GAP_UNSUPPORTED_NODE_V1` | v1 无原生对应节点（如 `hem`） |
-| `GAP_DEFERRED_ASSEMBLY_MATE` | v1 装配仅做 fixed 位姿，配合（`mate`）延后至后续里程碑 |
+| `GAP_DEFERRED_ASSEMBLY_MATE` | C1 固定编译阶段只做 `fixed` 位姿，`mate` 节点记录为延后配合，交由 `compile_assembly_mates` / 桥接分阶段配合管线在 fixed 之后处理 |
 | `GAP_PERIODIC_SPLINE` | 闭合周期样条暂不直接支持 |
 | `GAP_EXT_PRECONDITION_FAILED` | `Ext` 分级节点未满足白名单前置条件 |
 | `GAP_ANCHOR_MATCH_FAILED` | 锚点在目标内核未能唯一匹配 |
@@ -347,3 +347,54 @@
 ## 附录
 
 - 装配配合方向、偏置符号与 FEAT-225 锁死实机标定真值表：[`MATE_ALIGNMENT_CALIBRATION.md`](MATE_ALIGNMENT_CALIBRATION.md)（D8 实测）。
+- 调用端互转手册（入口参数、GAP ≤3 轮修复、`verify_mode`、loft 两条路、30 节点迁移表）：[`crosscad_interop.md`](../../.agents/skills/creo-modeling/references/crosscad_interop.md)。
+
+---
+
+## 10. M7 实现状态、双向版本兼容矩阵与 D19 治理
+
+### 10.1 实现状态与 Profile 版本治理
+
+- `profile_version` 维持 **`1.0.0`**，`ALLOWED_SCHEMA_VERSIONS` 维持 **`{"0.8.0-mechdog-draft"}`**，`src/creo_mechdog/contracts/mapping_matrix.json` 32 节点词表与 SolidWorks `ir_schema.NODE_TYPES` 保持一致。M0–M7 的演进均为实现落地、映射矩阵 `creo_op`/`preconditions` 对齐与验收标定，未收紧或改变线上字段语义，因此按 §2.3 不递增 `profile_version`。
+- **离线编译边界（C1）**：Profile 词表为 32 节点，但 C1 确定性零件编译器 `compile_sw_graph`（`_CORE_COMPILED_NODES`）当前只自动编译 **18 个 Core 零件节点**：`box`, `chamfer`, `circular_pattern`, `combine`, `extrude`, `fillet`, `hole`, `knit_surface`, `linear_pattern`, `mirror`, `move_copy_body`, `revolve`, `rib`, `shell`, `sketch`, `surface_extrude`, `surface_planar`, `thicken`。其余 12 个零件词表节点通过 Profile 校验后仍在 C1 编译阶段以 `CROSSCAD_GAP_REJECTED` 整件拒收，需改用 `creo_execute_plan` 或对应扩展管线。
+- **装配管线**：`compile_assembly_fixed` 仅生成 `placement="fixed"` 固定组件位姿并将 `mate` 放入 `deferred_mates`；配合由 `compile_assembly_mates` 与桥接 `orchestrator/mates_pipeline.py` 按 `concentric → coincident → distance_parallel_perp → ext` 四阶段在 fixed 之后分阶段执行与回读验收。`component.source` 推荐相对 `path`；无 `source` 的内联子装配节点（`subassembly_graph`）不被 C1 固定编译接受，报 `MISSING_PART_SOURCE`。
+
+### 10.2 双向版本兼容矩阵（M7 冻结候选）
+
+| 维度 | SolidWorks 侧 | Creo 侧 | 守门规则 |
+| --- | --- | --- | --- |
+| CAD 软件版本 | SolidWorks 2026 | Creo Parametric 10.0.0.0（`release_numeric=42`） | 跨版本验收以 DEV-140 为准，Creo 9/12.4/13 非本轮门槛 |
+| 包版本线 | `MCP_Solidworks_Mechdog` **0.9.x**（M7 基线 `0.9.16`，0.9.x 线候选 `0.9.18`） | `MCP_CREO_MechDog` **0.10x.x**（基线 `0.103.0`，M7 拟发布候选 `0.104.0`） | 版本号以各仓 `VERSION`/`version.py` 为准；候选未批准前不改 |
+| `schema_version` | `0.8.0-mechdog-draft`（`SCHEMA_VERSION_POLICY.current_draft`） | `{"0.8.0-mechdog-draft"}` | D16：本 Profile 校验器为唯一权威白名单守门人，未知版本拒收 |
+| Profile / 矩阵 | `profile_version` 缺省 `1.0.0`，32 节点词表 | `PROFILE_VERSION="1.0.0"`，`mapping_matrix.json` 32 节点 | 32 节点集合须与 SW `NODE_TYPES` 精确相等 |
+| 单位 / 角度 | 米 / 弧度（`circular_pattern.angle_deg` 用度） | 边界 ×1000 → mm、度 | D9 唯一度数例外 |
+| 基线口径 | `.analysis.json` `recipe.mass_properties` / `recipe.bbox`（需 `bbox_basis="extreme_point"` 与 `inertia_product_sign`） | `export_ir_source` → `normalize_creo_ir_source`（`bbox_basis="tessellated_solid_union"`） | 缺 `bbox_basis`、`body_box` 跨口径或缺 `inertia_product_sign`（非零惯性积）判 `UNKNOWN` 并拒过 |
+
+### 10.3 冻结容差与标定状态
+
+代码常量 `src/creo_mechdog/crosscad/baseline.py` 已锁定并生效：
+
+| 容差项 | `core_strict` | `approximated` | 单位 |
+| --- | ---: | ---: | --- |
+| `volume_rel` | `1e-4` | `2e-3` | 相对 |
+| `surface_area_rel` | `1e-4` | `3e-3` | 相对 |
+| `bbox_abs_m` | `1e-5` | `5e-5` | m |
+| `cg_dist_m` | `1e-5` | `5e-5` | m |
+| `principal_inertia_rel` | `1e-4` | `2e-3` | 相对 |
+| `principal_axis_deg` | `0.01` | `0.5` | deg |
+| `principal_degeneracy_rel` | `1e-3` | `1e-3` | 相对 |
+
+**标定状态声明**：以上阈值为当前代码生效的**预设工程阈值**；§8.4 跨 CAD 噪声底最终标定**尚未完成**——`CALIBRATION_METADATA.status = "creo_only_pending_sw2026"`（`multiplier=3.0`，`noise_floor=null`），M2 `noise_floor_calibration.json` 的 `frozen_strict_tolerances` 为 `null`。在 SW 2026 实机跨端噪声底标定回填前，不得将严格档宣称为“跨 CAD 噪声底验证冻结”。辅助结构/匹配容差：草图 frame 正交 `1e-6`，变换正交与 `det` `1e-5`，假零锚点 `1e-12 m`，微缝焊接 `0.01 mm`（`1e-5 m`），默认锚点匹配 `0.5 mm`。
+
+### 10.4 D19 `creo-ir/1.0` 弃用与删除决议（M7 定案）
+
+- **M7 决定：保留 `creo-ir/1.0` 兼容路由与 `ir_compilation.deprecation` 警告，不删除。**
+- 依据：① 该弃用提示随 crosscad M1 引入后**尚未经历任何正式发版周期**（最新正式版 `0.103.0` 早于 crosscad 分支），不满足 D19“经过至少一个正式发版周期的弃用警告”；② `creo-ir/1.0` 30 节点与 `semantic_ref` 对照表（见 `crosscad_interop.md` §9，已配 `test_crosscad_isolation.py` 回归用例）显示独立 `datum_*`、`project_curve`、`surface_offset`、`surface_round` 等节点或精确 `bbox_mm` 窗口容差尚无 crosscad 等价直通实现，不满足“对照表全部有等价实现”。
+- 下次评估条件：`0.104.0`（或实际首发版本）正式发出并经历完整下一发版周期之后（不早于 `0.105.0` 评估窗口），且补齐等价实现与回归用例，再单列删除 PR。
+
+### 10.5 已知限制与离线门禁（R9 / R12）
+
+1. **未验证项**：M6 实机阶段 SolidWorks 连接失败（`blocked_not_installed`），M6 双向几何通过结论来自 Creo 自回环，**真 SW 2026 ↔ Creo 跨端实机双向尚未验证**；跨 CAD 噪声底亦依赖 SW 2026 实机补标定。C4 归一化中的非精确模式展开/省略特征最高判 `approximated_geometry`。
+2. **已知结构限制**：C1 仅 18 Core 节点；`loft` 走 `creo_new_loft_part` 或常驻回调 plan `loft` 两条路；内联无 `source` 子装配报 `MISSING_PART_SOURCE`；D8 `angle` GAP（`ANGLE_READBACK_UNVERIFIED_IN_CREO10`）、`width` 近似、`gear` GAP（`GEAR_MATE_GAP_V1`）、`perpendicular` 仅保持已正交基线；历史 M3/M4 桥接包 10 个装配 `.ir.json` 采用 `source.part_key` 方言，Creo Profile 与 fixed 编译通过，但当前 SW `ir_schema.validate`（要求 `source.path`）拒收，正式交换图统一用相对 `source.path`。
+3. **SW 分支漂移**：SW 远端 `main` 已推进至 `0.17.x` 线（含另一套 `crosscad-ir/1.0` 命名实现），本 M7 SW 0.9.x 分支基线为 `v0.9.16`（`3cec585`）。SW 发版或合入前必须明确维护线归属并重跑 R12 全量双校验。
+4. **离线门禁分工**：Creo 仓 CI（纯 MIT）只跑自身 `test_crosscad_*.py`、`check_doc_links.py`、`check_doc_drift.py` 与 `tools/check_worktree_clean.py`（R9），**严禁拉取或依赖 AGPL 的 SW 仓**；SW 仓离线门禁为受跟踪脚本 `scripts/crosscad_offline_gate.py`（因其 CI workflow 按项目决定本地私有）；跨仓双端全量样例校验、Mode B 对比与 SW 发版后 R12 指纹复查统一在独立桥接层 `crosscad_bridge/` 通过 `python -B tests/verify_full_drift.py` 执行（详见桥接 `README.md` 与 `reports/m7/` 发布检查单）。

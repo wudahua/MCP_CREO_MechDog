@@ -63,8 +63,10 @@ def _parse_component_transform_13(
     ):
         # Fallback: convert 4x4 row-vector ProMatrix if present
         raw_m = comp.get("transform_row_vec")
-        if isinstance(raw_m, list) and len(raw_m) == 4 and all(
-            isinstance(r, list) and len(r) == 4 for r in raw_m
+        if (
+            isinstance(raw_m, list)
+            and len(raw_m) == 4
+            and all(isinstance(r, list) and len(r) == 4 for r in raw_m)
         ):
             rot = [
                 [float(raw_m[0][0]), float(raw_m[1][0]), float(raw_m[2][0])],
@@ -83,9 +85,15 @@ def _parse_component_transform_13(
         return None, "INVALID_TRANSFORM"
 
     flat = [
-        mat[0][0], mat[0][1], mat[0][2],
-        mat[1][0], mat[1][1], mat[1][2],
-        mat[2][0], mat[2][1], mat[2][2],
+        mat[0][0],
+        mat[0][1],
+        mat[0][2],
+        mat[1][0],
+        mat[1][1],
+        mat[1][2],
+        mat[2][0],
+        mat[2][1],
+        mat[2][2],
         _mm_to_m(float(trans_mm[0])),
         _mm_to_m(float(trans_mm[1])),
         _mm_to_m(float(trans_mm[2])),

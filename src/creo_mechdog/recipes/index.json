@@ -40,7 +40,7 @@
       "topic": "ir_and_semantic_refs",
       "file": "ir_and_semantic_refs.md",
       "title": "Batch Feature Graph IR & Semantic Geometry References",
-      "summary": "How to author creo-ir/1.0 batch graphs for creo_execute_ir and target surfaces/edges/curves with semantic_ref (bbox_mm, normal, adjacent_normals, length_mm) instead of fragile IDs.",
+      "summary": "Prefer SW Feature Graph IR (0.8.0-mechdog-draft, MechDog Exchange Profile, ir/ir_file) on creo_execute_ir with C1 18-Node offline compilation and fail-closed GAP handling; legacy creo-ir/1.0 (deprecated, deprecation warning retained per D19) and semantic_ref (bbox_mm, normal, adjacent_normals, length_mm) mapping.",
       "applies_to_tools": ["creo_execute_ir", "creo_execute_plan", "creo_round", "creo_chamfer"]
     },
     {

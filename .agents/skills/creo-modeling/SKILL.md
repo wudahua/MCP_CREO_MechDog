@@ -9,6 +9,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 
 ## 先分模式
 
+- **跨软件特征级互转**（输入是 SolidWorks Feature Graph / `.analysis.json` 或 `schema_version="0.8.0-mechdog-draft"` 特征图）：直接走 `creo_execute_ir(ir_file=..., verify_mode="final_reload")` 首选互转路径（需当前服务运行在含 crosscad 的分支/版本上，先 `creo_server_info` 核对），先读 [crosscad_interop](references/crosscad_interop.md)；它离线失败关闭、严禁跳节点建模，也不要与传统跨软件规格书 `REBUILD-DATA` 混用。
 - **探路**（验证 MCP 能力、摸新特征）：允许失败，但产出必须是经验条目（回写 [lessons](references/lessons.md)）和问题清单。
 - **生产**（按规格书出零件）：直接消费本 skill；遇到未覆盖的情况，先切回探路，单独做小样，别在生产模型上试错。
 
@@ -36,6 +37,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 - **装配传位姿必须用 `placement="fixed"`（或 `"packaged"`）**：`placement="default"` 固定对齐装配原点，BUG-288 起传入非零 `translation` 或非单位 `rotation`/`rotation_matrix`/`transform_13` 会被准入拒绝（0.76.0 及更早版本曾静默丢弃位姿）。13 元组位姿表直接用 `transform_13`（默认 `"m"`）+ `rotation_input="orthonormalize"`；遇到 `CHIRAL_MIRROR_TRANSFORM`（`det ≈ -1`）必须新建镜像零件 `.prt`，严禁改符号凑 `det=+1`。
 - **同草图内相切/相交闭合环会被拒绝**：共享边或相交的多矩形（如 H 标记）须先并成单一外轮廓，不能拆成多个相切闭环塞进同一草图。
 - 自己的几何和规格书对不上时，先拿 `material_delta_mm3` 逐项相加对账，不要先写独立积分器；积分器属于事后核对。
+- **crosscad 互转红线**：`creo_execute_ir` 的 `ir`/`ir_file` 必须二选一且 `ir_file` 用绝对路径；首选 `0.8.0-mechdog-draft`（米/弧度，`circular_pattern.angle_deg` 例外用度），`creo-ir/1.0` 已弃用仅过渡保留（回执带 `ir_compilation.deprecation`）；遇 GAP/错误整图离线拒收（零 Creo 调用），按 `gaps[].reason_code`/`hint` 写新修订文件修复且 **≤3 轮**；验收只用 `verify_mode="final_reload"`（`memory` 仅探路），严禁并行、严禁把装配 `mate` 塞进零件图直接编译——装配必须先 `fixed` 位姿后分阶段配合。详见 [crosscad_interop](references/crosscad_interop.md)。
 
 ## 按需读取
 
@@ -43,6 +45,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 |---|---|
 | 13 元组位姿、`det=-1` 镜像件、SO(3) 组件阵列、大装配分批验收 | [references/assembly.md](references/assembly.md) |
 | 跨软件规格书（`REBUILD-DATA`/G.1–G.12）、基准面映射、`surface_type_summary` 对账 | [references/spec_parsing.md](references/spec_parsing.md) |
+| SolidWorks ↔ Creo 特征图互转（`0.8.0-mechdog-draft`、`ir_file`、GAP ≤3 轮修复、`final_reload`、C1 18 节点、loft 两条路、装配先 fixed 后配合、`creo-ir/1.0` 30 节点与 D19） | [references/crosscad_interop.md](references/crosscad_interop.md) |
 | 沉头/螺纹孔、筋、`arc_slot`、`polygon`、`start_offset`、阵列选型、钣金/齿轮 | [references/features.md](references/features.md) |
 | 圆角/倒角、退化、`skip_failed`、`edge_filter` | [references/round.md](references/round.md) |
 | 草图放哪个面、非基准面高度、任意斜面 | [references/planes.md](references/planes.md) |

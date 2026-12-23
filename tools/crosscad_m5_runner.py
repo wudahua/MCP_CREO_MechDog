@@ -50,9 +50,7 @@ from creo_mechdog.crosscad import (  # noqa: E402
     validate_profile,
 )
 
-POS_FIXTURES_DIR = Path(
-    r"D:\机械三维软件互通项目研究\crosscad_bridge\tests\fixtures\positive"
-)
+POS_FIXTURES_DIR = Path(r"D:\机械三维软件互通项目研究\crosscad_bridge\tests\fixtures\positive")
 MECHDOG_PARTS_DIR = Path(r"C:\Users\Administrator\Downloads\out_IR_小小机器狗\parts")
 MECHDOG_SAMPLE_PARTS = [
     "Donusturucu.SLDPRT.ir.json",
@@ -138,7 +136,9 @@ async def _get_full_job(client: Client, job_id: str) -> dict[str, Any]:
     return _extract_payload(rep)
 
 
-def _find_ir_source(job_payload: dict[str, Any], job_id: str | None = None) -> dict[str, Any] | None:
+def _find_ir_source(
+    job_payload: dict[str, Any], job_id: str | None = None
+) -> dict[str, Any] | None:
     if job_id:
         nr_path = REPO_ROOT / "jobs" / job_id / "native_result.json"
         if nr_path.is_file():
@@ -186,7 +186,9 @@ def _run_sw_subprocess_checks(graph_path: Path, baseline_path: Path) -> dict[str
         "print(json.dumps({'ir_errors': errs, 'mode_b_verdict': m.get('verdict'), "
         "'mode_b_classification': m.get('classification')}))"
     )
-    proc = subprocess.run([str(SW_PYTHON), "-c", script], capture_output=True, text=True, timeout=30)
+    proc = subprocess.run(
+        [str(SW_PYTHON), "-c", script], capture_output=True, text=True, timeout=30
+    )
     if proc.returncode != 0:
         return {
             "available": True,
@@ -218,9 +220,7 @@ async def _measure_model(client: Client, model_id: str) -> tuple[dict[str, Any],
     return mp, insp
 
 
-async def _build_source_from_ir(
-    client: Client, ir_path: Path, model_name: str
-) -> dict[str, Any]:
+async def _build_source_from_ir(client: Client, ir_path: Path, model_name: str) -> dict[str, Any]:
     del model_name  # creo_execute_ir assigns a unique managed model name
     rep = await client.call_tool(
         "creo_execute_ir",
@@ -237,8 +237,7 @@ async def _build_source_from_ir(
         return {"ok": False, "error": payload}
     final = await _wait_job(client, payload)
     ok = (
-        final.get("status") == "succeeded"
-        and final.get("saved_file_reloaded_and_verified") is True
+        final.get("status") == "succeeded" and final.get("saved_file_reloaded_and_verified") is True
     )
     return {"ok": ok, "job": final, "model_id": final.get("model_id")}
 
@@ -270,9 +269,7 @@ async def _build_draft_gap_source(client: Client, model_name: str) -> dict[str, 
     if base_final.get("status") != "succeeded" or not mid:
         return {"ok": False, "error": base_final}
 
-    insp_rep = await client.call_tool(
-        "creo_inspect_model", {"model_id": mid, "detail": "full"}
-    )
+    insp_rep = await client.call_tool("creo_inspect_model", {"model_id": mid, "detail": "full"})
     insp = _extract_payload(insp_rep)
     rev = insp.get("revision") or base_final.get("revision")
     # Locate +X face from native_result.json inspection or full inspect payload
@@ -289,7 +286,10 @@ async def _build_draft_gap_source(client: Client, model_name: str) -> dict[str, 
             side_id = s.get("id")
             break
     if side_id is None:
-        return {"ok": False, "error": f"Could not find +X planar face for draft (surfaces={len(surfaces)})"}
+        return {
+            "ok": False,
+            "error": f"Could not find +X planar face for draft (surfaces={len(surfaces)})",
+        }
 
     draft_ops = [
         {
@@ -314,8 +314,7 @@ async def _build_draft_gap_source(client: Client, model_name: str) -> dict[str, 
         return {"ok": False, "error": _extract_payload(drep)}
     final = await _wait_job(client, _extract_payload(drep))
     ok = (
-        final.get("status") == "succeeded"
-        and final.get("saved_file_reloaded_and_verified") is True
+        final.get("status") == "succeeded" and final.get("saved_file_reloaded_and_verified") is True
     )
     return {"ok": ok, "job": final, "model_id": mid}
 
@@ -408,7 +407,9 @@ async def _run_case(
     exported = normalize_creo_ir_source(ir_source, source_sha256=sha_before)
     graph_path = EXPORT_DIR / f"{case_name}.graph.json"
     base_path = EXPORT_DIR / f"{case_name}.baseline.json"
-    graph_path.write_text(json.dumps(exported.graph, ensure_ascii=False, indent=2), encoding="utf-8")
+    graph_path.write_text(
+        json.dumps(exported.graph, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     base_path.write_text(
         json.dumps(exported.baseline, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -512,7 +513,9 @@ async def main() -> int:
             rt_name = _short_model_name("m5r", idx, stem)
             built = await _build_source_from_ir(client, fpath, src_name)
             if not built["ok"]:
-                core_results.append({"case": stem, "status": "source_build_failed", "error": built.get("error")})
+                core_results.append(
+                    {"case": stem, "status": "source_build_failed", "error": built.get("error")}
+                )
                 print(f"  SOURCE BUILD FAILED: {built.get('error')}", flush=True)
                 continue
             res = await _run_case(
@@ -537,8 +540,15 @@ async def main() -> int:
                 expect_gap_code="GAP_UNSUPPORTED_NODE_DRAFT",
             )
         else:
-            res_d = {"case": "11_draft_gap_check", "status": "source_build_failed", "error": built_d.get("error")}
-        print(f"  -> status={res_d['status']} sha_ok={res_d.get('source_sha256_unchanged')}", flush=True)
+            res_d = {
+                "case": "11_draft_gap_check",
+                "status": "source_build_failed",
+                "error": built_d.get("error"),
+            }
+        print(
+            f"  -> status={res_d['status']} sha_ok={res_d.get('source_sha256_unchanged')}",
+            flush=True,
+        )
 
         # Suite B: 5 Real MechDog parts (separately tabulated)
         for idx, ir_name in enumerate(MECHDOG_SAMPLE_PARTS, 1):
@@ -547,11 +557,17 @@ async def main() -> int:
                 print(f"[Suite B] SKIP missing {ir_name}", flush=True)
                 continue
             stem = f"md_{idx:02d}_{fpath.name.split('.SLDPRT')[0]}"
-            safe_stem = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in stem.lower())[:28]
+            safe_stem = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in stem.lower())[
+                :28
+            ]
             print(f"\n=== [Suite B {idx}/{len(MECHDOG_SAMPLE_PARTS)}] {ir_name} ===", flush=True)
-            built = await _build_source_from_ir(client, fpath, _short_model_name("m5ms", idx, safe_stem))
+            built = await _build_source_from_ir(
+                client, fpath, _short_model_name("m5ms", idx, safe_stem)
+            )
             if not built["ok"]:
-                mechdog_results.append({"case": ir_name, "status": "source_build_failed", "error": built.get("error")})
+                mechdog_results.append(
+                    {"case": ir_name, "status": "source_build_failed", "error": built.get("error")}
+                )
                 print("  SOURCE BUILD FAILED", flush=True)
                 continue
             res = await _run_case(
@@ -569,19 +585,21 @@ async def main() -> int:
             )
 
     core_pass = sum(
-        1 for r in core_results if r.get("status") in ("strict_topology_pass", "geometry_equivalent")
+        1
+        for r in core_results
+        if r.get("status") in ("strict_topology_pass", "geometry_equivalent")
     )
-    core_sw_pass = sum(
-        1 for r in core_results if (r.get("sw_subprocess") or {}).get("ok") is True
-    )
+    core_sw_pass = sum(1 for r in core_results if (r.get("sw_subprocess") or {}).get("ok") is True)
     md_pass = sum(
-        1 for r in mechdog_results if r.get("status") in ("strict_topology_pass", "geometry_equivalent")
+        1
+        for r in mechdog_results
+        if r.get("status") in ("strict_topology_pass", "geometry_equivalent")
     )
-    md_sw_pass = sum(
-        1 for r in mechdog_results if (r.get("sw_subprocess") or {}).get("ok") is True
-    )
+    md_sw_pass = sum(1 for r in mechdog_results if (r.get("sw_subprocess") or {}).get("ok") is True)
     all_rows = core_results + [res_d] + mechdog_results
-    all_sha_ok = all(r.get("source_sha256_unchanged") is True for r in all_rows if "sha256_before" in r)
+    all_sha_ok = all(
+        r.get("source_sha256_unchanged") is True for r in all_rows if "sha256_before" in r
+    )
 
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -619,8 +637,8 @@ async def main() -> int:
         "",
         "## 汇总指标",
         "",
-        f"- **Suite A（Core 10 件）Creo 回环通过**：**{core_pass}/{len(core_results)}** ({report['summary']['core_roundtrip_rate']*100:.1f}%)",
-        f"- **Suite A（Core 10 件）SW 隔离校验 + Mode B 握手通过**：**{core_sw_pass}/{len(core_results)}** ({report['summary']['core_sw_ir_and_mode_b_rate']*100:.1f}%)",
+        f"- **Suite A（Core 10 件）Creo 回环通过**：**{core_pass}/{len(core_results)}** ({report['summary']['core_roundtrip_rate'] * 100:.1f}%)",
+        f"- **Suite A（Core 10 件）SW 隔离校验 + Mode B 握手通过**：**{core_sw_pass}/{len(core_results)}** ({report['summary']['core_sw_ir_and_mode_b_rate'] * 100:.1f}%)",
         f"- **Suite A（`11_draft_gap_check` 拔模 GAP 拒收检查）**：`{res_d.get('status')}`",
         f"- **Suite B（真实 MechDog 零件 {len(mechdog_results)} 件，单独统计）Creo 回环通过**：**{md_pass}/{len(mechdog_results)}**",
         f"- **Suite B SW 隔离校验 + Mode B 握手通过**：**{md_sw_pass}/{len(mechdog_results)}**",
@@ -638,13 +656,15 @@ async def main() -> int:
     lines.append(
         f"| `11_draft_gap_check` | `{res_d.get('status')}` | `{res_d.get('source_sha256_unchanged')}` | {res_d.get('c4_node_count')} | N/A (GAP expected) |"
     )
-    lines.extend([
-        "",
-        "## Suite B（真实 MechDog 零件）明细",
-        "",
-        "| 零件 | 状态 | SHA-256 不变 | C4 节点数 | SW `ir_schema` + Mode B |",
-        "| --- | --- | --- | --- | --- |",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Suite B（真实 MechDog 零件）明细",
+            "",
+            "| 零件 | 状态 | SHA-256 不变 | C4 节点数 | SW `ir_schema` + Mode B |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+    )
     for r in mechdog_results:
         sw = r.get("sw_subprocess") or {}
         lines.append(

@@ -239,9 +239,7 @@ def _safe_edge_anchor(
             anchor["dir"] = dn
     adj = edge.get("adjacent_normals")
     if isinstance(adj, list) and adj:
-        valid_adj = [
-            _normalize_vec([float(c) for c in n]) for n in adj if is_vec3(n)
-        ]
+        valid_adj = [_normalize_vec([float(c) for c in n]) for n in adj if is_vec3(n)]
         valid_adj = [n for n in valid_adj if n is not None]
         if valid_adj:
             anchor["adjacent_normals"] = valid_adj
@@ -947,7 +945,9 @@ def _normalize_pattern_node(
                 hint="Re-export with explicit axis geometry or expand instances manually.",
             )
             return [], False
-        world_ax = _match_world_axis(_pt_mm_to_m([float(c) for c in orig_mm]), [float(c) for c in dir_vec])
+        world_ax = _match_world_axis(
+            _pt_mm_to_m([float(c) for c in orig_mm]), [float(c) for c in dir_vec]
+        )
         if world_ax is None:
             nid = next_id()
             _add_gap(
@@ -1267,7 +1267,11 @@ def normalize_creo_ir_source(
             # Determine exact extrusion sign from world geometry extent along frame.zdir
             reversed_flag: bool | None = None
             wext = ext.get("world_extent_along_zdir_mm")
-            if isinstance(wext, dict) and is_finite_number(wext.get("min_mm")) and is_finite_number(wext.get("max_mm")):
+            if (
+                isinstance(wext, dict)
+                and is_finite_number(wext.get("min_mm"))
+                and is_finite_number(wext.get("max_mm"))
+            ):
                 dmin = float(wext["min_mm"])
                 dmax = float(wext["max_mm"])
                 if end == "blind":
@@ -1342,25 +1346,34 @@ def normalize_creo_ir_source(
             if frame is None:
                 continue
             sk_id = next_id()
-            profile, clines = _normalize_section_profile(
-                sec, feat_id=fid, node_id=sk_id, gaps=gaps
-            )
+            profile, clines = _normalize_section_profile(sec, feat_id=fid, node_id=sk_id, gaps=gaps)
             if not profile:
                 continue
             # Resolve 2D revolve axis in sketch.frame coordinates
             axis_2d: dict[str, float] | None = None
             rev_axes = (rev.get("feature_axes") or {}).get("datum_axes") or []
             ax_ref = rev.get("revolve_axis_ref")
-            ax_src = ax_ref if isinstance(ax_ref, dict) and is_vec3(ax_ref.get("direction")) else None
+            ax_src = (
+                ax_ref if isinstance(ax_ref, dict) and is_vec3(ax_ref.get("direction")) else None
+            )
             if ax_src is None:
                 for cand in rev_axes:
-                    if isinstance(cand, dict) and cand.get("geometry_known") and is_vec3(cand.get("origin")) and is_vec3(cand.get("direction")):
+                    if (
+                        isinstance(cand, dict)
+                        and cand.get("geometry_known")
+                        and is_vec3(cand.get("origin"))
+                        and is_vec3(cand.get("direction"))
+                    ):
                         ax_src = {
                             "origin_mm": cand["origin"],
                             "direction": cand["direction"],
                         }
                         break
-            if ax_src is not None and is_vec3(ax_src.get("origin_mm")) and is_vec3(ax_src.get("direction")):
+            if (
+                ax_src is not None
+                and is_vec3(ax_src.get("origin_mm"))
+                and is_vec3(ax_src.get("direction"))
+            ):
                 o_m = _pt_mm_to_m([float(c) for c in ax_src["origin_mm"]])
                 d_m = _normalize_vec([float(c) for c in ax_src["direction"]]) or [0.0, 1.0, 0.0]
                 p1_m = o_m
@@ -1399,7 +1412,11 @@ def normalize_creo_ir_source(
 
             rev_id = next_id()
             ang_deg = rev.get("angle_to_val_deg")
-            ang_rad = math.radians(float(ang_deg)) if is_finite_number(ang_deg) and float(ang_deg) > 0 else 2.0 * math.pi
+            ang_rad = (
+                math.radians(float(ang_deg))
+                if is_finite_number(ang_deg) and float(ang_deg) > 0
+                else 2.0 * math.pi
+            )
             rev_node: dict[str, Any] = {
                 "id": rev_id,
                 "type": "revolve",

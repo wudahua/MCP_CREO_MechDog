@@ -110,7 +110,9 @@ async def _wait_creo_ready(client: Client, timeout_s: float = 180.0) -> None:
     raise TimeoutError("Creo startup timed out")
 
 
-async def _wait_job(client: Client, init: dict[str, Any], timeout_s: float = 240.0) -> dict[str, Any]:
+async def _wait_job(
+    client: Client, init: dict[str, Any], timeout_s: float = 240.0
+) -> dict[str, Any]:
     job_id = init.get("job_id")
     if not job_id or init.get("status") in TERMINAL_STATUSES:
         return init
@@ -171,7 +173,9 @@ def _run_sw_s7_benchmark() -> dict[str, Any]:
         "'geometry_exact_equal': p1.emitted_entities == p2.emitted_entities"
         "}))"
     )
-    proc = subprocess.run([str(SW_PYTHON), "-c", script], capture_output=True, text=True, timeout=30)
+    proc = subprocess.run(
+        [str(SW_PYTHON), "-c", script], capture_output=True, text=True, timeout=30
+    )
     if proc.returncode != 0:
         return {"ok": False, "stderr": (proc.stderr or proc.stdout)[-500:]}
     data = json.loads(proc.stdout.strip())
@@ -208,13 +212,17 @@ def _run_sw_graph_validate(graph_path: Path, baseline_path: Path | None = None) 
         )
         + "print(json.dumps(out))"
     )
-    proc = subprocess.run([str(SW_PYTHON), "-c", script], capture_output=True, text=True, timeout=30)
+    proc = subprocess.run(
+        [str(SW_PYTHON), "-c", script], capture_output=True, text=True, timeout=30
+    )
     if proc.returncode != 0:
         return {"ok": False, "stderr": (proc.stderr or proc.stdout)[-500:]}
     return json.loads(proc.stdout.strip())
 
 
-async def _export_ir_source(client: Client, model_id: str) -> tuple[dict[str, Any], float, bool, str]:
+async def _export_ir_source(
+    client: Client, model_id: str
+) -> tuple[dict[str, Any], float, bool, str]:
     part_path = await _model_part_file(client, model_id)
     sha0 = _sha256_file(part_path)
     t0 = time.monotonic()
@@ -233,7 +241,9 @@ async def _export_ir_source(client: Client, model_id: str) -> tuple[dict[str, An
 
 
 async def _measure_part(client: Client, model_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    mp = _extract_payload(await client.call_tool("creo_get_mass_properties", {"model_id": model_id}))
+    mp = _extract_payload(
+        await client.call_tool("creo_get_mass_properties", {"model_id": model_id})
+    )
     insp = _extract_payload(
         await client.call_tool("creo_inspect_model", {"model_id": model_id, "detail": "full"})
     )
@@ -261,7 +271,12 @@ async def _run_part_2hop(client: Client, fixture_path: Path) -> dict[str, Any]:
     t0 = time.monotonic()
     r0 = await client.call_tool(
         "creo_execute_ir",
-        {"ir_file": str(fixture_path.resolve()), "verify_mode": "final_reload", "replace_if_exists": True, "wait_seconds": 30},
+        {
+            "ir_file": str(fixture_path.resolve()),
+            "verify_mode": "final_reload",
+            "replace_if_exists": True,
+            "wait_seconds": 30,
+        },
     )
     j0 = await _wait_job(client, _extract_payload(r0))
     m0 = j0["model_id"]
@@ -282,7 +297,12 @@ async def _run_part_2hop(client: Client, fixture_path: Path) -> dict[str, Any]:
     t1 = time.monotonic()
     r1 = await client.call_tool(
         "creo_execute_ir",
-        {"ir_file": str(g1_path.resolve()), "verify_mode": "final_reload", "replace_if_exists": True, "wait_seconds": 30},
+        {
+            "ir_file": str(g1_path.resolve()),
+            "verify_mode": "final_reload",
+            "replace_if_exists": True,
+            "wait_seconds": 30,
+        },
     )
     j1 = await _wait_job(client, _extract_payload(r1))
     m1 = j1["model_id"]
@@ -303,7 +323,12 @@ async def _run_part_2hop(client: Client, fixture_path: Path) -> dict[str, Any]:
     t2 = time.monotonic()
     r2 = await client.call_tool(
         "creo_execute_ir",
-        {"ir_file": str(g2_path.resolve()), "verify_mode": "final_reload", "replace_if_exists": True, "wait_seconds": 30},
+        {
+            "ir_file": str(g2_path.resolve()),
+            "verify_mode": "final_reload",
+            "replace_if_exists": True,
+            "wait_seconds": 30,
+        },
     )
     j2 = await _wait_job(client, _extract_payload(r2))
     m2 = j2["model_id"]
@@ -339,7 +364,13 @@ async def _run_part_2hop(client: Client, fixture_path: Path) -> dict[str, Any]:
 async def _build_part_plan(client: Client, name: str, ops: list[dict[str, Any]]) -> str:
     rep = await client.call_tool(
         "creo_execute_plan",
-        {"model_name": name, "operations": ops, "verify_mode": "final_reload", "replace_if_exists": True, "wait_seconds": 30},
+        {
+            "model_name": name,
+            "operations": ops,
+            "verify_mode": "final_reload",
+            "replace_if_exists": True,
+            "wait_seconds": 30,
+        },
     )
     final = await _wait_job(client, _extract_payload(rep))
     if final.get("status") != "succeeded":
@@ -354,7 +385,14 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
         client,
         "m6_base_plate",
         [
-            {"op": "sketch", "label": "sk_b", "plane": "XY", "entities": [{"type": "rectangle", "name": "r1", "min": [-40, -30], "max": [40, 30]}]},
+            {
+                "op": "sketch",
+                "label": "sk_b",
+                "plane": "XY",
+                "entities": [
+                    {"type": "rectangle", "name": "r1", "min": [-40, -30], "max": [40, 30]}
+                ],
+            },
             {"op": "extrude", "label": "b1", "sketch": "sk_b", "depth": 10, "mode": "add"},
         ],
     )
@@ -362,7 +400,12 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
         client,
         "m6_pin",
         [
-            {"op": "sketch", "label": "sk_p", "plane": "XY", "entities": [{"type": "circle", "name": "c1", "center": [0, 0], "radius": 5}]},
+            {
+                "op": "sketch",
+                "label": "sk_p",
+                "plane": "XY",
+                "entities": [{"type": "circle", "name": "c1", "center": [0, 0], "radius": 5}],
+            },
             {"op": "extrude", "label": "p1", "sketch": "sk_p", "depth": 30, "mode": "add"},
         ],
     )
@@ -370,13 +413,22 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
         client,
         "m6_cap",
         [
-            {"op": "sketch", "label": "sk_c", "plane": "XY", "entities": [{"type": "rectangle", "name": "r1", "min": [-30, -20], "max": [30, 20]}]},
+            {
+                "op": "sketch",
+                "label": "sk_c",
+                "plane": "XY",
+                "entities": [
+                    {"type": "rectangle", "name": "r1", "min": [-30, -20], "max": [30, 20]}
+                ],
+            },
             {"op": "extrude", "label": "c1", "sketch": "sk_c", "depth": 8, "mode": "add"},
         ],
     )
 
     # 2. Build 2-piece subassembly (m6_pin_subasm: 2 pins fixed at X=-20 and X=+20)
-    sub_rep = await client.call_tool("creo_new_assembly", {"model_name": "m6_pin_subasm", "replace_if_exists": True})
+    sub_rep = await client.call_tool(
+        "creo_new_assembly", {"model_name": "m6_pin_subasm", "replace_if_exists": True}
+    )
     sub_init = _extract_payload(sub_rep)
     sub_id = sub_init["model_id"]
     sub_rev = sub_init.get("revision", 1)
@@ -386,8 +438,20 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
             "model_id": sub_id,
             "expected_revision": sub_rev,
             "operations": [
-                {"op": "assemble_component", "label": "pin_l", "source_model_id": pin_id, "placement": "fixed", "translation": [-20, 0, 0]},
-                {"op": "assemble_component", "label": "pin_r", "source_model_id": pin_id, "placement": "fixed", "translation": [20, 0, 0]},
+                {
+                    "op": "assemble_component",
+                    "label": "pin_l",
+                    "source_model_id": pin_id,
+                    "placement": "fixed",
+                    "translation": [-20, 0, 0],
+                },
+                {
+                    "op": "assemble_component",
+                    "label": "pin_r",
+                    "source_model_id": pin_id,
+                    "placement": "fixed",
+                    "translation": [20, 0, 0],
+                },
             ],
             "verify_mode": "final_reload",
             "wait_seconds": 30,
@@ -398,7 +462,9 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
         raise RuntimeError(f"Subassembly build failed: {sub_final}")
 
     # 3. Build 5-piece top assembly: base (fixed) + subasm (fixed at Z=10) + 2 extra pins + cap (mated Z=40 via mate_offset)
-    top_rep = await client.call_tool("creo_new_assembly", {"model_name": "m6_top_asm", "replace_if_exists": True})
+    top_rep = await client.call_tool(
+        "creo_new_assembly", {"model_name": "m6_top_asm", "replace_if_exists": True}
+    )
     top_init = _extract_payload(top_rep)
     top_id = top_init["model_id"]
     top_rev = top_init.get("revision", 1)
@@ -408,10 +474,34 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
             "model_id": top_id,
             "expected_revision": top_rev,
             "operations": [
-                {"op": "assemble_component", "label": "c_base", "source_model_id": base_id, "placement": "fixed", "translation": [0, 0, 0]},
-                {"op": "assemble_component", "label": "c_sub", "source_model_id": sub_id, "placement": "fixed", "translation": [0, 0, 10]},
-                {"op": "assemble_component", "label": "c_pin3", "source_model_id": pin_id, "placement": "fixed", "translation": [0, 15, 10]},
-                {"op": "assemble_component", "label": "c_cap", "source_model_id": cap_id, "placement": "fixed", "translation": [0, 0, 40]},
+                {
+                    "op": "assemble_component",
+                    "label": "c_base",
+                    "source_model_id": base_id,
+                    "placement": "fixed",
+                    "translation": [0, 0, 0],
+                },
+                {
+                    "op": "assemble_component",
+                    "label": "c_sub",
+                    "source_model_id": sub_id,
+                    "placement": "fixed",
+                    "translation": [0, 0, 10],
+                },
+                {
+                    "op": "assemble_component",
+                    "label": "c_pin3",
+                    "source_model_id": pin_id,
+                    "placement": "fixed",
+                    "translation": [0, 15, 10],
+                },
+                {
+                    "op": "assemble_component",
+                    "label": "c_cap",
+                    "source_model_id": cap_id,
+                    "placement": "fixed",
+                    "translation": [0, 0, 40],
+                },
             ],
             "verify_mode": "final_reload",
             "wait_seconds": 30,
@@ -504,7 +594,9 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
     nr = _read_native_result(exp_final["job_id"])
     ir_src = nr["operations"][0]["ir_source"]
     ASM_OUT_DIR.mkdir(parents=True, exist_ok=True)
-    (ASM_OUT_DIR / "m6_top_asm.ir_source.json").write_text(json.dumps(ir_src, indent=2), encoding="utf-8")
+    (ASM_OUT_DIR / "m6_top_asm.ir_source.json").write_text(
+        json.dumps(ir_src, indent=2), encoding="utf-8"
+    )
 
     # C4 assembly normalize
     exported = normalize_creo_ir_source(ir_src, source_sha256=sha_before["top_asm"])
@@ -518,7 +610,9 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
 
     # Round-trip rebuild exported assembly in Creo 10 using exported 13-tuple poses
     ordered_source_ids = [base_id, sub_id, pin_id, cap_id]
-    rt_rep = await client.call_tool("creo_new_assembly", {"model_name": "m6_top_asm_rt", "replace_if_exists": True})
+    rt_rep = await client.call_tool(
+        "creo_new_assembly", {"model_name": "m6_top_asm_rt", "replace_if_exists": True}
+    )
     rt_init = _extract_payload(rt_rep)
     rt_id = rt_init["model_id"]
     rt_rev = rt_init.get("revision", 1)
@@ -557,7 +651,13 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
 
     rt_plan = await client.call_tool(
         "creo_execute_plan",
-        {"model_id": rt_id, "expected_revision": rt_rev, "operations": rt_ops, "verify_mode": "final_reload", "wait_seconds": 30},
+        {
+            "model_id": rt_id,
+            "expected_revision": rt_rev,
+            "operations": rt_ops,
+            "verify_mode": "final_reload",
+            "wait_seconds": 30,
+        },
     )
     rt_final = await _wait_job(client, _extract_payload(rt_plan))
     rt_nr = _read_native_result(rt_final["job_id"])
@@ -568,7 +668,9 @@ async def _run_nested_assembly_roundtrip(client: Client) -> dict[str, Any]:
     actual_poses = extract_creo_assembly_poses(rt_insp)
     src_bbox = extract_creo_assembly_bbox(src_insp)
     rt_bbox = extract_creo_assembly_bbox(rt_insp)
-    src_bbox_tight = src_bbox.get("tight") if isinstance(src_bbox, dict) and "tight" in src_bbox else src_bbox
+    src_bbox_tight = (
+        src_bbox.get("tight") if isinstance(src_bbox, dict) and "tight" in src_bbox else src_bbox
+    )
     rt_saved = rt_final.get("saved_file_reloaded_and_verified") is True
     pose_cmp = compare_assembly_poses(
         expected_components,
@@ -631,7 +733,8 @@ async def main() -> int:
     hop2_pass = sum(
         1
         for r in part_results
-        if r["hop2"]["cumulative_drift_vs_hop0"]["verdict"] in ("strict_topology_pass", "geometry_equivalent")
+        if r["hop2"]["cumulative_drift_vs_hop0"]["verdict"]
+        in ("strict_topology_pass", "geometry_equivalent")
     )
     all_part_sha = all(
         r["hop1"]["source_sha256_unchanged"] and r["hop2"]["source_sha256_unchanged"]
@@ -663,7 +766,7 @@ async def main() -> int:
         "# M6 双向往返回归与装配导出报告",
         "",
         f"- **生成时间**：`{report['generated_at']}`",
-        f"- **Creo 实机**：Creo Parametric 10.0.0.0",
+        "- **Creo 实机**：Creo Parametric 10.0.0.0",
         f"- **SW 2026 实机状态**：`{report['sw2026_live_status']}`（{sw_live_status}）",
         "",
         "## 1. SW S7 百段线草图批量合并基准",
@@ -684,15 +787,17 @@ async def main() -> int:
         md.append(
             f"| `{r['fixture']}` | `{d1['verdict']}` | `{d1['volume_rel_error']:.2e}` | `{d2['verdict']}` | `{d2['volume_rel_error']:.2e}` | `{d2['bbox_max_abs_m']:.2e}` | `{sw_ok}` | `{sha_ok}` |"
         )
-    md.extend([
-        "",
-        "## 3. 含子装配与 Core 配合的 5 件测试总成导出与回环",
-        "",
-        f"- 顶层组件节点：`{asm_result['component_nodes']}`（含 1 个 2 件子装配 = 共 5 件），Core 配合节点：`{asm_result['mate_nodes']}`",
-        f"- 源 `.asm`/`.prt` SHA-256 100% 不变：`{asm_result['all_source_asm_and_prt_sha256_unchanged']}`",
-        f"- SW 隔离 `ir_schema.validate(require_sketch_frame=True)`：`{asm_result['sw_ir_schema_validate']['ok']}`",
-        f"- Creo 回环位姿与包络比对：`{asm_result['pose_comparison'].get('verdict')}`（最大平移残差 `{asm_result['pose_comparison'].get('max_trans_err_mm')}` mm，最大旋转残差 `{asm_result['pose_comparison'].get('max_rot_angle_deg')}` deg）",
-    ])
+    md.extend(
+        [
+            "",
+            "## 3. 含子装配与 Core 配合的 5 件测试总成导出与回环",
+            "",
+            f"- 顶层组件节点：`{asm_result['component_nodes']}`（含 1 个 2 件子装配 = 共 5 件），Core 配合节点：`{asm_result['mate_nodes']}`",
+            f"- 源 `.asm`/`.prt` SHA-256 100% 不变：`{asm_result['all_source_asm_and_prt_sha256_unchanged']}`",
+            f"- SW 隔离 `ir_schema.validate(require_sketch_frame=True)`：`{asm_result['sw_ir_schema_validate']['ok']}`",
+            f"- Creo 回环位姿与包络比对：`{asm_result['pose_comparison'].get('verdict')}`（最大平移残差 `{asm_result['pose_comparison'].get('max_trans_err_mm')}` mm，最大旋转残差 `{asm_result['pose_comparison'].get('max_rot_angle_deg')}` deg）",
+        ]
+    )
     (REPORT_DIR / "m6_summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"\n[DONE] M6 report saved to {REPORT_DIR}", flush=True)
     print(json.dumps(report["summary"], indent=2), flush=True)

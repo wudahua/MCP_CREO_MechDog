@@ -16,7 +16,7 @@
 | [6. 钣金](#6-钣金) | 新建钣金、原生平面首壁、附着折边法兰（`bend_outside`）、折弯/切口/展平与折回 | 2 | [1 项](BACKLOG.md#钣金) |
 | [7. 装配与干涉](#7-装配与干涉) | 装配创建、`default`/`packaged` 位姿约束（含 `transform_13` 13 元组、正交化与手性诊断）、SO(3) 组件阵列、删件与替换、分色、实例包围盒、干涉检查与分页 | 4 | [1 项](BACKLOG.md#装配与干涉) |
 | [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、空间弧长/距离查询、`surface_type_summary`、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、`list_jobs`/`list_models` 增量索引、工程图视图与标注 | 9 | [1 项](BACKLOG.md#工程图检测与视觉预览) |
-| [9. MCP 协议、IR 与工程治理](#9-mcp-协议ir-与工程治理) | compact/full 工具面、能力按需检索（`cursor` 兼容 `offset:limit`）、14 篇零件/曲面/跨软件配方、视觉自检与建模参考 Skill、静态预检、`creo_execute_ir`、`ResultProjector`、飞行记录器、静态 C++ 分派表与四道发版硬门禁 | 10 | [1 项](BACKLOG.md#mcp-协议ir-与工程治理) |
+| [9. MCP 协议、IR 与工程治理](#9-mcp-协议ir-与工程治理) | compact/full 工具面、能力按需检索（`cursor` 兼容 `offset:limit`）、14 篇零件/曲面/跨软件配方、视觉自检与建模参考 Skill、静态预检、`creo_execute_ir`（含 crosscad `0.8.0-mechdog-draft` 离线互转路由与 `ir_file`）、C1 18 Core 节点编译、`export_ir_source` 特征导出与 fixed/分阶段配合装配管线、跨仓双端契约/R9/R12 离线门禁、`ResultProjector`、飞行记录器、静态 C++ 分派表与四道发版硬门禁 | 10 | [2 项](BACKLOG.md#mcp-协议ir-与工程治理) |
 
 ---
 
@@ -94,8 +94,9 @@
 
 ## 9. MCP 协议、IR 与工程治理
 
-- **核心能力与代表工具**：`compact`（20 工具轻量暴露，`tools/list` ~23 KiB）与 `full` 双配置、130 个公开工具、`creo_capabilities`（`keyword=` 按需搜索、`cursor` 兼容 `offset:limit` 与不透明游标）、`creo_get_recipe` 11 篇工程配方（含台阶轴/法兰盘/薄壁壳体/钣金支架/装配干涉 5 篇零件族实战）+ `.agents/skills/creo-modeling/` 多视角视觉自检闭环、Python 端静态预检、`creo_execute_ir`、统一声明式 `ResultProjector`、`list_jobs`/`list_models` 增量索引缓存（`FEAT-113`）、异常自动落盘飞行记录器（200 条环形缓冲）、C++ `generic_dispatch.cpp` 静态 op 分派表与四道发版硬门禁。
-- **已知边界**：单通道架构一次仅执行一个建模写作业（`busy` 立即拒绝不排队）；受控长任务取消尚未实施。
+- **核心能力与代表工具**：`compact`（20 工具轻量暴露，`tools/list` ~23 KiB）与 `full` 双配置、130 个公开工具、`creo_capabilities`（`keyword=` 按需搜索、`cursor` 兼容 `offset:limit` 与不透明游标）、`creo_get_recipe` 14 篇工程配方 + `.agents/skills/creo-modeling/` 多视角视觉自检闭环、Python 端静态预检、`creo_execute_ir`、统一声明式 `ResultProjector`、`list_jobs`/`list_models` 增量索引缓存（`FEAT-113`）、异常自动落盘飞行记录器（200 条环形缓冲）、C++ `generic_dispatch.cpp` 静态 op 分派表与四道发版硬门禁。
+- **CrossCAD 双向互转（M1–M7 分支已实现，待正式发版）**：首选 `schema_version="0.8.0-mechdog-draft"`（MechDog Exchange Profile `1.0.0`，米/弧度、`circular_pattern.angle_deg` 例外）经 `creo_execute_ir(ir_file=..., verify_mode="final_reload")` 或离线 CLI `python -m creo_mechdog.crosscad compile` 编译；Profile 校验器 32 词表，C1 离线确定性编译支持 18 个 Core 零件节点，非 Core 或 GAP 整件离线拒收（零 Creo 调用）；只读 plan op `export_ir_source`（原生 C++ 导出特征/截面/锚点/基准）+ `normalize_creo_ir_source` 支持 Creo→SW graph 归一化与 Mode B 外部基线对比；装配走 `compile_assembly_fixed`（`placement="fixed"`）后由 `compile_assembly_mates` / 桥接管线分 4 阶段施加配合；CI 接入 `test_crosscad_*.py`（纯 MIT、禁依赖 SW 代码）、`check_doc_links.py`、`check_doc_drift.py`、`check_worktree_clean.py`（R9），跨仓全量双校验与 R12 一键复查固化在独立桥接 `crosscad_bridge/tests/verify_full_drift.py`。手册与 30 节点迁移对照见 [`crosscad_interop.md`](../.agents/skills/creo-modeling/references/crosscad_interop.md)。
+- **已知边界**：单通道架构一次仅执行一个建模写作业（`busy` 立即拒绝不排队）；受控长任务取消尚未实施；crosscad 侧跨 CAD 噪声底标定未完成（`creo_only_pending_sw2026`）、M6 真 SW 2026 实机跨端腿未验证（SW 连接失败）、C1 仅自动编译 18/32 节点、内联无 `source` 子装配固定编译报 `MISSING_PART_SOURCE`、`creo-ir/1.0` 按 D19 保留弃用警告暂不删除。
 - **黑盒回归（`s01`–`s04`、`s25`–`s28`、`s30`、`s51`）**：
   - `s01_protocol_server_and_compact_surface`、`s02_capabilities_keyword_search_and_boundaries`、`s03_static_preflight_sketch_rejections`、`s04_ir_compiler_preflight_rejection`、`s25_validation_unknown_arg_and_suggestions`、`s26_capabilities_recipes_and_paging_budgets`、`s27_get_job_and_list_models_arg_guards`、`s28_sketch_thin_multi_open_and_arc_preflight`、`s30_creo_execute_ir_with_semantic_ref_live`、`s51_job_paging_poll_and_full_terminal_cursor`。
-- **当前开放项**：[BACKLOG#MCP 协议IR 与工程治理](BACKLOG.md#mcp-协议ir-与工程治理)（`FEAT-021`）。
+- **当前开放项**：[BACKLOG#MCP 协议IR 与工程治理](BACKLOG.md#mcp-协议ir-与工程治理)（`FEAT-021`、`FEAT-228`）。

@@ -102,8 +102,22 @@ print(json.dumps({name: [importlib.import_module(name).__file__,
                     # The capabilities snapshot is frozen; drop it so the runtime
                     # section reflects the just-changed source.
                     capability_pages.reset_snapshot()
-                    page = asyncio.run(server.creo_capabilities(detail="full", section="runtime"))
-                    runtime = {entry["key"]: entry["value"] for entry in page["entries"]}
+                    entries = []
+                    cursor = None
+                    while True:
+                        page = asyncio.run(
+                            server.creo_capabilities(
+                                detail="full",
+                                section="runtime",
+                                limit=200,
+                                cursor=cursor,
+                            )
+                        )
+                        entries.extend(page["entries"])
+                        cursor = page.get("next_cursor")
+                        if not cursor:
+                            break
+                    runtime = {entry["key"]: entry["value"] for entry in entries}
                     self.assertTrue(runtime["source_changed_since_startup"])
                     self.assertEqual(
                         runtime["source_fingerprints_at_startup"], server._LOADED_FINGERPRINTS

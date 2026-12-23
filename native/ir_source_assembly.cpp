@@ -122,8 +122,8 @@ static J export_assembly_level(ProSolid asm_solid, double scale_mm, bool include
                 J::array({mat[0][1], mat[1][1], mat[2][1]}),
                 J::array({mat[0][2], mat[1][2], mat[2][2]}),
             });
-            J trans_mm = J::array(
-                {mat[3][0] * scale_mm, mat[3][1] * scale_mm, mat[3][2] * scale_mm});
+            J trans_mm =
+                J::array({mat[3][0] * scale_mm, mat[3][1] * scale_mm, mat[3][2] * scale_mm});
             cj["rotation_matrix_row_major"] = rot_rm;
             cj["translation_mm"] = trans_mm;
             J raw_mat = J::array();
@@ -158,7 +158,8 @@ static J export_assembly_level(ProSolid asm_solid, double scale_mm, bool include
                     is_fixed = true;
                 J item = {
                     {"type", (int)ctype},
-                    {"type_name", tname ? std::string(tname) : ("unknown_" + std::to_string((int)ctype))},
+                    {"type_name",
+                     tname ? std::string(tname) : ("unknown_" + std::to_string((int)ctype))},
                     {"inactive", inactive},
                 };
                 if (ctype != PRO_ASM_FIX && ctype != PRO_ASM_DEF_PLACEMENT) {
@@ -175,7 +176,8 @@ static J export_assembly_level(ProSolid asm_solid, double scale_mm, bool include
                             PRO_TK_NO_ERROR &&
                         asel) {
                         item["assembly_side"] = datum_side_name(aside);
-                        item["assembly_reference"] = sample_asm_selection(asel, asm_solid, scale_mm);
+                        item["assembly_reference"] =
+                            sample_asm_selection(asel, asm_solid, scale_mm);
                         ProSelectionFree(&asel);
                     }
                     ProSelection csel = nullptr;
@@ -200,11 +202,12 @@ static J export_assembly_level(ProSolid asm_solid, double scale_mm, bool include
         if (child_type == PRO_MDL_ASSEMBLY && depth < 6) {
             auto child_lu = inspect_length_units(child);
             auto child_ls = length_scale_to_mm(child, child_lu);
-            double child_scale = (child_ls.known && child_ls.scale > 0.0) ? child_ls.scale : scale_mm;
+            double child_scale =
+                (child_ls.known && child_ls.scale > 0.0) ? child_ls.scale : scale_mm;
             cj["subassembly"] = {
                 {"model_name", model_name_str},
-                {"components",
-                 export_assembly_level((ProSolid)child, child_scale, include_suppressed, depth + 1)},
+                {"components", export_assembly_level((ProSolid)child, child_scale,
+                                                     include_suppressed, depth + 1)},
             };
         }
         components.push_back(std::move(cj));

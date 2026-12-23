@@ -1,17 +1,14 @@
-"""Offline unit & cross-repo subprocess contract tests for M6 Creo assembly export (MIT)."""
+"""Offline Creo-only unit tests for M6 Creo assembly export (MIT).
+
+Cross-repository SW ir_schema validation lives in crosscad_bridge/tests/verify_full_drift.py.
+"""
 
 from __future__ import annotations
 
-import json
-import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
 from creo_mechdog.crosscad import normalize_creo_ir_source, validate_profile
-
-SW_REPO = Path(r"D:\my\MCP_Solidworks_Mechdog")
-SW_PYTHON = SW_REPO / ".venv" / "Scripts" / "python.exe"
 
 
 def _sample_assembly_ir_source() -> dict:
@@ -161,7 +158,7 @@ def _sample_assembly_ir_source() -> dict:
 
 
 class TestM6AssemblyExport(unittest.TestCase):
-    def test_nested_assembly_export_passes_profile_and_sw_ir_schema(self) -> None:
+    def test_nested_assembly_export_passes_profile(self) -> None:
         raw = _sample_assembly_ir_source()
         exp = normalize_creo_ir_source(raw, source_sha256="c" * 64)
         self.assertTrue(exp.ok, msg=exp.gaps)
@@ -190,22 +187,6 @@ class TestM6AssemblyExport(unittest.TestCase):
         # Passes Creo profile validator
         prof = validate_profile(exp.graph)
         self.assertEqual(prof.errors, [], msg=prof.errors)
-
-        # Passes isolated SW venv ir_schema.validate(require_sketch_frame=True)
-        if SW_PYTHON.is_file():
-            with tempfile.TemporaryDirectory() as td:
-                gpath = Path(td) / "asm.graph.json"
-                gpath.write_text(json.dumps(exp.graph), encoding="utf-8")
-                script = (
-                    "import json, sys; "
-                    f"sys.path.insert(0, r'{SW_REPO / 'compiler/solidworks'}'); "
-                    "from pycompiler import ir_schema; "
-                    f"g = json.load(open(r'{gpath}', encoding='utf-8')); "
-                    "print(json.dumps(ir_schema.validate(g, require_sketch_frame=True)))"
-                )
-                proc = subprocess.run([str(SW_PYTHON), "-c", script], capture_output=True, text=True, timeout=30)
-                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
-                self.assertEqual(json.loads(proc.stdout.strip()), [])
 
     def test_chiral_mirror_transform_emits_gap_never_flips(self) -> None:
         raw = _sample_assembly_ir_source()

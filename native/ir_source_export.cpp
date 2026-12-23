@@ -247,8 +247,8 @@ static void free_rndch_sets(std::vector<RoundSetData> &sets) {
     }
 }
 
-static J feature_surface_extent_along_normal(ProFeature *f, const Vec3 &origin_mm,
-                                             const Vec3 &zdir, double scale_mm) {
+static J feature_surface_extent_along_normal(ProFeature *f, const Vec3 &origin_mm, const Vec3 &zdir,
+                                             double scale_mm) {
     std::vector<ProSurface> surfs;
     if (ProFeatureGeomitemVisit(f, PRO_SURFACE, collect_surfs_cb, nullptr, &surfs) !=
             PRO_TK_NO_ERROR ||
@@ -281,8 +281,8 @@ static J feature_surface_extent_along_normal(ProFeature *f, const Vec3 &origin_m
     return {{"min_mm", dmin}, {"max_mm", dmax}, {"sample_count", pts}};
 }
 
-static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_centroid,
-                                  Vec3 &out_min, Vec3 &out_max) {
+static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_centroid, Vec3 &out_min,
+                                  Vec3 &out_max) {
     std::vector<ProSurface> surfs;
     if (ProFeatureGeomitemVisit(f, PRO_SURFACE, collect_surfs_cb, nullptr, &surfs) !=
             PRO_TK_NO_ERROR ||
@@ -315,7 +315,8 @@ static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_cent
         return false;
     out_min = bmin;
     out_max = bmax;
-    out_centroid = {0.5 * (bmin[0] + bmax[0]), 0.5 * (bmin[1] + bmax[1]), 0.5 * (bmin[2] + bmax[2])};
+    out_centroid = {0.5 * (bmin[0] + bmax[0]), 0.5 * (bmin[1] + bmax[1]),
+                    0.5 * (bmin[2] + bmax[2])};
     return true;
 }
 
@@ -384,11 +385,11 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
                 pj["dir1_flip"] = d1_flip;
             if (elem_double(hroot, {PRO_E_GENPAT_DIR, PRO_E_GENPAT_DIR1_INC}, d1_inc))
                 pj["spacing_dir1_mm"] = d1_inc * scale_mm;
-            J d1_ref = sample_element_reference(
-                hroot,
-                {PRO_E_GENPAT_DIR, PRO_E_GENPAT_DIR1, PRO_E_DIRECTION_COMPOUND,
-                 PRO_E_DIRECTION_REFERENCE},
-                scale_mm);
+            J d1_ref =
+                sample_element_reference(hroot,
+                                         {PRO_E_GENPAT_DIR, PRO_E_GENPAT_DIR1,
+                                          PRO_E_DIRECTION_COMPOUND, PRO_E_DIRECTION_REFERENCE},
+                                         scale_mm);
             if (!d1_ref.is_null())
                 pj["dir1_ref"] = d1_ref;
 
@@ -400,11 +401,11 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
                 pj["dir2_flip"] = d2_flip;
             if (elem_double(hroot, {PRO_E_GENPAT_DIR, PRO_E_GENPAT_DIR2_INC}, d2_inc))
                 pj["spacing_dir2_mm"] = d2_inc * scale_mm;
-            J d2_ref = sample_element_reference(
-                hroot,
-                {PRO_E_GENPAT_DIR, PRO_E_GENPAT_DIR2, PRO_E_DIRECTION_COMPOUND,
-                 PRO_E_DIRECTION_REFERENCE},
-                scale_mm);
+            J d2_ref =
+                sample_element_reference(hroot,
+                                         {PRO_E_GENPAT_DIR, PRO_E_GENPAT_DIR2,
+                                          PRO_E_DIRECTION_COMPOUND, PRO_E_DIRECTION_REFERENCE},
+                                         scale_mm);
             if (!d2_ref.is_null())
                 pj["dir2_ref"] = d2_ref;
 
@@ -417,8 +418,8 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
                 pj["angular_extent_deg"] = a_whole;
             if (elem_int(hroot, {PRO_E_GENPAT_AXIS, PRO_E_AXIS_PAT_DIR1_FLIP}, a1_flip))
                 pj["axis_dir1_flip"] = a1_flip;
-            J ax_ref =
-                sample_element_reference(hroot, {PRO_E_GENPAT_AXIS, PRO_E_GENPAT_AXIS_REF}, scale_mm);
+            J ax_ref = sample_element_reference(hroot, {PRO_E_GENPAT_AXIS, PRO_E_GENPAT_AXIS_REF},
+                                                scale_mm);
             if (!ax_ref.is_null())
                 pj["axis_ref"] = ax_ref;
 
@@ -466,9 +467,9 @@ static J find_alias_hint_for_feature(int feat_id) {
         if (it.value().contains("id") && it.value()["id"].is_number_integer() &&
             it.value()["id"].get<int>() == feat_id) {
             J hint = {{"label", it.key()}};
-            for (const char *k : {"op", "axis_pattern_spec", "linear_pattern_spec",
-                                  "extrude_spec", "revolve_spec", "plane", "origin", "u_axis",
-                                  "v_axis", "normal"}) {
+            for (const char *k :
+                 {"op", "axis_pattern_spec", "linear_pattern_spec", "extrude_spec", "revolve_spec",
+                  "plane", "origin", "u_axis", "v_axis", "normal"}) {
                 if (it.value().contains(k))
                     hint[k] = it.value().at(k);
             }
@@ -680,9 +681,9 @@ J generic_export_ir_source(const J &op) {
             bool has_ext_from = elem_int(
                 root, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_FROM, PRO_E_EXT_DEPTH_FROM_TYPE},
                 d_from_type);
-            bool has_ext_to = elem_int(
-                root, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_TO, PRO_E_EXT_DEPTH_TO_TYPE},
-                d_to_type);
+            bool has_ext_to =
+                elem_int(root, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_TO, PRO_E_EXT_DEPTH_TO_TYPE},
+                         d_to_type);
             if (has_ext_from || has_ext_to) {
                 bool has_fval = elem_double(
                     root, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_FROM, PRO_E_EXT_DEPTH_FROM_VALUE},
@@ -691,8 +692,8 @@ J generic_export_ir_source(const J &op) {
                     root, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_TO, PRO_E_EXT_DEPTH_TO_VALUE},
                     d_to_val);
                 double draft_ang = 0.0;
-                bool has_draft = elem_double(
-                    root, {PRO_E_EXT_COMP_DRFT_ANG, PRO_E_EXT_DRFT_ANG_VAL}, draft_ang);
+                bool has_draft =
+                    elem_double(root, {PRO_E_EXT_COMP_DRFT_ANG, PRO_E_EXT_DRFT_ANG_VAL}, draft_ang);
                 J ext = {
                     {"depth_from_type", has_ext_from ? J(d_from_type) : J(nullptr)},
                     {"depth_from_value_mm", has_fval ? J(d_from_val * scale_mm) : J(nullptr)},
@@ -719,9 +720,9 @@ J generic_export_ir_source(const J &op) {
             // Revolve parameters
             int a_from_type = -1, a_to_type = -1, rev_axis_opt = -1;
             double a_from_val = 0.0, a_to_val = 0.0;
-            bool has_rev_from = elem_int(
-                root, {PRO_E_REV_ANGLE, PRO_E_REV_ANGLE_FROM, PRO_E_REV_ANGLE_FROM_TYPE},
-                a_from_type);
+            bool has_rev_from =
+                elem_int(root, {PRO_E_REV_ANGLE, PRO_E_REV_ANGLE_FROM, PRO_E_REV_ANGLE_FROM_TYPE},
+                         a_from_type);
             bool has_rev_to = elem_int(
                 root, {PRO_E_REV_ANGLE, PRO_E_REV_ANGLE_TO, PRO_E_REV_ANGLE_TO_TYPE}, a_to_type);
             if (has_rev_from || has_rev_to) {
@@ -776,7 +777,8 @@ J generic_export_ir_source(const J &op) {
                                          h_str_depth_type == PRO_HLE_STRGHT_THRU_ALL_DEPTH ||
                                          h_str_depth_type == PRO_HLE_STRGHT_THRU_NEXT_DEPTH);
 
-                // Inspect the hole's own cylindrical surface for exact axis, origin & fallback radius
+                // Inspect the hole's own cylindrical surface for exact axis, origin & fallback
+                // radius
                 J cyl_json = nullptr;
                 ProSurface cyl_srf = nullptr;
                 std::vector<ProSurface> hsurfs;
@@ -802,8 +804,7 @@ J generic_export_ir_source(const J &op) {
                     Vec3 co = {cyl_json["origin_mm"][0].get<double>(),
                                cyl_json["origin_mm"][1].get<double>(),
                                cyl_json["origin_mm"][2].get<double>()};
-                    Vec3 ca = {cyl_json["axis"][0].get<double>(),
-                               cyl_json["axis"][1].get<double>(),
+                    Vec3 ca = {cyl_json["axis"][0].get<double>(), cyl_json["axis"][1].get<double>(),
                                cyl_json["axis"][2].get<double>()};
                     J ext_h = feature_surface_extent_along_normal(&f, co, ca, scale_mm);
                     if (ext_h.is_object() && ext_h.contains("min_mm") && ext_h.contains("max_mm"))
@@ -852,7 +853,8 @@ J generic_export_ir_source(const J &op) {
                 ProElement srf_el = nullptr;
                 if (elem_child(root, PRO_E_SHELL_SRF, &srf_el) == PRO_TK_NO_ERROR && srf_el) {
                     ProReference *refs = nullptr;
-                    if (ProElementReferencesGet(srf_el, nullptr, &refs) == PRO_TK_NO_ERROR && refs) {
+                    if (ProElementReferencesGet(srf_el, nullptr, &refs) == PRO_TK_NO_ERROR &&
+                        refs) {
                         int nr = 0;
                         ProArraySizeGet((ProArray)refs, &nr);
                         for (int i = 0; i < nr; ++i) {
@@ -895,8 +897,8 @@ J generic_export_ir_source(const J &op) {
                                 rm_faces.push_back({{"surface_id", sid},
                                                     {"anchor_degraded", true},
                                                     {"anchor_unresolved", true},
-                                                    {"degraded_reason",
-                                                     "insert_mode_failed_" + std::to_string(herr)}});
+                                                    {"degraded_reason", "insert_mode_failed_" +
+                                                                            std::to_string(herr)}});
                             }
                         } else {
                             any_degraded = true;
@@ -921,10 +923,8 @@ J generic_export_ir_source(const J &op) {
             // Draft parameters (never silently dropped; C4 emits GAP + extensions.creo)
             if (ftype == PRO_FEAT_DRAFT) {
                 double d_ang1 = 0.0, d_ang2 = 0.0;
-                bool has_a1 =
-                    elem_double(root, {PRO_E_DRAFT_SIDE_1, PRO_E_DRAFT_ANGLE_1}, d_ang1);
-                bool has_a2 =
-                    elem_double(root, {PRO_E_DRAFT_SIDE_2, PRO_E_DRAFT_ANGLE_2}, d_ang2);
+                bool has_a1 = elem_double(root, {PRO_E_DRAFT_SIDE_1, PRO_E_DRAFT_ANGLE_1}, d_ang1);
+                bool has_a2 = elem_double(root, {PRO_E_DRAFT_SIDE_2, PRO_E_DRAFT_ANGLE_2}, d_ang2);
                 fj["draft"] = {
                     {"angle_1_deg", has_a1 ? J(d_ang1) : J(nullptr)},
                     {"angle_2_deg", has_a2 ? J(d_ang2) : J(nullptr)},

@@ -268,8 +268,8 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
         v_normalize(ydir, yn);
         v_normalize(zdir, zn);
         out["frame"] = {
-            {"origin_mm", J::array({loc[3][0] * scale_mm, loc[3][1] * scale_mm,
-                                    loc[3][2] * scale_mm})},
+            {"origin_mm",
+             J::array({loc[3][0] * scale_mm, loc[3][1] * scale_mm, loc[3][2] * scale_mm})},
             {"xdir", vec3_json(xn)},
             {"ydir", vec3_json(yn)},
             {"zdir", vec3_json(zn)},
@@ -304,7 +304,8 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
                 ej["kind"] = def->type == PRO_2D_POINT ? "point" : "coord_sys";
                 ej["pnt_2d_mm"] = J::array({p->pnt[0] * scale_mm, p->pnt[1] * scale_mm});
                 if (loc_err == PRO_TK_NO_ERROR)
-                    ej["pnt_3d_mm"] = vec3_json(xform_2d_to_3d(loc, p->pnt[0], p->pnt[1], scale_mm));
+                    ej["pnt_3d_mm"] =
+                        vec3_json(xform_2d_to_3d(loc, p->pnt[0], p->pnt[1], scale_mm));
             } else if (def->type == PRO_2D_LINE || def->type == PRO_2D_CENTER_LINE) {
                 auto *l = (Pro2dLinedef *)def;
                 ej["kind"] = def->type == PRO_2D_LINE ? "line" : "centerline";
@@ -356,8 +357,7 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
             } else if (def->type == PRO_2D_ELLIPSE) {
                 auto *el = (Pro2dEllipsedef *)def;
                 ej["kind"] = "ellipse";
-                ej["center_2d_mm"] =
-                    J::array({el->origin[0] * scale_mm, el->origin[1] * scale_mm});
+                ej["center_2d_mm"] = J::array({el->origin[0] * scale_mm, el->origin[1] * scale_mm});
                 ej["x_radius_mm"] = el->x_radius * scale_mm;
                 ej["y_radius_mm"] = el->y_radius * scale_mm;
                 if (loc_err == PRO_TK_NO_ERROR)
@@ -372,11 +372,11 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
                 J pts2 = J::array();
                 J pts3 = J::array();
                 for (unsigned int k = 0; k < sp->n_points && sp->point_arr; ++k) {
-                    pts2.push_back(J::array(
-                        {sp->point_arr[k][0] * scale_mm, sp->point_arr[k][1] * scale_mm}));
+                    pts2.push_back(
+                        J::array({sp->point_arr[k][0] * scale_mm, sp->point_arr[k][1] * scale_mm}));
                     if (loc_err == PRO_TK_NO_ERROR)
-                        pts3.push_back(vec3_json(
-                            xform_2d_to_3d(loc, sp->point_arr[k][0], sp->point_arr[k][1], scale_mm)));
+                        pts3.push_back(vec3_json(xform_2d_to_3d(loc, sp->point_arr[k][0],
+                                                                sp->point_arr[k][1], scale_mm)));
                 }
                 ej["points_2d_mm"] = pts2;
                 if (loc_err == PRO_TK_NO_ERROR)
@@ -477,7 +477,8 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
                 ProError t_err = ProSecdimTypeGet(section, dids[i], &dtype);
                 ProError v_err = ProSecdimValueGet(section, dids[i], &dval);
                 if (t_err == PRO_TK_NO_ERROR && v_err == PRO_TK_NO_ERROR) {
-                    bool is_ang = (dtype == PRO_TK_DIM_LINES_ANGLE || dtype == PRO_TK_DIM_ARC_ANGLE);
+                    bool is_ang =
+                        (dtype == PRO_TK_DIM_LINES_ANGLE || dtype == PRO_TK_DIM_ARC_ANGLE);
                     dims.push_back({
                         {"id", dids[i]},
                         {"type_int", (int)dtype},
@@ -611,8 +612,7 @@ J sample_surface(ProSurface surface, int surface_id, double scale_mm) {
             ProVector xyz = {}, deriv1[2] = {}, deriv2[3] = {};
             if (ProSurfaceXyzdataEval(surface, uv_mid, xyz, deriv1, deriv2, nullptr) ==
                 PRO_TK_NO_ERROR) {
-                sj["near_mm"] =
-                    J::array({xyz[0] * scale_mm, xyz[1] * scale_mm, xyz[2] * scale_mm});
+                sj["near_mm"] = J::array({xyz[0] * scale_mm, xyz[1] * scale_mm, xyz[2] * scale_mm});
                 if (!sj.contains("normal")) {
                     Vec3 n = {};
                     if (v_normalize(v_cross({deriv1[0][0], deriv1[0][1], deriv1[0][2]},
@@ -680,10 +680,10 @@ J sample_reference_selection(ProSelection sel, double scale_mm) {
         if (ProGeomitemdataGet((ProGeomitem *)&mi, &gd) == PRO_TK_NO_ERROR && gd) {
             if (gd->data.p_curve_data && gd->data.p_curve_data->line.type == PRO_ENT_LINE) {
                 const auto &ln = gd->data.p_curve_data->line;
-                info["end1_mm"] = J::array(
-                    {ln.end1[0] * scale_mm, ln.end1[1] * scale_mm, ln.end1[2] * scale_mm});
-                info["end2_mm"] = J::array(
-                    {ln.end2[0] * scale_mm, ln.end2[1] * scale_mm, ln.end2[2] * scale_mm});
+                info["end1_mm"] =
+                    J::array({ln.end1[0] * scale_mm, ln.end1[1] * scale_mm, ln.end1[2] * scale_mm});
+                info["end2_mm"] =
+                    J::array({ln.end2[0] * scale_mm, ln.end2[1] * scale_mm, ln.end2[2] * scale_mm});
                 Vec3 d = {ln.end2[0] - ln.end1[0], ln.end2[1] - ln.end1[1],
                           ln.end2[2] - ln.end1[2]};
                 Vec3 u = {};

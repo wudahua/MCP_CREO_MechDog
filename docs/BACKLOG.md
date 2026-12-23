@@ -7,7 +7,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **13**（BUG **1**、FEAT **12**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **14**（BUG **1**、FEAT **13**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 1 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 1 |
-| MCP 协议、IR 与工程治理 | 1 |
+| MCP 协议、IR 与工程治理 | 2 |
 
 ## 草图与约束
 
@@ -78,8 +78,11 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-021 | P1 | 待规划 | 未排期 | 受控长任务安全取消契约与通道中断恢复状态机（如后续确有长操作刚需再实施）。 |
+| FEAT-228 | P1 | 开发中 | 未排期 | SolidWorks ↔ Creo 双向特征级互转 M1–M7（crosscad Profile 1.0.0 / `0.8.0-mechdog-draft`）合入发版收口：代码、离线门禁、手册与 D19 保留决议已落地；合 main 前须登记数字编号快照与发布元数据，补 SW 2026 实机跨端腿与跨 CAD 噪声底标定（或明确列为未验证限制），并由负责人批准候选 `0.104.0` / `v0.104.0`（SW 0.9.x 线候选 `0.9.18`）后执行四道发版硬门禁。 |
 
 ## 近期动态
+
+- 2026-12-23（crosscad M7 固化候选，未合 main 未发版）：完成 SolidWorks ↔ Creo 双向特征级互转 M7 工程固化——Creo CI 接入纯 MIT 离线 `test_crosscad_*.py`（移除 M5/M6 测试内跨仓 subprocess 依赖并加许可证隔离守卫）、`check_doc_drift.py` 与测试前后 R9 工作树 clean 断言（新增 `tools/check_worktree_clean.py`）；桥接层新增 `tests/verify_full_drift.py`（37 规范图样例、24 个 M3/M4 包零件、10 个历史包装配 fixed+配合延后、4 负例 + Mode B/装配导出跨仓校验 + R12 指纹对比）与运行 `README.md`；新增 `creo-modeling` `references/crosscad_interop.md`（含 30 节点/`semantic_ref` 对照与 D19 保留弃用警告决议）、双向版本兼容矩阵与冻结容差状态说明；`creo-ir/1.0` 在 M7 保留弃用警告不删除。发布检查单归档于桥接层 `crosscad_bridge/reports/m7/`，合 main / Tag / GitHub Release 均待负责人批准。
 
 - 2026-12-22（v0.103.0）：发布 `v0.103.0` MINOR，交付 `BUG-339`、`BUG-340`、`FEAT-224`、`FEAT-225`、`FEAT-226`、`FEAT-227`（移入[完成档案](BACKLOG_COMPLETED.md)）并重编 `creo_worker.exe`：基于蜂鸟翅膀扑动机（8 零件 + 23 组件总装）两份 `0.102.0` 实机建模反馈，修复倾斜解析平面含大半径/相切圆弧链草图因辅助锚定面偏离截面原点导致 `ProSectionSolveRigid` 返回 `-1` 退化漂移 0.157 mm 的缺陷（先钉住 `csid` 原点重试后漂移降至 `1.97e-13 mm`），并补齐 `rigid_solve`/`worst_entity`/>0.05% `SKETCH_AREA_DRIFT_WARNING`；修复只读 `dry_run` 失败时 `recovery_guidance` 误报“模型被锁定保护需 reconcile”；新增 `body_counts.connected_lumps` 与 `extrude(mode="add")` 悬空不连通实体块检测及 `DISCONNECTED_LUMP_DETECTED` 顶层告警；新增 `component_constraints` `lock`/`fixed` 语义别名自动折叠为 `PRO_ASM_FIX` 并回执 `lock_as_fixed=true`；新增 `creo_export_model(response_detail="summary")` 精简预览回执、`creo_inspect_model(include_summary=false)` 与游标解耦 `fields`；同步更新 `creo-modeling` 手册；Creo 10 实机 `tools/live_tests/test_v0103_hummingbird_feedback_live.py` 3/3 全项通过（全部 `saved_file_reloaded_and_verified=true`）。
 

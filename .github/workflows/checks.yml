@@ -30,8 +30,18 @@ jobs:
         run: python tools/check_backlog_counts.py
       - name: Check active documentation links and anchors
         run: python tools/check_doc_links.py
+      - name: Check registered operation documentation drift
+        run: python tools/check_doc_drift.py
+      - name: Snapshot worktree before tests (R9)
+        run: python tools/check_worktree_clean.py --snapshot build/r9_worktree_baseline.json --include-untracked
+      - name: Run crosscad offline unit tests (pure MIT, no Creo/SW dependency)
+        run: python -m unittest discover -s tests/unit -p "test_crosscad_*.py"
       - name: Check style regressions and run unit validation
         run: python tools/dev_check.py
+      - name: Assert worktree is clean after tests (R9)
+        run: |
+          python tools/check_worktree_clean.py --compare-to build/r9_worktree_baseline.json
+          python tools/check_worktree_clean.py --include-untracked
       - name: Upload development evidence
         if: always()
         uses: actions/upload-artifact@v4

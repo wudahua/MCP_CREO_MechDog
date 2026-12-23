@@ -157,10 +157,18 @@ async def run(args: argparse.Namespace) -> dict:
             # FEAT-044). Fetch it from its own section so the source-fingerprint
             # and code-root assertions keep working; this also used to be masked
             # by the MCP client TaskGroup wrapping (BUG-138).
-            runtime_page = await call(
-                client, "creo_capabilities", {"detail": "full", "section": "runtime"}
-            )
-            runtime = {entry["key"]: entry["value"] for entry in runtime_page["entries"]}
+            runtime_entries = []
+            cursor = None
+            while True:
+                page_args = {"detail": "full", "section": "runtime", "limit": 200}
+                if cursor is not None:
+                    page_args["cursor"] = cursor
+                runtime_page = await call(client, "creo_capabilities", page_args)
+                runtime_entries.extend(runtime_page["entries"])
+                cursor = runtime_page.get("next_cursor")
+                if not cursor:
+                    break
+            runtime = {entry["key"]: entry["value"] for entry in runtime_entries}
             report["runtime"] = runtime
             assert not runtime["source_changed_since_startup"], runtime
             assert Path(runtime["code_root"]).resolve() == ROOT

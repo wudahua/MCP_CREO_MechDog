@@ -102,8 +102,17 @@ else:
 
     def test_runtime_identifies_roots_and_migrated_source(self):
         capability_pages.reset_snapshot()
-        page = asyncio.run(server.creo_capabilities(detail="full", section="runtime"))
-        runtime = {entry["key"]: entry["value"] for entry in page["entries"]}
+        entries = []
+        cursor = None
+        while True:
+            page = asyncio.run(
+                server.creo_capabilities(detail="full", section="runtime", limit=200, cursor=cursor)
+            )
+            entries.extend(page["entries"])
+            cursor = page.get("next_cursor")
+            if not cursor:
+                break
+        runtime = {entry["key"]: entry["value"] for entry in entries}
         self.assertEqual(Path(runtime["code_root"]), ROOT)
         self.assertEqual(Path(runtime["python_package_root"]), SOURCE_PATHS.code_root)
         self.assertEqual(Path(runtime["resource_root"]), SOURCE_PATHS.resource_root)

@@ -1,13 +1,12 @@
-"""Offline unit & cross-repo subprocess contract tests for M5 C3/C4 exporter (MIT)."""
+"""Offline Creo-only unit tests for M5 C3/C4 exporter (MIT).
+
+Cross-repository validation lives in crosscad_bridge/tests/verify_full_drift.py.
+"""
 
 from __future__ import annotations
 
-import json
 import math
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 
 from creo_mechdog import capabilities, compact_sections, generic_bridge
 from creo_mechdog.crosscad import (
@@ -19,9 +18,6 @@ from creo_mechdog.crosscad import (
 )
 from creo_mechdog.crosscad.baseline import extract_creo_measurement
 from creo_mechdog.schema import validate_operations
-
-SW_REPO = Path(r"D:\my\MCP_Solidworks_Mechdog")
-SW_PYTHON = SW_REPO / ".venv" / "Scripts" / "python.exe"
 
 
 def _sample_baseline_raw() -> dict:
@@ -468,7 +464,11 @@ class CrossCADM5ExporterTests(unittest.TestCase):
                     "is_pattern_leader": True,
                     "pattern": {"pattern_type": "fill", "count_dir1": 5, "member_count": 5},
                     "section": _circle_section([0, 0, 0], 10.0, 10.0, 2.0),
-                    "extrude": {"depth_to_type": 1 << 18, "depth_to_value_mm": 5.0, "is_cut": False},
+                    "extrude": {
+                        "depth_to_type": 1 << 18,
+                        "depth_to_value_mm": 5.0,
+                        "is_cut": False,
+                    },
                 },
                 {
                     "feat_id": 30,
@@ -478,7 +478,11 @@ class CrossCADM5ExporterTests(unittest.TestCase):
                     "is_pattern_leader": True,
                     "pattern": {"pattern_type": "reference", "member_feat_ids": [30, 31]},
                     "section": _circle_section([0, 0, 0], 20.0, 0.0, 2.0),
-                    "extrude": {"depth_to_type": 1 << 18, "depth_to_value_mm": 5.0, "is_cut": False},
+                    "extrude": {
+                        "depth_to_type": 1 << 18,
+                        "depth_to_value_mm": 5.0,
+                        "is_cut": False,
+                    },
                 },
                 {
                     "feat_id": 31,
@@ -487,7 +491,11 @@ class CrossCADM5ExporterTests(unittest.TestCase):
                     "suppressed": False,
                     "is_pattern_member": True,
                     "section": _circle_section([0, 0, 0], -20.0, 0.0, 2.0),
-                    "extrude": {"depth_to_type": 1 << 18, "depth_to_value_mm": 5.0, "is_cut": False},
+                    "extrude": {
+                        "depth_to_type": 1 << 18,
+                        "depth_to_value_mm": 5.0,
+                        "is_cut": False,
+                    },
                 },
             ],
         }
@@ -530,7 +538,7 @@ class CrossCADM5ExporterTests(unittest.TestCase):
         self.assertEqual(exp.gaps[0]["code"], "ANCHOR_UNRESOLVED")
         self.assertEqual(exp.graph["nodes"], [])
 
-    def test_baseline_round_trip_creo_and_sw_subprocess(self) -> None:
+    def test_baseline_round_trip_creo(self) -> None:
         raw = {
             "source_model_name": "m5_base_check",
             "creo_release_numeric": 42,
@@ -542,7 +550,11 @@ class CrossCADM5ExporterTests(unittest.TestCase):
                     "feat_type_name": "PRO_FEAT_PROTRUSION",
                     "suppressed": False,
                     "section": _rect_section([0, 0, 0], 60.0, 40.0),
-                    "extrude": {"depth_to_type": 1 << 18, "depth_to_value_mm": 25.0, "is_cut": False},
+                    "extrude": {
+                        "depth_to_type": 1 << 18,
+                        "depth_to_value_mm": 25.0,
+                        "is_cut": False,
+                    },
                 }
             ],
         }
@@ -566,48 +578,7 @@ class CrossCADM5ExporterTests(unittest.TestCase):
         meas = extract_creo_measurement(mp, insp)
         cmp_res = compare_against_baseline(gb, meas, native_executed=True, saved_reloaded=True)
         self.assertIn(cmp_res["verdict"], ("strict_topology_pass", "geometry_equivalent"))
-
-        if SW_PYTHON.is_file():
-            with tempfile.TemporaryDirectory() as td:
-                gpath = Path(td) / "g.json"
-                bpath = Path(td) / "b.json"
-                gpath.write_text(json.dumps(exp.graph), encoding="utf-8")
-                bpath.write_text(json.dumps(exp.baseline), encoding="utf-8")
-                script = (
-                    "import json, sys; "
-                    f"sys.path.insert(0, r'{SW_REPO / 'compiler/solidworks/pycompiler'}'); "
-                    f"sys.path.insert(0, r'{SW_REPO / 'cad-planner'}'); "
-                    "import ir_schema; "
-                    "from validation.engine import validate_against_external_baseline; "
-                    f"g = json.load(open(r'{gpath}', encoding='utf-8')); "
-                    f"b = json.load(open(r'{bpath}', encoding='utf-8')); "
-                    "errs = ir_schema.validate(g, require_sketch_frame=True); "
-                    "ev = {'mass_properties': {'volume_m3': b['volume_m3'], "
-                    "'surface_area_m2': b['surface_area_m2'], "
-                    "'cg': {'x': b['cg'][0], 'y': b['cg'][1], 'z': b['cg'][2]}, 'density': 1.0, "
-                    "'inertia_com_kg_m2': b['inertia_com_kg_m2'], "
-                    "'inertia_product_sign': b['inertia_product_sign']}, "
-                    "'geometry': {**b['bounding_box'], 'bounding_box': b['bounding_box'], "
-                    "'bodies': b['topology']['bodies'], 'faces': b['topology']['faces'], "
-                    "'edges': b['topology']['edges'], 'vertices': b['topology']['vertices']}}; "
-                    "res = validate_against_external_baseline(b, ev, tolerance_tier='core'); "
-                    "print(json.dumps({'ir_errors': errs, 'verdict': res.get('verdict'), "
-                    "'classification': res.get('classification')}))"
-                )
-                proc = subprocess.run(
-                    [str(SW_PYTHON), "-c", script],
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                )
-                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
-                out = json.loads(proc.stdout.strip())
-                self.assertEqual(out["ir_errors"], [], msg=out)
-                self.assertEqual(out["verdict"], "PASS", msg=out)
-                self.assertIn(
-                    out["classification"],
-                    ("strict_topology_pass", "geometry_equivalent"),
-                )
+        self.assertEqual(validate_profile(exp.graph).errors, [])
 
 
 if __name__ == "__main__":

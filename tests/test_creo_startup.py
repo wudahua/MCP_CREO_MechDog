@@ -104,10 +104,23 @@ class CreoStartupTests(unittest.TestCase):
             "uncertain": False,
         }
 
+    @staticmethod
+    def _runtime_entries():
+        entries = []
+        cursor = None
+        while True:
+            page = asyncio.run(
+                server.creo_capabilities(detail="full", section="runtime", limit=200, cursor=cursor)
+            )
+            entries.extend(page["entries"])
+            cursor = page.get("next_cursor")
+            if not cursor:
+                break
+        return entries
+
     def test_capabilities_identifies_running_source(self):
         capability_pages.reset_snapshot()
-        page = asyncio.run(server.creo_capabilities(detail="full", section="runtime"))
-        runtime = {entry["key"]: entry["value"] for entry in page["entries"]}
+        runtime = {entry["key"]: entry["value"] for entry in self._runtime_entries()}
         self.assertEqual(Path(runtime["server_entry"]), ROOT / "server.py")
         self.assertEqual(Path(runtime["code_root"]), ROOT)
         self.assertEqual(Path(runtime["python_executable"]), Path(os.sys.executable))
@@ -120,8 +133,7 @@ class CreoStartupTests(unittest.TestCase):
         with patch.object(server, "_source_fingerprints", return_value=changed):
             # Drop the frozen capabilities snapshot so the patched detector runs.
             capability_pages.reset_snapshot()
-            page = asyncio.run(server.creo_capabilities(detail="full", section="runtime"))
-            runtime = {entry["key"]: entry["value"] for entry in page["entries"]}
+            runtime = {entry["key"]: entry["value"] for entry in self._runtime_entries()}
         self.assertTrue(runtime["source_changed_since_startup"])
         self.assertEqual(runtime["source_fingerprints_at_startup"], loaded)
 
