@@ -1736,6 +1736,86 @@ def validate_profile(
                     message="rib.thickness must be > 0 (meters).",
                 )
 
+        elif ntype == "sketch_3d":
+            primitives = node.get("profile")
+            if not isinstance(primitives, list) or not primitives:
+                _issue(
+                    gaps,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    node_id=nid_key,
+                    path=f"{npath}.profile",
+                    message="Missing spatial sketch profile.",
+                    hint="Supply a non-empty 3D profile in meters.",
+                )
+            else:
+                for index, primitive in enumerate(primitives):
+                    if not isinstance(primitive, dict) or primitive.get("kind") not in (
+                        "line",
+                        "point",
+                        "arc_3point",
+                        "spline",
+                    ):
+                        _issue(
+                            gaps,
+                            code="GAP_EXT_PRECONDITION_FAILED",
+                            node_id=nid_key,
+                            path=f"{npath}.profile[{index}]",
+                            message="Unknown 3D primitive.",
+                            hint="Use a Profile 3D primitive. C1 accepts one spatial line.",
+                        )
+                    elif primitive["kind"] == "line" and not all(
+                        is_finite_number(primitive.get(f"{axis}{end}"))
+                        for end in (1, 2)
+                        for axis in "xyz"
+                    ):
+                        _issue(
+                            gaps,
+                            code="GAP_EXT_PRECONDITION_FAILED",
+                            node_id=nid_key,
+                            path=f"{npath}.profile[{index}]",
+                            message="Invalid 3D line endpoints.",
+                            hint="Supply finite x1,y1,z1,x2,y2,z2 in meters.",
+                        )
+
+        elif ntype in ("surface_loft", "trim_surface"):
+            field = "profiles" if ntype == "surface_loft" else "surface_bodies"
+            refs = node.get(field)
+            if ntype == "surface_loft" and (not isinstance(refs, list) or len(refs) < 2):
+                _issue(
+                    gaps,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    node_id=nid_key,
+                    path=f"{npath}.profiles",
+                    message="Missing surface loft sections.",
+                    hint="Reference at least two earlier sketches.",
+                )
+            if isinstance(refs, list):
+                for index, ref in enumerate(refs):
+                    _check_ref(
+                        ref,
+                        seen=seen,
+                        all_positions=all_positions,
+                        pos=pos,
+                        allowed_types=frozenset({"sketch"})
+                        if ntype == "surface_loft"
+                        else SURFACE_PRODUCERS,
+                        allow_external_refs=allow_external_refs,
+                        path=f"{npath}.{field}[{index}]",
+                        node_id=nid_key,
+                        errors=errors,
+                    )
+            if ntype == "trim_surface":
+                picks = node.get("pick_points")
+                if not isinstance(picks, list) or not picks or not all(is_vec3(p) for p in picks):
+                    _issue(
+                        gaps,
+                        code="GAP_EXT_PRECONDITION_FAILED",
+                        node_id=nid_key,
+                        path=f"{npath}.pick_points",
+                        message="Invalid trim pick points.",
+                        hint="Supply an array of finite [x,y,z] points in meters.",
+                    )
+
         elif ntype == "surface_extrude":
             if not is_positive_number(node.get("depth")):
                 _issue(
