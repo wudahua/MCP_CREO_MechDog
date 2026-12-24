@@ -698,10 +698,10 @@ static ProElement surface_loft_load_template(const J &block, const std::string &
 //   not measured. Curvature, normal and guide boundaries are therefore refused
 //   before any feature is created.
 static const std::map<std::string, int> SURFACE_LOFT_TAN_COND_TYPE_VALUES = {{"tangent", 2}};
-static const std::map<std::string, int> SURFACE_LOFT_TNC_BOUNDARY_INDEX = {
-    {"first_section", 0}, {"last_section", 1}, {"first_guide", 2}, {"last_guide", 3}};
-static const std::map<std::string, double> SURFACE_LOFT_TANGENT_STRETCH = {
-    {"first_section", -1.0}, {"last_section", 1.0}, {"first_guide", -1.0}, {"last_guide", 1.0}};
+static const std::map<std::string, int> SURFACE_LOFT_TNC_BOUNDARY_INDEX = {{"first_section", 0},
+                                                                           {"last_section", 1}};
+static const std::map<std::string, double> SURFACE_LOFT_TANGENT_STRETCH = {{"first_section", -1.0},
+                                                                           {"last_section", 1.0}};
 // The TAN_COND subtree has its own budget: in a large loft the shared
 // 160-element sample runs out before the walk reaches it.
 static constexpr int SURFACE_LOFT_TAN_COND_SAMPLE_LIMIT = 64;
@@ -888,7 +888,9 @@ static void surface_loft_apply_conditions(ProElement tree,
                     std::to_string(position) + " is not among them. The feature is rolled back");
         ProElement entry = entries[position];
         const int value = SURFACE_LOFT_TAN_COND_TYPE_VALUES.at(item.condition);
-        const double stretch = SURFACE_LOFT_TANGENT_STRETCH.at(item.boundary) * item.stretch;
+        const double stretch = SURFACE_LOFT_TANGENT_STRETCH.at(item.boundary);
+        const double scaled_stretch = stretch * item.stretch;
+        const bool custom_stretch = std::fabs(item.stretch - 1.0) > 1e-12;
 
         ProError type_code = PRO_TK_NO_ERROR;
         ProElement type = get_optional(entry, {PRO_E_BNBLN_TAN_COND_TYPE}, &type_code);
@@ -902,12 +904,18 @@ static void surface_loft_apply_conditions(ProElement tree,
         ProElement stretch_element = get_optional(entry, {PRO_E_BNBLN_STRETCH}, &stretch_code);
         if (stretch_code != PRO_TK_NO_ERROR || !stretch_element)
             stretch_element = node(entry, PRO_E_BNBLN_STRETCH);
-        CK(ProElementDoubleSet(stretch_element, stretch));
+        if (custom_stretch) {
+            CK(ProElementDoubleSet(stretch_element, scaled_stretch));
+        } else {
+            CK(ProElementDoubleSet(stretch_element, stretch));
+        }
 
         record["status"] = "written";
         record["tnc_index"] = position;
         record["tan_cond_type"] = value;
         record["stretch"] = stretch;
+        if (custom_stretch)
+            record["stretch"] = scaled_stretch;
         record["connect_chain"] = "kernel_default";
     }
 }

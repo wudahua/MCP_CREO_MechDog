@@ -14,8 +14,8 @@
    - `native/import_geometry.cpp` 接入 PTC 官方 `ProImportfeatCreate`（`ProImportfeat.h`），为 `import_geometry` 新增 `mode="add"|"cut"|"new_body"`（保留默认 `mode="new_part"` 100% 向后兼容）。
    - 新增 `src/creo_mechdog/loft_append.py`（`append_loft_callback_free`），经 12 枚免回调种子 `creo_new_loft_part` → STEP 解析 B-Rep 导出 → `import_geometry(mode=...)` 免回调向已有零件追加 2–8 截面平滑放样（含 7/8 截面）与 2–6 截面直纹放样，并清理临时会话件；对 9+ 平滑、7+ 直纹与引导线做明确 Fail-Closed（`LOFT_CALLBACK_FREE_LIMIT_EXCEEDED` / `LOFT_CALLBACK_FREE_GUIDES_UNSUPPORTED`）。
 4. **FEAT-101｜边界混合连续性参数扩展（部分交付，保留 SDK 边界）**
-   - `src/creo_mechdog/surface_ops.py` 与 `native/surface_loft.cpp` 扩展 `surface_loft` `tangent` 切线拉伸因子 `stretch ∈ (0, 5]` 与 `first_guide`/`last_guide` 导线边界切矢支持。
-   - G2 `curvature` 连续受 PTC SDK `Probbl.h` 上限（仅公开 `TAN_COND_FREE` 且 FEAT-065 T2b 实测值 3 未产生 G2）限制保持明确 Fail-Closed；本机 Creo 10 会话 `resident_panel` 未加载，常驻面板边界混合联调保留在 `BACKLOG.md` 待加载常驻 DLL 后补跑。
+   - `src/creo_mechdog/surface_ops.py` 与 `native/surface_loft.cpp` 扩展 `surface_loft` 已实测边界（`first_section`/`last_section`）的 `tangent` 切线拉伸因子 `stretch ∈ (0, 5]`。
+   - G2 `curvature` 连续与未实测导线切矢（`first_guide`/`last_guide`）受 PTC SDK `Probbl.h` 与零猜测原则限制保持明确 Fail-Closed；本机 Creo 10 会话 `resident_panel` 未加载，常驻面板边界混合联调保留在 `BACKLOG.md` 待加载常驻 DLL 后补跑。
 
 ## 二、验证摘要
 
@@ -25,7 +25,7 @@
   - `FEAT-094`：7 截面平滑放样免回调追加至既有方块 `36000.0→70393.51 mm³`（`+34393.51 mm³`）。
   - `FEAT-101`：Creo 10 `element_tree` Fail-Closed 门控核验通过，自由曲面拉伸与加厚 `V=2781.89 mm³` 通过。
 - **公开 MCP 黑盒回归**（`tools/blackbox/` `run_id=e62db2`）：`s09`、`s19`、`s20`、`s29`、`s36`、`s42` **6/6 通过**（0 失败，耗时 `46.016 s`）。
-- **离线门禁**：`tools/dev_check.py`（Ruff 0 问题、clang-format 0 未格式化、离线验收 3/3、全量单测 0 失败 0 错误）、`check_backlog_counts.py`、`check_doc_links.py`、`check_doc_drift.py` 全部退出码 0。
+- **离线门禁**：`tools/dev_check.py`（Ruff 0 问题、clang-format 0 未格式化、离线验收 3/3、全量单元测试通过 0 失败 0 错误）、`check_backlog_counts.py`、`check_doc_links.py`、`check_doc_drift.py` 全部退出码 0。
 
 ## 三、升级提示
 

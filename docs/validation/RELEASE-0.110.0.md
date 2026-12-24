@@ -5,7 +5,7 @@
 - **发布日期**：2026-12-25
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.110.0
 - **远端核对状态**：发布后执行，当前未验证（`remote_verification = "pending"`）
-- **原生构建**：重编 `build/creo_worker.exe`（SHA256 `c00f3e147962fd35d7ab687f38c0c2651f9663f4e10935e102fa26ee085fb819`），`blend_loader` / `blend_callback` 协议与注册路径未变。
+- **原生构建**：重编 `build/creo_worker.exe`（SHA256 `c09f8ab4fcbb8c8285b7928f301374858e040b092815efc1b11d8a707481ff02`），`blend_loader` / `blend_callback` 协议与注册路径未变。
 
 ## 四件发布附件
 
@@ -23,7 +23,7 @@
 | FEAT-114 | FEAT | 已关闭 | 0.110.0 | v0.110.0 | `contour_union.py` 混合线/圆/圆弧解析 2D 布尔外环合并 + `feature_state(action="delete")` 默认清理孤立伴随基准面（保留共享与系统基准）；Creo 10 实机 `3b08fb4b`、`b674c1f7`、`360cf954` 与黑盒 `s09`/`s36`/`s42` 全通过。 |
 | FEAT-098 | FEAT | 已关闭 | 0.110.0 | v0.110.0 | `mirror(associative=true)` 避开 `PRO_FEATURE` 挂死，以原生回放+`ProRelset` 关系式绑定源/镜像特征及草图活跃尺寸；Creo 10 实机 `cd9b2b15` 修改 `d38: 12→24 mm` 后双侧同步随动（`V=18400→20800 mm³`，`cg_x=0.0 mm`）与黑盒 `s19` 通过。 |
 | FEAT-094 | FEAT | 已关闭 | 0.110.0 | v0.110.0 | `import_geometry(mode="add"|"cut"|"new_body")` 接入官方 `ProImportfeatCreate`，配合 `loft_append.py` 实现免常驻回调向已有零件追加 7–8 截面平滑放样（9+ 平滑/7+ 直纹/导线明确 Fail-Closed）；Creo 10 实机 7 截面平滑放样追加 `36000→70393.51 mm³` 与黑盒 `s20`/`s29` 通过。 |
-| FEAT-101 | FEAT | 部分交付（保留余项） | 0.110.0 | v0.110.0 | `surface_loft` 扩展 `tangent` `stretch∈(0,5]` 与 `first_guide`/`last_guide` 切矢支持；G2 `curvature` 依 `Probbl.h` 保持 Fail-Closed，Creo 10 `resident_panel` 实机联调保留在 `BACKLOG.md`。 |
+| FEAT-101 | FEAT | 部分交付（保留余项） | 0.110.0 | v0.110.0 | `surface_loft` 扩展 `first_section`/`last_section` `tangent` `stretch∈(0,5]`；G2 `curvature` 与未实测导线切矢依 `Probbl.h` 保持 Fail-Closed，Creo 10 `resident_panel` 实机联调保留在 `BACKLOG.md`。 |
 
 ## 实机验收证据（Creo Parametric 10.0.0.0，`release_numeric=42`）
 
@@ -35,6 +35,7 @@
    - `FEAT-101`（Creo 10 `element_tree` Fail-Closed 门控 + 自由曲面加厚）：`job_id=6bab0594c22f4b7bba10fd35ebbbf05d`，`V=2781.89 mm³`（注：`resident_panel` 处于 `not_loaded` 状态）
    - `FEAT-094`（7 截面平滑放样免回调追加至既有零件）：`job_id=d943a90003a24fea953e1352fc6d4fcb` + `ProImportfeatCreate`，`V=36000.0→70393.51 mm³`（`+34393.51 mm³`）
 2. `tools/blackbox/`（`run_id=e62db2`）：`s09`、`s19`、`s20`、`s29`、`s36`、`s42` 6/6 通过（0 失败，耗时 `46.016 s`）。
+3. 离线门禁：`tools/dev_check.py` 全量单元测试通过（0 失败 0 错误，Ruff 0 问题、clang-format 0 未格式化）。
 
 ## 已知边界与未测范围
 

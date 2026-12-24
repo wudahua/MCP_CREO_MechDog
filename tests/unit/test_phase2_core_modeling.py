@@ -105,26 +105,38 @@ class Feat098AssociativeMirrorTests(unittest.TestCase):
 
 
 class Feat101BoundaryBlendContinuityTests(unittest.TestCase):
-    def test_tangent_stretch_and_guide_boundary_accepted(self) -> None:
+    def test_tangent_stretch_accepted_and_unmeasured_guide_refused(self) -> None:
         ops = validate_operations(
             [
                 {
                     "op": "surface_loft",
                     "label": "sl1",
                     "sections": [{"kind": "edge", "id": 10}, {"kind": "edge", "id": 11}],
-                    "guides": [{"kind": "edge", "id": 12}, {"kind": "edge", "id": 13}],
                     "boundary_conditions": [
                         {"boundary": "first_section", "condition": "tangent", "stretch": 1.5},
                         {"boundary": "last_section", "condition": "tangent", "stretch": 0.8},
-                        {"boundary": "first_guide", "condition": "tangent", "stretch": 1.0},
                     ],
                 }
             ]
         )
         bcs = ops[0]["boundary_conditions"]
-        self.assertEqual(len(bcs), 3)
+        self.assertEqual(len(bcs), 2)
         self.assertAlmostEqual(bcs[0]["stretch"], 1.5)
-        self.assertEqual(bcs[2]["boundary"], "first_guide")
+        self.assertAlmostEqual(bcs[1]["stretch"], 0.8)
+        with self.assertRaises(ValidationError):
+            validate_operations(
+                [
+                    {
+                        "op": "surface_loft",
+                        "label": "sl_guide",
+                        "sections": [{"kind": "edge", "id": 10}, {"kind": "edge", "id": 11}],
+                        "guides": [{"kind": "edge", "id": 12}, {"kind": "edge", "id": 13}],
+                        "boundary_conditions": [
+                            {"boundary": "first_guide", "condition": "tangent"}
+                        ],
+                    }
+                ]
+            )
 
     def test_invalid_stretch_and_curvature_fail_closed(self) -> None:
         with self.assertRaises(ValidationError):

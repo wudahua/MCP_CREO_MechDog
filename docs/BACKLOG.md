@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.110.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。完成 Phase 2 核心建模突破，交付 `FEAT-114`、`FEAT-098`、`FEAT-094` 与 `FEAT-101`（部分交付，保留 G2 曲率 SDK 上限边界）：`contour_union` 新增解析线+圆弧 2D 布尔外环合并（精确输出 `line`+`arc(three_points)`），`feature_state(action="delete")` 默认自动清理零下游孤立伴随基准面（保留共享基准面与系统基准）；`mirror(associative=true)` 避开 `PRO_FEATURE` 挂死路径，以原生回放+`ProRelset` 关系式实现源尺寸修改后镜像侧自动对称随动；`import_geometry(mode="add"|"cut"|"new_body")` 接入官方 `ProImportfeatCreate` 并配合 `loft_append.py` 打通已有零件免常驻回调追加 7–8 截面平滑放样（9+ 平滑/7+ 直纹/导线保持 Fail-Closed）；`surface_loft` 扩展 `tangent` `stretch∈(0,5]` 与 `first_guide`/`last_guide` 切矢支持（G2 `curvature` 依 `Probbl.h` 保持 Fail-Closed）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.110.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。完成 Phase 2 核心建模突破，交付 `FEAT-114`、`FEAT-098`、`FEAT-094` 与 `FEAT-101`（部分交付，保留 G2 曲率 SDK 上限边界）：`contour_union` 新增解析线+圆弧 2D 布尔外环合并（精确输出 `line`+`arc(three_points)`），`feature_state(action="delete")` 默认自动清理零下游孤立伴随基准面（保留共享基准面与系统基准）；`mirror(associative=true)` 避开 `PRO_FEATURE` 挂死路径，以原生回放+`ProRelset` 关系式实现源尺寸修改后镜像侧自动对称随动；`import_geometry(mode="add"|"cut"|"new_body")` 接入官方 `ProImportfeatCreate` 并配合 `loft_append.py` 打通已有零件免常驻回调追加 7–8 截面平滑放样（9+ 平滑/7+ 直纹/导线保持 Fail-Closed）；`surface_loft` 扩展 `first_section`/`last_section` `tangent` `stretch∈(0,5]`（G2 `curvature` 与未实测导线切矢依 `Probbl.h` 保持 Fail-Closed）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
@@ -48,7 +48,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-101 | P1 | 部分交付（0.110.0） | 未排期 | `0.110.0` 已落地 `surface_loft` `tangent` `stretch∈(0,5]` 与 `first_guide`/`last_guide` 切矢支持；G2 `curvature` 连续受 PTC SDK `Probbl.h`（仅公开 `TAN_COND_FREE` 且 T2b 实测值 3 未产生 G2）限制保持 Fail-Closed，且 `resident_panel` 实机边界混合连续性验证待 Creo 加载常驻回调 DLL 后补跑。 |
+| FEAT-101 | P1 | 部分交付（0.110.0） | 未排期 | `0.110.0` 已落地 `surface_loft` `first_section`/`last_section` `tangent` `stretch∈(0,5]`；G2 `curvature` 连续与未实测导线切矢受 PTC SDK `Probbl.h` 上限限制保持 Fail-Closed，且 `resident_panel` 实机边界混合连续性验证待 Creo 加载常驻回调 DLL 后补跑。 |
 
 ## 钣金
 
