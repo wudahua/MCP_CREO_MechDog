@@ -48,14 +48,14 @@
 ## 4. 单通道红线与放样（loft）两条路
 
 - **严禁并行调用任何 MCP 工具**（包括只读预览、`creo_inspect_model` 或多个 `creo_execute_ir`）。Creo Toolkit 严格单通道、不排队；通道忙立即返回 `busy`/`toolkit_busy`（附 `blocking_job_id` 等），**不要循环重提交**——只轮询已接受的 `job_id`（`creo_get_job(job_id, detail="poll", wait_seconds=60)`）。
-- **放样原生有两条路；P5-B1 起满足前置条件的 `loft` 节点由 C1 自动走路线 B 的 `loft` op（仍要求运行期常驻回调就绪）**：
+- **放样原生有两条路；0.105.0 起满足前置条件的 `loft` 节点由 C1 自动走路线 B 的 `loft` op（仍要求运行期常驻回调就绪）**：
   - **路线 A（免常驻回调，优先）**：`creo_new_loft_part`（基于种子新建放样起点零件）。它**只能建新零件首特征**（不能往已有零件插放样），但生成的是普通可编辑零件，后续可用 `creo_execute_plan` 追加 `sketch`/`extrude`/`hole` 或用 `mirror` 合成对称双支件。
   - **路线 B（已有零件内放样）**：`creo_execute_plan` 或 `creo_execute_ir` 计划内的计划 op `{"op":"loft", ...}`（`LoftOp`）。它需要**常驻回调就绪**：先调 `creo_callback_status` 确认 `readiness`/`loft_callable_now`；未就绪时需人工在 Creo Auxiliary Applications 启动回调或配置 `allow_resident_callback_autostart` 后重启 Creo。
   - 互转中 graph 含 `loft` 节点时：满足 C1 条件（恰好 2 个互异更早草图剖面且截面轮廓代表中心同轴（横向偏差 ≤0.05 mm）、平面相互平行且沿首剖面法向严格单调、`interpolation` 省略或为 `straight`、无引导线/闭合/切薄/非合并/非 boss 切除/切线方向控制）时，C1 离线编译为路线 B 的 `loft` 计划 op；不满足时离线报 `GAP_EXT_PRECONDITION_FAILED` 或 `GAP_UNSUPPORTED_SUBMODE`（`native_called=false`）。离线编译通过不等于运行期回调可用：若 `loft` 运行前常驻回调未就绪，Creo 侧预检仍以 `BLEND_CALLBACK_SETUP_REQUIRED` 拒绝（模型零改动），此时先用路线 A 另建放样件装配，或恢复回调后用 `creo_execute_plan` 在现有零件追加 `loft` op。`surface_loft` 仍不在 C1 自动编译内。
 
-## 5. C1 离线确定性自动编译的 20 个节点（18 个 P3 Core + P5-B1 `loft`/`sweep`）
+## 5. C1 离线确定性自动编译的 20 个节点（18 个 P3 Core + 0.105.0 `loft`/`sweep`）
 
-32 节点词表通过 `validate_profile` **不等于**都能由 C1 零件编译器 `compile_sw_graph` 自动编译。0.104.0 正式版 `_CORE_COMPILED_NODES` 为 18 个 Core；P5-B1 分支在此基础上加入 `loft`/`sweep` 两个满足前置条件的 Ext 节点，合计 **20 个**：
+32 节点词表通过 `validate_profile` **不等于**都能由 C1 零件编译器 `compile_sw_graph` 自动编译。自 0.105.0 正式版起 `_CORE_COMPILED_NODES` 在 18 个 Core 基础上纳入 `loft`/`sweep` 两个满足前置条件的节点，合计 **20 个**（0.104.0 正式版为 18 个）：
 
 `box`, `chamfer`, `circular_pattern`, `combine`, `extrude`, `fillet`, `hole`, `knit_surface`, `linear_pattern`, `loft`, `mirror`, `move_copy_body`, `revolve`, `rib`, `shell`, `sketch`, `surface_extrude`, `surface_planar`, `sweep`, `thicken`。
 
@@ -65,7 +65,7 @@
 
 - **草图 `circle` 半径/直径双兼容**：`profile` 中 `circle` 给 `diameter` 或 `radius`（米）任一即可（两者同时给出时 `diameter` 优先），与源端 `normalize_crosscad_ir` 一致。
 - **D6 `thicken(side="both")` 厚度**：源端 `both` 是两侧各 `T`（总厚 `2T`）；Creo 原生 `thicken` 的 `side="symmetric"` 参数是**总壁厚**，因此 C1 编译自动把 `both` 的原生 `thickness` 置为 `2T`（mm）；`side1`/`side2` 仍传 `T` 对应 `positive`/`negative`。
-- **D7 `move_copy_body` 欧拉角对应**：IR `rotate=[rx,ry,rz]`（rad）对应 Creo `geometry_transform.rotation=[degrees(rx),degrees(ry),degrees(rz)]`（deg），Creo 绕固定 `coordinate_system` 轴按 `XROT→YROT→ZROT` 顺序执行（列向量矩阵 `R = Rz·Ry·Rx`），且 `rotation` 分量须在 `(-180,180]` 度内。因 SW 还有 `rot_origin` 支点及 `copy=false` 时先平移后旋转的两步行为，C1 目前对非零 `rotate` 仍离线报 `GAP_EXT_PRECONDITION_FAILED`（fail-closed），仅直通纯平移（`rotation=[0,0,0]`，mm）。
+- **D7 `move_copy_body` 欧拉角对应**：IR `rotate=[rx,ry,rz]`（rad）对应 Creo `geometry_transform.rotation=[degrees(rx),degrees(ry),degrees(rz)]`（deg），Creo 绕固定 `coordinate_system` 轴按 `XROT→YROT→ZROT` 顺序执行（列向量矩阵 `R = Rz·Ry·Rx`），且 `rotation` 分量须在 `(-180,180]` 度内。因 SW 还有 `rot_origin` 支点及 `copy=false` 时先平移后旋转的两步行为，自 `FEAT-237`（0.105.0）起放开单轴旋转（欧拉顺序无关，pivot 折算进平移 `t+(o-Ro)`），多轴同时非零 `rotate` 仍离线报 `GAP_EXT_PRECONDITION_FAILED`（fail-closed）。
 - **词表范围（P2）**：Profile 保持 32 节点，是 SW v0.17.4 `NODE_TYPES`（49 项）的子集；SW 多出的 17 个自由曲面/编辑类扩展节点不在本 Profile 词表内，会被 `UNKNOWN_NODE_TYPE` 离线拒收。
 
 ## 6. 装配：先 fixed 后配合，分阶段验收
@@ -120,7 +120,7 @@ python -B -m creo_mechdog.crosscad normalize-creo $rawExport --out "$cleanOut\no
 | 维度 | SolidWorks 侧 | Creo 侧 | 兼容规则 / 守门点 |
 | --- | --- | --- | --- |
 | CAD 版本 | **SolidWorks 2026**（跨端实机连接未通，见已知限制） | **Creo Parametric 10.0.0.0**（`release_numeric=42`） | 其他 Creo 大版本未做跨版本验收门槛（DEV-140） |
-| 软件包版本 | `MCP_Solidworks_Mechdog` **0.17.x**（P2 对齐主线 `v0.17.4` @ `eb537e5`；旧 `0.9.x` 分叉线已放弃） | `MCP_CREO_MechDog` **0.10x.x**（正式版 ≥ `0.104.0`，crosscad 首发于 `0.104.0`） | 版本以各仓 `VERSION` / `version.py` 为准 |
+| 软件包版本 | `MCP_Solidworks_Mechdog` **0.17.x**（P2 对齐主线 `v0.17.4` @ `eb537e5`；旧 `0.9.x` 分叉线已放弃） | `MCP_CREO_MechDog` **0.10x.x**（正式版 ≥ `0.105.0` 含本版增强；crosscad 首发于 `0.104.0`） | 版本以各仓 `VERSION` / `version.py` 为准 |
 | IR `schema_version` | 包导出 `crosscad-ir/1.0`；`normalize_crosscad_ir` 兼容 `crosscad-ir/1.0` / `0.8.0-mechdog-draft` / `1.0.0`（v0.17.4 已无 `SCHEMA_VERSION_POLICY`） | `ALLOWED_SCHEMA_VERSIONS={"crosscad-ir/1.0","0.8.0-mechdog-draft"}`（`ir_compiler` legacy 为 `creo-ir/1.0`）；C4 默认发 `crosscad-ir/1.0` | Creo Profile 是白名单唯一权威守门人；未知版本一律离线拒收（D16） |
 | 交换 Profile / 矩阵 | `profile_version` 缺省即 `1.0.0`；`NODE_TYPES` **49** 项 | `PROFILE_VERSION="1.0.0"`，`matrix_version` 与桥接 `contracts/mapping_matrix.json` 对齐 | **Creo 32 词表 ⊆ SW `NODE_TYPES`（49）**，SW 多出的 **17 个扩展节点**在桥接脚本显式列出核对 |
 | 单位与角度 | 米 / 弧度（`circular_pattern.angle_deg` 例外用度） | 边界 ×1000 转 mm、度 | 唯一例外 D9；circle 兼容 `radius`/`diameter` |
@@ -147,7 +147,7 @@ python -B -m creo_mechdog.crosscad normalize-creo $rawExport --out "$cleanOut\no
 
 1. **真 SW 2026 跨端腿与噪声底状态**：历史 M6 阶段 `blocked_not_installed` 的根因是本机尚未安装 SolidWorks 及 `localhost:5001` 执行服务；P3 阶段安装 SW 2026 后还发现全新安装默认零件模板指向不存在的 `零件.prtdot` 导致 STEP 导入 `OpenDoc6` 报错 2097152，已通过显式指向本机实际存在的 `gb_part.prtdot`/`gb_assembly.asmdot` 模板解决。P3 已完成真实 SW 2026 ↔ Creo 10 跨内核噪声底标定（`calibrated_sw2026_creo10`）、双向实机建模、`final_reload` 保存重载与双跳往返回归（报告归档于外部桥接目录 `crosscad_bridge/reports/p3/`，均带 `native_executed` 与 `saved_reloaded` 回执字段），并随 `0.104.0` 正式版发布；M6 历史自回环数据仍只代表当时自回环证据，不回溯改写。
 2. **SW v0.17.4 两个已知跨端边界（实机确认，SW 仓保持只读）**：① `crosscad_package` 包内 `<key>.baseline.json` 从 `save_analysis` artifact 提取的 `center_of_mass_m` 与 `inertia_com_kg_m2` 为 `null`，跨内核判定应以重载 `.SLDPRT` 的 `analyze_model`（精度 9）实测基准为准；② `server.py::_evaluate_crosscad_tier` 用裸名 `faces/edges/vertices` 匹配验证引擎输出的 `topology.faces` 等指标名，导致仅拓扑面边点计数差异（跨内核面合并/周期面缝合差异）也被误判 `crosscad_verdict="failed"`，编排器保留 SW 原始回执并在本地按 SW 原设计规则透明重算四档结论。其余边界：
-3. **C1 自动编译在 P5-B1 分支为 20/32 节点**（0.104.0 正式版为 18/32），`loft`/`sweep` 在满足 §5 前置条件时自动编译（`loft` 运行期仍需常驻回调就绪），超条件的高级选项仍走 `creo_execute_plan` 两条路或扩展管线；内联无 `source` 子装配在固定编译报 `MISSING_PART_SOURCE`。
+3. **C1 自动编译自 0.105.0 正式版起为 20/32 节点**（0.104.0 正式版为 18/32），`loft`/`sweep` 在满足 §5 前置条件时自动编译（`loft` 运行期仍需常驻回调就绪），超条件的高级选项仍走 `creo_execute_plan` 两条路或扩展管线；内联无 `source` 子装配在固定编译报 `MISSING_PART_SOURCE`。
 4. **SW 分支对齐状态（R12）**：P2 已对齐 SW 主线 `main` **v0.17.4 @ `eb537e5`**（`crosscad-ir/1.0` 与 `0.8.0-mechdog-draft` 双 schema 兼容，`NODE_TYPES=49` 词表子集契约）。旧 M7 SW `0.9.x` 分支（基于 `v0.9.16`）不再作为合入对齐目标；SW 后续发版后仍须重跑桥接 R12 契约与指纹检查。
 5. **历史 M3/M4 包装配方言**：桥接历史包 `assemblies/*.ir.json` 使用 `source:{"part_key":...}`，Creo Profile 与 `compile_assembly_fixed`（fixed + 配合延后）接受，但当前 SW `ir_schema.validate` 要求 `source.path` 会拒收这些历史包件（共 10 个；零件 24 个解包后双端全过）。跨仓交换正式包以 `source.path` 相对路径规范为准。
 6. **D19（`creo-ir/1.0` 弃用与删除决议）**：M7 **保留弃用警告、不删除**。理由：① crosscad 的 C2 弃用提示随本版 `0.104.0` 首次进入正式版，需经历一个完整正式发版周期后再评估删除（下一评估窗口不早于 `0.105.0`）；② 下节对照显示部分 legacy 节点（独立 datum_*、`project_curve`、`surface_offset`、`surface_round` 等）在 32 词表或 C1 自动编译中尚无等价直通项。因此最早也要在 `0.104.0` 正式发出并经历完整下一发版周期（即不早于 `0.105.0` 评估）、且补齐缺失等价实现与回归用例后再提独立删除 PR。
