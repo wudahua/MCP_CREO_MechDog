@@ -36,6 +36,7 @@ from creo_mechdog.crosscad.refs_map import (
 )
 from creo_mechdog.crosscad.sheetmetal_map import SHEET_NODES, TEMPLATE, SheetGap, lower_sheet
 from creo_mechdog.crosscad.sketch_map import map_sketch_profile
+from creo_mechdog.crosscad.surface_map import SURFACE_EXTENSIONS, GeometryGap, lower_surface_node
 from creo_mechdog.crosscad.units import (
     is_finite_number,
     is_positive_number,
@@ -61,6 +62,7 @@ from creo_mechdog.validation_errors import PreflightError
 _CORE_COMPILED_NODES = frozenset(
     {
         *SHEET_NODES,
+        *SURFACE_EXTENSIONS,
         "sketch",
         "extrude",
         "revolve",
@@ -2065,6 +2067,31 @@ def _compile_node(
         op_nodes.append(node_id)
         produced.append(node_id)
         used_labels.add(node_id)
+
+    elif ntype in SURFACE_EXTENSIONS:
+        previous = graph_nodes[pos - 1] if pos and isinstance(graph_nodes[pos - 1], dict) else {}
+        try:
+            if ntype == "trim_surface" and pos != len(graph_nodes) - 1:
+                raise GeometryGap(
+                    "Fresh trim cannot drive a same-plan chain (BUG-115).",
+                    "End the graph at trim_surface. Use the saved quilt in a later plan.",
+                )
+            ops = lower_surface_node(
+                node, previous, sketch_nodes, used_labels.union(nodes_order), warnings
+            )
+        except GeometryGap as exc:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message=str(exc),
+                hint=exc.hint,
+            )
+        else:
+            op_nodes.extend([node_id] * len(ops))
+            produced.extend(op["label"] for op in ops)
+            used_labels.update(produced)
 
     elif ntype == "surface_extrude":
         direction = (

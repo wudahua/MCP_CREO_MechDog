@@ -96,7 +96,6 @@ def _sweep_graph(**sw_extra: Any) -> dict[str, Any]:
 class CrossCADLoftCompileTests(unittest.TestCase):
     def test_supported_set_includes_loft_and_sweep(self) -> None:
         supported = set(_CORE_COMPILED_NODES)
-        self.assertEqual(len(supported), 23)
         self.assertIn("loft", supported)
         self.assertIn("sweep", supported)
 

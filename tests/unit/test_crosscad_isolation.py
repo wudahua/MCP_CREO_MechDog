@@ -24,7 +24,7 @@ class CrossCADLicenseIsolationTests(unittest.TestCase):
             for token in forbidden:
                 self.assertNotIn(token, text, msg=f"{path.name} references SW-only token {token!r}")
 
-    def test_c2_reference_table_covers_30_legacy_and_23_core_nodes(self) -> None:
+    def test_c2_reference_table_covers_30_legacy_and_all_core_nodes(self) -> None:
         from creo_mechdog.crosscad.compiler import _CORE_COMPILED_NODES
         from creo_mechdog.ir_compiler import SUPPORTED_NODE_TYPES
 
@@ -33,7 +33,7 @@ class CrossCADLicenseIsolationTests(unittest.TestCase):
             / ".agents/skills/creo-modeling/references/crosscad_interop.md"
         ).read_text(encoding="utf-8")
         self.assertEqual(len(SUPPORTED_NODE_TYPES), 30)
-        self.assertEqual(len(_CORE_COMPILED_NODES), 23)
+        self.assertEqual(len(_CORE_COMPILED_NODES), 26)
         for legacy_type in SUPPORTED_NODE_TYPES:
             self.assertIn(
                 f"`{legacy_type}`", ref, msg=f"Missing legacy mapping row for {legacy_type}"
