@@ -630,11 +630,15 @@ class TestSummarizersAndChainSeriality(unittest.TestCase):
                 "status": "ok",
                 "native_executed": True,
                 "saved_reloaded": True,
-                "mode_b_report": {"verdict": "PASS", "metrics": {}},
+                "reloaded_analysis_doc": {},
+                "mode_b_report": {"verdict": "PASS", "metrics": {"volume": {"status": "PASS"}}},
                 "mode_b_summary": "verdict=PASS | crosscad_verdict=geometry_equivalent",
             }
         }
-        with patch.object(p3, "creo_baseline_to_geometric", return_value=_gb()), patch.object(
+        prepared[0].update(creo_source_saved_reloaded=True, creo_source_native_executed=True)
+        with patch.object(p3, "extract_sw_baseline", return_value=_gb()), patch.object(
+            p3, "creo_baseline_to_geometric", return_value=_gb()
+        ), patch.object(
             p3, "_compare_sw_gb_to_creo_gb", return_value={"verdict": "geometry_equivalent", "metrics": {}}
         ):
             cases = p3._merge_mode_b_case_results(prepared, {"c_bad_creo": "creo failed"}, sw_by_case)
@@ -806,6 +810,10 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
         }
         metrics = [
             {"metric": "mass.volume_m3", "status": "PASS"},
+            {"metric": "mass.surface_area_m2", "status": "PASS"},
+            *({"metric": f"mass.cg.{ax}", "status": "PASS"} for ax in "xyz"),
+            *({"metric": f"bbox.{side}_{ax}", "status": "PASS"}
+              for side in ("min", "max") for ax in "xyz"),
             {"metric": "topology.bodies", "status": "PASS"},
             {"metric": "topology.faces", "status": "FAIL"},
             {"metric": "topology.edges", "status": "FAIL"},
@@ -818,6 +826,9 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
             "crosscad_extra_checks": dict(extra_ok),
         }
         r = p3.parse_mode_b_result(rep, "verdict=FAIL | crosscad_verdict=failed")
+        for incomplete in ([], metrics[1:], [{"metric": "volume", "status": "SKIPPED"}]):
+            bad = p3.parse_mode_b_result(dict(rep, metrics=incomplete), None)
+            self.assertFalse(bad["geometry_equivalent_or_better"])
         # Raw SW verdict fields untouched.
         self.assertEqual(r["verdict"], "FAIL")
         self.assertEqual(r["crosscad_verdict"], "failed")

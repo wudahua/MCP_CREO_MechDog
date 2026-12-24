@@ -239,22 +239,6 @@ def _import_sw_modules(need_server: bool = True) -> None:
         _EXEC = execution_client
 
 
-def _apply_sw_template_fix() -> None:
-    """Point SW default part/asm/drawing templates at existing files on this host.
-
-    Fresh SW 2026 install wrote '零件.prtdot' (missing on disk) and empty assembly
-    template, which made OpenDoc6 on STEP fail with 2097152. Non-fatal if helper absent.
-    """
-    import subprocess
-
-    set_t = r"D:\crosscad_p3_runtime\SetT.exe"
-    if os.path.isfile(set_t):
-        try:
-            subprocess.run([set_t], capture_output=True, timeout=20, check=False)
-        except Exception:
-            pass
-
-
 def _ensure_com_ready_once() -> dict[str, Any]:
     """Attach to SW execution layer once per worker process, never fake readiness."""
     global _COM_READY_DONE
@@ -267,7 +251,6 @@ def _ensure_com_ready_once() -> dict[str, Any]:
         raise RuntimeError(
             f"SW COM not attached after ensure_ready: {json.dumps(ready, ensure_ascii=False)[:600]}"
         )
-    _apply_sw_template_fix()
     sv = ready.get("stateVersion")
     if sv is not None:
         _SERVER._state_version = int(sv)
@@ -295,16 +278,48 @@ def _tool(fn: Any, **kwargs: Any) -> Any:
     return res
 
 
-def _safe_close_all() -> None:
-    if _SERVER is None:
-        return
-    try:
-        _SERVER.close_document(save=False, close_all=True)
-    except Exception:
-        try:
-            _SERVER._call_raw("close_document", {"save": False, "close_all": True})
-        except Exception:
-            pass
+def _open_documents(call: Any) -> list[dict[str, Any]]:
+    """Inventory includes hidden components. Never assume a failed query means empty."""
+    state = call("list_documents", {}).get("cadState") or {}
+    features = state.get("features") or []
+    if len(features) != 1:
+        raise RuntimeError("SW document inventory unavailable")
+    entry = json.loads(features[0]) if isinstance(features[0], str) else features[0]
+    docs = entry.get("documents")
+    if not isinstance(docs, list) or entry.get("count") != len(docs):
+        raise RuntimeError("SW document inventory incomplete")
+    return docs
+
+
+def require_empty_session(call: Any) -> None:
+    if _open_documents(call):
+        raise RuntimeError("SW session already has open documents. Preserved all documents.")
+
+
+def same_document(actual: str, expected: str) -> bool:
+    return bool(actual and os.path.isabs(actual) and os.path.normcase(os.path.realpath(actual))
+                == os.path.normcase(os.path.realpath(expected)))
+
+
+def close_saved_document(call: Any, path: str) -> None:
+    """Close only the clean file just saved/opened by this job, by full path."""
+    docs = _open_documents(call)
+    matches = [d for d in docs if same_document(d.get("path"), path)]
+    if len(matches) != 1 or matches[0].get("dirty") is not False:
+        raise RuntimeError(f"SW file missing, ambiguous or modified. Refusing to close: {path}")
+    call("close_document", {"save": False, "document": os.path.abspath(path)})
+    require_empty_session(call)
+
+
+# The worker is serial. Never close a document by title, active status or wildcard.
+_owned_path: str | None = None
+
+
+def _finish_document() -> None:
+    global _owned_path
+    if _owned_path:
+        path, _owned_path = _owned_path, None
+        close_saved_document(_raw, path)
 
 
 def _exit_sketch_if_active() -> None:
@@ -322,11 +337,7 @@ def _verify_active_doc_matches(expected_path: str) -> tuple[dict[str, Any], dict
     active_path = str(st.get("activeDocumentPath") or "")
     if not active_path:
         raise RuntimeError(f"verify_state activeDocumentPath empty; expected {expected_path}")
-    exp_abs = os.path.normcase(os.path.abspath(expected_path))
-    act_abs = os.path.normcase(os.path.abspath(active_path))
-    if act_abs != exp_abs and os.path.basename(active_path).lower() != os.path.basename(
-        expected_path
-    ).lower():
+    if not same_document(active_path, expected_path):
         raise RuntimeError(
             f"Reopened activeDocumentPath mismatch: {active_path!r} != {expected_path!r}"
         )
@@ -475,6 +486,7 @@ def _measure_sw_assembly() -> dict[str, Any]:
         flat_docs = _parse_json_items(_SERVER._analysis_items(flat_resp))
         flat_doc = flat_docs[0] if flat_docs and isinstance(flat_docs[0], dict) else {}
         fcomps = flat_doc.get("components") if isinstance(flat_doc.get("components"), list) else []
+        out["leaf_components"] = fcomps
         lc = flat_doc.get("component_count")
         out["leaf_component_count"] = lc if isinstance(lc, int) else len(fcomps)
     except Exception as ex:
@@ -527,7 +539,7 @@ def _submit_graph_kwargs(
         "fresh_document": True,
         "sketch_mode": sketch_mode or "frozen",
         "discard_on_failure": True,
-        "close_previous": True,
+        "close_previous": False,
     }
     if graph is not None:
         kwargs["graph"] = json.dumps(graph, ensure_ascii=False)
@@ -641,8 +653,12 @@ def _run_native_flow(
     set_material: bool = True,
 ) -> tuple[str, str | None]:
     """Run submit -> material -> save -> close -> reopen -> verify. Updates state flags."""
-    state["stage"] = "close_previous"
-    _safe_close_all()
+    global _owned_path
+    state["stage"] = "session_preflight"
+    _finish_document()
+    require_empty_session(_raw)
+    if os.path.exists(saved_path):
+        raise FileExistsError(f"SW output already exists. Use a fresh run directory: {saved_path}")
 
     src_graph = graph
     if src_graph is None and graph_path:
@@ -676,13 +692,14 @@ def _run_native_flow(
         raise RuntimeError(f"save_document completed but file missing/empty: {saved_path}")
 
     state["stage"] = "close_after_save"
-    _safe_close_all()
+    close_saved_document(_raw, saved_path)
 
     state["stage"] = "reopen_document"
     _tool(_SERVER.open_document, file_path=saved_path, as_assembly=bool(is_assembly))
 
     state["stage"] = "verify_reopen"
     _vs, st = _verify_active_doc_matches(saved_path)
+    _owned_path = saved_path
     state["saved_reloaded"] = True
     return build_summary, st.get("solidworks_version")
 
@@ -828,7 +845,6 @@ def action_ensure_ready(cmd: dict[str, Any], **_: Any) -> dict[str, Any]:
     _import_sw_modules(True)
     ready = _EXEC.ensure_ready()
     if isinstance(ready, dict) and ready.get("comAttached"):
-        _apply_sw_template_fix()
         _COM_READY_DONE = True
         sv = ready.get("stateVersion")
         if sv is not None:
@@ -1044,7 +1060,7 @@ def _build_source_item(
                 res["saved_part_sha256"] = _sha256_file(res["saved_sldprt_path"])
             except Exception:
                 pass
-        _safe_close_all()
+        _finish_document()
         return {"result": res, "staged_meta": None, "skip_package": True}
 
 
@@ -1083,7 +1099,7 @@ def _finalize_source_action(
             sw_repo=sw_repo,
             source_version=str(cmd.get("source_version") or sw_version or ""),
         )
-    _safe_close_all()
+    _finish_document()
     return {
         "status": "completed",
         "sw_version": sw_version,
@@ -1342,7 +1358,7 @@ def action_build_graph_and_mode_b(
                 except Exception:
                     pass
             res["elapsed_s"] = round(time.monotonic() - t0, 3)
-            _safe_close_all()
+            _finish_document()
             if res.get("sw_version") and not sw_version_any:
                 sw_version_any = res["sw_version"]
         results.append(res)
@@ -1406,9 +1422,12 @@ def action_export_analysis_ir_only(
             res["source_sldprt_sha256_before"] = sha_before
 
             # Ensure file opened from disk (reloaded native SW state) and verify active doc.
-            _safe_close_all()
+            _finish_document()
+            require_empty_session(_raw)
             _tool(_SERVER.open_document, file_path=sldprt_path, as_assembly=False)
+            global _owned_path
             _vs0, st0 = _verify_active_doc_matches(sldprt_path)
+            _owned_path = sldprt_path
             res["saved_reloaded"] = True
             sw_v = st0.get("solidworks_version")
 
@@ -1529,7 +1548,7 @@ def action_export_analysis_ir_only(
             res["error_traceback_tail"] = traceback.format_exc()[-1200:]
         finally:
             res["elapsed_s"] = round(time.monotonic() - t0, 3)
-            _safe_close_all()
+            _finish_document()
             results.append(res)
 
     exportable = [
@@ -1752,7 +1771,7 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     results.append({"index": idx, "action": action, "status": "ok", "value": out})
             except Exception as ex:
-                _safe_close_all()
+                _finish_document()
                 results.append(
                     {
                         "index": idx,
@@ -1762,7 +1781,7 @@ def main(argv: list[str] | None = None) -> int:
                         "traceback_tail": traceback.format_exc()[-1500:],
                     }
                 )
-        _safe_close_all()
+        _finish_document()
 
     batch_out = {
         "batch_status": "completed",

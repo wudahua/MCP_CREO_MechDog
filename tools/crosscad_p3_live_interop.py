@@ -419,9 +419,15 @@ def parse_mode_b_result(report: dict[str, Any] | None, summary: str | None) -> d
                     entries.append((str(name), str(m.get("status") or "").upper()))
         non_topo_fail = any(st == "FAIL" and nm not in topo_metric_names for nm, st in entries)
         topo_fail = any(st == "FAIL" and nm in topo_metric_names for nm, st in entries)
-        any_unk = any(st == "UNKNOWN" for _nm, st in entries)
+        names = {nm for nm, _ in entries}
+        required = {"mass.volume_m3", "mass.surface_area_m2", "topology.bodies"}
+        required.update(f"mass.cg.{axis}" for axis in "xyz")
+        required.update(f"bbox.{bound}_{axis}" for bound in ("min", "max") for axis in "xyz")
+        any_unk = (len(entries) != total_metrics or len(names) != len(entries)
+                   or not required.issubset(names)
+                   or any(st not in {"PASS", "FAIL"} for _nm, st in entries))
         extra_ok = all(
-            bool(extra_checks.get(k))
+            extra_checks.get(k) is True
             for k in (
                 "inertia_diag_ok",
                 "inertia_prod_ok",
@@ -430,7 +436,13 @@ def parse_mode_b_result(report: dict[str, Any] | None, summary: str | None) -> d
                 "body_volumes_ok",
             )
         )
-        if non_topo_fail or any_unk or not extra_ok:
+        if (non_topo_fail or any_unk or not extra_ok
+                or ("topology.bodies", "FAIL") in entries
+                or (not topo_fail and (str(verdict).upper() != "PASS" or tier == "failed"))):
+            sw_recomputed_tier = "failed"
+        elif tier == "approximated_geometry":
+            sw_recomputed_tier = tier
+        elif topo_fail and not any(n.startswith("topology.") for n in failed_metrics):
             sw_recomputed_tier = "failed"
         elif not topo_fail:
             sw_recomputed_tier = "strict_topology_pass"
@@ -438,7 +450,9 @@ def parse_mode_b_result(report: dict[str, Any] | None, summary: str | None) -> d
             sw_recomputed_tier = "geometry_equivalent"
         tier = sw_recomputed_tier
 
-    workaround_used = sw_recomputed_tier is not None and sw_recomputed_tier != crosscad_verdict
+    if metrics_raw is not None and (not total_metrics or unknown_metrics):
+        tier = "failed"
+    workaround_used = sw_recomputed_tier == "geometry_equivalent" and tier != crosscad_verdict
     sw_mode_b_pass = str(verdict or "").upper() == "PASS"
     geo_eq = tier in GEOMETRY_EQUIVALENT_VERDICTS
     return {
@@ -3069,6 +3083,11 @@ def _merge_mode_b_case_results(
         if sw_it and sw_it.get("status") == "ok" and native_executed and saved_reloaded:
             tier = mb_parsed.get("effective_tier_verdict")
             case["verdict"] = tier if tier in FOUR_TIER_VERDICTS else "failed"
+            if case["verdict"] in GEOMETRY_EQUIVALENT_VERDICTS and (
+                case["independent_c3_verdict"] not in GEOMETRY_EQUIVALENT_VERDICTS
+                or not case["creo_source_saved_reloaded"] or not case["creo_source_native_executed"]
+            ):
+                case["verdict"] = "failed"
         else:
             case["verdict"] = "failed"
             if not case.get("error"):
@@ -3076,6 +3095,54 @@ def _merge_mode_b_case_results(
 
         cases.append(case)
     return cases
+
+
+def _fixed_poses_match(graph: dict[str, Any], measurement: dict[str, Any]) -> bool:
+    """Compare the fixed fixture by source path and pose, including nested leaf instances."""
+    from creo_mechdog.crosscad.assembly_map import parse_component_transform
+
+    top = list(measurement.get("top_level_components") or [])
+    leaves = list(measurement.get("leaf_components") or [])
+
+    def consume(pool, path, rotation, translation):
+        if not path:
+            return False
+        for i, observed in enumerate(pool):
+            if os.path.normcase(observed.get("path") or "") != os.path.normcase(path):
+                continue
+            actual = parse_component_transform(observed.get("transform"))
+            if (observed.get("fixed") is True and abs(actual.scale - 1) <= 1e-7
+                    and math.dist(translation, actual.translation_mm) <= 0.01
+                    and all(math.dist(a, b) <= 1e-5 for a, b in zip(
+                        rotation, actual.rotation_matrix_col_vec))):
+                pool.pop(i)
+                return True
+        return False
+
+    def walk(g, parent=None):
+        for node in g["nodes"]:
+            if node["type"] != "component":
+                continue
+            pose = parse_component_transform(node["transform"])
+            rot, pos = pose.rotation_matrix_col_vec, pose.translation_mm
+            if parent:
+                matrix, offset = parent
+                pos = [math.sumprod(row, pos) + d for row, d in zip(matrix, offset)]
+                rot = [[math.sumprod(row, col) for col in zip(*rot)] for row in matrix]
+            path = node.get("save_as") or (node.get("source") or {}).get("path")
+            if parent is None and not consume(top, path, rot, pos):
+                return False
+            if node.get("subassembly_graph"):
+                if not walk(node["subassembly_graph"], (rot, pos)):
+                    return False
+            elif not consume(leaves, path, rot, pos):
+                return False
+        return True
+
+    try:
+        return bool(top and leaves) and walk(graph) and not top and not leaves
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
 
 
 async def _export_creo_small_assembly_for_sw(
@@ -3367,7 +3434,9 @@ async def _build_creo_small_assembly_in_sw(
             "error": sw_it.get("error"),
         }
     )
+    sw_res["poses_match"] = _fixed_poses_match(transient_graph, sw_asm_meas)
     sw_res["assembly_fixed_pass_in_sw"] = bool(
+        sw_res["poses_match"] and vol_rel is not None and vol_rel <= _active_core_tolerances().volume_rel and
         sw_res["status"] == "ok" and top_match and leaf_match and sha_all_ok
     )
     return sw_res, sw_res["sw_version"]

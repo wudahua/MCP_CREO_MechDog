@@ -1095,6 +1095,80 @@ def _compile_sweep_into(
     used_labels.add(node_id)
 
 
+def _on_prism_boundary(nodes: list[dict[str, Any]], pos: int) -> bool:
+    """Automatic direction is safe only on a proven outer end of a simple prism."""
+    if pos != 3:
+        return False
+    base, boss, section, cut = nodes[:4]
+    if (boss.get("type") != "extrude" or boss.get("operation") != "boss"
+            or boss.get("sketch") != base.get("id") or cut.get("sketch") != section.get("id")
+            or boss.get("end") != "blind" or boss.get("reversed")
+            or not is_positive_number(boss.get("depth"))
+            or any(k in boss for k in ("from_offset", "depth2", "through"))
+            or "from_offset" in cut):
+        return False
+    first = _sketch_local_frame_mm(base)
+    second = _sketch_local_frame_mm(section)
+    if not first or not second:
+        return False
+    normal = vec_cross(first[1], first[2])
+    if abs(vec_dot(normal, vec_cross(second[1], second[2]))) < 1 - 1e-10:
+        return False
+    distance = vec_dot(normal, [b - a for a, b in zip(first[0], second[0])])
+    return min(abs(distance), abs(distance - m_to_mm(boss["depth"]))) < 1e-6
+
+
+def _selected_circle_profile(sketch: dict[str, Any], anchors: Any) -> list[dict[str, Any]]:
+    """Resolve R6 SW boundary midpoints in the sketch frame. Copy exact disjoint loops."""
+    frame = _sketch_local_frame_mm(sketch)
+    if not frame or not isinstance(anchors, list) or not anchors:
+        raise ValueError("region_anchors and a sketch frame are required")
+    origin, u, v = frame
+    normal = vec_cross(u, v)
+    circles = [e for e in sketch["profile"] if not e.get("construction")]
+    if not circles or any(e["kind"] != "circle" for e in circles):
+        raise ValueError("only independent circular regions are supported")
+    centers = [[m_to_mm(e.get(k, 0)) for k in ("cx", "cy")] for e in circles]
+    radii = [m_to_mm(e["diameter"]) / 2 if e.get("diameter") is not None
+             else m_to_mm(e["radius"]) for e in circles]
+    eps = 0.001  # max projected error of a 3D point rounded to 1 micrometre
+    for i, center in enumerate(centers):
+        if any(math.dist(center, centers[j]) <= radii[i] + radii[j] + eps for j in range(i)):
+            raise ValueError("nested, touching or overlapping circular regions")
+    selected = set()
+    for a in anchors:
+        if (not isinstance(a, dict) or not is_vec3(a.get("center"))
+                or a.get("edge_count") != 1 or not is_positive_number(a.get("perimeter"))):
+            raise ValueError("a circular anchor requires center, edge_count=1 and perimeter")
+        delta = [x - y for x, y in zip(pt3_m_to_mm(a["center"]), origin)]
+        pt = [vec_dot(delta, u), vec_dot(delta, v)]
+        matches = [i for i, radius in enumerate(radii)
+                   if abs(math.dist(pt, centers[i]) - radius) <= eps
+                   and abs(m_to_mm(a["perimeter"]) - math.tau * radius) <= eps]
+        if abs(vec_dot(delta, normal)) > eps or len(matches) != 1 or matches[0] in selected:
+            raise ValueError("ambiguous, repeated or off-plane region anchor")
+        selected.add(matches[0])
+    return [circles[i] for i in sorted(selected)]
+
+
+def _mirror_row(node: dict[str, Any], nodes: list[dict[str, Any]]) -> bool:
+    """Only a terminal mirror of a complete, one-dimensional row and its blind boss."""
+    if len(nodes) < 3 or node is not nodes[-1] or not isinstance(node.get("plane"), dict):
+        return False
+    seed, row = nodes[-3:-1]
+    plane = node["plane"]
+    return (
+        row.get("type") == "linear_pattern"
+        and not set(row) - {"id", "type", "feature", "direction", "spacing", "count", "flip"}
+        and seed.get("type") == "extrude" and seed.get("operation") == "boss"
+        and seed.get("end") == "blind" and row.get("feature") == seed["id"]
+        and not set(seed) - {"id", "type", "operation", "sketch", "depth", "end", "reversed"}
+        and len(node["features"]) == 2 and set(node["features"]) == {row["id"], seed["id"]}
+        and plane.get("datum") in DATUM_TO_NORMAL_VEC and not plane.get("offset")
+        and not plane.get("face")
+    )
+
+
 def _compile_node(
     node: dict[str, Any],
     *,
@@ -1102,6 +1176,7 @@ def _compile_node(
     by_type: dict[str, dict[str, Any]],
     node_types: dict[str, str],
     nodes_order: dict[str, int],
+    graph_nodes: list[dict[str, Any]],
     sketch_nodes: dict[str, dict[str, Any]],
     used_labels: set[str],
     gaps: list[dict[str, Any]],
@@ -1216,16 +1291,29 @@ def _compile_node(
         used_labels.add(node_id)
 
     elif ntype == "extrude":
+        selected_label = None
         if node.get("region_indices") is not None or node.get("region_anchors") is not None:
-            _add_gap(
-                gaps,
-                node_id=node_id,
-                node_type=ntype,
-                code="GAP_UNSUPPORTED_SUBMODE",
-                message="extrude region_indices/region_anchors require 3D->2D interior point mapping.",
-                hint="Split the sketch into a single closed loop or convert region selection explicitly.",
-            )
-            return ops, op_nodes, produced
+            try:
+                if node.get("region_indices") is not None:
+                    raise ValueError("region_indices are not portable between CAD kernels")
+                sketch = sketch_nodes[node["sketch"]]
+                selected = _selected_circle_profile(sketch, node["region_anchors"])
+                if len(selected) != len(sketch["profile"]):
+                    selected_label = make_unique_label(node_id, "_region", used_labels | set(nodes_order))
+                    used_labels.add(selected_label)
+                    entities, issues, _ = map_sketch_profile(selected, node_id=selected_label)
+                    if issues:
+                        raise ValueError("selected circle mapping failed")
+                    ops.append({"op": "sketch", "label": selected_label, "dimensioning": "coordinates",
+                                "plane": frame_to_analytic_plane(sketch.get("frame") or sketch["ref"]["frame"]),
+                                "entities": entities})
+                    op_nodes.append(node_id)
+                    produced.append(selected_label)
+            except (ValueError, KeyError) as exc:
+                _add_gap(gaps, node_id=node_id, node_type=ntype, code="GAP_UNSUPPORTED_SUBMODE",
+                         message=f"extrude region selection: {exc}",
+                         hint="Provide unique geometric anchors or isolate the selected contours.")
+                return ops, op_nodes, produced
 
         mode = "add" if node["operation"] == "boss" else "cut"
         end = node.get("end")
@@ -1252,11 +1340,8 @@ def _compile_node(
                 if vec_dot(f_normal, d_normal) < -0.99:
                     reversed_flag = not reversed_flag
         direction = "negative" if reversed_flag else "positive"
-        # Single-direction through_all cuts use into_material=True even when `reversed`
-        # is explicitly present: SW save_analysis IR exports through-hole cut-extrudes
-        # with reversed=False relative to canonical datum normal (pointing away from
-        # the solid on top-face holes). into_material measures material extent and
-        # always cuts into the existing body (never symmetric, so allowed).
+        # Exported boundary cuts can have either flag. Inside the body both sides may
+        # contain material, so never replace an explicit direction with a box heuristic.
         is_through_all_cut = (
             end == "through_all"
             or node.get("through") is True
@@ -1265,12 +1350,12 @@ def _compile_node(
         use_into_material = (
             mode == "cut"
             and end not in ("mid_plane", "through_all_both")
-            and (is_through_all_cut or not has_explicit_reversed)
+            and (not has_explicit_reversed or (is_through_all_cut and _on_prism_boundary(graph_nodes, pos)))
         )
         op_dict: dict[str, Any] = {
             "op": "extrude",
             "label": node_id,
-            "sketch": node["sketch"],
+            "sketch": selected_label or node["sketch"],
             "mode": mode,
         }
 
@@ -1697,6 +1782,24 @@ def _compile_node(
             for fid in (node.get("features") or [])
             if node_types.get(fid) != "extrude"
         ]
+        if non_extrude and _mirror_row(node, graph_nodes):
+            seed, row = graph_nodes[-3:-1]
+            mirrored = make_unique_label(node_id, "_seed", used_labels | set(nodes_order))
+            datum = node["plane"]["datum"]
+            normal = DATUM_TO_NORMAL_VEC[datum]
+            direction = CANONICAL_AXIS_VEC[row["direction"]]
+            # Reflect the row vector and seed, with a single copy of instance 0.
+            reflected = [d - 2 * vec_dot(direction, normal) * n for d, n in zip(direction, normal)]
+            ops.extend([
+                {"op": "mirror", "label": mirrored,
+                 "plane": {"kind": "datum_plane", "axis": DATUM_TO_NORMAL_AXIS[datum]},
+                 "references": [{"kind": "feature", "label": seed["id"]}], "keep_original": True},
+                {"op": "linear_pattern", "label": node_id, "leader": mirrored,
+                 "direction": reflected, "count": row["count"], "spacing": m_to_mm(row["spacing"]),
+                 "flip": bool(row.get("flip", False))},
+            ])
+            used_labels.update((mirrored, node_id))
+            return ops, [node_id, node_id], [mirrored, node_id]
         if non_extrude:
             detail = ", ".join(f"{fid}({ft})" for fid, ft in non_extrude)
             _add_gap(
@@ -2199,6 +2302,7 @@ def compile_sw_graph(
                 by_type=by_type,
                 node_types=node_types,
                 nodes_order=nodes_order,
+                graph_nodes=nodes,
                 sketch_nodes=sketch_nodes,
                 used_labels=used_labels,
                 gaps=gaps,

@@ -431,3 +431,11 @@
 2. **已知结构限制**：C1 在 0.104.0 正式版为 18 节点、P5-B1 分支为 20 节点（新增受限 `loft`/`sweep`）；`loft` 原生仍只有 `creo_new_loft_part`（首特征种子路线）与常驻回调 plan `loft` 两条路，C1 自动编译走的是后者并受运行期回调前置门约束；内联无 `source` 子装配报 `MISSING_PART_SOURCE`；D8 `angle` GAP（`ANGLE_READBACK_UNVERIFIED_IN_CREO10`）、`width` 近似、`gear` GAP（`GEAR_MATE_GAP_V1`）、`perpendicular` 仅保持已正交基线；历史 M3/M4 桥接包 10 个装配 `.ir.json` 采用 `source.part_key` 方言，Creo Profile 与 fixed 编译通过，但当前 SW `ir_schema.validate`（要求 `source.path`）拒收，正式交换图统一用相对 `source.path`。
 3. **SW 版本对齐状态**：P2 已将 Creo 白名单、桥接词表断言（32⊆49 + 显式 17 扩展节点）与双包基准格式对齐到 SW 主线 `main` **v0.17.4 @ `eb537e5`**；旧 M7 `0.9.16` 分叉分支（`feat/crosscad-m7-offline-gate`）不再作为对齐目标。SW 后续每次发版仍须重跑 R12 全量双校验。
 4. **离线门禁分工**：Creo 仓 CI（纯 MIT）只跑自身 `test_crosscad_*.py`、`check_doc_links.py`、`check_doc_drift.py` 与 `tools/check_worktree_clean.py`（R9），**严禁拉取或依赖 AGPL 的 SW 仓**；SW v0.17.4 `main` 上**不含** `scripts/crosscad_offline_gate.py`（该脚本仅存在于未合入的旧 M7 分支），因此桥接层在脚本缺失时改调 SW 既有离线单测入口（README 的 adapter unittest discover 与 `test_schema_contract.py`，外加 `test_ir_schema_contract.py`）并做前后 `git status --porcelain` 零变化断言；跨仓双端全量样例校验、Mode B 对比与 SW 发版后 R12 指纹复查统一在独立桥接层 `crosscad_bridge/` 通过 `python -B tests/verify_full_drift.py` 执行。
+
+### FEAT-238 真实件复测边界（分支，未发版）
+
+- 选区锚点由三维坐标投影到草图坐标，单边圆用边中点到圆心的距离及周长唯一匹配。多个互不相交的圆按原几何共用一次拉伸，保留一个特征标签。仅给区域序号、相切、嵌套、重复或混合线弧均拒收。
+- 仅对末端主基准面镜像一个完整直线阵列及其等深凸台，先镜像种子，再反射阵列方向，种子只计一次。单独镜像阵列仍拒收。
+- 在起始 XY 矩形沿正 Z 盲拉伸且第二草图位于其顶面时，验证原点是否严格在底面内且法向为负 Z。其余零锚点仍需明确验证。单向贯穿仅在已证实的棱柱端面或未指定方向时自动选边。
+- 小件的惯量分解按张量自身量级判断数值收敛。冻结验收容差不变。实机报告分列全样本、可编译子集和 SW 重新导出子集，复用输入不计为重新导出。
+- SW 联调要求空会话、新输出路径。只按完整路径关闭本次使用且没有待保存改动的文档。使用已配置可用模板的 SW 会话，不自动改写默认模板。

@@ -31,6 +31,7 @@ from mcp.client.stdio import StdioServerParameters  # noqa: E402
 
 from creo_mechdog.crosscad import CrossCADCompilationError, compile_sw_graph  # noqa: E402
 from creo_mechdog.crosscad.baseline import (  # noqa: E402
+    CALIBRATION_METADATA,
     DEFAULT_CORE_TOLERANCES,
     extract_creo_measurement,
     extract_sw_baseline,
@@ -225,7 +226,9 @@ async def run_live(
                 "saved_reloaded": False,
                 "saved_file_reloaded_and_verified": False,
             }
-            if sw_it.get("status") != "ok" or not isinstance(sw_it.get("analysis_doc"), dict):
+            if (sw_it.get("status") != "ok" or not isinstance(sw_it.get("analysis_doc"), dict)
+                    or sw_it.get("native_executed") is not True or sw_it.get("saved_reloaded") is not True
+                    or sw_it.get("sldprt_unchanged_by_save_analysis") is not True):
                 rec["error"] = f"SW build/measure failed: {sw_it.get('error') or sw_it.get('status')}"
                 rec["failure_stage"] = "solidworks"
                 rec["elapsed_s"] = round(time.monotonic() - t_case, 3)
@@ -273,7 +276,7 @@ async def run_live(
                 sw_gb,
                 creo_gb,
                 native_executed=bool(bres["native_executed"]),
-                saved_reloaded=bool(bres["saved_reloaded"]),
+                saved_reloaded=bool(bres["saved_reloaded"] and rec["saved_file_reloaded_and_verified"]),
                 has_approximated=bool(getattr(sw_gb, "has_approximated_nodes", False)),
                 omitted=list(getattr(sw_gb, "omitted_features", None) or []),
                 gap_blocked=False,
@@ -288,6 +291,12 @@ async def run_live(
     source_unchanged = all(
         _sha256_file(Path(p)) == sha for p, sha in source_sha_before.items()
     )
+
+    for rec in records:
+        path = rec["source_path"]
+        rec["source_sha256_unchanged"] = _sha256_file(Path(path)) == source_sha_before[path]
+        if not rec["source_sha256_unchanged"]:
+            rec.update(geometry_equivalent_or_better=False, verdict="failed", reason_code="SOURCE_CHANGED")
 
     (report_dir / "p5_core_realparts_checkpoint.json").write_text(
         json.dumps(
@@ -319,7 +328,7 @@ async def run_live(
 
     report = {
         "batch": "P5-core-realparts",
-        "work_items": ["FEAT-237"],
+        "work_items": ["FEAT-237", "FEAT-238"],
         "created_at_utc": __import__("datetime").datetime.now(__import__("datetime").UTC).isoformat(),
         "provenance": local_provenance(REPO_ROOT),
         "worktree_root": str(REPO_ROOT),
@@ -327,7 +336,7 @@ async def run_live(
         "sw_repo_source": str(sw_repo),
         "sw_python": str(sw_python),
         "tolerances": DEFAULT_CORE_TOLERANCES.to_dict(),
-        "frozen_tolerances_unchanged_from_p3": DEFAULT_CORE_TOLERANCES.to_dict() == p3._active_tolerances_dict(),
+        "frozen_tolerances_unchanged_from_p3": DEFAULT_CORE_TOLERANCES.to_dict() == CALIBRATION_METADATA["frozen_strict_tolerances"],
         "creo_runtime_capability": runtime_capability,
         "creo_callback_status": callback_status,
         "sw_phase_summary": {
@@ -348,6 +357,9 @@ async def run_live(
         ],
         "summary": {
             "live_gated": _stats(records),
+            "all_parts": _stats(records + [{} for c in all_cases if c["c1_status"] != "PASS"]),
+            "sw_reexported": _stats([row for row in records if row.get("creo_input_ir_choice")
+                                     == "sw_save_analysis_reexported_graph"]),
             "live_failed": sum(1 for r in records if not r.get("geometry_equivalent_or_better")),
             "source_files_sha256_unchanged": source_unchanged,
         },
@@ -357,7 +369,11 @@ async def run_live(
     report["exit_ok"] = bool(
         source_unchanged
         and records
-        and all(r.get("native_executed") for r in records if r.get("sw_status") == "ok")
+        and report["frozen_tolerances_unchanged_from_p3"]
+        and all(r.get("sw_status") == "ok" and r.get("native_executed")
+                and r.get("saved_file_reloaded_and_verified") and r.get("comparison")
+                and r.get("reason_code") in (None, "METRIC_OUT_OF_TOLERANCE")
+                for r in records)
     )
     out_path = report_dir / "p5_core_realparts_live_report.json"
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")

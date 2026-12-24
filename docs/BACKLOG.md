@@ -7,7 +7,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **22**（BUG **1**、FEAT **21**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **23**（BUG **1**、FEAT **22**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 1 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 1 |
-| MCP 协议、IR 与工程治理 | 10 |
+| MCP 协议、IR 与工程治理 | 11 |
 
 ## 草图与约束
 
@@ -86,6 +86,7 @@
 | FEAT-234 | P2 | 待办 | P5 后续批次 | P5 M3/M4 推进至 20–50 件真实 MechDog 整机装配压测，监控耗时、内存与 checkpoint 回滚 |
 | FEAT-235 | P2 | 待办 | P5 后续批次 | P5 Creo→SW 草图设计意图试点：基于 C3 Spike 4 把草图关键驱动尺寸与约束写入 `sketch.constraints[]`/`sketch.dimensions[]`（坐标系变换与采样护栏）并联动 SW `sketch_mode` |
 | FEAT-236 | P2 | 待办 | P5 跟踪项（D19） | D19 `creo-ir/1.0` 旧路由清理条件跟踪：仅在 `v0.104.0` 完整发版周期已过（不早于 `0.105.0`）且补齐剩余 30 节点/`semantic_ref` 等价能力后，单开 PR 移除 |
+| FEAT-238 | P1 | 开发中 | P5 | 真实件第二轮：SW 会话与重载保护、惯量与互转判定、选区拉伸与阵列镜像边界。SW 2026 ↔ Creo 10 串行复测，按 21 件总集及 SW 重新导出分别统计，冻结容差不变。 |
 | FEAT-237 | P1 | 分支验证通过（未合入、未发版） | P5（选项 B，Core 实机硬化） | 真实 MechDog 21 件 Core 直通硬化：①`revolve` 的 `sketch_points` 轴线由 C1 同轴写入草图 `centerline`，原生命中"复用已有中心线"分支，不再向已求解草图插轴（AyakXYZ `n13` 曾因重解漂移 0.0225 mm 被 `REVOLVE_SKETCH_POINTS_DISTORTED` 拒绝）；②`move_copy_body` 单轴旋转放开（欧拉顺序无关，pivot 折算进平移 `t+(o-Ro)`），多轴仍 fail-closed；③21 件实机复跑运行器（`tools/crosscad_p5_core_realparts_live.py`，ASCII key 修复 SW 打包 `package_error`）。离线 C1 可编译 12→13；实机 13 件全部 `native_executed`/`saved_reloaded`，10 件 `geometry_equivalent`（76.9%，基线 12 件 9 通过）。遗留 3 件已定位精确指标：`3lu_pin` 主轴角 0.01199°>0.01°（体/面/包围盒/重心均 1e-9 级一致）、`cpu1_smt` 最小主惯性矩 0.145%、`ortabacakservotutucu1xyz` 体积 +0.0141%（疑似 ≤10 µm 端点焊接），冻结容差未放宽 |
 
 ## 近期动态

@@ -218,6 +218,7 @@ class PackageBaselineTests(unittest.TestCase):
             self._package_baseline(
                 basis=None, bbox_method="body_box_conservative", bbox_is_conservative=True
             ),
+            self._package_baseline(basis="extreme_point", bbox_is_conservative=True),
             # Even if tight basis text lingers, explicit conservative flags win.
             self._package_baseline(
                 basis="solidworks_GetExtremePoint_tight (faces<=300)",
