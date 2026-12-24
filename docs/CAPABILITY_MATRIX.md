@@ -99,4 +99,4 @@
 - **已知边界**：单通道架构一次仅执行一个建模写作业（`busy` 立即拒绝不排队）；受控长任务取消尚未实施；crosscad 噪声底标定与真 SW 2026 跨端腿已在 P3 完成实机标定与验收并随 `0.104.0` 交付（`calibrated_sw2026_creo10`），其余边界为 C1 自动编译节点有限（0.104.0 为 18/32；P5-B1 分支 20/32）且 `loft` 原生路线 B 仍依赖常驻回调就绪、内联无 `source` 子装配固定编译报 `MISSING_PART_SOURCE`、`creo-ir/1.0` 按 D19 保留弃用警告暂不删除。
 - **黑盒回归（`s01`–`s04`、`s25`–`s28`、`s30`、`s51`）**：
   - `s01_protocol_server_and_compact_surface`、`s02_capabilities_keyword_search_and_boundaries`、`s03_static_preflight_sketch_rejections`、`s04_ir_compiler_preflight_rejection`、`s25_validation_unknown_arg_and_suggestions`、`s26_capabilities_recipes_and_paging_budgets`、`s27_get_job_and_list_models_arg_guards`、`s28_sketch_thin_multi_open_and_arc_preflight`、`s30_creo_execute_ir_with_semantic_ref_live`、`s51_job_paging_poll_and_full_terminal_cursor`。
-- **当前开放项**：[BACKLOG#MCP 协议IR 与工程治理](BACKLOG.md#mcp-协议ir-与工程治理)（`FEAT-021`、`FEAT-229`–`FEAT-236`，共 9 项）。
+- **当前开放项**：[BACKLOG#MCP 协议IR 与工程治理](BACKLOG.md#mcp-协议ir-与工程治理)（`FEAT-021`、`FEAT-229`–`FEAT-237`，共 10 项）。

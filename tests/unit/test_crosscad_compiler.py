@@ -172,6 +172,69 @@ class CrossCADCompilerCoreNodesTests(unittest.TestCase):
         self.assertEqual(ops_by_label["ext_to_surf"]["depth_type"], "to_surface")
         self.assertTrue(any(w["code"] == "SKETCH_POINT_SKIPPED" for w in compiled.warnings))
 
+    def test_revolve_axis_is_mirrored_into_sketch_as_centerline(self) -> None:
+        # FEAT-237: the compiled sketch carries the axis as a construction centerline so the
+        # native executor reuses it instead of inserting the axis into a solved sketch (that
+        # re-solve moved real AyakXYZ n13 entities by 0.0225 mm and was refused).
+        nodes = [
+            {
+                "id": "sk_c",
+                "type": "sketch",
+                "frame": _FRAME_XZ,
+                "profile": [
+                    {"kind": "line", "x1": 0.01, "y1": 0.0, "x2": 0.02, "y2": 0.0},
+                    {"kind": "line", "x1": 0.02, "y1": 0.0, "x2": 0.02, "y2": 0.03},
+                    {"kind": "line", "x1": 0.02, "y1": 0.03, "x2": 0.01, "y2": 0.03},
+                    {"kind": "line", "x1": 0.01, "y1": 0.03, "x2": 0.01, "y2": 0.0},
+                ],
+            },
+            {
+                "id": "rev_c",
+                "type": "revolve",
+                "sketch": "sk_c",
+                "operation": "boss",
+                "axis": {"x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.03},
+            },
+        ]
+        compiled = compile_sw_graph(_graph(nodes))
+        ops = {op.get("label"): op for op in compiled.operations}
+        entities = ops["sk_c"]["entities"]
+        centerlines = [e for e in entities if e["type"] == "centerline"]
+        self.assertEqual(len(centerlines), 1)
+        self.assertEqual(centerlines[0]["start"], [0.0, 0.0])
+        self.assertEqual(centerlines[0]["end"], [0.0, 30.0])
+        self.assertEqual(ops["rev_c"]["axis"]["kind"], "sketch_points")
+        # raw_operations is the pre-enrichment snapshot and stays free of the added centerline.
+        raw = {op.get("label"): op for op in compiled.raw_operations}
+        self.assertFalse(any(e["type"] == "centerline" for e in raw["sk_c"]["entities"]))
+
+    def test_revolve_keeps_existing_sketch_centerline_without_duplication(self) -> None:
+        nodes = [
+            {
+                "id": "sk_cl",
+                "type": "sketch",
+                "frame": _FRAME_XZ,
+                "profile": [
+                    {"kind": "line", "x1": 0.01, "y1": 0.0, "x2": 0.02, "y2": 0.0},
+                    {"kind": "line", "x1": 0.02, "y1": 0.0, "x2": 0.02, "y2": 0.03},
+                    {"kind": "line", "x1": 0.02, "y1": 0.03, "x2": 0.01, "y2": 0.03},
+                    {"kind": "line", "x1": 0.01, "y1": 0.03, "x2": 0.01, "y2": 0.0},
+                    {"kind": "line", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.03, "construction": True},
+                ],
+            },
+            {
+                "id": "rev_cl",
+                "type": "revolve",
+                "sketch": "sk_cl",
+                "operation": "boss",
+                "axis": {"x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.03},
+            },
+        ]
+        compiled = compile_sw_graph(_graph(nodes))
+        ops = {op.get("label"): op for op in compiled.operations}
+        centerlines = [e for e in ops["sk_cl"]["entities"] if e["type"] == "centerline"]
+        self.assertLessEqual(len(centerlines), 1)
+
     def test_revolve_fillet_chamfer_shell_hole_rib(self) -> None:
         nodes = [
             {
@@ -389,7 +452,7 @@ class CrossCADFailClosedTests(unittest.TestCase):
                 "type": "move_copy_body",
                 "bodies": ["b1"],
                 "translate": [0.01, 0.0, 0.0],
-                "rotate": [0.1, 0.0, 0.0],
+                "rotate": [0.1, 0.05, 0.0],
             },
             {
                 "id": "sk_closed",

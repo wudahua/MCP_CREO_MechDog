@@ -163,7 +163,7 @@ C1 列说明：「Core」= C1 自动编译直通；「词表内非 Core」= Prof
 | `box` | `box` | Core（宽深高单位 m） |
 | `sketch` | `sketch`（必填 `frame`） | Core（`profile` 米制，`arc`→`arc_3point` 或带 `dir`） |
 | `extrude` | `extrude` | Core（`operation="boss"/"cut"`，`depth` 米或 `end`） |
-| `revolve` | `revolve` | Core（`angle` 弧度，轴线 `axis`/`axis_ref`） |
+| `revolve` | `revolve` | Core（`angle` 弧度，轴线 `axis`/`axis_ref`；C1 会把 `axis` 的 2D 线段同轴写入草图作为 `centerline` 构造线，原生执行器命中"复用已有中心线"分支、不再向已求解草图插轴，避免 `REVOLVE_SKETCH_POINTS_DISTORTED`） |
 | `hole` | `hole` | Core（`diameter` 米；`point+axis` 或 `on.datum+center`） |
 | `round` / `fillet` | `fillet`（`round` 名称统一映射为 `fillet`） | Core（`radius` 米，`edges[]` 几何锚点） |
 | `chamfer` | `chamfer` | Core（`distance` 米，`distance_distance` 需 `distance2`） |

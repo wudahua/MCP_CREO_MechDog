@@ -117,7 +117,7 @@
 - **D7 `move_copy_body` 欧拉角顺序与 `geometry_transform` 对应关系**：
   - IR `rotate=[rx, ry, rz]` 为**弧度**（`rot_x, rot_y, rot_z`），源端 lowering 转为 `rot_x_deg / rot_y_deg / rot_z_deg`（`deg = degrees(rad)`）；源端 C# 内部把参数按 `(raz, ray, rax)` 传给 `InsertMoveCopyBody2` 的 `(RotZ, RotY, RotX)` 槽位只是 SW API 槽位命名怪癖，不改变用户入参 `(rot_x, rot_y, rot_z)` 语义。
   - Creo `geometry_transform` 的 `rotation` 为**度数** `[rx_deg, ry_deg, rz_deg]`，原生执行顺序为绕固定 `coordinate_system` 轴依次 `XROT → YROT → ZROT` 再 `XMOVE → YMOVE → ZMOVE`（列向量等价矩阵 `R = Rz(z) · Ry(y) · Rx(x)`），平移单位为 mm。`GeometryTransformOp` 还要求每个分量在 `(-180, 180]` 度内。
-  - **C1 守门边界**：Creo `geometry_transform` 旋转支点为坐标系原点，而 SW 有独立 `rot_origin`，且 SW 在 `copy=false` 同时含平移+旋转时分两步执行（先平移后绕 `rot_origin` 旋转）；在缺乏显式 pivot CSYS 与实机 D7 标定前，C1 对非零 `rotate` 继续 fail-closed 报 `GAP_EXT_PRECONDITION_FAILED`（整件拒收、零 Creo 调用），仅直通纯平移（`rotation=[0,0,0]`、`translation` 转 mm、`copy/num_copies` 展开为顺序实例）。
+  - **C1 守门边界（FEAT-237 起单轴放开）**：Creo `geometry_transform` 的旋转支点是坐标系原点，SW 的 `rot_origin` 由 C1 折算进平移（`t_eff = t + (o - R·o)`），因此任意 pivot 都能无损表达。单轴旋转（`rotate` 只有一个非零分量）与欧拉顺序无关，C1 直通并输出度数 `rotation`；若同时 `num_copies>1`，因 Creo 多实例旋转语义与 SW 累积语义未标定，仍 fail-closed。**多轴旋转**（两个及以上非零分量）继续 fail-closed 报 `GAP_EXT_PRECONDITION_FAILED`（整件拒收、零 Creo 调用），待 D7 多轴欧拉顺序实机标定后再放开。
 
 ### 3.3 坐标系与草图 `frame` 必填正交性（D4）
 

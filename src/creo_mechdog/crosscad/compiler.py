@@ -275,6 +275,50 @@ _LOFT_GAP_CODE = "GAP_EXT_PRECONDITION_FAILED"
 _SWEEP_GAP_CODE = "GAP_EXT_PRECONDITION_FAILED"
 
 
+def _inject_revolve_centerlines(operations: list[dict[str, Any]]) -> None:
+    """FEAT-237: mirror each sketch_points revolve axis into its sketch as a centerline.
+
+    The native executor reuses an existing collinear centerline instead of inserting the axis
+    into an already solved sketch; insertion re-solves the sketch and moved real AyakXYZ n13
+    entities by 0.0225 mm (refused by REVOLVE_SKETCH_POINTS_DISTORTED). Sketches that already
+    carry a centerline are left untouched (the native path checks collinearity itself).
+    """
+    sketches = {
+        op.get("label"): op
+        for op in operations
+        if isinstance(op, dict) and op.get("op") == "sketch" and isinstance(op.get("label"), str)
+    }
+    for op in operations:
+        if not isinstance(op, dict) or op.get("op") != "revolve":
+            continue
+        axis = op.get("axis")
+        if not isinstance(axis, dict) or axis.get("kind") != "sketch_points":
+            continue
+        start, end = axis.get("start_mm"), axis.get("end_mm")
+        if not (
+            isinstance(start, list)
+            and len(start) == 2
+            and isinstance(end, list)
+            and len(end) == 2
+        ):
+            continue
+        sketch_op = sketches.get(op.get("sketch"))
+        if not isinstance(sketch_op, dict):
+            continue
+        entities = sketch_op.get("entities")
+        if not isinstance(entities, list):
+            continue
+        if any(isinstance(e, dict) and e.get("type") == "centerline" for e in entities):
+            continue
+        names = {e.get("name") for e in entities if isinstance(e, dict)}
+        name = "rev_centerline"
+        suffix = 1
+        while name in names:
+            suffix += 1
+            name = f"rev_centerline{suffix}"
+        entities.append({"type": "centerline", "name": name, "start": list(start), "end": list(end)})
+
+
 def _sketch_local_frame_mm(
     sk_node: dict[str, Any],
 ) -> tuple[list[float], list[float], list[float]] | None:
@@ -1366,10 +1410,11 @@ def _compile_node(
         axis_obj: dict[str, Any]
         if node.get("axis") is not None:
             ax = node["axis"]
+            axis_mm = (pt2_m_to_mm([ax["x1"], ax["y1"]]), pt2_m_to_mm([ax["x2"], ax["y2"]]))
             axis_obj = {
                 "kind": "sketch_points",
-                "start_mm": pt2_m_to_mm([ax["x1"], ax["y1"]]),
-                "end_mm": pt2_m_to_mm([ax["x2"], ax["y2"]]),
+                "start_mm": list(axis_mm[0]),
+                "end_mm": list(axis_mm[1]),
             }
         else:
             axis_ref = node.get("axis_ref")
@@ -1950,29 +1995,75 @@ def _compile_node(
     elif ntype == "move_copy_body":
         # D7: IR rotate=[rx,ry,rz] (rad) maps to geometry_transform rotation=[rx_deg,ry_deg,rz_deg]
         # (Creo geometry_transform applies XROT, YROT, ZROT then XMOVE/YMOVE/ZMOVE about the fixed
-        # coordinate_system axes, i.e. column-vector R = Rz @ Ry @ Rx). Rotated move_copy_body is
-        # still gated offline because SW rot_origin / two-step (translate-then-rotate for copy=false)
-        # semantics do not have a lossless single geometry_transform equivalent without a pivot CSYS.
+        # coordinate_system axes, i.e. column-vector R = Rz @ Ry @ Rx).
+        # FEAT-237: a single-axis rotation is admitted because Euler order cannot matter then. The
+        # SW pivot (rot_origin) is folded into the translation: p' = R(p-o)+o+t = Rp + (t + o - Ro),
+        # which is exactly what geometry_transform applies with a rotation about the model origin.
+        # Multi-axis rotations stay fail-closed until the Euler order is calibrated live (D7).
         rot = node.get("rotate")
+        rotation_deg = [0.0, 0.0, 0.0]
+        extra_translate = [0.0, 0.0, 0.0]
         if is_vec3(rot) and vec_norm(rot) > 1e-12:
+            active = [i for i in range(3) if abs(float(rot[i])) > 1e-12]
+            if len(active) > 1:
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    message=(
+                        "move_copy_body with a multi-axis rotation is Ext tier pending Euler-order "
+                        f"calibration (D7); got rotate={list(rot)!r}."
+                    ),
+                    hint="Rotate about a single axis, or provide an explicit Creo geometry_transform.",
+                )
+                return ops, op_nodes, produced
+            axis_idx = active[0]
+            angle = float(rot[axis_idx])
+            rotation_deg[axis_idx] = rad_to_deg(angle)
+            origin = node.get("rot_origin")
+            if is_vec3(origin) and vec_norm(origin) > 1e-12:
+                c, s = math.cos(angle), math.sin(angle)
+                ox, oy, oz = (float(origin[0]), float(origin[1]), float(origin[2]))
+                if axis_idx == 0:
+                    rotated = [ox, oy * c - oz * s, oy * s + oz * c]
+                elif axis_idx == 1:
+                    rotated = [ox * c + oz * s, oy, -ox * s + oz * c]
+                else:
+                    rotated = [ox * c - oy * s, ox * s + oy * c, oz]
+                extra_translate = [ox - rotated[0], oy - rotated[1], oz - rotated[2]]
+                if node.get("num_copies") not in (None, 1):
+                    _add_gap(
+                        gaps,
+                        node_id=node_id,
+                        node_type=ntype,
+                        code="GAP_EXT_PRECONDITION_FAILED",
+                        message=(
+                            "move_copy_body with rotation about a non-origin pivot and num_copies>1 "
+                            "has ambiguous cumulative semantics."
+                        ),
+                        hint="Split into one move_copy_body per copy.",
+                    )
+                    return ops, op_nodes, produced
+        trans = node.get("translate")
+        if not is_vec3(trans):
             _add_gap(
                 gaps,
                 node_id=node_id,
                 node_type=ntype,
                 code="GAP_EXT_PRECONDITION_FAILED",
-                message="move_copy_body with rotation is Ext tier pending Euler-order calibration (D7).",
-                hint="Decompose to pure translation or provide explicit Creo geometry_transform rotation.",
+                message="move_copy_body requires a translate [dx, dy, dz] vector in meters.",
+                hint="Supply a translate vector (zero when only rotating).",
             )
             return ops, op_nodes, produced
-        trans = node.get("translate")
-        if not is_vec3(trans) or vec_norm(trans) <= 1e-12:
+        if vec_norm(trans) <= 1e-12 and all(abs(v) <= 1e-12 for v in rotation_deg):
             _add_gap(
                 gaps,
                 node_id=node_id,
                 node_type=ntype,
                 code="GAP_EXT_PRECONDITION_FAILED",
-                message="move_copy_body requires a non-zero translate [dx, dy, dz] vector in meters.",
-                hint="Supply a non-zero translation vector.",
+                message="move_copy_body requires a non-zero translate or rotate.",
+                hint="Supply a non-zero translation or rotation.",
             )
             return ops, op_nodes, produced
         bodies = list(node["bodies"])
@@ -1989,11 +2080,25 @@ def _compile_node(
             return ops, op_nodes, produced
         ref_kind = "quilt_feature" if all(surf_flags) else "body"
         refs = [{"kind": ref_kind, "label": bid} for bid in bodies]
-        tx, ty, tz = pt3_m_to_mm(trans)
+        effective_translate = [float(trans[i]) + extra_translate[i] for i in range(3)]
+        tx, ty, tz = pt3_m_to_mm(effective_translate)
         copy_flag = bool(node.get("copy", False))
         num_copies = int(node.get("num_copies", 1))
         if not is_finite_number(num_copies) or num_copies < 1:
             num_copies = 1
+        if num_copies > 1 and any(abs(v) > 1e-12 for v in rotation_deg):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message=(
+                    "move_copy_body with rotation and num_copies>1 has ambiguous cumulative "
+                    "rotation semantics in Creo geometry_transform."
+                ),
+                hint="Split into one move_copy_body per copy.",
+            )
+            return ops, op_nodes, produced
         for k in range(1, num_copies + 1):
             lbl = node_id if k == num_copies else make_unique_label(node_id, f"_c{k}", used_labels)
             ops.append(
@@ -2002,7 +2107,7 @@ def _compile_node(
                     "label": lbl,
                     "references": copy.deepcopy(refs),
                     "translation": [tx * k, ty * k, tz * k],
-                    "rotation": [0.0, 0.0, 0.0],
+                    "rotation": list(rotation_deg),
                     "keep_original": copy_flag or (k < num_copies),
                 }
             )
@@ -2133,6 +2238,7 @@ def compile_sw_graph(
         )
 
     raw_ops = copy.deepcopy(operations)
+    _inject_revolve_centerlines(operations)
     try:
         validated_ops = validate_operations(operations)
     except PreflightError as exc:
