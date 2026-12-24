@@ -15,7 +15,7 @@
 | 台账、文档链接、漂移与原生布局 | `tools/check_backlog_counts.py`、`tools/check_doc_links.py`、`tools/check_doc_drift.py`、`tools/check_native_layout.py` 执行核对 |
 | 门禁 1：记录与版本元数据一致 | `tools/check_release_records.py --version 0.106.1` 在源码包写出前通过；源码包写出后另以 `--source-zip` 核对包内快照 |
 | 门禁 2：种子包 SHA256 确定性 | 首遍 `tools/package_seeds.py --allow-record-mismatch` 取摘要 `fac3fdd9f1a9b829d49f7be097c5f843fdab1c609c5b87bc6066b6d7e6be09f0` 回填 `docs/seed_package.json`；正式路径复建 SHA256 完全一致，sidecar 自动生成 |
-| 门禁 3：全量单元测试与源码绑定 | `tools/test_unit.py` 在最终干净发布提交上运行并写 `build/unit_test_report.json`（要求 `version="0.106.1"`、`success=true`、`dirty=false`、`failures=0`、`errors=0`），由 `tools/package.py` 绑定受测提交与源码指纹 |
+| 门禁 3：全量单元测试与源码绑定 | 全量单测通过口径由本轮实跑报告绑定：`tools/test_unit.py` 在最终干净发布提交上运行并写 `build/unit_test_report.json`（要求 `version="0.106.1"`、`success=true`、`dirty=false`、`failures=0`、`errors=0`），由 `tools/package.py` 绑定受测提交与源码指纹（若实测未满足则不发布） |
 | 门禁 4：源码打包与干净树冒烟 | `tools/package.py --seed-archive <seed.zip> --output <source.zip>` 通过版本/种子/记录/单测证据预检、ZIP 内记录门禁与 `CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟 |
 | DEV-075 官方源码包独立全量单测 | 官方 `source.zip` 解压到全新临时目录（无 `.git/`）用独立 venv 跑 `tools/test_unit.py`，结果与 git 工作树报告分开记录于包外门禁证据 |
 | 代码格式与定向回归 | `ruff check`/`ruff format --check`、`clang-format --dry-run --Werror native/preview.h`、`test_feedback1224_sunglasses_fixes.py` + `test_b_spline_schema.py`（26/26 OK，含带非均匀权重 7 点 3 次周期有理样条 51 点最大误差 `< 1e-12`） |
