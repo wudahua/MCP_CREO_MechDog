@@ -50,4 +50,5 @@
 - **草图 `branched` 报错优先排查重复顶点/重边**：BUG-286 起 `branched` 诊断会区分 `cause="duplicate_vertex"`（零长度自环）、`cause="duplicate_edge"`（同端点重边）与真实 `t_junction`，直接按 `hint` 删掉多余点/段即可。
 - **开放折线薄壁拉伸与圆杆扫掠（0.76.0 实测可用）**：薄壁舷墙/围板压顶可直接用开放折线草图 + `extrude(thin=厚度)`；护板外框等细长圆杆可用 `sweep` 沿闭合/开放轨迹扫掠圆截面并配合 `linear_pattern` 阵列。
 - **弧形槽 `arc_slot` 与偏移起始 `start_offset`（0.90.0 / FEAT-184）**：曲线调节槽直接用 `{"type":"arc_slot","name":...,"center":[cx,cy],"arc_radius":R,"start_angle":a0,"end_angle":a1,"dir":1,"slot_radius":r}`（自动展开为 4 段严格 G1 相切圆弧、零间隙闭合）；从草图平面沿正法向偏移后再拉伸直接传 `extrude.start_offset`（`XY:+Z`、`YZ:+X`、`XZ:-Y`、解析平面 `+n`，支持配合 `direction="symmetric"`）。
+- **镜像含 `arc` 的草图安全写法（0.108.0 实战）**：将含圆弧的草图做局部 `u → -u` 镜像时，先将每段 `arc` 转为 `three_points`（起点、原弧中点、终点分别做 `u → -u`），可避免起止角/方向未翻转导致弓高反向，实测链端点闭合间隙 `<=1.42e-14 mm`。
 

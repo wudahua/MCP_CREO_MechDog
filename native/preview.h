@@ -257,7 +257,24 @@ struct PreviewDatumDisplayGuard {
     static ProError hide_axis_feature_cb(ProFeature *feat, ProError status, ProAppData appdata) {
         if (status || !feat)
             return PRO_TK_NO_ERROR;
+        ProFeattype ftype = PRO_FEAT_FIRST_FEAT;
+        if (ProFeatureTypeGet(feat, &ftype) == PRO_TK_NO_ERROR && ftype == PRO_FEAT_COMPONENT) {
+            ProMdl comp_mdl = nullptr;
+            if (ProAsmcompMdlGet(feat, &comp_mdl) == PRO_TK_NO_ERROR && comp_mdl) {
+                ProMdlType ctype = PRO_MDL_UNUSED;
+                if (ProMdlTypeGet(comp_mdl, &ctype) == PRO_TK_NO_ERROR &&
+                    (ctype == PRO_PART || ctype == PRO_ASSEMBLY)) {
+                    ProSolidFeatVisit((ProSolid)comp_mdl, hide_axis_feature_cb, nullptr, appdata);
+                }
+            }
+            return PRO_TK_NO_ERROR;
+        }
         ProFeatureGeomitemVisit(feat, PRO_AXIS, hide_axis_geomitem_cb, nullptr, appdata);
+        // BUG-350: also hide standalone sketch/datum curves during raster capture so
+        // leftover loft/sketch wireframes do not bleed into rendered JPEG previews.
+        if (ftype == PRO_FEAT_CURVE) {
+            ProFeatureGeomitemVisit(feat, PRO_CURVE, hide_axis_geomitem_cb, nullptr, appdata);
+        }
         return PRO_TK_NO_ERROR;
     }
 

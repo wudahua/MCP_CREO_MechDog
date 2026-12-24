@@ -5,7 +5,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 
 # Creo 调用端建模
 
-面向**调用方**：只通过 MCP 工具建模，不读、不改 MCP 源码。基线版本 **0.105.0**（含 `FEAT-229`/`FEAT-230` 受限 `loft`/`sweep` C1 自动编译与 `FEAT-237`–`FEAT-239` 真实件直通硬化至 20/21，及 `FEAT-228` SolidWorks ↔ Creo 双向特征级互转正式交付：Profile `1.0.0` 双 schema `crosscad-ir/1.0`/`0.8.0-mechdog-draft`、C1 18 Core 节点编译、`export_ir_source` 与 `normalize_creo_ir_source`、fixed+四阶段配合装配、`calibrated_sw2026_creo10` 冻结容差与 SW 2026 ↔ Creo 10 双向/双跳实机验收；此前 0.103.0 含 `BUG-339` 倾斜解析平面 `ProSectionSolveRigid` 锚定坐标系原点防相切圆弧链漂移与 `rigid_solve`/`worst_entity`/>0.05% 面积漂移告警、`BUG-340` 只读 `dry_run` 失败 `recovery_guidance` 不再误报锁定保护、`FEAT-224` `body_counts.connected_lumps` 与 `extrude(mode="add")` 孤立不连通实体块检测告警 `DISCONNECTED_LUMP_DETECTED`、`FEAT-225` `component_constraints` 支持 `lock`/`fixed` 语义别名折叠为 `PRO_ASM_FIX`、`FEAT-226` `creo_export_model(response_detail="summary")` 精简预览回执与 `creo_inspect_model(include_summary=false)` 游标解耦 `fields`、`FEAT-227` `creo-modeling` 手册同步；此前 0.102.0 含 `BUG-337`–`BUG-338`/`FEAT-220`–`FEAT-223`，0.101.0 含 `FEAT-217`–`FEAT-219`/`BUG-336`，0.100.0 含 `BUG-333`–`BUG-335`/`FEAT-215`–`FEAT-216`，0.99.0 含 `BUG-332`/`FEAT-212`–`FEAT-214`，0.98.0 含 `BUG-331`/`FEAT-210`–`FEAT-211`，0.97.0 含 `DEV-142`，0.96.1 含 `BUG-330` `constant_normal_follow_axis` 接缝微重叠/`FEAT-208`–`FEAT-209`，0.96.0 含 `FEAT-205`–`FEAT-207`/`BUG-328`–`BUG-329`，0.95.0 含 `BUG-326`–`BUG-327`/`FEAT-199`–`FEAT-204`，0.93.0 含 `BUG-321`–`BUG-322`/`FEAT-193`–`FEAT-194`）；版本不同时先 `creo_server_info` 核对（若运行服务低于 0.91.0，则 `fields` 投影、`auto_planar_neighbor` 与精简回执尚未生效，应按旧版路径调用），参数以工具 schema、`creo_capabilities` 与 `creo_get_recipe` 为准，本 skill 只给决策顺序与经验。
+面向**调用方**：只通过 MCP 工具建模，不读、不改 MCP 源码。基线版本 **0.108.0**（含 `BUG-348` CrossCAD C1 多体 `merge_result:false -> new_body:true` 映射与静态体标签一致性告警、`.analysis.json` `ir.graph`/`out2_recipe.graph` 信封与 `0.8.0-draft` 归一化、`spline` `order`/周期 `periodic=true` 兼容及 >10 边大批量 `fillet` 自动顺序容错；`BUG-349` `surface_trim` 草图帘面预展开统一进入 `validate_operations`、`creo_capabilities` 精确跨分类回退与 `surface_trim_merge` 配方去弃用；`BUG-350` `datum_plane.name` 原生解析、`geometry_selector(point_mm)` 样条 3 点兜底、`sweep` `trajectory_start` 冲突直出提示与 JPEG 递归隐藏草图曲线；`FEAT-243` `creo_get_recipe(topic="skill:...")` 同源手册分发与启动安全自动同步；此前 0.107.0 含 `FEAT-231`–`FEAT-233` 30/36 C1 节点与 Profile 1.1.0，0.106.x 含 `BUG-341`–`BUG-347`/`FEAT-240`–`FEAT-242`，0.105.0 含 `FEAT-229`/`FEAT-230`/`FEAT-237`–`FEAT-239`）；版本不同时先 `creo_server_info` 核对（并可用 `creo_get_recipe(topic="skill:SKILL.md")` 读取与当前运行服务严格同版本的手册），参数以工具 schema、`creo_capabilities` 与 `creo_get_recipe` 为准，本 skill 只给决策顺序与经验。
 
 ## 先分模式
 
@@ -48,7 +48,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 | 跨软件规格书（`REBUILD-DATA`/G.1–G.12）、基准面映射、`surface_type_summary` 对账 | [references/spec_parsing.md](references/spec_parsing.md) |
 | SolidWorks ↔ Creo 特征图互转（`0.8.0-mechdog-draft`、`ir_file`、GAP ≤3 轮修复、`final_reload`、C1 20 节点、loft 两条路、装配先 fixed 后配合、`creo-ir/1.0` 30 节点与 D19） | [references/crosscad_interop.md](references/crosscad_interop.md) |
 | 沉头/螺纹孔、筋、`arc_slot`、`polygon`、`start_offset`、阵列选型、钣金/齿轮 | [references/features.md](references/features.md) |
-| 圆角/倒角、退化、`skip_failed`、`edge_filter` | [references/round.md](references/round.md) |
+| 圆角/倒角、退化、`on_reference_failure="skip_failed"`、`edge_filter` | [references/round.md](references/round.md) |
 | 草图放哪个面、非基准面高度、任意斜面 | [references/planes.md](references/planes.md) |
 | 坐标换算、弧闭合、`symmetric` 深度 | [references/sketch.md](references/sketch.md) |
 | 切除方向、`through_all`、`into_material`、`cut_side`、镜像 | [references/cut.md](references/cut.md) |
@@ -59,7 +59,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 
 ## 经验回写（让本 skill 持续变好）
 
-- **触发**：某一类问题耗时超过 5 分钟，或同一操作失败 2 次以上，任务结束时必须追加一条到 [lessons](references/lessons.md)。
+- **触发**：某一类问题耗时超过 5 分钟，或同一操作失败 2 次以上，任务结束时将经验追加到用户本地经验区 `references/local_lessons.md`（永不被启动同步器覆盖；不要直接覆盖受管的官方 `references/lessons.md`），需合入官方手册时随反馈整理至仓库 `lessons.md`。
 - **格式**：`症状 → 正确做法 → 证据（MCP 版本 / job_id）→ 适用版本`，不写叙述。
 - **整理**：同主题条目稳定后并入对应 `references/*.md`，并在 lessons 里标“已并入”；成熟到对所有客户端都适用的，提给维护者转成 `creo_get_recipe` 主题。
 - **瘦身**：MCP 修复某个痛点后，把对应绕行做法改成“直接用新参数”或删除，并注明从哪个版本起生效。

@@ -40,46 +40,51 @@
   - `mode="cut"`: trims an existing solid body with an open quilt or datum plane.
 - **Thicken (`thicken`)**: converts a single open quilt (referenced via **`reference`**) into a constant-thickness wall (`side="positive"|"negative"|"symmetric"`; for `symmetric`, `thickness` is the **total** wall thickness). `new_body=true` (0.106.0 verified) places the wall into a newly created body.
 
-## 2. Standard `creo_execute_ir` JSON Example
+## 2. Standard `creo_execute_plan` Example (Native Operations)
+> Note: `creo-ir/1.0` is deprecated; use native `creo_execute_plan` operations directly (or `0.8.0-mechdog-draft` / `crosscad-ir/1.1` on `creo_execute_ir` for cross-CAD Feature Graph IR).
+
 ```json
-{
-  "schema_version": "creo-ir/1.0",
-  "units": "mm",
-  "model_name": "quilt_solidify_demo",
-  "nodes": [
-    {
-      "id": "base",
-      "type": "box",
-      "width": 60.0,
-      "depth": 40.0,
-      "height": 20.0
-    },
-    {
-      "id": "cut_sk",
-      "type": "sketch",
-      "plane": "XZ",
-      "offset": 0.0,
-      "entities": [
-        {"type": "arc", "name": "a0", "center": [0, 35], "radius": 25, "start_angle": 210, "end_angle": 330}
-      ]
-    },
-    {
-      "id": "cut_quilt",
-      "type": "extrude",
-      "sketch": "cut_sk",
-      "mode": "surface",
-      "direction": "symmetric",
-      "depth": 50.0
-    },
-    {
-      "id": "trim_top",
-      "type": "solidify",
-      "reference": {"kind": "quilt_feature", "label": "cut_quilt"},
-      "mode": "cut",
-      "side": "positive"
-    }
-  ]
-}
+[
+  {
+    "op": "sketch",
+    "label": "base_sk",
+    "plane": "XY",
+    "entities": [
+      {"type": "rectangle", "name": "r0", "min": [-30.0, -20.0], "max": [30.0, 20.0]}
+    ]
+  },
+  {
+    "op": "extrude",
+    "label": "base",
+    "sketch": "base_sk",
+    "mode": "add",
+    "depth": 20.0
+  },
+  {
+    "op": "sketch",
+    "label": "cut_sk",
+    "plane": "XZ",
+    "offset": 0.0,
+    "entities": [
+      {"type": "arc", "name": "a0", "center": [0, 35], "radius": 25, "start_angle": 210, "end_angle": 330}
+    ]
+  },
+  {
+    "op": "extrude",
+    "label": "cut_quilt",
+    "sketch": "cut_sk",
+    "mode": "surface",
+    "direction": "symmetric",
+    "depth": 50.0
+  },
+  {
+    "op": "solidify",
+    "label": "trim_top",
+    "reference": {"kind": "quilt_feature", "label": "cut_quilt"},
+    "mode": "cut",
+    "side": "positive"
+  }
+]
 ```
 
 ## 3. Topological Selector (`semantic_ref`) Pattern

@@ -253,6 +253,13 @@ def main(*, entry_file: str | Path = _CODE_ROOT / "server.py") -> None:
     _configure_utf8_stderr()
     global _SERVER_ENTRY
     _SERVER_ENTRY = Path(entry_file).resolve()
+    try:
+        from creo_mechdog import skill_sync
+
+        cfg = bridge.config() if (bridge.ROOT / "config.json").exists() else {}
+        skill_sync.sync_user_skills(config=cfg, mcp_version=VERSION)
+    except Exception:  # noqa: BLE001
+        pass
     # BUG-092: watch the wire stdin and bound self-exit after client EOF, so a
     # stuck stdio write can never leave this process holding the pipes. Install
     # before mcp.run() claims fd 0.

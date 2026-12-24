@@ -58,6 +58,8 @@ async def creo_server_info() -> dict[str, Any]:
     cfg = bridge.config() if (bridge.ROOT / "config.json").exists() else {}
     source_version = _read_source_version() or _facade.VERSION
     source_changed = _facade._source_fingerprints() != _facade._LOADED_FINGERPRINTS
+    from creo_mechdog import skill_sync
+
     payload: dict[str, Any] = {
         "server_name": "MCP_CREO_MechDog",
         "version": _facade.VERSION,
@@ -71,6 +73,7 @@ async def creo_server_info() -> dict[str, Any]:
         "toolkit_channel_mode": "single_channel_nonblocking",
         "units": {"length": "mm", "angle": "deg"},
         "creo_root": cfg.get("creo_root"),
+        "skill_sync": skill_sync.last_sync_state(),
     }
     if source_changed:
         payload["warnings"] = [
@@ -591,6 +594,49 @@ def _category_capabilities_response(
             entry["summary"] = summary_line
         matching_ops[op_name] = entry
 
+    category_fallback_info: dict[str, Any] | None = None
+    if cat_keywords and kw_text and not matching_ops:
+        kw_exact = kw_text.strip().lower()
+        for op_name, op_cls in op_entries_raw:
+            if op_name.lower() != kw_exact:
+                continue
+            fields_summary = {}
+            required_fields = []
+            for fname, finfo in op_cls.model_fields.items():
+                if fname == "op":
+                    continue
+                is_req = finfo.is_required()
+                if is_req:
+                    required_fields.append(fname)
+                fields_summary[fname] = {
+                    "required": is_req,
+                    "type": _format_field_type(finfo.annotation),
+                }
+                desc_line = _one_line_summary(finfo.description, limit=140)
+                if desc_line:
+                    fields_summary[fname]["description"] = desc_line
+            actual_cat = _infer_op_category(op_name)
+            entry = {
+                "op": op_name,
+                "category": actual_cat,
+                "required_fields": sorted(required_fields),
+                "fields": fields_summary,
+            }
+            summary_line = _one_line_summary(getattr(op_cls, "__doc__", None), limit=160)
+            if summary_line:
+                entry["summary"] = summary_line
+            matching_ops[op_name] = entry
+            category_fallback_info = {
+                "requested_category": category,
+                "actual_category": actual_cat,
+                "matched_operation": op_name,
+                "note": (
+                    f"Operation '{op_name}' belongs to category '{actual_cat}', "
+                    f"not '{category}'; returned via exact cross-category fallback."
+                ),
+            }
+            break
+
     all_recipes = recipe_loader.list_recipes().get("recipes") or []
     matching_recipes = sorted(
         (
@@ -661,6 +707,8 @@ def _category_capabilities_response(
     }
     if kw_text is not None:
         result["keyword"] = kw_text
+    if category_fallback_info is not None:
+        result["category_fallback"] = category_fallback_info
     if cat_key == "surface":
         result["callback_free_alternatives"] = {
             "summary": (

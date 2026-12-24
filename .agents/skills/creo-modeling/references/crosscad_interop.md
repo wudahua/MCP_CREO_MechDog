@@ -1,6 +1,6 @@
 # SolidWorks ↔ Creo 双向特征级互转（crosscad）调用端手册
 
-> 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.1.0` 草案，`schema_version` 支持 `"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。本分支基于 **0.106.1**，crosscad 能力已随 M1–M7、P2 与 P3 正式交付（`FEAT-228`）；调用前先用 `creo_server_info` 核对服务版本（正式版需 ≥ `0.104.0`），更早的正式版不支持跨软件 graph 路由。
+> 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.1.0` 草案，`schema_version` 支持 `"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`；`.analysis.json` 信封另兼容 `"0.8.0-draft"` 自动归一化与 `ir.graph`/`out2_recipe.graph` 解包）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。当前基线 **0.108.0**（含 `BUG-348` 多体 `merge_result:false -> new_body:true`、>10 边 `fillet` 自动 `sequential+skip_failed`、`spline.order`/周期 `periodic=true` 兼容；此前 `0.107.0` 交付 `FEAT-231`–`FEAT-233` 30/36 节点，`0.104.0` 首发 `FEAT-228`）；调用前先用 `creo_server_info` 核对服务版本。
 
 ## 1. 入口：`creo_execute_ir` 与两种格式
 
@@ -211,6 +211,7 @@ C1 列说明：「Core」= C1 自动编译直通；「词表内非 Core」= Prof
 
 ## 10. 契约与规范索引
 
+- **外部自由曲面 IR 混合桥接法（0.108.0 实战）**：若源 IR 含多段轨迹 `surface_sweep`、`trim_surface` 同图下游或 `mirror_body` 等超出当前 C1 30/36 范围的节点，先只抽出源 `sketch` 节点走一次 `creo_execute_ir`（或离线 `compile_sw_graph`）获取精确原生 `b_spline` 控制点与 knots，再按依赖用原生 `creo_execute_plan` 分阶段重建曲面、帘面裁剪、加厚（`new_body=true`）与 `boolean_bodies`；不要在同一整图 IR 上反复重试。
 - 规范单一事实源：[MECHDOG_EXCHANGE_PROFILE.md](../../../../docs/interop/MECHDOG_EXCHANGE_PROFILE.md)
 - D8 配合真值表：[MATE_ALIGNMENT_CALIBRATION.md](../../../../docs/interop/MATE_ALIGNMENT_CALIBRATION.md)
 - 36 节点映射矩阵：`src/creo_mechdog/contracts/mapping_matrix.json`

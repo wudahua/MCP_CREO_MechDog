@@ -452,6 +452,18 @@ def dump_plan_operations(operations) -> list[dict]:
 def validate_operations(operations: list[dict]) -> list[dict]:
     if not 0 <= len(operations) <= 200:
         raise ValueError("A plan supports at most 200 operations")
+    if any(
+        isinstance(op, dict)
+        and op.get("op") == "surface_trim"
+        and isinstance(op.get("tool"), dict)
+        and op["tool"].get("kind") == "sketch"
+        for op in operations
+    ):
+        from .plan_mirror import adapt_surface_trim_sketch_tools
+
+        operations, _ = adapt_surface_trim_sketch_tools(operations)
+        if len(operations) > 200:
+            raise ValueError("A plan supports at most 200 operations")
     # W05: the model below applies the depth/depth_type defaults, which would
     # erase the difference between "omitted" and "explicitly 1 / blind". The
     # omission is therefore captured from the caller's dicts (dump_plan_operations

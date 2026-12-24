@@ -251,19 +251,29 @@ def map_sketch_profile(
             curve_count += 1
 
         elif kind == "spline":
-            if prim.get("closed") is True:
+            is_periodic = prim.get("periodic") is True
+            if prim.get("closed") is True and not is_periodic:
                 gaps.append(
                     {
                         "code": "GAP_PERIODIC_SPLINE",
                         "node_id": node_id,
                         "path": f"profile[{idx}]",
                         "message": f"Closed periodic spline '{name}' is not supported in v1.",
-                        "hint": "Split into open clamped B-spline segments or approximate.",
+                        "hint": "Split into open clamped B-spline segments, or pass periodic=true with NURBS control_points/knots.",
                     }
                 )
                 continue
-            # D18: prefer exact NURBS triplet whenever present.
-            if all(prim.get(k) is not None for k in ("control_points", "knots", "degree")):
+            has_deg_or_order = prim.get("degree") is not None or (
+                isinstance(prim.get("order"), int)
+                and not isinstance(prim.get("order"), bool)
+                and prim["order"] >= 2
+            )
+            # D18: prefer exact NURBS triplet whenever present (accepts degree or SW order=degree+1).
+            if (
+                prim.get("control_points") is not None
+                and prim.get("knots") is not None
+                and has_deg_or_order
+            ):
                 raw_cp = prim["control_points"]
                 cp_mm: list[list[float]] = []
                 if isinstance(raw_cp, list) and raw_cp and isinstance(raw_cp[0], (list, tuple)):
@@ -272,13 +282,20 @@ def map_sketch_profile(
                     cp_mm = [
                         pt2_m_to_mm([raw_cp[i], raw_cp[i + 1]]) for i in range(0, len(raw_cp), 2)
                     ]
+                degree_val = (
+                    int(prim["degree"])
+                    if prim.get("degree") is not None
+                    else int(prim["order"]) - 1
+                )
                 ent = {
                     "type": "b_spline",
                     "name": name,
-                    "degree": int(prim["degree"]),
+                    "degree": degree_val,
                     "control_points": cp_mm,
                     "knots": [float(k) for k in prim["knots"]],
                 }
+                if is_periodic:
+                    ent["periodic"] = True
                 if isinstance(prim.get("weights"), list):
                     ent["weights"] = [float(w) for w in prim["weights"]]
                 if construction:
@@ -292,6 +309,27 @@ def map_sketch_profile(
                     for i in range(0, len(flat), 2)
                     if is_finite_number(flat[i]) and is_finite_number(flat[i + 1])
                 ]
+                if (
+                    len(through_mm) >= 3
+                    and math.hypot(
+                        through_mm[0][0] - through_mm[-1][0],
+                        through_mm[0][1] - through_mm[-1][1],
+                    )
+                    <= 1e-6
+                ):
+                    warnings.append(
+                        {
+                            "code": "SPLINE_CLOSED_POINTS_CLAMPED",
+                            "node_id": node_id,
+                            "path": f"profile[{idx}]",
+                            "message": (
+                                f"Spline '{name}' repeats its start/end point and is compiled as "
+                                "a C0 clamped through_points B-spline rather than a C2 periodic "
+                                "closed spline; pass periodic=true with NURBS control_points/knots "
+                                "for smooth periodic closure."
+                            ),
+                        }
+                    )
                 ent = {
                     "type": "b_spline",
                     "name": name,
