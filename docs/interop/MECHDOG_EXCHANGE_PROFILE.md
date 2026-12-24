@@ -2,9 +2,9 @@
 
 > **Copyright (c) 2026 MechDog Project Contributors**  
 > **License**: MIT  
-> **Profile Version**: `1.0.0`  
-> **Accepted IR `schema_version` Allowlist**: `{"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`（P2 起双兼容；初始仅 `0.8.0-mechdog-draft`）  
-> **Status**: P2 双兼容对齐版（Profile `1.0.0` 不变；`ALLOWED_SCHEMA_VERSIONS` 扩为双 schema，C4 默认输出 `crosscad-ir/1.0`，支持 `crosscad-package/1` 基准与 SW `v0.17.4` `NODE_TYPES=49` 词表子集契约，已随 `0.104.0` 正式版发布）
+> **Profile Version**: `1.1.0`（FEAT-233 草案）
+> **Accepted IR `schema_version` Allowlist**: `{"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1"}`
+> **Status**: Creo 侧开发分支，未跨端认证。详见[扩词评审和逐项映射](FEAT-233_SURFACE_REVIEW.md)。
 
 ---
 
@@ -41,11 +41,11 @@
 
 | 字段 | 必填 | 约束 | 违例错误码 |
 | --- | --- | --- | --- |
-| `schema_version` | 是 | 非空字符串，且必须属于 §2.2/§2.3 定义的允许集合 `{"0.8.0-mechdog-draft", "crosscad-ir/1.0"}` | `MISSING_SCHEMA_VERSION` / `UNSUPPORTED_SCHEMA_VERSION` |
+| `schema_version` | 是 | 非空字符串，允许 `{"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1"}` | `MISSING_SCHEMA_VERSION` / `UNSUPPORTED_SCHEMA_VERSION` |
 | `units` | 是 | 恒为字符串 `"meters"` | `INVALID_UNITS` |
 | `nodes` | 是 | 非空数组，按特征树顺序排列（顺序即建模时序） | `MISSING_OR_EMPTY_NODES` |
 | `require_sketch_frame` | 否 | 无论根对象是否填写或填何值，本 profile 下恒视为 `true` | — |
-| `profile_version` | 否 | 声明遵循的 profile 版本号（语义化版本字符串）；缺省按初始版本 `"1.0.0"` 解释 | `INVALID_PROFILE_VERSION` |
+| `profile_version` | 否 | `crosscad-ir/1.1` 只接受并默认 `1.1.0`，其余两个 schema 默认 `1.0.0`，可显式选择 `1.1.0` | `INVALID_PROFILE_VERSION` |
 | `auto_generated` | 否 | 审计字段（布尔），原样透传 | — |
 | `status` | 否 | 审计字段（如 `"verified"` / `"unverified"` / `"partial_graph"`）。`"unverified"` 允许执行，最终结论仅看几何对比；若含任一 `approximated` 节点，结论最高只能封顶为 `approximated_geometry` | — |
 | `material` | 否 | 仅零件图允许：`{"name": <非空字符串>, "library"?: <字符串>}`；装配图出现时拒收 | `INVALID_MATERIAL` / `MATERIAL_IN_ASSEMBLY` |
@@ -53,9 +53,9 @@
 
 ### 2.2 词表隔离与装配节点顺序
 
-32 种合法节点类型划分为两个互斥词表（完整清单见 `src/creo_mechdog/contracts/mapping_matrix.json`）：
+1.1 共 36 种（1.0 仍为 32 种）合法节点类型划分为两个互斥词表（完整清单见 `src/creo_mechdog/contracts/mapping_matrix.json`）：
 
-- **零件词表（30 种）**：`box`, `sketch`, `sketch_3d`, `helix`, `extrude`, `revolve`, `sweep`, `rib`, `hole`, `fillet`, `chamfer`, `shell`, `loft`, `linear_pattern`, `circular_pattern`, `curve_pattern`, `sheet_metal`, `sketched_bend`, `mirror`, `edge_flange`, `hem`, `surface_extrude`, `surface_loft`, `surface_planar`, `knit_surface`, `thicken`, `mirror_body`, `combine`, `trim_surface`, `move_copy_body`。
+- **零件词表（34 种）**：`box`, `sketch`, `sketch_3d`, `helix`, `extrude`, `revolve`, `sweep`, `rib`, `hole`, `fillet`, `chamfer`, `shell`, `loft`, `linear_pattern`, `circular_pattern`, `curve_pattern`, `sheet_metal`, `sketched_bend`, `mirror`, `edge_flange`, `hem`, `surface_extrude`, `surface_loft`, `surface_planar`, `knit_surface`, `thicken`, `mirror_body`, `combine`, `trim_surface`, `move_copy_body`，另有仅 1.1 可用的 `surface_revolve`, `surface_sweep`, `surface_offset`, `surface_fill`。
 - **装配词表（2 种）**：`component`, `mate`。
 
 硬约束：
@@ -67,9 +67,9 @@
 
 当前源端结构校验器暂不校验 `schema_version` 字段值，因此**本 profile 校验器是 `schema_version` 的唯一权威守门人**。
 
-- **当前允许集合**：`ALLOWED_SCHEMA_VERSIONS = {"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`（P2 扩增 `crosscad-ir/1.0`，兼容源端 `crosscad_package.py` 与 C4 导出默认版本串）。缺失或不在集合内的取值一律离线拒收，零 CAD 调用。
+- **当前允许集合** `{"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1"}`。版本声明冲突或未知时拒收。旧输入使用新增节点报 `GAP_EXT_PRECONDITION_FAILED`，不会自动升级。
 - **C4 导出默认版本**：`normalize_creo_ir_source` 默认输出 `schema_version="crosscad-ir/1.0"`，调用方可显式传 `schema_version="0.8.0-mechdog-draft"` 回退；CLI `python -m creo_mechdog.crosscad normalize-creo` 对应 `--schema-version` 参数。
-- **词表子集关系（P2 对齐 SW v0.17.4）**：SW `ir_schema.NODE_TYPES` 在 `v0.17.4` 已扩至 **49 项**；本 Profile 保持自有 **32 节点**（30 零件 + 2 装配）不变，桥接契约改为断言 **`Creo 32 词表 ⊆ SW NODE_TYPES`**。SW 多出的 **17 个扩展节点**为：`belt_chain`, `delete_body`, `delete_face`, `dome`, `intersection_curve`, `move_face`, `projected_curve`, `ruled_surface`, `split_line`, `surface_boundary`, `surface_cut`, `surface_extend`, `surface_fill`, `surface_offset`, `surface_revolve`, `surface_sweep`, `var_fillet`。桥接门禁显式核对这 17 项差集，任何后续新增 SW 节点或子集外移都必须显式评审，禁止静默遗漏；这 17 个节点不属于本 Profile 32 词表，进入 `validate_profile` 时按 `UNKNOWN_NODE_TYPE` 离线拒收（fail-closed）。
+- **Minor 迁移** 本分支 36 项是 SW 49 项的子集。扩展输入需显式协商，旧接收端继续用旧 schema 及原词表。桥接契约和反向导出未随本次扩词通过验收。
 - **递增规则（SemVer 风格，两仓同步）**：
   1. **主版本（Major）**：破坏性字段结构或语义变更（如重命名字段、改变单位、移除 `-mechdog-draft` 正式定稿至 `1.0.0`），目标端校验器必须在更新实现与契约样例后再把新版本加入白名单。
   2. **次版本（Minor）**：向后兼容的词表扩展（如未来按 D10 新增 `draft` 节点）或新增可选字段。
@@ -217,6 +217,12 @@
 - **常见引用字段生产者约束**：
   - `sweep.path`: 必须指向更早的 `sketch` / `sketch_3d` / `helix`，且不得与 `sweep.sketch` 相同。
   - `loft.profiles` / `surface_loft.profiles`: ≥2 个更早的 `sketch`。
+  - `surface_revolve.sketch` 引用紧邻的 XY 草图，仅一条沿 +Y 且位于显式竖直轴右侧的直线。`axis` 使用局部 `x1,y1,x2,y2`，`angle` 缺省或 2π，不反转。
+  - `surface_sweep.sketch` 是 XY 原点圆，`path` 为另一更早的 XZ 草图，从原点沿 +Z 单线。开口恒截面，内嵌截面脱离草图关联，提示 `INLINE_SWEEP_SECTION`。
+  - `surface_fill.boundaries` 只有一个更早的 XY 矩形草图 ID，不合并、不成实体。
+  - `surface_offset.surface` 引用唯一的矩形 `surface_planar` 或 `surface_fill`，`distance` 大于 0.00001 m。沿 +Z，`reversed=true` 时沿 −Z。独立重建平面并提示 `INDEPENDENT_PLANAR_OFFSET`，不保留偏移关联。
+  - `trim_surface.trim_tool` 为更早的 XY 草图 ID，正 X 处沿 +Y 的直线贯穿唯一矩形面。`pick_points` 仅一个面内点，距边和切线均大于 0.01 mm。`keep_or_remove` 为 keep，禁止互裁、缝合及同计划下游操作。以当前 X 建裁剪平面，提示 `TRIM_TOOL_AS_DATUM`。
+  - 上述 C1 草图要求显式世界原点和正向标准轴。多段、索引、未知选项或不满足几何条件时整图离线拒收并给出修复建议。版本、引用和类型错误按契约诊断。
   - `surface_planar.sketch`: 更早的 `sketch`（不必紧邻）。
   - `linear_pattern.feature` / `circular_pattern.feature(s)` / `curve_pattern.feature(s)` / `mirror.features`: 更早的特征生成节点（`FEATURE_PRODUCERS`）。
   - `curve_pattern.curve`: 更早的 `sketch` / `sketch_3d` / `helix`。
@@ -363,7 +369,7 @@
 | `INVALID_MATERIAL` / `MATERIAL_IN_ASSEMBLY` | `material` 结构非法或出现在装配图 |
 | `INVALID_NODE_ID` | `id` 不符合 `^[a-z][a-z0-9_]{0,27}$` |
 | `DUPLICATE_NODE_ID` | 节点 `id` 重复 |
-| `UNKNOWN_NODE_TYPE` | `type` 不在 32 节点注册表内 |
+| `UNKNOWN_NODE_TYPE` | `type` 不在 36 节点注册表内 |
 | `INVALID_FIELD_TYPE` / `INVALID_NUMBER` | 字段类型错误或非有限实数 / bool 冒充数字 |
 | `MISSING_REQUIRED_FIELD` | 节点或图元缺少必填字段 |
 | `INVALID_ENUM` | 枚举值非法 |
@@ -402,8 +408,8 @@
 
 ### 10.1 实现状态与 Profile 版本治理
 
-- `profile_version` 维持 **`1.0.0`**，P2 起 `ALLOWED_SCHEMA_VERSIONS` 为 **`{"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`**，`src/creo_mechdog/contracts/mapping_matrix.json` 32 节点词表是 SW v0.17.4 `ir_schema.NODE_TYPES`（49 项）的**子集**（M7 时两者为 32==32 精确相等）。扩白名单属向后兼容的入口扩展，未收紧或改变 Profile 线上字段语义，因此按 §2.3 不递增 `profile_version`。
-- **离线编译边界（C1）**：Profile 词表为 32 节点。0.104.0 正式版的 C1 确定性零件编译器 `compile_sw_graph`（`_CORE_COMPILED_NODES`）自动编译 **18 个 Core 零件节点**；0.105.0 正式版在此基础上新增满足前置条件的 `loft` 与 `sweep`（合计 **20 个节点**，FEAT-231 分支另增下述 3 种钣金节点）：`box`, `chamfer`, `circular_pattern`, `combine`, `extrude`, `fillet`, `hole`, `knit_surface`, `linear_pattern`, `loft`, `mirror`, `move_copy_body`, `revolve`, `rib`, `shell`, `sketch`, `surface_extrude`, `surface_planar`, `sweep`, `thicken`。`loft` 要求恰好 2 个互异更早 `sketch` 剖面且轮廓中心同轴（横向偏差 ≤0.05 mm）、平面平行且沿法向严格单调、`interpolation` 省略或为 `straight`、boss 合并默认实体、无引导线/闭合/切薄/切线控制（运行期仍需常驻回调就绪，走原生 `LoftOp`；SW v0.17.4 loft 无 ruled 参数，实测多截面与偏心截面 B 样条放样与 Creo 直纹体积差 3.93%~9.66%，故 fail-closed 拒绝）；`sweep` 要求恒定截面无扭转、无引导线/薄壁、路径为严格更早草图内的平面开放线弧链，剖面为紧邻的 `sketch`（平面过路径起点且垂直起点切向）或 `circular_diameter`。FEAT-231 分支超条件的 `loft`/`sweep`、钣金与其余 7 个零件词表节点通过 Profile 校验后仍在 C1 编译阶段以 `CROSSCAD_GAP_REJECTED`（`native_called=false`）整件拒收，需改用 `creo_execute_plan` 或对应扩展管线。
+- `profile_version` 升级为 **`1.1.0` 草案（兼容 `1.0.0`）**，`ALLOWED_SCHEMA_VERSIONS` 为 **`{"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1"}`**，`src/creo_mechdog/contracts/mapping_matrix.json` 扩展至 **36 节点词表**（1.0.0 原 32 项不变，1.1.0 新增 4 项自由曲面节点），仍是 SW v0.17.4 `ir_schema.NODE_TYPES`（49 项）的**子集**。新增节点受 Profile 1.1.0 版本门控，旧输入默认 `1.0.0` 不自动升级。
+- **离线编译边界（C1）**：Profile 1.1.0 词表为 36 节点。0.104.0 正式版自动编译 18 节点；0.105.0 正式版新增满足前置条件的 `loft`/`sweep` 合计 20 节点；本整合分支（`FEAT-231`+`FEAT-232`+`FEAT-233`）再叠加钣金 3 项（`sheet_metal`/`sketched_bend`/`edge_flange`）、32 词表内补位 3 项（`sketch_3d`/`surface_loft`/基准面 `trim_surface`）与 Profile 1.1.0 扩词 4 项（`surface_revolve`/`surface_sweep`/`surface_offset`/`surface_fill`，并统一在 `surface_exchange.py` 扩展 `trim_surface` 直线草图修剪路径），C1 自动编译节点总数达到 **30/36**。超条件的高级选项及剩余 4 个零件词表节点（`helix`/`curve_pattern`/`hem`/`mirror_body`）通过 Profile 校验后仍在 C1 编译阶段以 `CROSSCAD_GAP_REJECTED`（`native_called=false`）整件拒收，需改用 `creo_execute_plan` 或对应扩展管线；另 2 个装配词表节点（`component`/`mate`）走装配管线。
 - **装配管线**：`compile_assembly_fixed` 仅生成 `placement="fixed"` 固定组件位姿并将 `mate` 放入 `deferred_mates`；配合由 `compile_assembly_mates` 与桥接 `orchestrator/mates_pipeline.py` 按 `concentric → coincident → distance_parallel_perp → ext` 四阶段在 fixed 之后分阶段执行与回读验收。`component.source` 推荐相对 `path`；无 `source` 的内联子装配节点（`subassembly_graph`）不被 C1 固定编译接受，报 `MISSING_PART_SOURCE`。
 
 ### 10.2 双向版本兼容矩阵（P2 对齐 SW v0.17.4）
@@ -412,8 +418,8 @@
 | --- | --- | --- | --- |
 | CAD 软件版本 | SolidWorks 2026 | Creo Parametric 10.0.0.0（`release_numeric=42`） | 跨版本验收以 DEV-140 为准，Creo 9/12.4/13 非本轮门槛 |
 | 包版本线 | `MCP_Solidworks_Mechdog` **0.17.x**（P2 对齐主线 `v0.17.4` @ `eb537e5`；旧 M7 0.9.x 分叉线已放弃，仅保留其离线样例作回归输入） | `MCP_CREO_MechDog` **0.10x.x**（正式版 ≥ `0.104.0`，crosscad 首发于 `0.104.0`） | 版本号以各仓 `VERSION`/`version.py` 为准 |
-| `schema_version` | 包导出 `crosscad-ir/1.0`；`normalize_crosscad_ir` 兼容 `crosscad-ir/1.0` / `0.8.0-mechdog-draft` / `1.0.0`（v0.17.4 已无 `SCHEMA_VERSION_POLICY` 常量） | `ALLOWED_SCHEMA_VERSIONS = {"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`；C4 默认发 `crosscad-ir/1.0`（可选回退 `0.8.0-mechdog-draft`） | D16：本 Profile 校验器为唯一权威白名单守门人，未知版本拒收；`creo-ir/1.0` 仍按 D19 走 legacy 弃用路由 |
-| Profile / 矩阵 | `profile_version` 缺省 `1.0.0`；`NODE_TYPES` 共 **49** 项 | `PROFILE_VERSION="1.0.0"`，`mapping_matrix.json` 32 节点 | 词表满足 **Creo 32 ⊆ SW 49**，SW 多出的 **17 个扩展节点**在桥接脚本显式列出核对，无静默遗漏 |
+| `schema_version` | 包导出 `crosscad-ir/1.0`；`normalize_crosscad_ir` 兼容 `crosscad-ir/1.0` / `0.8.0-mechdog-draft` / `1.0.0`（v0.17.4 已无 `SCHEMA_VERSION_POLICY` 常量） | `ALLOWED_SCHEMA_VERSIONS = {"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1"}`；C4 默认发 `crosscad-ir/1.0`（可选回退 `0.8.0-mechdog-draft`） | D16：本 Profile 校验器为唯一权威白名单守门人，未知版本拒收；`creo-ir/1.0` 仍按 D19 走 legacy 弃用路由 |
+| Profile / 矩阵 | 49 项 | 1.0.0 为 32 项，1.1.0 为 36 项 | 桥接需更新子集及 13 项差集断言后再联调 |
 | 单位 / 角度 | 米 / 弧度（`circular_pattern.angle_deg` 用度） | 边界 ×1000 → mm、度 | D9 唯一度数例外；circle 兼容 `radius`/`diameter`；D6 `thicken(both)` 原生总厚传 `2T` |
 | 基线口径 | ① `.analysis.json`（`recipe.mass_properties` / `recipe.bbox`）；② `crosscad-package/1`（`<key>.ir.json` + `<key>.baseline.json`，`tight_bbox_m`/`center_of_mass_m`/`inertia_product_sign`/`bbox_method`/`bbox_is_conservative`） | `export_ir_source` → `normalize_creo_ir_source`（`bbox_basis="tessellated_solid_union"`） | 紧包络标签归一为 `extreme_point`；`body_box*` / `body_box_conservative` 跨口径或缺 `inertia_product_sign`（非零惯性积）判 `UNKNOWN` 并拒过 |
 
@@ -442,7 +448,7 @@
 ### 10.5 已知限制与离线门禁（R9 / R12）
 
 1. **历史限制更新（P3 进展）**：M6 实机阶段 SolidWorks 连接失败（根因为本机未装 SW 与未启动执行服务，另有新装 SW 默认模板指向不存在的 `零件.prtdot` 导致 STEP `OpenDoc6` 报 2097152），M6 双向几何通过结论当时来自 Creo 自回环；**P3 已补齐真跨内核噪声底标定**（SW `34.0.0` ↔ Creo `10.0.0.0`，12/12 双侧重载通过并冻结容差），真 SW 2026 ↔ Creo 双向特征重建与双跳实机验收报告归档于 `crosscad_bridge/reports/p3/`（结论以该目录报告逐项 `native_executed`/`saved_reloaded` 记录为准）。C4 归一化中的非精确模式展开/省略特征最高判 `approximated_geometry`。
-2. **已知结构限制**：C1 在 0.104.0 正式版为 18 节点、0.105.0 起为 20 节点，FEAT-231 分支为 23 节点；`loft` 原生仍只有 `creo_new_loft_part`（首特征种子路线）与常驻回调 plan `loft` 两条路，C1 自动编译走的是后者并受运行期回调前置门约束；内联无 `source` 子装配报 `MISSING_PART_SOURCE`；D8 `angle` GAP（`ANGLE_READBACK_UNVERIFIED_IN_CREO10`）、`width` 近似、`gear` GAP（`GEAR_MATE_GAP_V1`）、`perpendicular` 仅保持已正交基线；历史 M3/M4 桥接包 10 个装配 `.ir.json` 采用 `source.part_key` 方言，Creo Profile 与 fixed 编译通过，但当前 SW `ir_schema.validate`（要求 `source.path`）拒收，正式交换图统一用相对 `source.path`。
+2. **已知结构限制**：C1 在 0.104.0 正式版为 18 节点、0.105.0 起为 20 节点，本整合分支（FEAT-231+232+233）为 **30/36** 节点；`loft` 原生仍只有 `creo_new_loft_part`（首特征种子路线）与常驻回调 plan `loft` 两条路，C1 自动编译走的是后者并受运行期回调前置门约束；内联无 `source` 子装配报 `MISSING_PART_SOURCE`；D8 `angle` GAP（`ANGLE_READBACK_UNVERIFIED_IN_CREO10`）、`width` 近似、`gear` GAP（`GEAR_MATE_GAP_V1`）、`perpendicular` 仅保持已正交基线；历史 M3/M4 桥接包 10 个装配 `.ir.json` 采用 `source.part_key` 方言，Creo Profile 与 fixed 编译通过，但当前 SW `ir_schema.validate`（要求 `source.path`）拒收，正式交换图统一用相对 `source.path`。
 3. **SW 版本对齐状态**：P2 已将 Creo 白名单、桥接词表断言（32⊆49 + 显式 17 扩展节点）与双包基准格式对齐到 SW 主线 `main` **v0.17.4 @ `eb537e5`**；旧 M7 `0.9.16` 分叉分支（`feat/crosscad-m7-offline-gate`）不再作为对齐目标。SW 后续每次发版仍须重跑 R12 全量双校验。
 4. **离线门禁分工**：Creo 仓 CI（纯 MIT）只跑自身 `test_crosscad_*.py`、`check_doc_links.py`、`check_doc_drift.py` 与 `tools/check_worktree_clean.py`（R9），**严禁拉取或依赖 AGPL 的 SW 仓**；SW v0.17.4 `main` 上**不含** `scripts/crosscad_offline_gate.py`（该脚本仅存在于未合入的旧 M7 分支），因此桥接层在脚本缺失时改调 SW 既有离线单测入口（README 的 adapter unittest discover 与 `test_schema_contract.py`，外加 `test_ir_schema_contract.py`）并做前后 `git status --porcelain` 零变化断言；跨仓双端全量样例校验、Mode B 对比与 SW 发版后 R12 指纹复查统一在独立桥接层 `crosscad_bridge/` 通过 `python -B tests/verify_full_drift.py` 执行。
 

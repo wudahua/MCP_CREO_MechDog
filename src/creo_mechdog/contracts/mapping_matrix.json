@@ -1,12 +1,13 @@
 {
-  "matrix_version": "1.0.0",
+  "matrix_version": "1.1.0",
   "license": "MIT",
-  "profile_version": "1.0.0",
+  "profile_version": "1.1.0",
   "ir_schema_versions": [
     "0.8.0-mechdog-draft",
-    "crosscad-ir/1.0"
+    "crosscad-ir/1.0",
+    "crosscad-ir/1.1"
   ],
-  "node_count": 32,
+  "node_count": 36,
   "tiers": [
     "Core",
     "Expanded",
@@ -665,8 +666,9 @@
       "domain": "part",
       "tier": "Ext",
       "secondary_tier": null,
-      "creo_op": "surface_trim",
+      "creo_op": "datum_plane+surface_trim",
       "creo_ops": [
+        "datum_plane",
         "surface_trim"
       ],
       "required_fields": [
@@ -682,7 +684,7 @@
       ],
       "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
       "sw_phase2_op": "trim_surface",
-      "notes": "keep/remove pick point semantics must be verified against target quilt orientation."
+      "notes": "C1: unique XY rectangular sheet, crossing straight tool sketch, one keep pick. End the plan after trim (BUG-115)."
     },
     {
       "index": 28,
@@ -807,6 +809,101 @@
       "gap_reason_code": "GAP_DEFERRED_ASSEMBLY_MATE",
       "sw_phase2_op": "mate",
       "notes": "post-M3 milestone M4 adds concentric/coincident/distance/parallel subset; gear remains GAP-v1; angle value is radians; D8 alignment calibration pending."
+    },
+    {
+      "index": 33,
+      "node_type": "surface_revolve",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "revolve",
+      "creo_ops": [
+        "revolve"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch",
+        "axis"
+      ],
+      "preconditions": [
+        "adjacent XY sketch with a single vertical line",
+        "explicit vertical axis, full turn only"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "surface_revolve",
+      "notes": "Surface mode only. Angle in radians."
+    },
+    {
+      "index": 34,
+      "node_type": "surface_sweep",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "sweep",
+      "creo_ops": [
+        "sweep"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "sketch",
+        "path"
+      ],
+      "preconditions": [
+        "earlier distinct sketches",
+        "one straight path, perpendicular centered circle at start"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "surface_sweep",
+      "notes": "Uncapped constant circular section. No guides or twist."
+    },
+    {
+      "index": 35,
+      "node_type": "surface_offset",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "sketch+surface_fill",
+      "creo_ops": [
+        "sketch",
+        "surface_fill"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "surface",
+        "distance"
+      ],
+      "preconditions": [
+        "one XY rectangular source",
+        "positive distance, reversed selects -Z"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "surface_offset",
+      "notes": "Independent translated fill, not an associative offset wall."
+    },
+    {
+      "index": 36,
+      "node_type": "surface_fill",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "surface_fill",
+      "creo_ops": [
+        "surface_fill"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "boundaries"
+      ],
+      "preconditions": [
+        "one earlier rectangular XY sketch"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "surface_fill",
+      "notes": "Planar fill only. No edge indices, solid output or merge."
     }
   ]
 }

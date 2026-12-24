@@ -63,7 +63,7 @@ def solid_probe(kind):
 
 class SurfaceTests(unittest.TestCase):
     def test_unchanged_vocabulary(self):
-        self.assertEqual(len(load_mapping_matrix()["by_type"]), 32)
+        self.assertEqual(len(load_mapping_matrix()["by_type"]), 36)
         self.assertTrue({"surface_loft", "trim_surface", "sketch_3d"} <= _CORE_COMPILED_NODES)
 
     def test_compiled_plans(self):

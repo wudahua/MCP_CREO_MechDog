@@ -34,10 +34,10 @@ def _wrap(nodes: list[dict], **extra) -> dict:
 
 
 class MappingMatrixTests(unittest.TestCase):
-    def test_matrix_has_32_nodes_and_valid_creo_ops(self) -> None:
+    def test_matrix_has_36_nodes_and_valid_creo_ops(self) -> None:
         matrix = load_mapping_matrix()
-        self.assertEqual(len(matrix["nodes"]), 32)
-        self.assertEqual(len(matrix["by_type"]), 32)
+        self.assertEqual(len(matrix["nodes"]), 36)
+        self.assertEqual(len(matrix["by_type"]), 36)
         valid_tiers = {"Core", "Expanded", "Ext", "GAP-v1"}
         registered_ops = {
             model.model_fields["op"].annotation.__args__[0]
@@ -60,7 +60,9 @@ class MappingMatrixTests(unittest.TestCase):
 
 class ProfileValidatorTests(unittest.TestCase):
     def test_schema_version_allowlist_and_units(self) -> None:
-        self.assertEqual(ALLOWED_SCHEMA_VERSIONS, {"0.8.0-mechdog-draft", "crosscad-ir/1.0"})
+        self.assertEqual(
+            ALLOWED_SCHEMA_VERSIONS, {"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1"}
+        )
         box = {"id": "b1", "type": "box", "width": 0.05, "depth": 0.04, "height": 0.02}
         rep_ok = validate_profile(_wrap([box]))
         self.assertTrue(rep_ok.ok)
