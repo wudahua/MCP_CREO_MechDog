@@ -312,11 +312,13 @@ def submit(
         adapt_feature_mirrors,
         adapt_mirrored_extrudes,
         adapt_start_offset_extrudes,
+        adapt_surface_trim_sketch_tools,
         adapt_symmetric_draft_extrudes,
     )
 
     operations, _start_offset_adaptation = adapt_start_offset_extrudes(operations)
     operations, bspline_cut_adaptation = adapt_bspline_cut_extrudes(operations)
+    operations, surface_trim_sketch_adaptation = adapt_surface_trim_sketch_tools(operations)
     # BUG-328 / FEAT-205: expand helical_sweep ops before adapt_feature_mirrors so
     # same-plan mirror ops referencing a helical_sweep (or an axis_pattern whose
     # leader is a helical_sweep) see concrete curve_from_points + sweep ops.
@@ -1046,6 +1048,8 @@ def submit(
             request["region_adaptation"] = region_adaptation
         if bspline_cut_adaptation:
             request["b_spline_cut_adaptation"] = bspline_cut_adaptation
+        if surface_trim_sketch_adaptation:
+            request["surface_trim_sketch_adaptation"] = surface_trim_sketch_adaptation
         if mirror_adaptation:
             request["mirror_adaptation"] = mirror_adaptation
         if _symmetric_draft_adaptation:
@@ -1101,6 +1105,8 @@ def submit(
             manifest["region_adaptation"] = region_adaptation
         if bspline_cut_adaptation:
             manifest["b_spline_cut_adaptation"] = bspline_cut_adaptation
+        if surface_trim_sketch_adaptation:
+            manifest["surface_trim_sketch_adaptation"] = surface_trim_sketch_adaptation
         if mirror_adaptation:
             manifest["mirror_adaptation"] = mirror_adaptation
         if _symmetric_draft_adaptation:

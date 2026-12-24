@@ -306,7 +306,9 @@ class Feat169BSplineNormalCircleTests(unittest.TestCase):
         self.assertEqual(report["analysis"], "complete")
         self.assertEqual(report["area_status"], "complete")
         self.assertEqual(report["unsupported_entities"], [])
-        self.assertAlmostEqual(report["material_area_mm2"], 671.2879, places=2)
+        # BUG-343: denser chord sampling converges to the true NURBS area
+        # (de Boor 100k-segment limit = 671.29904 mm2; old 64-seg chord = 671.28794).
+        self.assertAlmostEqual(report["material_area_mm2"], 671.298593, places=4)
 
         result = {
             "operations": [

@@ -1304,6 +1304,25 @@ class SweepOp(StrictModel):
             "section plane to deterministically align the 2D profile axes."
         ),
     )
+    trajectory_start: Literal["start", "end"] | None = Field(
+        default=None,
+        description=(
+            "FEAT-242: request sweep start at the trajectory chain logical start "
+            "('start' = trajectory_start_point_mm) or end ('end' = trajectory_end_point_mm). "
+            "Native orders curve refs toward that end and measures actual section_frame. "
+            "Creo kernel fixes chain start for some sketch trajectories: if Creo cannot "
+            "start at the requested end, job fails fast with SWEEP_TRAJECTORY_START_NOT_ACHIEVED "
+            "and returns the measured section_frame (origin/normal) instead of silently "
+            "sweeping from the wrong end. Check trajectory_start_verified in receipts."
+        ),
+    )
+    flip_trajectory: bool = Field(
+        default=False,
+        description=(
+            "FEAT-242: shorthand for trajectory_start='end' (logical chain end) when "
+            "trajectory_start is omitted. Same verified-or-fail-fast contract."
+        ),
+    )
     helical_sweep: dict[str, Any] | None = None
 
     @model_validator(mode="after")

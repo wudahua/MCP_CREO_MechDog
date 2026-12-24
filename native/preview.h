@@ -16,6 +16,8 @@
 #include <ProFeature.h>
 #include <ProFeatType.h>
 #include <ProSolid.h>
+#include <ProLayer.h>
+#include <ProModelitem.h>
 #include <ProToolkit.h>
 #include <ProUtil.h>
 #include <ProView.h>
@@ -230,11 +232,31 @@ static wchar_t preview_datum_option_names[][PRO_NAME_SIZE] = {
 struct PreviewDatumDisplayGuard {
     PreviewStepOutcome &outcome;
     bool armed = false;
+    std::vector<ProModelitem> hidden_axes;
 
     explicit PreviewDatumDisplayGuard(PreviewStepOutcome &target) : outcome(target) {
     }
     ~PreviewDatumDisplayGuard() {
         restore();
+    }
+
+    static ProError hide_axis_geomitem_cb(ProGeomitem *item, ProError status, ProAppData appdata) {
+        if (status || !item)
+            return PRO_TK_NO_ERROR;
+        auto *self = static_cast<PreviewDatumDisplayGuard *>(appdata);
+        ProModelitem mi{};
+        if (ProModelitemInit((ProMdl)item->owner, item->id, item->type, &mi) == PRO_TK_NO_ERROR) {
+            if (ProModelitemHide(&mi) == PRO_TK_NO_ERROR)
+                self->hidden_axes.push_back(mi);
+        }
+        return PRO_TK_NO_ERROR;
+    }
+
+    static ProError hide_axis_feature_cb(ProFeature *feat, ProError status, ProAppData appdata) {
+        if (status || !feat)
+            return PRO_TK_NO_ERROR;
+        ProFeatureGeomitemVisit(feat, PRO_AXIS, hide_axis_geomitem_cb, nullptr, appdata);
+        return PRO_TK_NO_ERROR;
     }
 
     void hide(ProMdl model) {
@@ -285,14 +307,24 @@ struct PreviewDatumDisplayGuard {
             // it could not be restored afterwards. Its codes stay recorded.
             outcome.datum_options.push_back(option);
         }
+        // BUG-344: ProConfigoptSet(AXIS_DISPLAY=no) alone can leave axis lines
+        // in Creo's raster under display freeze / cached window display state.
+        // Layer-hide visible PRO_AXIS model items for the capture and unhide
+        // exactly those items (and only those) after raster completes.
+        ProSolidFeatVisit((ProSolid)model, hide_axis_feature_cb, nullptr, this);
+        if (!hidden_axes.empty())
+            armed = true;
         outcome.datum_hide_status = hidden_count == 0             ? "failed"
                                     : hidden_count == known_count ? "hidden"
                                                                   : "partial";
     }
 
     void restore() {
-        if (!armed)
+        if (!armed && hidden_axes.empty())
             return;
+        for (ProModelitem &mi : hidden_axes)
+            ProModelitemUnhide(&mi);
+        hidden_axes.clear();
         armed = false;
         int hidden_count = 0;
         int restored_count = 0;
@@ -313,9 +345,10 @@ struct PreviewDatumDisplayGuard {
             if (option.restored)
                 restored_count++;
         }
-        outcome.datum_restore_status = restored_count == hidden_count ? "restored"
-                                       : restored_count == 0          ? "failed"
-                                                                      : "partial";
+        if (hidden_count > 0)
+            outcome.datum_restore_status = restored_count == hidden_count ? "restored"
+                                           : restored_count == 0          ? "failed"
+                                                                          : "partial";
     }
 };
 

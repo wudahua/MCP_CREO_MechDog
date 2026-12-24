@@ -11,7 +11,7 @@
 | `arc_slot`（0.90.0） | 弧形调节槽（如电机座/夹具） | `center`, `arc_radius`, `start_angle`, `end_angle`, `dir`（`1`/`-1`）, `slot_radius`（`< arc_radius`） |
 | `polygon` | 六角头/螺母/多边形凸台 | `center`, `radius`, `sides`, `inscribed`（`true`=外接圆顶点距，`false`=内切圆对边半宽 AF/2）, `rotation_deg` |
 | `ellipse` | 椭圆孔/壳体截面 | `center`, `x_radius`, `y_radius`, `rotation_deg` |
-| `b_spline` | 过点插值曲线 | `through_points`（可选 `start_tangent`/`end_tangent`）；保持 `dimensioning="auto"` 或 `"coordinates"` |
+| `b_spline` | 过点插值曲线或闭合周期 NURBS | 过点：`through_points`（可选 `start_tangent`/`end_tangent`）；闭合周期（0.106.0）：`periodic=true` + N 个不重复 `control_points` + N+1 断点 `knots`；保持 `dimensioning="auto"` 或 `"coordinates"` |
 | `offset` | 轮廓等距/薄壁环 | `distance`, `side`, `source_entities`, `cap_ends`, `keep_original` |
 
 ## 实体特征与修改

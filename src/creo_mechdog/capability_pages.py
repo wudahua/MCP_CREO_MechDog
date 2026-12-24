@@ -29,9 +29,13 @@ _OFFSET_LIMIT_CURSOR_RE = re.compile(r"^(\d+):(\d+)$")
 ENTRY_BUDGET = PAGE_BYTES - 2048
 # DEV-121: the references section carries the whole reference-syntax catalog
 # (~11 entries of several KiB each); 32 KiB pages forced three round trips for
-# a catalog a client reads as one unit. References pages get a 4x budget; every
-# other section keeps the default page budget and cursor contract.
-SECTION_PAGE_BYTES = {"references": 4 * PAGE_BYTES}
+# a catalog a client reads as one unit. References pages get a 4x budget.
+# BUG-343: the runtime section's source_fingerprints_at_startup entry holds
+# {path: sha256} for all tracked source files (~31 KiB at ~290 files) and grows
+# with the codebase; a 32 KiB page budget would flip it into an oversize marker
+# without "value". Give runtime a 4x page budget as well; other sections keep
+# the default page budget and cursor contract.
+SECTION_PAGE_BYTES = {"references": 4 * PAGE_BYTES, "runtime": 4 * PAGE_BYTES}
 
 
 def _page_bytes(section: str) -> int:

@@ -549,19 +549,18 @@ inline void inspect(ProSolid model, bool assembly, const MillimeterScale &scale,
                     delta = std::max(delta, std::fabs(hi[axis] - bounds.hi[axis]));
                     extent = std::max(extent, hi[axis] - lo[axis]);
                 }
-                // BUG-269: the fixed 0.05 mm gate misreported revolved parts whose
-                // tessellated silhouette lags the exact regeneration outline. Screen
-                // with the declared chord height plus a 0.05% envelope allowance
-                // instead of a constant, so the comparison still catches a real
-                // envelope error without flagging a tessellation-only difference.
+                // BUG-269 / BUG-345: on curved lens faces a 0.05 mm constant
+                // threshold sat inside outline-vs-tessellation sampling noise
+                // (0.05018 mm). Use 0.1% of envelope extent (still catches
+                // real envelope drift per BUG-304) or chord/tolerance floor.
                 const double outline_tol_mm =
-                    std::max({outline_tolerance_mm, 2.0 * target_chord_mm, 5.0e-4 * extent});
+                    std::max({outline_tolerance_mm, 2.0 * target_chord_mm, 1.0e-3 * extent});
                 inspection["outline_vs_tessellation"] = {
                     {"state", delta <= outline_tol_mm ? "consistent" : "mismatch"},
                     {"max_delta_mm", delta},
                     {"tolerance_mm", outline_tol_mm},
                     {"tolerance_basis",
-                     "max(0.05, 2*target_chord_height_mm, 0.0005*max_envelope_extent_mm)"},
+                     "max(0.05, 2*target_chord_height_mm, 0.001*max_envelope_extent_mm)"},
                     {"basis", "native_regeneration_outline_minus_tessellated_bounds"},
                 };
             }

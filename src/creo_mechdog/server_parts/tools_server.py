@@ -453,6 +453,80 @@ def _category_capabilities_response(
     cat_keywords = _CATEGORY_ALIASES.get(cat_key, (cat_key,)) if cat_key else ()
     kw_text = keyword.strip() if isinstance(keyword, str) and keyword.strip() else None
     kw_tokens = kw_text.lower().split() if kw_text else []
+    kw_compact = kw_text.lower().replace("_", "").replace(" ", "") if kw_text else ""
+
+    # Sketch profile entities are not plan ops (they live inside sketch.entities /
+    # sweep.profile / extrude.profile), so index their models for entity keywords
+    # like b_spline / BSpline / spline (FEAT-240: previously returned 0 hits).
+    from creo_mechdog.schemas import entities as _ent_mod
+
+    matching_entities: dict[str, Any] = {}
+    seen_entity_types: set[str] = set()
+    for name in sorted(dir(_ent_mod)):
+        obj = getattr(_ent_mod, name)
+        if not (isinstance(obj, type) and name not in ("SketchConstraint", "SketchDimension")):
+            continue
+        mfields = getattr(obj, "model_fields", None)
+        if not mfields or "type" not in mfields:
+            continue
+        t_args = get_args(mfields["type"].annotation)
+        if not (t_args and len(t_args) == 1 and isinstance(t_args[0], str)):
+            continue
+        ent_type = t_args[0]
+        if ent_type in seen_entity_types:
+            continue
+        seen_entity_types.add(ent_type)
+        desc_blob = " ".join(str(fi.description or "") for k, fi in mfields.items() if k != "type")
+        alias_blob = ""
+        if ent_type == "b_spline":
+            alias_blob = (
+                "bspline b spline nurbs 样条 spline periodic closed loop knot span "
+                "control_points controlPoints nurbs_control_points interpolation through_points"
+            )
+        elif ent_type == "spline":
+            alias_blob = "spline b_spline 样条"
+        hay = f"{ent_type} {name} {' '.join(mfields)} {mfields['type'].description or ''} {desc_blob} {alias_blob}"
+        hay_compact = hay.lower().replace("_", "").replace(" ", "")
+        if not kw_tokens or not (_tokens_match(kw_tokens, hay) or kw_compact in hay_compact):
+            continue
+        if (
+            cat_keywords
+            and not any(kw in ("sketch", "solid", "surface") for kw in cat_keywords)
+            and kw_compact != ent_type.replace("_", "")
+        ):
+            continue
+        fsum: dict[str, Any] = {}
+        req: list[str] = []
+        for fname, finfo in mfields.items():
+            if finfo.is_required():
+                req.append(fname)
+            fsum[fname] = {
+                "required": finfo.is_required(),
+                "type": _format_field_type(finfo.annotation),
+            }
+            desc_line = _one_line_summary(finfo.description, limit=140)
+            if desc_line:
+                fsum[fname]["description"] = desc_line
+        e_entry: dict[str, Any] = {
+            "type": ent_type,
+            "model": name,
+            "used_in": ["sketch.entities", "sweep.profile", "extrude.profile"],
+            "required_fields": sorted(req),
+            "fields": fsum,
+        }
+        if ent_type == "b_spline":
+            e_entry["guidance"] = (
+                "Field names are snake_case: 'control_points' (not controlPoints / "
+                "nurbs_control_points), 'degree' (1..10), 'knots', 'weights'. "
+                "Closed periodic loop: pass 'periodic': true (or 'closed': true) with N unique "
+                "periodic control_points and N+1 strictly increasing span 'knots' (or omit knots "
+                "for uniform [0,1]); server converts exactly via Boehm knot insertion to a "
+                "clamped B-spline (no duplicated endpoints, knot range [u_start, u_end]). "
+                "Non-periodic explicit knots: length = len(control_points) + degree + 1. "
+                "Interpolation through points: 'through_points' + 'parametrization' "
+                "(centripetal/chordal/uniform) instead of control_points."
+            )
+        matching_entities[ent_type] = e_entry
 
     families = full_payload.get("families") or {}
     matching_families: dict[str, Any] = {}
@@ -701,6 +775,9 @@ def _category_capabilities_response(
             "returned_tools": len(paged_tools),
             "next_cursor": f"{offset + page_limit}:{page_limit}" if has_more else None,
         }
+    if matching_entities:
+        result["matching_sketch_entity_count"] = len(matching_entities)
+        result["matching_sketch_entities"] = matching_entities
     if matching_highlights:
         result["matching_boundary_highlight_count"] = len(matching_highlights)
         result["matching_boundary_highlights"] = matching_highlights
@@ -710,6 +787,7 @@ def _category_capabilities_response(
         and not matching_ops
         and not matching_recipes
         and not matching_tools
+        and not matching_entities
     ):
         corpus = sorted(all_op_names | set(_CATEGORY_ALIASES) | all_tool_names)
         suggestions = difflib.get_close_matches(kw_text.lower(), corpus, n=8, cutoff=0.45)

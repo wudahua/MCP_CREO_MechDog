@@ -21,14 +21,17 @@ from creo_mechdog.seam_g1 import SURFACE_QUALITY_MAX_EDGE_SAMPLES, SURFACE_QUALI
 
 
 def quilt_reference_problem(
-    reference: Any, *, allow_datum_plane: bool, allow_curve: bool = False
+    reference: Any,
+    *,
+    allow_datum_plane: bool,
+    allow_curve: bool = False,
+    allow_sketch: bool = False,
 ) -> str | None:
     """FEAT-039/S02: describe why a surface_trim reference is unusable.
 
-    Quilt references are always accepted; a datum plane and a curve are
-    trimming tools only, so they are opt-in. A curve is passed as the geometry
-    item (`{kind: curve, id: N}`) because that is what the use-curve tree
-    consumes; a curve feature label would name the parent sketch instead.
+    Quilt references are always accepted; a datum plane, a curve (by id), and
+    (for ``tool`` with ``allow_sketch=True``) a sketch label are opt-in. A sketch
+    tool is expanded into a surface curtain extrude before native dispatch.
     """
     if not isinstance(reference, dict):
         return "must be a single {kind:...} reference object"
@@ -53,13 +56,23 @@ def quilt_reference_problem(
         if type(value) is not int or value < 0:
             return "curve reference requires a nonnegative integer id"
         return None
+    if allow_sketch and kind == "sketch":
+        label = reference.get("label")
+        if isinstance(label, str) and label:
+            return None
+        value = reference.get("id")
+        if type(value) is int and value >= 0:
+            return None
+        return "sketch reference requires a sketch label (or sketch feature id)"
     return f"unsupported kind '{kind}'"
 
 
 class SurfaceTrimOp(StrictModel):
     """High-level surface trim (FEAT-039/S02).
 
-    The target is one quilt; the tool is one quilt, one datum plane or one
+    The target is one quilt; the tool is one quilt, one datum plane, one
+    sketch label (``{"kind":"sketch","label":...,"depth":200,"direction":"symmetric"}``,
+    FEAT-241, expanded into a surface curtain extrude before trimming) or one
     curve. Bodies and multiple tools are refused before a job is queued. For a
     curve tool ProTrim.h defines the two sides along the curve direction, which
     the 2026-11-04 probe measured: reversing the curve swaps the retained
@@ -96,7 +109,7 @@ class SurfaceTrimOp(StrictModel):
                 "one/two flag or the [x, y, z] point to keep near, not both and not neither"
             )
         if self.keep_near_point is not None:
-            if self.tool.get("kind") not in ("datum_plane", "quilt", "quilt_feature"):
+            if self.tool.get("kind") not in ("datum_plane", "quilt", "quilt_feature", "sketch"):
                 raise ValueError(
                     "surface_trim keep_near_point needs a datum plane or a quilt tool; a curve "
                     "tool has no normal to decide a side from"
@@ -109,9 +122,31 @@ class SurfaceTrimOp(StrictModel):
         problem = quilt_reference_problem(self.target, allow_datum_plane=False)
         if problem:
             raise ValueError(f"surface_trim target {problem}")
-        problem = quilt_reference_problem(self.tool, allow_datum_plane=True, allow_curve=True)
+        problem = quilt_reference_problem(
+            self.tool, allow_datum_plane=True, allow_curve=True, allow_sketch=True
+        )
         if problem:
             raise ValueError(f"surface_trim tool {problem}")
+        if self.tool.get("kind") == "sketch":
+            if self.keep_near_point is None:
+                raise ValueError(
+                    "surface_trim sketch tool requires keep_near_point=[x, y, z]; "
+                    "keep_side one/two on an extruded sketch curtain is ambiguous"
+                )
+            if self.offset_mm is not None:
+                raise ValueError("surface_trim sketch tool does not combine with offset_mm")
+            depth = self.tool.get("depth", 200.0)
+            if (
+                isinstance(depth, bool)
+                or not isinstance(depth, (int, float))
+                or not math.isfinite(depth)
+                or depth <= 0
+            ):
+                raise ValueError("surface_trim sketch tool depth must be a positive number (mm)")
+            if self.tool.get("direction", "symmetric") not in ("symmetric", "positive", "negative"):
+                raise ValueError(
+                    "surface_trim sketch tool direction must be symmetric/positive/negative"
+                )
         # The same reference object cannot be both sides of the trim. Two
         # different spellings of one quilt are caught at run time by the native
         # resolver, which already refuses ambiguous quilt references.
@@ -1484,7 +1519,14 @@ class SurfaceQualityInspectOp(StrictModel):
 
 
 class CurveFromPointsOp(StrictModel):
-    """Create a datum curve from ordered 3D [x,y,z] mm points via IBL (FEAT-100)."""
+    """Create a 3D datum curve from ordered points via temporary IBL import.
+
+    Mechanism: writes a temporary .ibl file and imports it via ProDatumcurveFromfileCreate
+    (non-associative, sampled points, no per-point parametric editing). If project rules
+    strictly forbid IBL/TXT file imports, use a 2D/3D sketch with line/arc/b_spline entities
+    instead. Also note mirror replay of curve_from_points/composite_curve/helical_sweep
+    features internally re-expands curve_from_points and thus also performs an IBL import.
+    """
 
     op: Literal["curve_from_points"]
     label: Label

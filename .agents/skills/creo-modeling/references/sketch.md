@@ -31,6 +31,7 @@
 ## 样条与实体数上限
 
 - **`circle` 实体支持 `diameter` 别名（FEAT-169 起）**：`{"type":"circle","name":"c1","center":[0,0],"diameter":6.1}` 自动折算为 `radius=3.05`（与 `radius` 互斥，必填 `name`、`center` 与 `radius`/`diameter` 其一）。
+- **`b_spline` 闭合周期轮廓（0.106.0 `FEAT-240`）**：用 `periodic=True`（或 `closed=True`）+ N 个**不重复**周期 `control_points` + N+1 个严格递增区间断点 `knots`（省略 `knots` 默认 `[0,1]` 均匀），服务端精确转换为夹持 B 样条（无需手工插节点）。非周期显式 `knots` 长度必须为 `len(control_points) + degree + 1`。`periodic` 不能与 `through_points`/`start_tangent`/`approximation_segments` 混用；转后的 `knots` 是夹持扩展节点向量，长度 `len(clamped_cp) + degree + 1`。
 - **过点插值样条优先用 `b_spline` + `through_points`（而非 `spline`）**：
   - `b_spline` 传 `through_points` 在 Python 侧按 Piegl & Tiller 全局插值算出精确 clamped NURBS 控制点与节点向量，并通过 `dimensioning="auto"` 自动走 `coordinates`（`ProSectionSolveRigid` 刚体求解，漂移 `<1e-12 mm`）。
   - **关键禁忌**：含 `b_spline` 的草图**切勿显式传 `dimensioning="autodim"`**（`autodim` 会移动控制点导致大偏差甚至被 `geometry_deviation` 拒绝）；保持默认 `dimensioning="auto"` 或 `"coordinates"`。

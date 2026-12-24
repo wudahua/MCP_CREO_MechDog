@@ -158,6 +158,11 @@ async def creo_execute_plan(
     """Execute an ordered general feature plan. Omit model_id to create a new model of
     model_type ("part" by default).
 
+    Note: this tool has NO top-level dry_run parameter (passing dry_run=... is rejected).
+    dry_run belongs inside round/chamfer/sheetmetal_bend operation dicts. On failure,
+    read message and result.failed_operation; result.operations contains only the
+    operations that completed before the failing one.
+
     In compact tool profile (20 tools), solid dress-ups and thin/shell features such as
     round, chamfer, shell, draft, hole, mirror, pattern, and extrude(thin=...) are all
     available directly as operations inside creo_execute_plan without separate standalone tools.

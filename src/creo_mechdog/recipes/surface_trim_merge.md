@@ -2,7 +2,7 @@
 
 ## 1. Surface Trim (`creo_surface_trim`)
 - `target`: one quilt (`{kind: "quilt", id: N}` or `{kind: "quilt_feature", label: "..."}`).
-- `tool`: one quilt, one datum plane, or one curve (`{kind: "curve", id: N}`, e.g. a projected curve on the target quilt).
+- `tool`: one quilt, one datum plane, one curve (`{kind: "curve", id: N}`, e.g. a projected curve on the target quilt), or a sketch (`{kind: "sketch", label: "..."}` in 0.106.0+, auto-expanded into a curtain extrude).
 - Specify **exactly one** of `keep_near_point` or `keep_side`:
   - `keep_near_point=[x, y, z]` (mm, preferred for plane/quilt tools): projected onto the target quilt; signed distance to the tool chooses the kept side. Points within `0.001 mm` of the cut line are refused before feature creation. Not supported for curve tools.
   - `keep_side="one" | "two"`: required for curve tools (`kept_side_basis.side_reference="curve_direction"`).
@@ -10,7 +10,7 @@
 ## 2. Quilt Merge (`creo_quilt_merge`) & Solidify (`creo_solidify`)
 - Merge intersecting or boundary-touching quilts into one closed quilt before `creo_solidify(mode="add")`.
 - Use `creo_solidify(mode="cut")` with a datum plane or quilt to trim a solid body.
-- Use `creo_thicken` when a single open quilt should become a constant-thickness wall (`side="positive" | "negative" | "symmetric"`).
+- Use `thicken` (field `reference`) when a single open quilt should become a constant-thickness wall (`side="positive" | "negative" | "symmetric"`, where `symmetric` `thickness` is total wall thickness; `new_body=true` verified in 0.106.0).
 
 ## 3. Stale Solidify Body Repair (`creo_redefine_solidify_body`)
 - Use when an existing solidify/patch feature self-locks with stale `PRO_E_BODY_SELECT` (`PRO_REF_INVALID`) and fails regeneration.
@@ -20,6 +20,12 @@
   - `"new"`: switch `PRO_E_BODY_USE` to `NEW` to materialize a fresh body.
 - Any failure rolls back to the saved checkpoint without leaving the model dirty.
 
+## 1.5 Thicken 与 surface_trim 易错点（0.106.0）
+- `thicken` 引用曲面的字段名是 **`reference`**（如 `"reference": {"kind":"quilt_feature","label":"..."}`），不是 `quilt`；`side="symmetric"` 的 `thickness` 是**总壁厚**（每侧一半）；`new_body=true` 在 0.106.0 起真实新建独立体（仅限 `mode="add"`，回执看 `new_body_verified`）。
+- `surface_trim.tool` 支持 `{"kind":"sketch","label":"..."}`（0.106.0 起自动展开为 `<trim_label>_curtain` 曲面拉伸帘面，仅配 `keep_near_point`，可选 `depth`/`direction`），也可传 `quilt`/`quilt_feature` 或 `datum_plane`/`curve` 引用。
+- `solidify` 引用曲面的字段名同样是 **`reference`**，保留侧参数名为 **`side`**（不是 `flip`）。
+- `redefine_solidify_body` 不适用于 `thicken`（会报 `FEAT070_THICKEN_NOT_REDEFINABLE`，提示改用 `thicken(new_body=true)` 重建）。
+
 ## Extended IR & Semantic Ref Example
 
 > Lazy-loaded recipe for trimming quilts, merging intersecting/touching quilts,
@@ -27,12 +33,12 @@
 > Query live capability limits via `creo_capabilities(category='surface')`.
 
 ## 1. Key Modeling Rules
-- **Trim (`surface_trim`)**: specify `target` (`{kind: "quilt_feature", label: "..."}`), `tool` (quilt, datum plane, or curve), and **exactly one** of `keep_near_point=[x, y, z]` (preferred for plane/quilt tools) or `keep_side="one"|"two"` (required for curve tools).
+- **Trim (`surface_trim`)**: specify `target` (`{kind: "quilt_feature", label: "..."}`), `tool` (quilt, datum plane, curve, or `{kind: "sketch", label: "..."}` expanded into a curtain surface in 0.106.0), and **exactly one** of `keep_near_point=[x, y, z]` (preferred for plane/quilt/sketch tools) or `keep_side="one"|"two"` (required for curve tools).
 - **Merge (`quilt_merge`)**: join intersecting or boundary-touching quilts sequentially into one closed quilt before `solidify(mode="add")`.
 - **Solidify (`solidify`)**:
   - `mode="add"`: turns a closed quilt into solid volume.
   - `mode="cut"`: trims an existing solid body with an open quilt or datum plane.
-- **Thicken (`thicken`)**: converts a single open quilt into a constant-thickness wall (`side="positive"|"negative"|"symmetric"`).
+- **Thicken (`thicken`)**: converts a single open quilt (referenced via **`reference`**) into a constant-thickness wall (`side="positive"|"negative"|"symmetric"`; for `symmetric`, `thickness` is the **total** wall thickness). `new_body=true` (0.106.0 verified) places the wall into a newly created body.
 
 ## 2. Standard `creo_execute_ir` JSON Example
 ```json
@@ -68,9 +74,9 @@
     {
       "id": "trim_top",
       "type": "solidify",
-      "quilt": {"kind": "quilt_feature", "label": "cut_quilt"},
+      "reference": {"kind": "quilt_feature", "label": "cut_quilt"},
       "mode": "cut",
-      "flip": false
+      "side": "positive"
     }
   ]
 }

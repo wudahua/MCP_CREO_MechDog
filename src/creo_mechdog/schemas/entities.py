@@ -677,9 +677,10 @@ class BSpline(StrictModel):
 
     Coordinates are sketch-local millimetres, like every other entity. The
     knot vector is clamped (first/last ``degree + 1`` values equal) and is
-    passed unchanged to Creo when supplied; ``closed`` is intentionally absent
-    because a periodic B-spline needs a periodic knot vector that this release
-    does not model.
+    passed unchanged to Creo when supplied. For a closed periodic loop set
+    ``periodic=True`` (or ``closed=True``) and supply N unique periodic
+    ``control_points`` plus N+1 span-breakpoint ``knots`` (FEAT-240); it is
+    converted exactly to a clamped B-spline before native submission.
     """
 
     type: Literal["b_spline"]
@@ -702,6 +703,18 @@ class BSpline(StrictModel):
     knots: list[float] | None = None
     weights: list[float] | None = None
     approximation_segments: Annotated[int, Field(strict=True, ge=2, le=199)] | None = None
+    periodic: Annotated[
+        StrictBool,
+        Field(
+            default=False,
+            exclude=True,
+            description=(
+                "Closed periodic NURBS loop: pass N unique periodic control_points and N+1 "
+                "span knots (or omit knots for uniform [0,1]); converted exactly to clamped knots."
+            ),
+        ),
+    ] = False
+    closed: Annotated[StrictBool | None, Field(default=None, exclude=True)] = None
     construction: bool = False
 
     @model_validator(mode="before")
@@ -729,6 +742,32 @@ class BSpline(StrictModel):
 
     @model_validator(mode="after")
     def valid_nurbs_data(self):
+        want_periodic = bool(self.periodic or self.closed is True)
+        if self.periodic and self.closed is False:
+            raise ValueError("b_spline cannot combine periodic=True with closed=False")
+        if want_periodic:
+            from creo_mechdog.bspline_periodic import periodic_bspline_to_clamped
+
+            if (
+                self.through_points is not None
+                or self.start_tangent is not None
+                or self.end_tangent is not None
+            ):
+                raise ValueError(
+                    "periodic b_spline requires explicit control_points, not through_points/tangents"
+                )
+            if self.approximation_segments is not None:
+                raise ValueError("periodic b_spline does not combine with approximation_segments")
+            if self.control_points is None or len(self.control_points) < 2:
+                raise ValueError("periodic b_spline requires at least 2 unique control_points")
+            cp, kn, w, _domain = periodic_bspline_to_clamped(
+                self.control_points, self.degree, self.knots, self.weights
+            )
+            self.control_points = cp
+            self.knots = kn
+            self.weights = w
+            self.periodic = True
+            self._periodic_clamped = True
         if self.through_points is not None:
             if self.control_points is not None:
                 raise ValueError(

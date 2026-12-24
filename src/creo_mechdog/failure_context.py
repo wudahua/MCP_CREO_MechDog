@@ -16,6 +16,7 @@ operations); no Toolkit code is ever fabricated.
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
@@ -401,4 +402,25 @@ def annotate_failed_operation(result: dict[str, Any], inputs: Any = None) -> dic
             "advice": advice,
         }
     result["failed_operation"] = block
+    if isinstance(failing, dict):
+        echoed: dict[str, Any] = {}
+        for key in ("references", "reference", "plane", "tool", "target", "feature"):
+            val = failing.get(key)
+            if val is not None:
+                echoed[key] = val
+        if echoed:
+            try:
+                blob = json.dumps(echoed, ensure_ascii=False)
+                if len(blob) <= 800:
+                    block["input_echo"] = echoed
+                else:
+                    block["input_echo_json_preview"] = blob[:800]
+            except (TypeError, ValueError):
+                pass
+    block["operations_scope_note"] = (
+        "result.operations lists only operations completed before this failure; "
+        "the failing operation is reported in failed_operation (index="
+        + str(block.get("index"))
+        + ")."
+    )
     return result

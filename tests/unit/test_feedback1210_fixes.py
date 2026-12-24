@@ -261,7 +261,8 @@ class OutlineToleranceTests(unittest.TestCase):
     def test_native_tolerance_follows_chord_height_and_envelope(self):
         source = read_native("solid_bounds.h")
         self.assertIn("2.0 * target_chord_mm", source)
-        self.assertIn("5.0e-4 * extent", source)
+        # BUG-345: 0.001*extent tolerance floor covers curved-envelope chord residuals.
+        self.assertIn("1.0e-3 * extent", source)
         self.assertIn("tolerance_basis", source)
 
 

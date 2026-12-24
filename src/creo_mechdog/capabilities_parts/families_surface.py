@@ -34,15 +34,19 @@ def surface_families() -> dict:
             "native_test": "whole solid about a principal datum plane",
             "scope": "whole-part, geometry or datum references; the receipt names the native "
             "implementation path and the reference kinds",
-            "limits": "PRO_E_MIRROR_REF_ITEMS (ProMirror.h) takes curves, axes, quilts, datum "
-            "planes, coordinate systems, points or the whole part, so a raw feature reference "
-            "against previously saved solid features is refused natively (a raw feature item "
-            "hung Creo's main thread twice on 2026-11-21 on 10.0.0.0). For same-plan solid "
-            "feature mirroring inside creo_execute_plan, referencing a same-plan coordinate "
-            "extrude (or ExtrudeOp.mirror_plane) is automatically expanded into a mirrored "
-            "sketch + extrude across principal planes (XY/XZ/YZ), including chained mirrors; "
-            "for previously saved features, use kind=part, explicit sketch/extrude, or quilt "
-            "mirror + solidify/boolean_bodies",
+            "limits": "kind='body' is NOT supported (schema refuses it with guidance): native "
+            "mirror targets quilts, datum planes/curves/axes/coords, whole part, or plan feature "
+            "replay. kind='quilt_feature'/'feature' resolves PRO_QUILT items of the owning feature. "
+            "On Creo 12.4 (0.104.0 feedback 2026-12-24) mirroring an L-trimmed surface quilt failed "
+            "natively with ProFeatureWithoptionsCreate=-1 (PRO_TK_GENERAL_ERROR, empty "
+            "feature_errors) while the same quilt thickened fine; simple untrimmed surface "
+            "extrude quilts mirror OK on Creo 10.0. If quilt mirror fails, do not blind-retry: "
+            "read error/feature_errors, rebuild/refit the source quilt or solidify first, or use "
+            "a construction-equivalent mirrored extrude (ExtrudeOp.mirror_plane / same-plan "
+            "coordinate reference, auto-expanded into mirrored sketch+extrude for XY/XZ/YZ "
+            "including chained mirrors). kind='feature'/'extrude' with only 'id' now resolves "
+            "the plan label alias so extrude/sweep replay still fires. For whole-part mirror "
+            "use kind='part'",
         },
         "surface_offset": {
             "enabled": True,
@@ -242,7 +246,11 @@ def surface_families() -> dict:
                 "creo_curve_from_points creates an imported curve without per-point parametric "
                 "dimension editing; creo_curve_two_projections discloses multiple_branches when "
                 "more than one simple curve branch is produced; curve_from_surface_uv is an "
-                "imported IBL prototype that is not associative to parent surface edits"
+                "imported IBL prototype that is not associative to parent surface edits; "
+                "curve_from_points/composite_curve/helical_sweep all write a temporary .ibl "
+                "and call ProDatumcurveFromfileCreate (mirror replay of such curve-backed "
+                "features also calls curve_from_points again) - if project rules forbid any "
+                "IBL/TXT import, use sketch b_spline/line/arc entities instead"
             ),
         },
         "sweep": {
@@ -259,7 +267,7 @@ def surface_families() -> dict:
                 "parallel to FRONT/XY along a 3D helix); pass profile_frame={'u_axis','v_axis'} "
                 "to align 2D profile axes deterministically to world vectors in the section plane."
             ),
-            "limits": "constant section (ProSweep.h documents no variable or multi-section sweep), so a boundary blend through several sections is not reachable through this route; thin is total symmetric wall thickness",
+            "limits": "constant section (ProSweep.h documents no variable or multi-section sweep), so a boundary blend through several sections is not reachable through this route; thin is total symmetric wall thickness. trajectory_start ('start'|'end') / flip_trajectory (FEAT-242) request logical chain start/end; Creo kernel fixes chain start for some sketch trajectories regardless of ProCollection order/direction — receipt reports trajectory_start_verified, and an unachieved explicit request fails fast with SWEEP_TRAJECTORY_START_NOT_ACHIEVED carrying measured section_frame (origin/normal) instead of silently sweeping from the wrong end. profile_frame aligns u/v axes in the measured section plane (check det/orthogonality to section_frame.normal); profile 2D coords are relative to section_frame.origin_mm",
         },
         "helical_sweep": {
             "enabled": True,

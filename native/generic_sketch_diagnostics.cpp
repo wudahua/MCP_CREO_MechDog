@@ -189,7 +189,10 @@ J section_profile_summary(ProSection section, const char *phase) {
                 unsupported++;
             else {
                 std::vector<std::array<double, 2>> samples;
-                if (!sample_section_entity_2d(section, entity, 64, samples))
+                // BUG-343: 64 fixed chord segments understate a 10-cp B-spline
+                // loop area by ~0.17% (set off the 0.05% drift warning).
+                const int bs_steps = std::max(512, bspline->num_c_points * 64);
+                if (!sample_section_entity_2d(section, entity, bs_steps, samples))
                     area_available = false;
                 edge(entity, {bspline->c_pnts[0][0], bspline->c_pnts[0][1]},
                      {bspline->c_pnts[bspline->num_c_points - 1][0],
@@ -374,14 +377,22 @@ J section_profile_summary(ProSection section, const char *phase) {
             }
         }
         max_endpoint_gap = std::max(max_endpoint_gap, nearest_gap);
+        // BUG-343: an open single-entity curve pairs with its OWN other end;
+        // label that explicitly and clamp 1e-51 solver residue to 0.0.
+        auto clean0 = [](double v) { return std::fabs(v) < 1e-12 ? 0.0 : v; };
+        const bool same_entity = nearest >= 0 && node_entity[nearest] == node_entity[current];
         all_open_samples.push_back(
             {{"entity", node_entity[current]},
-             {"point", {representatives[current][0], representatives[current][1]}},
+             {"point", {clean0(representatives[current][0]), clean0(representatives[current][1])}},
              {"nearest_entity", nearest < 0 ? J(nullptr) : J(node_entity[nearest])},
-             {"nearest_point",
-              nearest < 0 ? J(nullptr)
-                          : J::array({representatives[nearest][0], representatives[nearest][1]})},
-             {"nearest_gap_mm", nearest_gap}});
+             {"nearest_point", nearest < 0 ? J(nullptr)
+                                           : J::array({clean0(representatives[nearest][0]),
+                                                       clean0(representatives[nearest][1])})},
+             {"nearest_gap_mm", nearest_gap},
+             {"same_entity", same_entity},
+             {"nearest_point_role", nearest < 0   ? "none"
+                                    : same_entity ? "other_endpoint_of_same_open_entity"
+                                                  : "other_open_entity_endpoint"}});
     }
     std::sort(all_open_samples.begin(), all_open_samples.end(), [](const J &a, const J &b) {
         double ga = a.value("nearest_gap_mm", 0.0), gb = b.value("nearest_gap_mm", 0.0);

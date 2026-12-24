@@ -4,7 +4,7 @@
 
 ## 标准流程（一次成型）
 
-1. **整组先预演**：`dry_run=true`，不改 revision 和边 ID。读这几个字段：
+1. **整组先预演（op 级 `dry_run`，不是工具级参数）**：在 `round`/`chamfer` op 字典内写 `"dry_run": true`（standalone `creo_round`/`creo_chamfer` 工具也有 `dry_run=True`），不改 revision 和边 ID。**切勿**写 `creo_execute_plan(dry_run=true)`——`creo_execute_plan` 工具签名没有 `dry_run` 参数，会报 `unknown argument 'dry_run'`。读这几个字段：
    - 实际匹配到的边数（`edge_filter` 选边时尤其要核对是否等于预期）
    - `edge_diagnostics`：逐边诊断
    - `degenerate_full_round`：`{edge_distance_mm, edge_id_1, edge_id_2}`
