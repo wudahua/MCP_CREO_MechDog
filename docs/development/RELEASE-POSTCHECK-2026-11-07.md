@@ -2,6 +2,18 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.107.0
+
+### v0.107.0 发布前打包快照
+
+- 目标 Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.107.0
+- 计划上传四附件：
+  - `MCP_CREO_MechDog-0.107.0-source.zip`
+  - `MCP_CREO_MechDog-0.107.0-source.zip.sha256`（记录 `MCP_CREO_MechDog-0.107.0-source.zip` 摘要）
+  - `MCP_CREO_MechDog-0.107.0-seed-library.zip`（SHA256 `f20a97a137d4e461ab50d3821887426cf84f51fd5a76c02ccb383d5a4df1265a`）
+  - `MCP_CREO_MechDog-0.107.0-seed-library.zip.sha256`（记录 `MCP_CREO_MechDog-0.107.0-seed-library.zip` 摘要）
+- 远端核对状态：发布后执行，当前未验证。发布并上传四附件后在 `main` 上执行 `tools/check_release_assets.py --tag v0.107.0` 与 `tools/check_release_records.py --version 0.107.0 --post-release` 并追加远端核对实证。
+
 ## v0.106.1
 
 ### v0.106.1 发布后核对

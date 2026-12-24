@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.106.1（2026-12-24 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-346`、`BUG-347`：`bspline_periodic.py` 修复周期闭合 `b_spline` 带 `weights` 时未周期扩展权重导致的 `IndexError`（补充长度/有限正数校验与回归用例）；`native/preview.h` 在 JPEG 导出/预览隐藏 `PRO_AXIS` 前先调用 `ProModelitemIsHidden`，避免出图恢复时误打开用户原本已隐藏的基准轴。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.106.1.md)与[发布记录](../validation/RELEASE-0.106.1.md)。
+当前版本为 0.107.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `FEAT-231`、`FEAT-232`、`FEAT-233`：SolidWorks ↔ Creo 跨内核特征级互转 P5 三合一能力扩展，C1 自动编译节点由 20/32 扩至 30/36（Profile 1.1.0，兼容 Profile 1.0.0），纳入钣金常规直通（`sheet_metal`/`sketched_bend`/`edge_flange`）与空间/自由曲面统一编译（`surface_exchange.py`），并通过 SW 2026（`v0.26.0`）↔ Creo 10 跨端实机总联调与兼容修补。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.107.0.md)与[发布记录](../validation/RELEASE-0.107.0.md)。
+
+此前的 0.106.1（2026-12-24 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-346`、`BUG-347`：`bspline_periodic.py` 修复周期闭合 `b_spline` 带 `weights` 时未周期扩展权重导致的 `IndexError`（补充长度/有限正数校验与回归用例）；`native/preview.h` 在 JPEG 导出/预览隐藏 `PRO_AXIS` 前先调用 `ProModelitemIsHidden`，避免出图恢复时误打开用户原本已隐藏的基准轴。[版本说明](../release-notes/RELEASE_NOTES_0.106.1.md) · [发布记录](../validation/RELEASE-0.106.1.md)
 
 此前的 0.106.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-341`–`BUG-345`、`FEAT-240`–`FEAT-242`：修复 `thicken(new_body=true)` 静默并入当前体（改创建前新建激活体 + 落体校验 + 空体清理，`redefine_solidify_body` 明确拒绝 thicken）、周期 `b_spline` 原生精确转夹持与 `creo_capabilities` 实体关键字检索、草图面积假漂移与位移/自配对噪声、`surface_trim` 草图帘面工具、`sweep` 起点核验与快速失败诊断、JPEG 导出基准轴栅格期隐藏并恢复、compact 面积/体标识 essential 字段与失败上下文回显，修正 recipe `reference`/`profile`/`side` 字段与建模手册。[版本说明](../release-notes/RELEASE_NOTES_0.106.0.md) · [发布记录](../validation/RELEASE-0.106.0.md)
 

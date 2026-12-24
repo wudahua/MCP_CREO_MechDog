@@ -1,13 +1,13 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.106.1**（2026-12-24 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-346`（周期 `b_spline` 带 `weights` 同步周期扩展与校验，修复 `IndexError`）与 `BUG-347`（JPEG 导出隐藏 `PRO_AXIS` 前先查 `ProModelitemIsHidden`，避免误打开预隐藏轴）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.107.0**（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `FEAT-231`（钣金常规直通）、`FEAT-232`（Profile 1.0.0 空间与曲面补位）与 `FEAT-233`（Profile 1.1.0 自由曲面扩词与统一 `surface_exchange.py`），C1 自动编译扩至 30/36 并通过 SW 2026（`v0.26.0`）↔ Creo 10 跨端实机总联调。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **19**（BUG **1**、FEAT **18**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **16**（BUG **1**、FEAT **15**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 1 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 1 |
-| MCP 协议、IR 与工程治理 | 7 |
+| MCP 协议、IR 与工程治理 | 4 |
 
 ## 草图与约束
 
@@ -78,16 +78,13 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-021 | P1 | 待规划 | 未排期 | 受控长任务安全取消契约与通道中断恢复状态机（如后续确有长操作刚需再实施）。 |
-| FEAT-231 | P1 | Creo 侧已整合验证，待跨端 | 未合入未发版 | P5-B2 钣金常规直通：`sheet_metal`、`sketched_bend`、`edge_flange` 纳入 C1，展开长差异显式标注；高级选项保持 fail-closed |
-| FEAT-232 | P2 | Creo 侧已整合验证，待跨端 | 未合入未发版 | P5 在 Profile 32 词表内补位（`sketch_3d`、`surface_loft`、`trim_surface` 基准面路径），已与 FEAT-233 统一收口于 `surface_exchange.py` |
-| FEAT-233 | P1 | Creo 侧已整合验证，待跨端 | 未合入未发版 | [自由曲面扩词评审](interop/FEAT-233_SURFACE_REVIEW.md)完成，Creo 侧 Profile 1.1.0 草案 36 项，与 FEAT-231/232 三合一整合后 C1 共 30/36；待 C3/C4 原生回读、桥接契约升级与跨端验证 |
 | FEAT-234 | P2 | 待办 | P5 后续批次 | P5 M3/M4 推进至 20–50 件真实 MechDog 整机装配压测，监控耗时、内存与 checkpoint 回滚 |
 | FEAT-235 | P2 | 待办 | P5 后续批次 | P5 Creo→SW 草图设计意图试点：基于 C3 Spike 4 把草图关键驱动尺寸与约束写入 `sketch.constraints[]`/`sketch.dimensions[]`（坐标系变换与采样护栏）并联动 SW `sketch_mode` |
 | FEAT-236 | P2 | 待办 | P5 跟踪项（D19） | D19 `creo-ir/1.0` 旧路由清理条件跟踪：仅在 `v0.104.0` 完整发版周期已过（不早于 `0.105.0`）且补齐剩余 30 节点/`semantic_ref` 等价能力后，单开 PR 移除 |
 
 ## 近期动态
 
-- 2026-12-24（三合一整合分支 `codex/p5-integrate-231-232-233`，未合 main 未发版）：整合 `FEAT-231`（钣金 3 节点 + `native/` 标签清理）、`FEAT-232`（Profile 32 词表内 `sketch_3d`/`surface_loft`/基准面 `trim_surface` 3 节点）与 `FEAT-233`（Profile 1.1.0 草案 36 词表新增 `surface_revolve`/`surface_sweep`/`surface_offset`/`surface_fill` 4 节点 + 直线草图 `trim_surface`），将 `surface_map.py` 与 `surface_exchange.py` 去重统一为单一 `surface_exchange.py`，C1 自动编译节点总数达到 **30/36**（兼容 Profile 1.0.0）。重编 `creo_worker.exe` 并在 Creo 10 依次完成三套实机脚本验证（全部 `saved_file_reloaded_and_verified=true`），待跨端桥接对齐后另行合入发版。
+- 2026-12-24（v0.107.0）：交付 `FEAT-231`、`FEAT-232`、`FEAT-233`，移入[完成档案](BACKLOG_COMPLETED.md)；C1 自动编译节点扩至 **30/36**（Profile 1.1.0，兼容 Profile 1.0.0），重编 `creo_worker.exe` 并完成 SW 2026（`v0.26.0`）↔ Creo 10 跨端实机总联调（MechDog 18/18 门禁件全过、`ortabacakservotutucu0xyz` 与 4 项真实 SW 导出曲面 IR 均直通 `geometry_equivalent`，Creo 单端 `FEAT-231` 3/3、`FEAT-232` 3/3、`FEAT-233` 6/6 全过）。
 - 2026-12-24（v0.105.0）：交付 `FEAT-229`、`FEAT-230`、`FEAT-237`、`FEAT-238`、`FEAT-239`，移入[完成档案](BACKLOG_COMPLETED.md)；C1 自动编译扩至 20/32 Core 词表节点（新增受限 `loft`/`sweep`），21 件真实 MechDog Core 零件实机 20/21 `geometry_equivalent`（95.24%，余 1 件 AyakXYZ 偏心放样保留 GAP），冻结容差未放宽、源文件 SHA-256 不变。
 
 - 2026-12-24（P5 Core 实机硬化分支 `codex/feat-237-core-realparts`，未合 main 未发版）：`FEAT-237` 真实 MechDog 21 件失败/GAP 复跑与清理。离线 C1 可编译 12→13（`move_copy_body` 单轴旋转放开）；SW 2026 ↔ Creo 10 实机 13 件全部 `native_executed`/`saved_reloaded`、10 件 `geometry_equivalent`（76.9%，基线 12 件 9 通过），源文件 SHA256 零变化、冻结容差未改。遗留 3 件精确指标已记录（主轴角 0.01199°、最小主惯性矩 0.145%、体积 +0.0141%），另修复运行器 ASCII key 导致的 SW 打包 `package_error`。证据 `crosscad_bridge/reports/p5/core_realparts_final/p5_core_realparts_live_report.json`。
