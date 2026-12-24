@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.106.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-341`–`BUG-345`、`FEAT-240`–`FEAT-242`：修复 `thicken(new_body=true)` 静默并入当前体（改创建前新建激活体 + 落体校验 + 空体清理，`redefine_solidify_body` 明确拒绝 thicken）、周期 `b_spline` 原生精确转夹持与 `creo_capabilities` 实体关键字检索、草图面积假漂移与位移/自配对噪声、`surface_trim` 草图帘面工具、`sweep` 起点核验与快速失败诊断、JPEG 导出基准轴栅格期隐藏并恢复、compact 面积/体标识 essential 字段与失败上下文回显，修正 recipe `reference`/`profile`/`side` 字段与建模手册。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.106.0.md)与[发布记录](../validation/RELEASE-0.106.0.md)。
+当前版本为 0.106.1（2026-12-24 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-346`、`BUG-347`：`bspline_periodic.py` 修复周期闭合 `b_spline` 带 `weights` 时未周期扩展权重导致的 `IndexError`（补充长度/有限正数校验与回归用例）；`native/preview.h` 在 JPEG 导出/预览隐藏 `PRO_AXIS` 前先调用 `ProModelitemIsHidden`，避免出图恢复时误打开用户原本已隐藏的基准轴。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.106.1.md)与[发布记录](../validation/RELEASE-0.106.1.md)。
+
+此前的 0.106.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-341`–`BUG-345`、`FEAT-240`–`FEAT-242`：修复 `thicken(new_body=true)` 静默并入当前体（改创建前新建激活体 + 落体校验 + 空体清理，`redefine_solidify_body` 明确拒绝 thicken）、周期 `b_spline` 原生精确转夹持与 `creo_capabilities` 实体关键字检索、草图面积假漂移与位移/自配对噪声、`surface_trim` 草图帘面工具、`sweep` 起点核验与快速失败诊断、JPEG 导出基准轴栅格期隐藏并恢复、compact 面积/体标识 essential 字段与失败上下文回显，修正 recipe `reference`/`profile`/`side` 字段与建模手册。[版本说明](../release-notes/RELEASE_NOTES_0.106.0.md) · [发布记录](../validation/RELEASE-0.106.0.md)
 
 此前的 0.105.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，无 C++ 原生变更）。交付 `FEAT-229`、`FEAT-230`、`FEAT-237`–`FEAT-239`：C1 自动编译纳入受限 `loft`/`sweep`（20/32 节点），21 件 Core 实机 20/21 `geometry_equivalent`。[版本说明](../release-notes/RELEASE_NOTES_0.105.0.md)
 
