@@ -26,8 +26,11 @@ from creo_mechdog.crosscad.units import (
 )
 
 MATRIX_PATH = Path(__file__).resolve().parents[1] / "contracts" / "mapping_matrix.json"
-ALLOWED_SCHEMA_VERSIONS = frozenset({"0.8.0-mechdog-draft", "crosscad-ir/1.0"})
-PROFILE_VERSION = "1.0.0"
+SURFACE_SCHEMA = "crosscad-ir/1.1"
+ALLOWED_SCHEMA_VERSIONS = frozenset({"0.8.0-mechdog-draft", "crosscad-ir/1.0", SURFACE_SCHEMA})
+PROFILE_VERSION = "1.1.0"
+LEGACY_PROFILE = "1.0.0"
+NEW_SURFACES = frozenset({"surface_revolve", "surface_sweep", "surface_offset", "surface_fill"})
 MAX_IR_FILE_BYTES = 16 * 1024 * 1024
 
 NODE_ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,27}$")
@@ -88,12 +91,14 @@ ADJACENT_SKETCH_CONSUMERS = frozenset(
         "helix",
         "sheet_metal",
         "sketched_bend",
+        "surface_revolve",
         "surface_extrude",
     }
 )
 BODY_PRODUCERS = frozenset({"box", "extrude", "revolve", "sweep", "move_copy_body"})
 SURFACE_PRODUCERS = frozenset(
     {
+        *NEW_SURFACES,
         "surface_extrude",
         "surface_loft",
         "surface_planar",
@@ -105,6 +110,7 @@ SURFACE_PRODUCERS = frozenset(
 )
 FEATURE_PRODUCERS = frozenset(
     {
+        *NEW_SURFACES,
         "box",
         "extrude",
         "revolve",
@@ -139,9 +145,13 @@ SOLID_OR_SURFACE_PRODUCERS = (
 )
 
 
+def default_profile_version(schema_version: str | None) -> str:
+    return PROFILE_VERSION if schema_version == SURFACE_SCHEMA else LEGACY_PROFILE
+
+
 @functools.lru_cache(maxsize=1)
 def load_mapping_matrix() -> dict[str, Any]:
-    """Load the checked-in MIT 32-node mapping matrix indexed by node_type."""
+    """Load the checked-in MIT mapping matrix indexed by node_type."""
     raw = json.loads(MATRIX_PATH.read_text(encoding="utf-8"))
     by_type = {entry["node_type"]: entry for entry in raw["nodes"]}
     return {
@@ -973,15 +983,17 @@ def validate_profile(
     else:
         schema_version = sv
 
-    pv = graph.get("profile_version")
-    if pv is not None and (not isinstance(pv, str) or not pv.strip()):
+    pv = graph.get("profile_version", default_profile_version(schema_version))
+    if pv not in (LEGACY_PROFILE, PROFILE_VERSION) or (
+        schema_version == SURFACE_SCHEMA and pv != PROFILE_VERSION
+    ):
         _issue(
             errors,
             code="INVALID_PROFILE_VERSION",
             path="$.profile_version",
-            message="profile_version must be a non-empty string when present.",
+            message="Use Profile 1.0.0 or 1.1.0. crosscad-ir/1.1 requires 1.1.0.",
         )
-    profile_version = pv if isinstance(pv, str) and pv.strip() else PROFILE_VERSION
+    profile_version = pv if isinstance(pv, str) else default_profile_version(schema_version)
 
     if graph.get("units") != "meters":
         _issue(
@@ -1022,7 +1034,7 @@ def validate_profile(
     for pos, node in enumerate(nodes):
         if isinstance(node, dict):
             nt = node.get("type")
-            if nt in registered_types:
+            if isinstance(nt, str) and nt in registered_types:
                 domains.add("assembly" if nt in ASSEMBLY_NODES else "part")
             nid_raw = node.get("id")
             if isinstance(nid_raw, str) and nid_raw not in all_positions:
@@ -1124,6 +1136,16 @@ def validate_profile(
             continue
 
         meta = by_type[ntype]
+
+        if ntype in NEW_SURFACES and profile_version != PROFILE_VERSION:
+            _issue(
+                gaps,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                node_id=nid_key,
+                path=npath,
+                message=f"{ntype} requires Profile 1.1.0.",
+                hint="Opt into crosscad-ir/1.1 or declare profile_version=1.1.0.",
+            )
 
         if ntype in ADJACENT_SKETCH_CONSUMERS:
             sk_id = node.get("sketch")
@@ -1734,6 +1756,87 @@ def validate_profile(
                     path=f"{npath}.thickness",
                     node_id=nid_key,
                     message="rib.thickness must be > 0 (meters).",
+                )
+
+        elif ntype in NEW_SURFACES or ntype == "trim_surface":
+            refs = []
+            problem = None
+            if ntype == "trim_surface":
+                picks = node.get("pick_points")
+                tool = node.get("trim_tool")
+                if node.get("mutual", False) is not False:
+                    problem = "Use non-mutual trim of one sheet."
+                elif (
+                    not isinstance(picks, list) or not picks or not all(is_vec3(pt) for pt in picks)
+                ):
+                    problem = "Supply finite 3D pick_points in meters."
+                elif not isinstance(tool, str) or not tool:
+                    problem = "Name one earlier trim tool by id."
+                elif tool not in ("front", "top", "right"):
+                    refs = [("trim_tool", tool, SURFACE_PRODUCERS | {"sketch"})]
+                if node.get("keep_or_remove", "keep") not in ("keep", "remove"):
+                    problem = "Choose keep or remove. Only keep is automatic."
+            elif ntype == "surface_revolve":
+                angle = node.get("angle", math.tau)
+                axis = node.get("axis")
+                if not is_positive_number(angle) or angle > math.tau:
+                    problem = "Use an angle in (0,2*pi] radians."
+                elif (
+                    not isinstance(axis, dict)
+                    or not all(is_finite_number(axis.get(k)) for k in ("x1", "y1", "x2", "y2"))
+                    or (axis["x1"], axis["y1"]) == (axis["x2"], axis["y2"])
+                ):
+                    problem = "Specify two distinct finite sketch-axis endpoints in meters."
+            elif ntype == "surface_sweep":
+                refs = [
+                    ("sketch", node.get("sketch"), frozenset({"sketch", "sketch_3d"})),
+                    ("path", node.get("path"), frozenset({"sketch", "sketch_3d", "helix"})),
+                ]
+                if node.get("sketch") == node.get("path"):
+                    problem = "Use different sketch and path ids."
+            elif ntype == "surface_fill":
+                bounds = node.get("boundaries")
+                if not isinstance(bounds, list) or not bounds:
+                    problem = "Specify boundaries as earlier sketch ids."
+                else:
+                    refs = [
+                        (f"boundaries[{i}]", v, frozenset({"sketch", "sketch_3d"}))
+                        for i, v in enumerate(bounds)
+                    ]
+            else:
+                if not is_positive_number(node.get("distance")):
+                    problem = (
+                        "Use a positive distance in meters. Zero-distance copies are unsupported."
+                    )
+                if "surface" in node:
+                    refs = [("surface", node["surface"], SURFACE_PRODUCERS)]
+                else:
+                    problem = "Reference an earlier surface by id instead of a face index."
+            if any(k in node for k in ("face_indices", "edge_indices")):
+                problem = "Replace nonportable indices with named sketch or surface references."
+            for flag in ("reversed", "merge_result", "try_to_form_solid", "sew_surface"):
+                if flag in node and not isinstance(node[flag], bool):
+                    problem = f"Supply {flag} as a boolean."
+            if problem:
+                _issue(
+                    gaps,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    node_id=nid_key,
+                    path=npath,
+                    message=f"Invalid {ntype} parameters.",
+                    hint=problem,
+                )
+            for key, value, allowed in refs:
+                _check_ref(
+                    value,
+                    seen=seen,
+                    all_positions=all_positions,
+                    pos=pos,
+                    allowed_types=allowed,
+                    allow_external_refs=allow_external_refs,
+                    path=f"{npath}.{key}",
+                    node_id=nid_key,
+                    errors=errors,
                 )
 
         elif ntype == "surface_extrude":

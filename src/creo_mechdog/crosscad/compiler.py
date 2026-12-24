@@ -16,6 +16,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from creo_mechdog.crosscad.profile import (
+    NEW_SURFACES,
     SURFACE_PRODUCERS,
     load_mapping_matrix,
     validate_profile,
@@ -35,6 +36,7 @@ from creo_mechdog.crosscad.refs_map import (
     sw_datum_to_analytic_plane,
 )
 from creo_mechdog.crosscad.sketch_map import map_sketch_profile
+from creo_mechdog.crosscad.surface_exchange import SurfaceGap, lower_surface
 from creo_mechdog.crosscad.units import (
     is_finite_number,
     is_positive_number,
@@ -59,6 +61,8 @@ from creo_mechdog.validation_errors import PreflightError
 
 _CORE_COMPILED_NODES = frozenset(
     {
+        *NEW_SURFACES,
+        "trim_surface",
         "sketch",
         "extrude",
         "revolve",
@@ -2053,6 +2057,34 @@ def _compile_node(
         produced.append(node_id)
         used_labels.add(node_id)
 
+    elif ntype in NEW_SURFACES or ntype == "trim_surface":
+        try:
+            if ntype == "trim_surface" and pos != len(graph_nodes) - 1:
+                raise SurfaceGap(
+                    "Fresh trim cannot drive another operation (BUG-115).",
+                    "End this graph at trim_surface. Use the saved quilt in a later plan.",
+                )
+            ops = lower_surface(
+                node,
+                [n for n in graph_nodes[:pos] if isinstance(n, dict)],
+                sketch_nodes,
+                used_labels.union(nodes_order),
+                warnings,
+            )
+        except SurfaceGap as exc:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message=str(exc),
+                hint=exc.hint,
+            )
+        else:
+            op_nodes.extend([node_id] * len(ops))
+            produced.extend(op["label"] for op in ops)
+            used_labels.update(produced)
+
     elif ntype == "surface_extrude":
         direction = (
             "symmetric"
@@ -2161,6 +2193,18 @@ def _compile_node(
         used_labels.add(node_id)
 
     elif ntype == "combine":
+        if any(
+            node_types.get(ref) in NEW_SURFACES for ref in [node["main_body"], *node["tool_bodies"]]
+        ):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_UNSUPPORTED_SUBMODE",
+                message="A surface is not a solid boolean operand.",
+                hint="Thicken first or use a quilt operation.",
+            )
+            return ops, op_nodes, produced
         method_map = {"add": "union", "subtract": "subtract", "common": "intersect"}
         method = method_map[node.get("combine_type", "add")]
         main_body = node["main_body"]
@@ -2445,6 +2489,10 @@ def compile_sw_graph(
             warnings=warnings,
         )
 
+    # The MCP route submits raw_operations. Include the surface axis before
+    # either path validates the sketch to avoid inserting it after solving.
+    if any(op["op"] == "revolve" and op.get("mode") == "surface" for op in operations):
+        _inject_revolve_centerlines(operations)
     raw_ops = copy.deepcopy(operations)
     _inject_revolve_centerlines(operations)
     try:

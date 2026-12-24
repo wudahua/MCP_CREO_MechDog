@@ -17,7 +17,7 @@ import re
 from typing import Any
 
 from creo_mechdog.crosscad.assembly_map import derive_part_key
-from creo_mechdog.crosscad.profile import PROFILE_VERSION
+from creo_mechdog.crosscad.profile import default_profile_version
 from creo_mechdog.crosscad.units import det3, is_finite_number, is_vec3, vec_norm
 
 DEFAULT_SCHEMA_VERSION = "crosscad-ir/1.0"
@@ -256,7 +256,7 @@ def normalize_assembly_level(
             )
             cnode["subassembly_graph"] = {
                 "schema_version": sv,
-                "profile_version": PROFILE_VERSION,
+                "profile_version": default_profile_version(sv),
                 "units": "meters",
                 "nodes": sub_nodes,
             }

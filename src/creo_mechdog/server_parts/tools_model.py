@@ -469,7 +469,7 @@ async def creo_execute_ir(
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
-    Preferred format: Feature Graph IR with schema_version='crosscad-ir/1.0' or
+    Preferred format: Feature Graph IR with schema_version='crosscad-ir/1.1', 'crosscad-ir/1.0' or
     '0.8.0-mechdog-draft' and units='meters' (compiled via the offline crosscad
     compiler; fail-closed on any GAP with zero Creo calls). Pass either inline
     ``ir`` or ``ir_file`` (an absolute local path to a graph JSON, a SW
