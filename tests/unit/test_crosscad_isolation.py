@@ -33,7 +33,7 @@ class CrossCADLicenseIsolationTests(unittest.TestCase):
             / ".agents/skills/creo-modeling/references/crosscad_interop.md"
         ).read_text(encoding="utf-8")
         self.assertEqual(len(SUPPORTED_NODE_TYPES), 30)
-        self.assertEqual(len(_CORE_COMPILED_NODES), 30)
+        self.assertEqual(len(_CORE_COMPILED_NODES), 32)
         for legacy_type in SUPPORTED_NODE_TYPES:
             self.assertIn(
                 f"`{legacy_type}`", ref, msg=f"Missing legacy mapping row for {legacy_type}"

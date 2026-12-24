@@ -738,6 +738,7 @@ J generic_export_ir_source(const J &op) {
                     {"angle_to_type", has_rev_to ? J(a_to_type) : J(nullptr)},
                     {"angle_to_val_deg", has_tval ? J(a_to_val) : J(nullptr)},
                     {"revolve_axis_opt", rev_axis_opt},
+                    {"is_surface", ext_surf_cut == PRO_EXT_FEAT_TYPE_SURFACE},
                     {"is_cut", ftype == PRO_FEAT_CUT || remove_mat == PRO_EXT_MATERIAL_REMOVE},
                     {"revolve_axis_ref",
                      sample_element_reference(root, {PRO_E_REVOLVE_AXIS}, scale_mm)},
@@ -1067,13 +1068,33 @@ J generic_export_ir_source(const J &op) {
     int release_numeric = 0;
     ProError rel_code = ProEngineerReleaseNumericversionGet(&release_numeric);
 
+    // Optional sheetmetal thickness parameter (for FEAT-231 reverse export)
+    J smt_thickness = nullptr;
+    {
+        ProModelitem mdl_item = {};
+        if (ProMdlToModelitem(board, &mdl_item) == PRO_TK_NO_ERROR) {
+            ProParameter smt_param = {};
+            ProName pname = {};
+            wcscpy_s(pname, L"SMT_THICKNESS");
+            if (ProParameterInit(&mdl_item, pname, &smt_param) == PRO_TK_NO_ERROR) {
+                ProParamvalue pval = {};
+                if (ProParameterValueWithUnitsGet(&smt_param, &pval, nullptr) == PRO_TK_NO_ERROR &&
+                    pval.type == PRO_PARAM_DOUBLE && std::isfinite(pval.value.d_val) &&
+                    pval.value.d_val > 0.0) {
+                    smt_thickness = pval.value.d_val * scale_mm;
+                }
+            }
+        }
+    }
+
     J payload = {
         {"exporter", "creo_mechdog.export_ir_source"},
-        {"exporter_version", "1.0.0"},
+        {"exporter_version", "1.1.0"},
         {"source_model_name", utf8(model_name)},
         {"length_unit", preview_utf8(std::wstring(length_units.length.name))},
         {"scale_to_mm", scale_mm},
         {"creo_release_numeric", rel_code == PRO_TK_NO_ERROR ? J(release_numeric) : J(nullptr)},
+        {"sheetmetal_thickness_mm", smt_thickness},
         {"read_only_export", true},
         {"saved_source_model", false},
         {"baseline", baseline},

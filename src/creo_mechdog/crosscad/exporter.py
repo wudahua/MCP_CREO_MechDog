@@ -329,16 +329,312 @@ def _safe_face_anchor(face: dict[str, Any]) -> dict[str, Any] | None:
     return anchor
 
 
+_CREO_CONSTRAINT_MAP: dict[str, str] = {
+    "HORIZONTAL_ENT": "horizontal",
+    "VERTICAL_ENT": "vertical",
+    "SAME_POINT": "coincident",
+    "TANGENT_ENTS": "tangent",
+    "ORTHOG_ENTS": "perpendicular",
+    "PARALLEL_ENTS": "parallel",
+    "EQUAL_SEGMENTS": "equal_length",
+    "EQUAL_RADII": "equal_radius",
+    "COLLINEAR_LINES": "collinear",
+    "PNT_ON_ENT": "point_on",
+    "SYMMETRIC": "symmetric",
+}
+
+_CREO_SECDIM_MAP: dict[str, str] = {
+    "DIM_LINE": "length",
+    "DIM_RAD": "radius",
+    "DIM_DIA": "diameter",
+    "DIM_PNT_PNT": "distance",
+    "DIM_PNT_PNT_HORIZ": "horizontal_distance",
+    "DIM_PNT_PNT_VERT": "vertical_distance",
+    "DIM_LINE_LINE": "line_distance",
+    "DIM_LINES_ANGLE": "angle",
+    "DIM_ARC_ANGLE": "angle",
+}
+
+# Creo ProSectionPointType enum (verified vs ProSecdimType.h):
+# 1=PRO_ENT_WHOLE, 2=PRO_ENT_START, 3=PRO_ENT_END, 4=PRO_ENT_CENTER
+_CREO_POINT_TYPE_MAP: dict[int, str] = {
+    1: "whole",
+    2: "start",
+    3: "end",
+    4: "center",
+    5: "left_tangent",
+    6: "right_tangent",
+    7: "top_tangent",
+    8: "bottom_tangent",
+}
+
+_VALID_SKETCH_MODES = frozenset({"geometry_first", "design_intent", "hybrid", "profile_only"})
+_INTENT_GEOM_TOL_M = 1e-5
+_INTENT_ANGLE_TOL_RAD = 1e-4
+
+
+def _prim_length_m(prim: dict[str, Any]) -> float | None:
+    if prim.get("kind") == "line":
+        return math.hypot(
+            float(prim["x2"]) - float(prim["x1"]),
+            float(prim["y2"]) - float(prim["y1"]),
+        )
+    return None
+
+
+def _prim_radius_m(prim: dict[str, Any]) -> float | None:
+    kind = prim.get("kind")
+    if kind == "circle":
+        if is_finite_number(prim.get("diameter")):
+            return 0.5 * float(prim["diameter"])
+        if is_finite_number(prim.get("radius")):
+            return float(prim["radius"])
+    elif kind == "arc_3point":
+        ax, ay = float(prim["x1"]), float(prim["y1"])
+        bx, by = float(prim["xm"]), float(prim["ym"])
+        cx, cy = float(prim["x2"]), float(prim["y2"])
+        d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+        if abs(d) > 1e-18:
+            a2 = ax * ax + ay * ay
+            b2 = bx * bx + by * by
+            c2 = cx * cx + cy * cy
+            ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+            uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+            return math.hypot(ax - ux, ay - uy)
+    return None
+
+
+def _prim_point_2d(prim: dict[str, Any], pt_role: str) -> tuple[float, float] | None:
+    kind = prim.get("kind")
+    if kind == "line":
+        if pt_role == "start":
+            return float(prim["x1"]), float(prim["y1"])
+        if pt_role == "end":
+            return float(prim["x2"]), float(prim["y2"])
+        return 0.5 * (float(prim["x1"]) + float(prim["x2"])), 0.5 * (
+            float(prim["y1"]) + float(prim["y2"])
+        )
+    if kind == "circle":
+        return float(prim.get("cx", 0.0)), float(prim.get("cy", 0.0))
+    if kind == "arc_3point":
+        if pt_role == "start":
+            return float(prim["x1"]), float(prim["y1"])
+        if pt_role == "end":
+            return float(prim["x2"]), float(prim["y2"])
+        return float(prim["xm"]), float(prim["ym"])
+    if kind == "point":
+        return float(prim["x"]), float(prim["y"])
+    return None
+
+
+def _extract_sketch_design_intent(
+    section: dict[str, Any],
+    *,
+    creo_id_to_eid: dict[int, str],
+    profile_by_eid: dict[str, dict[str, Any]],
+    node_id: str,
+    warnings: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """FEAT-235: Extract meter/radian sketch.constraints[] and sketch.dimensions[] with drift guardrails."""
+    constraints_out: list[dict[str, Any]] = []
+    dimensions_out: list[dict[str, Any]] = []
+
+    for c in section.get("constraints") or []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("status_enabled") is False:
+            continue
+        ctype = _CREO_CONSTRAINT_MAP.get(str(c.get("type_name") or ""))
+        if ctype is None:
+            continue
+        raw_eids = c.get("entity_ids") or []
+        raw_ptypes = c.get("point_types") or []
+        if not isinstance(raw_eids, list) or not raw_eids:
+            continue
+        refs: list[dict[str, str]] = []
+        valid_refs = True
+        for idx, cid in enumerate(raw_eids):
+            if not isinstance(cid, int) or cid not in creo_id_to_eid:
+                valid_refs = False
+                break
+            ptype_int = (
+                raw_ptypes[idx] if idx < len(raw_ptypes) and isinstance(raw_ptypes[idx], int) else 0
+            )
+            refs.append(
+                {
+                    "eid": creo_id_to_eid[cid],
+                    "point": _CREO_POINT_TYPE_MAP.get(ptype_int, "whole"),
+                }
+            )
+        if not valid_refs:
+            continue
+
+        # Sampling / geometry-consistency guardrail (per Profile §8)
+        drifted = False
+        if ctype == "horizontal" and len(refs) == 1:
+            p = profile_by_eid.get(refs[0]["eid"])
+            if (
+                p
+                and p.get("kind") == "line"
+                and abs(float(p["y2"]) - float(p["y1"])) > _INTENT_GEOM_TOL_M
+            ):
+                drifted = True
+        elif ctype == "vertical" and len(refs) == 1:
+            p = profile_by_eid.get(refs[0]["eid"])
+            if (
+                p
+                and p.get("kind") == "line"
+                and abs(float(p["x2"]) - float(p["x1"])) > _INTENT_GEOM_TOL_M
+            ):
+                drifted = True
+        elif ctype == "equal_length" and len(refs) == 2:
+            l1 = _prim_length_m(profile_by_eid.get(refs[0]["eid"], {}))
+            l2 = _prim_length_m(profile_by_eid.get(refs[1]["eid"], {}))
+            if l1 is not None and l2 is not None and abs(l1 - l2) > _INTENT_GEOM_TOL_M:
+                drifted = True
+        elif ctype == "equal_radius" and len(refs) == 2:
+            r1 = _prim_radius_m(profile_by_eid.get(refs[0]["eid"], {}))
+            r2 = _prim_radius_m(profile_by_eid.get(refs[1]["eid"], {}))
+            if r1 is not None and r2 is not None and abs(r1 - r2) > _INTENT_GEOM_TOL_M:
+                drifted = True
+        elif ctype in ("parallel", "perpendicular") and len(refs) == 2:
+            p1 = profile_by_eid.get(refs[0]["eid"], {})
+            p2 = profile_by_eid.get(refs[1]["eid"], {})
+            if p1.get("kind") == "line" and p2.get("kind") == "line":
+                v1 = (float(p1["x2"]) - float(p1["x1"]), float(p1["y2"]) - float(p1["y1"]))
+                v2 = (float(p2["x2"]) - float(p2["x1"]), float(p2["y2"]) - float(p2["y1"]))
+                n1, n2 = math.hypot(*v1), math.hypot(*v2)
+                if n1 > 1e-12 and n2 > 1e-12:
+                    u1 = (v1[0] / n1, v1[1] / n1)
+                    u2 = (v2[0] / n2, v2[1] / n2)
+                    if (
+                        ctype == "parallel"
+                        and abs(u1[0] * u2[1] - u1[1] * u2[0]) > _INTENT_ANGLE_TOL_RAD
+                    ):
+                        drifted = True
+                    elif (
+                        ctype == "perpendicular"
+                        and abs(u1[0] * u2[0] + u1[1] * u2[1]) > _INTENT_ANGLE_TOL_RAD
+                    ):
+                        drifted = True
+        elif ctype == "coincident" and len(refs) == 2:
+            pt1 = _prim_point_2d(profile_by_eid.get(refs[0]["eid"], {}), refs[0]["point"])
+            pt2 = _prim_point_2d(profile_by_eid.get(refs[1]["eid"], {}), refs[1]["point"])
+            if pt1 is not None and pt2 is not None and math.dist(pt1, pt2) > _INTENT_GEOM_TOL_M:
+                drifted = True
+
+        if drifted:
+            warnings.append(
+                {
+                    "node_id": node_id,
+                    "code": "SKETCH_CONSTRAINT_DRIFT_DROPPED",
+                    "message": f"Dropped constraint '{ctype}' on {refs} because exported geometry drifted beyond {_INTENT_GEOM_TOL_M:g} m.",
+                }
+            )
+            continue
+
+        constraints_out.append({"type": ctype, "refs": refs})
+
+    for d in section.get("secdims") or []:
+        if not isinstance(d, dict):
+            continue
+        dtype = _CREO_SECDIM_MAP.get(str(d.get("type_name") or ""))
+        raw_val = d.get("value")
+        if dtype is None or not is_finite_number(raw_val):
+            continue
+        raw_eids = d.get("entity_ids") or []
+        raw_ptypes = d.get("point_types") or []
+        if not isinstance(raw_eids, list) or not raw_eids:
+            continue
+        refs = []
+        valid_refs = True
+        for idx, cid in enumerate(raw_eids):
+            if not isinstance(cid, int) or cid not in creo_id_to_eid:
+                valid_refs = False
+                break
+            ptype_int = (
+                raw_ptypes[idx] if idx < len(raw_ptypes) and isinstance(raw_ptypes[idx], int) else 0
+            )
+            refs.append(
+                {
+                    "eid": creo_id_to_eid[cid],
+                    "point": _CREO_POINT_TYPE_MAP.get(ptype_int, "whole"),
+                }
+            )
+        if not valid_refs:
+            continue
+
+        is_ang = bool(d.get("is_angle")) or dtype == "angle"
+        val_si = math.radians(float(raw_val)) if is_ang else _mm_to_m(float(raw_val))
+
+        # Sampling guardrail for driving dimensions
+        drifted = False
+        if dtype == "length" and len(refs) == 1:
+            measured = _prim_length_m(profile_by_eid.get(refs[0]["eid"], {}))
+            if measured is not None and abs(measured - val_si) > _INTENT_GEOM_TOL_M:
+                drifted = True
+        elif dtype == "radius" and len(refs) == 1:
+            measured = _prim_radius_m(profile_by_eid.get(refs[0]["eid"], {}))
+            if measured is not None and abs(measured - val_si) > _INTENT_GEOM_TOL_M:
+                drifted = True
+        elif dtype == "diameter" and len(refs) == 1:
+            measured = _prim_radius_m(profile_by_eid.get(refs[0]["eid"], {}))
+            if measured is not None and abs(2.0 * measured - val_si) > _INTENT_GEOM_TOL_M:
+                drifted = True
+
+        if drifted:
+            warnings.append(
+                {
+                    "node_id": node_id,
+                    "code": "SKETCH_DIMENSION_DRIFT_DROPPED",
+                    "message": f"Dropped dimension '{dtype}'={val_si:.6g} on {refs} due to geometry mismatch > {_INTENT_GEOM_TOL_M:g} m.",
+                }
+            )
+            continue
+
+        dim_obj: dict[str, Any] = {
+            "type": dtype,
+            "value": val_si,
+            "unit": "rad" if is_ang else "m",
+            "refs": refs,
+        }
+        loc_mm = d.get("location_2d_mm")
+        if (
+            isinstance(loc_mm, list)
+            and len(loc_mm) == 2
+            and all(is_finite_number(c) for c in loc_mm)
+        ):
+            dim_obj["position"] = [_mm_to_m(float(loc_mm[0])), _mm_to_m(float(loc_mm[1]))]
+        dimensions_out.append(dim_obj)
+
+    return constraints_out, dimensions_out
+
+
 def _normalize_section_profile(
     section: dict[str, Any],
     *,
     feat_id: int | None,
     node_id: str,
     gaps: list[dict[str, Any]],
+    entity_id_map: dict[int, str] | None = None,
+    profile_by_eid: dict[str, dict[str, Any]] | None = None,
+    assign_eid: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return ``(profile_primitives, centerline_segments_m)``."""
     profile: list[dict[str, Any]] = []
     centerlines: list[dict[str, Any]] = []
+
+    def _emit(prim: dict[str, Any], raw_ent: dict[str, Any]) -> None:
+        eid = f"e{len(profile) + 1}"
+        if assign_eid:
+            prim["eid"] = eid
+        raw_id = raw_ent.get("id")
+        if entity_id_map is not None and isinstance(raw_id, int):
+            entity_id_map[raw_id] = eid
+        if profile_by_eid is not None:
+            profile_by_eid[eid] = prim
+        profile.append(prim)
+
     for ent in section.get("entities") or []:
         if not isinstance(ent, dict):
             continue
@@ -361,7 +657,7 @@ def _normalize_section_profile(
                 }
                 if is_constr:
                     prim["construction"] = True
-                profile.append(prim)
+                _emit(prim, ent)
         elif kind == "centerline":
             e1 = ent.get("end1_2d_mm")
             e2 = ent.get("end2_2d_mm")
@@ -374,7 +670,7 @@ def _normalize_section_profile(
                     "y2": _mm_to_m(float(e2[1])),
                     "construction": True,
                 }
-                profile.append(seg)
+                _emit(seg, ent)
                 centerlines.append(
                     {"x1": seg["x1"], "y1": seg["y1"], "x2": seg["x2"], "y2": seg["y2"]}
                 )
@@ -390,7 +686,7 @@ def _normalize_section_profile(
                 }
                 if is_constr:
                     prim["construction"] = True
-                profile.append(prim)
+                _emit(prim, ent)
         elif kind == "arc":
             s2 = ent.get("start_2d_mm")
             m2 = ent.get("mid_2d_mm")
@@ -444,7 +740,7 @@ def _normalize_section_profile(
                 }
                 if is_constr:
                     prim["construction"] = True
-                profile.append(prim)
+                _emit(prim, ent)
         elif kind == "ellipse":
             ctr = ent.get("center_2d_mm")
             rx = ent.get("x_radius_mm")
@@ -470,7 +766,7 @@ def _normalize_section_profile(
                 }
                 if is_constr:
                     prim["construction"] = True
-                profile.append(prim)
+                _emit(prim, ent)
         elif kind == "b_spline":
             if ent.get("closed") is True:
                 _add_gap(
@@ -504,7 +800,7 @@ def _normalize_section_profile(
                 prim["points"] = flat_pts
             if is_constr:
                 prim["construction"] = True
-            profile.append(prim)
+            _emit(prim, ent)
         elif kind == "spline":
             if ent.get("closed") is True:
                 _add_gap(
@@ -525,7 +821,7 @@ def _normalize_section_profile(
                 prim = {"kind": "spline", "points": flat_pts}
                 if is_constr:
                     prim["construction"] = True
-                profile.append(prim)
+                _emit(prim, ent)
         elif kind == "point":
             p2 = ent.get("pnt_2d_mm")
             if isinstance(p2, list) and len(p2) == 2:
@@ -536,7 +832,7 @@ def _normalize_section_profile(
                 }
                 if is_constr:
                     prim["construction"] = True
-                profile.append(prim)
+                _emit(prim, ent)
     return profile, centerlines
 
 
@@ -1058,17 +1354,26 @@ def normalize_creo_ir_source(
     source_sha256: str | None = None,
     allow_approximated: bool = False,
     schema_version: str | None = None,
+    include_design_intent: bool = True,
+    sketch_mode: str | None = None,
 ) -> ExportedCrossCAD:
     """Normalize a Creo ``export_ir_source`` payload (part or assembly) into Profile IR.
 
     ``schema_version`` defaults to ``crosscad-ir/1.0`` and may be set to
-    ``0.8.0-mechdog-draft`` for callers still on the legacy draft label.
+    ``0.8.0-mechdog-draft`` or ``crosscad-ir/1.1``. When ``include_design_intent``
+    is true (default), validated ``sketch.constraints[]`` and ``sketch.dimensions[]``
+    are attached (FEAT-235) with geometry-consistency sampling guardrails.
     """
     sv = DEFAULT_SCHEMA_VERSION if schema_version is None else schema_version
     if sv not in ALLOWED_SCHEMA_VERSIONS:
         raise ValueError(
             f"Unsupported schema_version {sv!r}; allowed={sorted(ALLOWED_SCHEMA_VERSIONS)}"
         )
+    if sketch_mode is not None and sketch_mode not in _VALID_SKETCH_MODES:
+        raise ValueError(
+            f"Unsupported sketch_mode {sketch_mode!r}; allowed={sorted(_VALID_SKETCH_MODES)}"
+        )
+    emit_intent = include_design_intent and sketch_mode != "profile_only"
     if raw.get("model_type") == "assembly":
         gaps_a: list[dict[str, Any]] = []
         warnings_a: list[dict[str, Any]] = []
@@ -1218,8 +1523,16 @@ def normalize_creo_ir_source(
                 )
                 continue
             sk_id = next_id()
+            eid_map: dict[int, str] = {}
+            prof_by_eid: dict[str, dict[str, Any]] = {}
             profile, _clines = _normalize_section_profile(
-                sec, feat_id=fid, node_id=sk_id, gaps=gaps
+                sec,
+                feat_id=fid,
+                node_id=sk_id,
+                gaps=gaps,
+                entity_id_map=eid_map,
+                profile_by_eid=prof_by_eid,
+                assign_eid=emit_intent,
             )
             if not profile:
                 _add_gap(
@@ -1238,6 +1551,20 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
+            if emit_intent:
+                sk_constrs, sk_dims = _extract_sketch_design_intent(
+                    sec,
+                    creo_id_to_eid=eid_map,
+                    profile_by_eid=prof_by_eid,
+                    node_id=sk_id,
+                    warnings=warnings,
+                )
+                if sk_constrs:
+                    sk_node["constraints"] = sk_constrs
+                if sk_dims:
+                    sk_node["dimensions"] = sk_dims
+            if sketch_mode is not None:
+                sk_node["sketch_mode"] = sketch_mode
             if is_ref_expanded:
                 sk_node["expanded_from_reference_pattern"] = True
             nodes.append(sk_node)
@@ -1357,7 +1684,17 @@ def normalize_creo_ir_source(
             if frame is None:
                 continue
             sk_id = next_id()
-            profile, clines = _normalize_section_profile(sec, feat_id=fid, node_id=sk_id, gaps=gaps)
+            eid_map_r: dict[int, str] = {}
+            prof_by_eid_r: dict[str, dict[str, Any]] = {}
+            profile, clines = _normalize_section_profile(
+                sec,
+                feat_id=fid,
+                node_id=sk_id,
+                gaps=gaps,
+                entity_id_map=eid_map_r,
+                profile_by_eid=prof_by_eid_r,
+                assign_eid=emit_intent,
+            )
             if not profile:
                 continue
             # Resolve 2D revolve axis in sketch.frame coordinates
@@ -1410,15 +1747,28 @@ def normalize_creo_ir_source(
             if not clines:
                 profile.append({**axis_2d, "kind": "line", "construction": True})
 
-            nodes.append(
-                {
-                    "id": sk_id,
-                    "type": "sketch",
-                    "ref": _sketch_ref_from_frame(frame),
-                    "frame": frame,
-                    "profile": profile,
-                }
-            )
+            rev_sk_node: dict[str, Any] = {
+                "id": sk_id,
+                "type": "sketch",
+                "ref": _sketch_ref_from_frame(frame),
+                "frame": frame,
+                "profile": profile,
+            }
+            if emit_intent:
+                sk_constrs_r, sk_dims_r = _extract_sketch_design_intent(
+                    sec,
+                    creo_id_to_eid=eid_map_r,
+                    profile_by_eid=prof_by_eid_r,
+                    node_id=sk_id,
+                    warnings=warnings,
+                )
+                if sk_constrs_r:
+                    rev_sk_node["constraints"] = sk_constrs_r
+                if sk_dims_r:
+                    rev_sk_node["dimensions"] = sk_dims_r
+            if sketch_mode is not None:
+                rev_sk_node["sketch_mode"] = sketch_mode
+            nodes.append(rev_sk_node)
             emitted_for_feat.append(sk_id)
 
             rev_id = next_id()
@@ -1428,14 +1778,34 @@ def normalize_creo_ir_source(
                 if is_finite_number(ang_deg) and float(ang_deg) > 0
                 else 2.0 * math.pi
             )
-            rev_node: dict[str, Any] = {
-                "id": rev_id,
-                "type": "revolve",
-                "sketch": sk_id,
-                "operation": "cut" if rev.get("is_cut") else "boss",
-                "axis": axis_2d,
-                "angle": ang_rad,
-            }
+            is_surf_rev = bool(rev.get("is_surface", False))
+            if is_surf_rev and sv == "crosscad-ir/1.1":
+                rev_node: dict[str, Any] = {
+                    "id": rev_id,
+                    "type": "surface_revolve",
+                    "sketch": sk_id,
+                    "axis": axis_2d,
+                    "angle": ang_rad,
+                }
+            elif is_surf_rev:
+                _add_gap(
+                    gaps,
+                    feat_id=fid,
+                    node_id=rev_id,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    message=f"Surface revolve feature {fid} requires schema_version='crosscad-ir/1.1'.",
+                    hint="Re-export with schema_version='crosscad-ir/1.1' (Profile 1.1.0).",
+                )
+                continue
+            else:
+                rev_node = {
+                    "id": rev_id,
+                    "type": "revolve",
+                    "sketch": sk_id,
+                    "operation": "cut" if rev.get("is_cut") else "boss",
+                    "axis": axis_2d,
+                    "angle": ang_rad,
+                }
             if is_ref_expanded:
                 rev_node["expanded_from_reference_pattern"] = True
             nodes.append(rev_node)
@@ -1703,6 +2073,123 @@ def normalize_creo_ir_source(
                 }
             )
             emitted_for_feat.append(sid_node)
+            feat_to_nodes[fid] = emitted_for_feat
+
+        # --- Sheetmetal Planar First Wall -> sheet_metal (FEAT-231 reverse export) ---
+        elif ftype_name in ("PRO_FEAT_FIRST_WALL", "PRO_FEAT_WALL") and isinstance(
+            feat.get("section"), dict
+        ):
+            sec = feat["section"]
+            thick_mm = raw.get("sheetmetal_thickness_mm")
+            frame = _orthonormalize_frame(sec.get("frame") or {})
+            if frame is None or not is_finite_number(thick_mm) or float(thick_mm) <= 0.0:
+                _add_gap(
+                    gaps,
+                    feat_id=fid,
+                    node_id=None,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    message=f"Sheetmetal wall feature {fid} lacks valid frame or SMT_THICKNESS.",
+                    hint="Ensure SMT_THICKNESS parameter and planar wall section are readable.",
+                )
+                continue
+            sk_id = next_id()
+            eid_map_sm: dict[int, str] = {}
+            prof_by_eid_sm: dict[str, dict[str, Any]] = {}
+            profile, _ = _normalize_section_profile(
+                sec,
+                feat_id=fid,
+                node_id=sk_id,
+                gaps=gaps,
+                entity_id_map=eid_map_sm,
+                profile_by_eid=prof_by_eid_sm,
+                assign_eid=emit_intent,
+            )
+            if not profile:
+                continue
+            sm_sk: dict[str, Any] = {
+                "id": sk_id,
+                "type": "sketch",
+                "ref": _sketch_ref_from_frame(frame),
+                "frame": frame,
+                "profile": profile,
+            }
+            if emit_intent:
+                c_sm, d_sm = _extract_sketch_design_intent(
+                    sec,
+                    creo_id_to_eid=eid_map_sm,
+                    profile_by_eid=prof_by_eid_sm,
+                    node_id=sk_id,
+                    warnings=warnings,
+                )
+                if c_sm:
+                    sm_sk["constraints"] = c_sm
+                if d_sm:
+                    sm_sk["dimensions"] = d_sm
+            if sketch_mode is not None:
+                sm_sk["sketch_mode"] = sketch_mode
+            nodes.append(sm_sk)
+            emitted_for_feat.append(sk_id)
+            sm_id = next_id()
+            nodes.append(
+                {
+                    "id": sm_id,
+                    "type": "sheet_metal",
+                    "sketch": sk_id,
+                    "thickness": _mm_to_m(float(thick_mm)),
+                }
+            )
+            emitted_for_feat.append(sm_id)
+            feat_to_nodes[fid] = emitted_for_feat
+
+        # --- Planar Fill Surface -> surface_fill / surface_planar (FEAT-233 reverse export) ---
+        elif ftype_name == "PRO_FEAT_FILL" and isinstance(feat.get("section"), dict):
+            sec = feat["section"]
+            frame = _orthonormalize_frame(sec.get("frame") or {})
+            if frame is None:
+                continue
+            sk_id = next_id()
+            eid_map_sf: dict[int, str] = {}
+            prof_by_eid_sf: dict[str, dict[str, Any]] = {}
+            profile, _ = _normalize_section_profile(
+                sec,
+                feat_id=fid,
+                node_id=sk_id,
+                gaps=gaps,
+                entity_id_map=eid_map_sf,
+                profile_by_eid=prof_by_eid_sf,
+                assign_eid=emit_intent,
+            )
+            if not profile:
+                continue
+            sf_sk: dict[str, Any] = {
+                "id": sk_id,
+                "type": "sketch",
+                "ref": _sketch_ref_from_frame(frame),
+                "frame": frame,
+                "profile": profile,
+            }
+            if emit_intent:
+                c_sf, d_sf = _extract_sketch_design_intent(
+                    sec,
+                    creo_id_to_eid=eid_map_sf,
+                    profile_by_eid=prof_by_eid_sf,
+                    node_id=sk_id,
+                    warnings=warnings,
+                )
+                if c_sf:
+                    sf_sk["constraints"] = c_sf
+                if d_sf:
+                    sf_sk["dimensions"] = d_sf
+            if sketch_mode is not None:
+                sf_sk["sketch_mode"] = sketch_mode
+            nodes.append(sf_sk)
+            emitted_for_feat.append(sk_id)
+            sf_id = next_id()
+            if sv == "crosscad-ir/1.1":
+                nodes.append({"id": sf_id, "type": "surface_fill", "boundaries": [sk_id]})
+            else:
+                nodes.append({"id": sf_id, "type": "surface_planar", "sketch": sk_id})
+            emitted_for_feat.append(sf_id)
             feat_to_nodes[fid] = emitted_for_feat
 
         # --- Unsupported feature types (fail-closed GAP, never silently dropped) ---

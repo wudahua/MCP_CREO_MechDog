@@ -348,7 +348,7 @@
 
 - 厂商特定扩展统一放入 `node["extensions"]["solidworks"]` 或 `node["extensions"]["creo"]`。
 - **剥离铁律**：移除全部 `extensions` 后，目标端仍必须能够重建出几何正确的模型。
-- 设计意图层预留字段（可选）：图元 `eid`、`sketch.constraints[]`、`sketch.dimensions[]`（米/弧度）、零件级 `parameters[]`、`relations`（仅作文本留存，不执行）。几何始终以 `profile` 显式坐标为准；施加约束导致几何位移超过 `1e-6 m` 时必须撤销该约束并记录。
+- **设计意图层（FEAT-235，0.109.0 已落地试点）**：图元 `eid`、`sketch.constraints[]`、`sketch.dimensions[]`（米/弧度，带 `refs` 与 `position`）及可选 `sketch.sketch_mode`（`geometry_first` / `design_intent` / `hybrid` / `profile_only`）。几何始终以 `profile` 显式坐标为准；导出侧实施 `1e-5 m` / `1e-4 rad` 几何一致性采样护栏，漂移项自动剔除并记录 `SKETCH_CONSTRAINT_DRIFT_DROPPED` / `SKETCH_DIMENSION_DRIFT_DROPPED` 警告；接收侧若施加约束导致几何位移超过 `1e-6 m` 必须撤销该约束并记录。
 
 ---
 
@@ -409,7 +409,7 @@
 ### 10.1 实现状态与 Profile 版本治理
 
 - `profile_version` 升级为 **`1.1.0` 草案（兼容 `1.0.0`）**，`ALLOWED_SCHEMA_VERSIONS` 为 **`{"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1"}`**，`src/creo_mechdog/contracts/mapping_matrix.json` 扩展至 **36 节点词表**（1.0.0 原 32 项不变，1.1.0 新增 4 项自由曲面节点），仍是 SW v0.17.4 `ir_schema.NODE_TYPES`（49 项）的**子集**。新增节点受 Profile 1.1.0 版本门控，旧输入默认 `1.0.0` 不自动升级。
-- **离线编译边界（C1）**：Profile 1.1.0 词表为 36 节点。0.104.0 正式版自动编译 18 节点；0.105.0 正式版新增满足前置条件的 `loft`/`sweep` 合计 20 节点；本整合分支（`FEAT-231`+`FEAT-232`+`FEAT-233`）再叠加钣金 3 项（`sheet_metal`/`sketched_bend`/`edge_flange`）、32 词表内补位 3 项（`sketch_3d`/`surface_loft`/基准面 `trim_surface`）与 Profile 1.1.0 扩词 4 项（`surface_revolve`/`surface_sweep`/`surface_offset`/`surface_fill`，并统一在 `surface_exchange.py` 扩展 `trim_surface` 直线草图修剪路径），C1 自动编译节点总数达到 **30/36**。超条件的高级选项及剩余 4 个零件词表节点（`helix`/`curve_pattern`/`hem`/`mirror_body`）通过 Profile 校验后仍在 C1 编译阶段以 `CROSSCAD_GAP_REJECTED`（`native_called=false`）整件拒收，需改用 `creo_execute_plan` 或对应扩展管线；另 2 个装配词表节点（`component`/`mate`）走装配管线。
+- **离线编译边界（C1）**：Profile 1.1.0 词表为 36 节点。0.104.0 为 18 节点，0.105.0 为 20 节点，0.107.0（`FEAT-231`+`FEAT-232`+`FEAT-233`）为 30 节点；**0.109.0 新增 `helix`（`curve_from_points` 及下游 `sweep(path=helix, circular_diameter)` → `helical_sweep`，定径无锥角）与 `curve_pattern`（2D 折线草图 + 盲深/贯穿单轮廓拉伸 → `curve_array_extrude`）**，C1 自动编译节点总数达到 **32/36**。剩余 2 个零件词表节点（`mirror_body` 因 Creo 无无损非手性体镜像 API 报 `GAP_EXT_PRECONDITION_FAILED`、`hem` 因复杂 180° 卷边无原生对应报 `GAP_UNSUPPORTED_NODE_V1`）以及偏心/多截面 `loft`、D7 `move_copy_body` 多轴旋转继续严格 Fail-Closed（`native_called=false`）；另 2 个装配词表节点（`component`/`mate`）走装配管线（已过 `FEAT-234` 24 件 MechDog 实机压测）。反向导出 `normalize_creo_ir_source` 同步补齐 `sketch.constraints[]`/`sketch.dimensions[]`/`sketch_mode`（FEAT-235）及 `surface_revolve`/`sheet_metal`/`surface_fill` 基础映射。
 - **装配管线**：`compile_assembly_fixed` 仅生成 `placement="fixed"` 固定组件位姿并将 `mate` 放入 `deferred_mates`；配合由 `compile_assembly_mates` 与桥接 `orchestrator/mates_pipeline.py` 按 `concentric → coincident → distance_parallel_perp → ext` 四阶段在 fixed 之后分阶段执行与回读验收。`component.source` 推荐相对 `path`；无 `source` 的内联子装配节点（`subassembly_graph`）不被 C1 固定编译接受，报 `MISSING_PART_SOURCE`。
 
 ### 10.2 双向版本兼容矩阵（P2 对齐 SW v0.17.4）

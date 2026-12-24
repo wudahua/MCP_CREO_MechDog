@@ -34,17 +34,62 @@ static J apply_endpoint_weld(const J &op, J &spec) {
     };
     auto endpoint_of = [](J &entity, const std::string &point, double *out) -> bool {
         const std::string type = entity.value("type", std::string());
-        if (type != "line" && type != "centerline")
-            return false;
-        const std::string key = point == "start" ? "start" : "end";
-        if (!entity.contains(key))
-            return false;
-        const J &value = entity.at(key);
-        if (!value.is_array() || value.size() < 2)
-            return false;
-        out[0] = value[0].get<double>();
-        out[1] = value[1].get<double>();
-        return true;
+        if (type == "line" || type == "centerline") {
+            const std::string key = point == "start" ? "start" : "end";
+            if (!entity.contains(key))
+                return false;
+            const J &value = entity.at(key);
+            if (!value.is_array() || value.size() < 2)
+                return false;
+            out[0] = value[0].get<double>();
+            out[1] = value[1].get<double>();
+            return true;
+        }
+        if (type == "b_spline") {
+            if (!entity.contains("control_points") || !entity.at("control_points").is_array())
+                return false;
+            const J &pts = entity.at("control_points");
+            if (pts.size() < 2)
+                return false;
+            const J &value = point == "start" ? pts.front() : pts.back();
+            if (!value.is_array() || value.size() < 2)
+                return false;
+            out[0] = value[0].get<double>();
+            out[1] = value[1].get<double>();
+            return true;
+        }
+        if (type == "spline") {
+            if (!entity.contains("points") || !entity.at("points").is_array())
+                return false;
+            const J &pts = entity.at("points");
+            if (pts.size() < 2)
+                return false;
+            const J &value = point == "start" ? pts.front() : pts.back();
+            if (!value.is_array() || value.size() < 2)
+                return false;
+            out[0] = value[0].get<double>();
+            out[1] = value[1].get<double>();
+            return true;
+        }
+        return false;
+    };
+    auto set_endpoint_of = [](J &entity, const std::string &point, const double *mid) {
+        const std::string type = entity.value("type", std::string());
+        if (type == "line" || type == "centerline") {
+            entity[point == "start" ? "start" : "end"] = J::array({mid[0], mid[1]});
+        } else if (type == "b_spline") {
+            J &pts = entity.at("control_points");
+            if (point == "start")
+                pts.front() = J::array({mid[0], mid[1]});
+            else
+                pts.back() = J::array({mid[0], mid[1]});
+        } else if (type == "spline") {
+            J &pts = entity.at("points");
+            if (point == "start")
+                pts.front() = J::array({mid[0], mid[1]});
+            else
+                pts.back() = J::array({mid[0], mid[1]});
+        }
     };
     J applied_detail = J::array();
     J skipped = J::array();
@@ -82,8 +127,8 @@ static J apply_endpoint_weld(const J &op, J &spec) {
             continue;
         }
         const double mid[2] = {(pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0};
-        (*first)[a_point] = J::array({mid[0], mid[1]});
-        (*second)[b_point] = J::array({mid[0], mid[1]});
+        set_endpoint_of(*first, a_point, mid);
+        set_endpoint_of(*second, b_point, mid);
         if (move > max_move)
             max_move = move;
         applied_pairs += 1;
@@ -120,6 +165,24 @@ static double endpoint_weld_residual(const ProSection section,
             const double angle = point == "start" ? arc->start_angle : arc->end_angle;
             out[0] = arc->center[0] + arc->radius * std::cos(angle);
             out[1] = arc->center[1] + arc->radius * std::sin(angle);
+            return true;
+        }
+        if (def->type == PRO_2D_B_SPLINE) {
+            auto bs = (Pro2dBSplinedef *)def;
+            if (bs->num_c_points < 2 || !bs->c_pnts)
+                return false;
+            const double *p = point == "start" ? bs->c_pnts[0] : bs->c_pnts[bs->num_c_points - 1];
+            out[0] = p[0];
+            out[1] = p[1];
+            return true;
+        }
+        if (def->type == PRO_2D_SPLINE) {
+            auto sp = (Pro2dSplinedef *)def;
+            if (sp->n_points < 2 || !sp->point_arr)
+                return false;
+            const double *p = point == "start" ? sp->point_arr[0] : sp->point_arr[sp->n_points - 1];
+            out[0] = p[0];
+            out[1] = p[1];
             return true;
         }
         return false;

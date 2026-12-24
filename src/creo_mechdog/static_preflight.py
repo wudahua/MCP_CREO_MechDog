@@ -614,6 +614,20 @@ def select_profile_check_entities(source: dict[str, Any]) -> tuple[list[dict], A
             if preview_tol is None and isinstance(max_move, (int, float)):
                 preview_tol = max(CLOSURE_TOLERANCE_MM, 2.0 * float(max_move))
             preview_tol_eff = preview_tol
+        # BUG-165: mirror prepare_operations' B-spline shared-vertex unification
+        # so preflight judges the unified profile geometry.
+        if not (preview_max_move is not None and float(preview_max_move) == 0.0):
+            bs_tol = float(preview_tol_eff) if preview_tol_eff is not None else CLOSURE_TOLERANCE_MM
+            bs_bound = (
+                float(preview_max_move)
+                if preview_max_move is not None
+                else (endpoint_welding.AUTO_MICRO_GAP_SNAP_MM if want_micro_default else bs_tol)
+            )
+            entities_to_check, _ = endpoint_welding.unify_bspline_shared_vertices(
+                entities_to_check,
+                tolerance_mm=bs_tol,
+                max_move_mm=bs_bound,
+            )
         preview = endpoint_welding.prepare_endpoint_weld(
             entities_to_check,
             policy=policy,
