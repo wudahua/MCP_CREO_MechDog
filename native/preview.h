@@ -246,7 +246,9 @@ struct PreviewDatumDisplayGuard {
         auto *self = static_cast<PreviewDatumDisplayGuard *>(appdata);
         ProModelitem mi{};
         if (ProModelitemInit((ProMdl)item->owner, item->id, item->type, &mi) == PRO_TK_NO_ERROR) {
-            if (ProModelitemHide(&mi) == PRO_TK_NO_ERROR)
+            ProBoolean is_hidden = PRO_B_FALSE;
+            if (ProModelitemIsHidden(&mi, &is_hidden) == PRO_TK_NO_ERROR &&
+                is_hidden == PRO_B_FALSE && ProModelitemHide(&mi) == PRO_TK_NO_ERROR)
                 self->hidden_axes.push_back(mi);
         }
         return PRO_TK_NO_ERROR;
