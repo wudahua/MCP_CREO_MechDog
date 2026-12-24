@@ -176,7 +176,7 @@ class SurfaceExchangeTests(unittest.TestCase):
             ("surface_fill", dict(merge_result=True)),
             ("surface_fill", dict(try_to_form_solid=True)),
             ("surface_fill", dict(boundaries=["outline", "outline"])),
-            ("surface_fill", dict(resolution=3)),
+            ("surface_fill", dict(constraint_curves=["outline"])),
             ("trim_surface", dict(mutual=True)),
             ("trim_surface", dict(keep_or_remove="remove")),
             ("trim_surface", dict(sew_surface=True)),
@@ -220,6 +220,111 @@ class SurfaceExchangeTests(unittest.TestCase):
             self.assertEqual(sk["plane"]["origin"], [0, 0, z])
             self.assertEqual(sk["label"], c.operations[-1]["sketch"])
             self.assertEqual(c.warnings[0]["code"], "INDEPENDENT_PLANAR_OFFSET")
+
+    def test_real_sw_exported_surface_and_movecopy_shapes(self):
+        # Real SW v0.26.0 exports sketch.ref, construction centerlines, 4-line rectangles,
+        # Right-plane sweep paths, surface_fill resolution/optimize_surface, and pure-rotation
+        # move_copy_body without translate.
+        four_line_rect = [
+            dict(kind="line", x1=0.0, y1=0.0, x2=0.04, y2=0.0),
+            dict(kind="line", x1=0.0, y1=0.0, x2=0.0, y2=0.02),
+            dict(kind="line", x1=0.0, y1=0.02, x2=0.04, y2=0.02),
+            dict(kind="line", x1=0.04, y1=0.0, x2=0.04, y2=0.02),
+        ]
+        # 1. surface_revolve with sketch.ref + construction centerline
+        g_rev = graph("surface_revolve", measure=True)
+        g_rev["nodes"][0]["ref"] = dict(datum="front")
+        g_rev["nodes"][0]["profile"].append(
+            dict(kind="line", x1=0.0, y1=0.0, x2=0.0, y2=0.03, construction=True)
+        )
+        self.assertEqual(
+            [o["op"] for o in compile_sw_graph(g_rev).operations], ["sketch", "revolve", "thicken"]
+        )
+        # 2. surface_sweep with SW Right-plane path along -Z
+        g_swp = dict(
+            schema_version="crosscad-ir/1.1",
+            units="meters",
+            nodes=[
+                dict(
+                    id="n1",
+                    type="sketch",
+                    ref=dict(datum="front"),
+                    frame=dict(origin=[0.0, 0.0, 0.0], xdir=[1.0, 0.0, 0.0], ydir=[0.0, 1.0, 0.0]),
+                    profile=[dict(kind="circle", cx=0.0, cy=0.0, diameter=0.02)],
+                ),
+                dict(
+                    id="n2",
+                    type="sketch",
+                    ref=dict(datum="right"),
+                    frame=dict(origin=[0.0, 0.0, 0.0], xdir=[0.0, 0.0, -1.0], ydir=[0.0, 1.0, 0.0]),
+                    profile=[dict(kind="line", x1=0.0, y1=0.0, x2=0.03, y2=0.0)],
+                ),
+                dict(id="n3", type="surface_sweep", sketch="n1", path="n2"),
+                dict(id="n4", type="thicken", surface="n3", thickness=0.001, side="both"),
+            ],
+        )
+        self.assertEqual(
+            [o["op"] for o in compile_sw_graph(g_swp).operations],
+            ["sketch", "sketch", "sweep", "thicken"],
+        )
+        # 3. surface_offset & surface_fill with 4-line rectangle + SW fill metadata
+        g_off = graph("surface_offset", measure=True)
+        g_off["nodes"][0]["ref"] = dict(datum="front")
+        g_off["nodes"][0]["profile"] = four_line_rect
+        self.assertEqual(
+            [o["op"] for o in compile_sw_graph(g_off).operations],
+            ["sketch", "surface_fill", "sketch", "surface_fill", "thicken"],
+        )
+        g_fill = graph("surface_fill", measure=True)
+        g_fill["nodes"][0]["ref"] = dict(datum="front")
+        g_fill["nodes"][0]["profile"] = four_line_rect
+        g_fill["nodes"][1].update(resolution=3, optimize_surface=True)
+        self.assertEqual(
+            [o["op"] for o in compile_sw_graph(g_fill).operations],
+            ["sketch", "surface_fill", "thicken"],
+        )
+        # 4. pure-rotation move_copy_body omitting translate
+        g_rot = dict(
+            schema_version="0.8.0-mechdog-draft",
+            units="meters",
+            nodes=[
+                dict(
+                    id="n1",
+                    type="sketch",
+                    ref=dict(datum="front"),
+                    frame=dict(origin=[0.0, 0.0, 0.0], xdir=[1.0, 0.0, 0.0], ydir=[0.0, 1.0, 0.0]),
+                    profile=four_line_rect,
+                ),
+                dict(
+                    id="n2",
+                    type="extrude",
+                    sketch="n1",
+                    operation="boss",
+                    end="blind",
+                    depth=0.01,
+                    reversed=False,
+                ),
+                dict(
+                    id="n3",
+                    type="move_copy_body",
+                    bodies=["n2"],
+                    copy=False,
+                    num_copies=1,
+                    rotate=[0.06108652382, 0.0, 0.0],
+                    rot_origin=[0.0, 0.0, 0.0],
+                ),
+            ],
+        )
+        c_rot = compile_sw_graph(g_rot)
+        self.assertEqual(c_rot.operations[-1]["op"], "geometry_transform")
+        self.assertEqual(c_rot.operations[-1]["translation"], [0.0, 0.0, 0.0])
+        # Missing both translate and rotate still fails closed
+        g_rot_zero = dict(
+            g_rot,
+            nodes=g_rot["nodes"][:-1]
+            + [dict(id="n3", type="move_copy_body", bodies=["n2"], copy=False, num_copies=1)],
+        )
+        self.reject(g_rot_zero)
 
 
 class AdmissionTests(unittest.IsolatedAsyncioTestCase):

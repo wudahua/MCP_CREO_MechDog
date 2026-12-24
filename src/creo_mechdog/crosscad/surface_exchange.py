@@ -61,8 +61,14 @@ def _point_mm(point: Any) -> list[float]:
     return pt3_m_to_mm(point)
 
 
+def _real_profile(profile: Any) -> list[Node]:
+    if not isinstance(profile, list):
+        return []
+    return [e for e in profile if isinstance(e, dict) and not e.get("construction")]
+
+
 def _section_xy(sk: Node, kind: str) -> tuple[list[float], Node]:
-    _fields(sk, "id", "type", "frame", "profile")
+    _fields(sk, "id", "type", "frame", "profile", "ref")
     frame = sk.get("frame")
     if (
         not isinstance(frame, dict)
@@ -73,41 +79,31 @@ def _section_xy(sk: Node, kind: str) -> tuple[list[float], Node]:
             "Unsupported section frame.", "Use an explicit XY frame with +X and +Y axes."
         )
     _fields(frame, "origin", "xdir", "ydir")
-    profile = sk.get("profile")
-    if (
-        not isinstance(profile, list)
-        or len(profile) != 1
-        or not isinstance(profile[0], dict)
-        or profile[0].get("kind") != kind
-    ):
+    real = _real_profile(sk.get("profile"))
+    if len(real) != 1 or real[0].get("kind") != kind:
         raise SurfaceGap(
             "Unsupported section contour.", f"Supply exactly one non-construction {kind}."
         )
-    return _point_mm(frame.get("origin")), profile[0]
+    return _point_mm(frame.get("origin")), real[0]
 
 
 def _primitive(sketches: dict[str, Node], key: Any, kind: str, *, path: bool = False) -> Node:
     sk = sketches.get(key) if isinstance(key, str) else None
     if sk is None:
         raise SurfaceGap("Cannot prove sketch geometry.", "Reference an earlier local 2D sketch.")
-    _fields(sk, "type", "id", "frame", "profile")
+    _fields(sk, "type", "id", "frame", "profile", "ref")
     frame = sk.get("frame")
     vertical = [0, 0, 1] if path else [0, 1, 0]
     if frame != {"origin": [0, 0, 0], "xdir": [1, 0, 0], "ydir": vertical}:
         raise SurfaceGap(
             "Unsupported sketch orientation.", f"Use origin [0,0,0], +X and {vertical}."
         )
-    profile = sk.get("profile")
-    if (
-        not isinstance(profile, list)
-        or len(profile) != 1
-        or not isinstance(profile[0], dict)
-        or profile[0].get("kind") != kind
-    ):
+    real = _real_profile(sk.get("profile"))
+    if len(real) != 1 or real[0].get("kind") != kind:
         raise SurfaceGap(
             "Ambiguous sketch contour.", f"Use exactly one {kind} without construction entities."
         )
-    return profile[0]
+    return real[0]
 
 
 def _vertical(line: Node, *, axis: bool = False) -> tuple[float, float, float]:
@@ -122,13 +118,51 @@ def _vertical(line: Node, *, axis: bool = False) -> tuple[float, float, float]:
 
 
 def _rectangle(sketches: dict[str, Node], key: Any) -> tuple[list[float], list[float]]:
-    rect = _primitive(sketches, key, "rectangle")
-    _fields(rect, "kind", "cx", "cy", "width", "height")
-    cx, cy = (_number(rect.get(k, 0)) for k in ("cx", "cy"))
-    a, b = (_number(rect.get(k)) / 2 for k in ("width", "height"))
-    if min(a, b) <= 1e-5:
-        raise SurfaceGap("Rectangle too small.", "Use width and height greater than 0.02 mm.")
-    return [cx - a, cy - b], [cx + a, cy + b]
+    sk = sketches.get(key) if isinstance(key, str) else None
+    if sk is None:
+        raise SurfaceGap("Cannot prove sketch geometry.", "Reference an earlier local 2D sketch.")
+    _fields(sk, "type", "id", "frame", "profile", "ref")
+    if sk.get("frame") != {"origin": [0, 0, 0], "xdir": [1, 0, 0], "ydir": [0, 1, 0]}:
+        raise SurfaceGap("Unsupported sketch orientation.", "Use origin [0,0,0], +X and [0, 1, 0].")
+    real = _real_profile(sk.get("profile"))
+    if len(real) == 1 and real[0].get("kind") == "rectangle":
+        rect = real[0]
+        _fields(rect, "kind", "cx", "cy", "width", "height")
+        cx, cy = (_number(rect.get(k, 0)) for k in ("cx", "cy"))
+        a, b = (_number(rect.get(k)) / 2 for k in ("width", "height"))
+        if min(a, b) <= 1e-5:
+            raise SurfaceGap("Rectangle too small.", "Use width and height greater than 0.02 mm.")
+        return [cx - a, cy - b], [cx + a, cy + b]
+    if len(real) == 4 and all(e.get("kind") == "line" for e in real):
+        horiz: list[tuple[float, float, float]] = []
+        vert: list[tuple[float, float, float]] = []
+        for seg in real:
+            _fields(seg, "kind", "x1", "y1", "x2", "y2")
+            x1, y1, x2, y2 = (_number(seg.get(k)) for k in ("x1", "y1", "x2", "y2"))
+            if abs(y1 - y2) <= 1e-9 and abs(x1 - x2) > 1e-5:
+                horiz.append((y1, min(x1, x2), max(x1, x2)))
+            elif abs(x1 - x2) <= 1e-9 and abs(y1 - y2) > 1e-5:
+                vert.append((x1, min(y1, y2), max(y1, y2)))
+            else:
+                raise SurfaceGap(
+                    "Ambiguous sketch contour.",
+                    "Use one rectangle or four axis-aligned lines forming a closed rectangle.",
+                )
+        if len(horiz) == 2 and len(vert) == 2:
+            horiz.sort(key=lambda t: t[0])
+            vert.sort(key=lambda t: t[0])
+            (y_lo, hx1, hx2), (y_hi, hx3, hx4) = horiz
+            (x_lo, vy1, vy2), (x_hi, vy3, vy4) = vert
+            if (
+                max(abs(hx1 - x_lo), abs(hx3 - x_lo), abs(hx2 - x_hi), abs(hx4 - x_hi)) <= 1e-9
+                and max(abs(vy1 - y_lo), abs(vy3 - y_lo), abs(vy2 - y_hi), abs(vy4 - y_hi)) <= 1e-9
+                and min(x_hi - x_lo, y_hi - y_lo) > 2e-5
+            ):
+                return [x_lo, y_lo], [x_hi, y_hi]
+    raise SurfaceGap(
+        "Ambiguous sketch contour.",
+        "Use one rectangle or four axis-aligned lines forming a closed rectangle.",
+    )
 
 
 def _spatial_line(node: Node) -> Node:
@@ -213,7 +247,28 @@ def _source(prior: list[Node], sketches: dict[str, Node]) -> tuple[str, list[flo
 
 
 def _boundary(node: Node) -> str:
-    _fields(node, "type", "id", "boundaries", "merge_result", "try_to_form_solid")
+    _fields(
+        node,
+        "type",
+        "id",
+        "boundaries",
+        "merge_result",
+        "try_to_form_solid",
+        "resolution",
+        "optimize_surface",
+    )
+    res = node.get("resolution")
+    if res is not None and (isinstance(res, bool) or not isinstance(res, int) or not 1 <= res <= 5):
+        raise SurfaceGap(
+            "Invalid surface_fill resolution.",
+            "Use an integer resolution in 1..5 or omit it.",
+        )
+    opt = node.get("optimize_surface")
+    if opt is not None and not isinstance(opt, bool):
+        raise SurfaceGap(
+            "Invalid surface_fill optimize_surface flag.",
+            "Use a boolean optimize_surface or omit it.",
+        )
     bounds = node.get("boundaries")
     if (
         not isinstance(bounds, list)
@@ -252,15 +307,54 @@ def _revolve(node: Node, sketches: dict[str, Node]) -> Node:
     )
 
 
+def _sweep_path_z(sketches: dict[str, Node], key: Any) -> None:
+    sk = sketches.get(key) if isinstance(key, str) else None
+    if sk is None:
+        raise SurfaceGap("Cannot prove sketch geometry.", "Reference an earlier local 2D sketch.")
+    _fields(sk, "type", "id", "frame", "profile", "ref")
+    frame = sk.get("frame")
+    if not isinstance(frame, dict):
+        raise SurfaceGap("Unsupported sketch orientation.", "Provide a valid planar path frame.")
+    _fields(frame, "origin", "xdir", "ydir")
+    origin, xdir, ydir = frame.get("origin"), frame.get("xdir"), frame.get("ydir")
+    if not (is_vec3(origin) and is_vec3(xdir) and is_vec3(ydir)):
+        raise SurfaceGap("Unsupported sketch orientation.", "Provide finite 3D frame axes.")
+    if any(abs(float(v)) > 1e-9 for v in origin):
+        raise SurfaceGap(
+            "Unsupported sketch orientation.", "Place the sweep path frame at [0,0,0]."
+        )
+    nx = math.sqrt(sum(float(v) ** 2 for v in xdir))
+    ny = math.sqrt(sum(float(v) ** 2 for v in ydir))
+    dot = sum(float(a) * float(b) for a, b in zip(xdir, ydir, strict=True))
+    if abs(nx - 1.0) > 1e-6 or abs(ny - 1.0) > 1e-6 or abs(dot) > 1e-6:
+        raise SurfaceGap("Unsupported sketch orientation.", "Use orthonormal xdir and ydir axes.")
+    real = _real_profile(sk.get("profile"))
+    if len(real) != 1 or real[0].get("kind") != "line":
+        raise SurfaceGap("Ambiguous sketch contour.", "Use one straight line for the sweep path.")
+    line = real[0]
+    _fields(line, "kind", "x1", "y1", "x2", "y2")
+    x1, y1, x2, y2 = (_number(line.get(k)) for k in ("x1", "y1", "x2", "y2"))
+    p1 = [float(origin[i]) + x1 * float(xdir[i]) + y1 * float(ydir[i]) for i in range(3)]
+    p2 = [float(origin[i]) + x2 * float(xdir[i]) + y2 * float(ydir[i]) for i in range(3)]
+    if (
+        any(abs(v) > 1e-9 for v in p1)
+        or abs(p2[0]) > 1e-9
+        or abs(p2[1]) > 1e-9
+        or abs(p2[2]) <= 1e-5
+    ):
+        raise SurfaceGap(
+            "Invalid sweep alignment or radius.",
+            "Start the straight sweep path at [0,0,0] and run along the Z axis (>0.01 mm).",
+        )
+
+
 def _sweep(node: Node, sketches: dict[str, Node]) -> Node:
     _fields(node, "type", "id", "sketch", "path")
-    x, y, _ = _vertical(_primitive(sketches, node["path"], "line", path=True))
+    _sweep_path_z(sketches, node["path"])
     circle = _primitive(sketches, node["sketch"], "circle")
     _fields(circle, "kind", "cx", "cy", "radius", "diameter")
     if (
-        x != 0
-        or y != 0
-        or _number(circle.get("cx", 0)) != 0
+        _number(circle.get("cx", 0)) != 0
         or _number(circle.get("cy", 0)) != 0
         or ("radius" in circle) == ("diameter" in circle)
     ):

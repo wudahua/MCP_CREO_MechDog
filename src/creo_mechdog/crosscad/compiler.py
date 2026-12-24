@@ -2309,6 +2309,8 @@ def _compile_node(
                     )
                     return ops, op_nodes, produced
         trans = node.get("translate")
+        if trans is None and any(abs(v) > 1e-12 for v in rotation_deg):
+            trans = [0.0, 0.0, 0.0]
         if not is_vec3(trans):
             _add_gap(
                 gaps,
