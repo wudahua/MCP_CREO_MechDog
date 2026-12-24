@@ -15,6 +15,7 @@
 #include "operation_guard.h"
 
 void reset_generic_job_state() {
+    clear_created_labels();
     board = nullptr;
     model_name.clear();
     folder.clear();
