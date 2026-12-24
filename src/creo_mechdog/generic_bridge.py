@@ -338,20 +338,44 @@ def submit(
     # points it at an existing model, mixes it with other operations, or runs it
     # read-only has no meaning on that API, so it is refused before a job exists.
     if any(op["op"] == "import_geometry" for op in operations):
-        if model_id is not None:
-            raise ValueError(
-                "import_geometry creates its own new part; submit it as the only operation of a "
-                "new plan (omit model_id) and place the result with assemble_component"
-            )
-        if len(operations) != 1:
-            raise ValueError(
-                "import_geometry must be the only operation of its plan: the import call creates "
-                "the model, so nothing can run before it and no label exists for anything after it"
-            )
-        if readonly:
-            raise ValueError("import_geometry creates a model and cannot run read-only")
-        if model_type != "part":
-            raise ValueError(f"import_geometry imports into a part model, not into a {model_type}")
+        new_part_imports = [
+            op
+            for op in operations
+            if op["op"] == "import_geometry" and op.get("mode", "new_part") == "new_part"
+        ]
+        in_part_imports = [
+            op
+            for op in operations
+            if op["op"] == "import_geometry" and op.get("mode", "new_part") != "new_part"
+        ]
+        if new_part_imports:
+            if model_id is not None:
+                raise ValueError(
+                    "import_geometry creates its own new part; submit it as the only operation of a "
+                    "new plan (omit model_id) and place the result with assemble_component"
+                )
+            if len(operations) != 1:
+                raise ValueError(
+                    "import_geometry must be the only operation of its plan: the import call creates "
+                    "the model, so nothing can run before it and no label exists for anything after it"
+                )
+            if readonly:
+                raise ValueError("import_geometry creates a model and cannot run read-only")
+            if model_type != "part":
+                raise ValueError(
+                    f"import_geometry imports into a part model, not into a {model_type}"
+                )
+        if in_part_imports:
+            if model_id is None:
+                raise ValueError(
+                    "import_geometry with mode='add'|'cut'|'new_body' requires an existing part model_id"
+                )
+            if readonly:
+                raise ValueError("import_geometry mutates the target part and cannot run read-only")
+            if model_type != "part":
+                raise ValueError(
+                    f"import_geometry imports into a part model, not into a {model_type}"
+                )
     drawing_import = next((op for op in operations if op["op"] == "drawing_import"), None)
     if drawing_import is not None:
         if model_id is not None or readonly or model_type != "drawing" or len(operations) != 1:

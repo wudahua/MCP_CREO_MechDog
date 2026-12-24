@@ -284,6 +284,34 @@ J generic_feature_state(const J &op) {
         }
     }
 
+    // FEAT-114: collect candidate non-system companion datum planes referenced by
+    // the features being deleted, so after deletion we can safely remove any
+    // helper datum plane whose remaining downstream children become empty.
+    const bool clean_orphan_datums = op.value("clean_orphan_datums", true);
+    std::set<int> candidate_orphan_datums;
+    if (action == "delete" && clean_orphan_datums) {
+        for (int id : ids) {
+            auto found = by_id.find(id);
+            if (found == by_id.end() || !found->second.contains("parent_ids"))
+                continue;
+            for (const auto &parent : found->second["parent_ids"]) {
+                if (!parent.is_number_integer())
+                    continue;
+                int pid = parent.get<int>();
+                if (target_set.count(pid))
+                    continue;
+                auto pfound = by_id.find(pid);
+                if (pfound == by_id.end())
+                    continue;
+                if (pfound->second.value("system_required", false))
+                    continue;
+                if (pfound->second.value("type", -1) == PRO_FEAT_DATUM ||
+                    pfound->second.value("type_name", std::string()) == "datum_plane")
+                    candidate_orphan_datums.insert(pid);
+            }
+        }
+    }
+
     J before = J::array();
     for (int id : ids)
         before.push_back(feature_state_snapshot(&by_id.at(id)));
@@ -375,6 +403,53 @@ J generic_feature_state(const J &op) {
     for (const auto &feature : after_state["features"])
         after_by_id[feature["id"].get<int>()] = feature;
 
+    // FEAT-114: delete companion datum planes that now have zero remaining children
+    // (preserving every system datum and every datum still referenced by another feature).
+    J cleaned_orphan_datum_ids = J::array();
+    std::set<int> cleaned_orphan_datum_set;
+    if (action == "delete" && clean_orphan_datums && !candidate_orphan_datums.empty()) {
+        std::vector<int> orphan_datums;
+        for (int pid : candidate_orphan_datums) {
+            auto found = after_by_id.find(pid);
+            if (found == after_by_id.end())
+                continue;
+            if (found->second.value("system_required", false))
+                continue;
+            if (found->second.value("type", -1) != PRO_FEAT_DATUM &&
+                found->second.value("type_name", std::string()) != "datum_plane")
+                continue;
+            const auto &children = found->second.value("child_ids", J::array());
+            if (children.is_array() && children.empty())
+                orphan_datums.push_back(pid);
+        }
+        if (!orphan_datums.empty()) {
+            mechdog::raii::ProArrayHandle<int> dlist;
+            mechdog::raii::ProArrayHandle<ProFeatureDeleteOptions> dopts;
+            if (dlist.allocate((int)orphan_datums.size()) == PRO_TK_NO_ERROR &&
+                dopts.allocate(1) == PRO_TK_NO_ERROR) {
+                for (size_t di = 0; di < orphan_datums.size(); ++di)
+                    dlist[(int)di] = orphan_datums[di];
+                dopts[0] = PRO_FEAT_DELETE_NO_OPTS;
+                if (ProFeatureWithoptionsDelete((ProSolid)board, dlist.get(), dopts.get(),
+                                                PRO_REGEN_NO_FLAGS) == PRO_TK_NO_ERROR) {
+                    ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
+                    for (int pid : orphan_datums) {
+                        cleaned_orphan_datum_ids.push_back(pid);
+                        cleaned_orphan_datum_set.insert(pid);
+                        feature_state_remove_suppression(pid);
+                        feature_state_forget_aliases(pid);
+                    }
+                    log("FEATURE_STATE_CLEANED_ORPHAN_DATUMS=%s\n",
+                        cleaned_orphan_datum_ids.dump().c_str());
+                    after_state = inspection(false);
+                    after_by_id.clear();
+                    for (const auto &feature : after_state["features"])
+                        after_by_id[feature["id"].get<int>()] = feature;
+                }
+            }
+        }
+    }
+
     // No automatic cascade: Creo suppresses/deletes companions of the listed
     // features (e.g. their datum planes) on its own, so the actually affected
     // set is compared with the explicit targets before anything is recorded.
@@ -391,7 +466,8 @@ J generic_feature_state(const J &op) {
                     affected.push_back(entry.first);
         } else {
             for (const auto &entry : by_id)
-                if (!after_by_id.count(entry.first) && !target_set.count(entry.first))
+                if (!after_by_id.count(entry.first) && !target_set.count(entry.first) &&
+                    !cleaned_orphan_datum_set.count(entry.first))
                     affected.push_back(entry.first);
         }
         if (!affected.empty()) {
@@ -511,6 +587,8 @@ J generic_feature_state(const J &op) {
                {"purge_label", purge_label},
                {"clean_orphan_bodies", clean_orphan_bodies},
                {"cleaned_orphan_body_count", (int)cleaned_orphan_body_ids.size()},
+               {"clean_orphan_datums", clean_orphan_datums},
+               {"cleaned_orphan_datum_count", (int)cleaned_orphan_datum_ids.size()},
                {"tombstone_count", (int)feature_tombstones.size()},
                {"suppressed_count", (int)suppressed_features.size()}}},
              {"targets", details},
@@ -518,6 +596,8 @@ J generic_feature_state(const J &op) {
              {"suppressed_features", suppressed_features}};
     if (!cleaned_orphan_body_ids.empty())
         out["cleaned_orphan_body_ids"] = cleaned_orphan_body_ids;
+    if (!cleaned_orphan_datum_ids.empty())
+        out["cleaned_orphan_datum_ids"] = cleaned_orphan_datum_ids;
     if (!purged_labels.empty())
         out["purged_labels"] = purged_labels;
     if (!auto_included.empty())

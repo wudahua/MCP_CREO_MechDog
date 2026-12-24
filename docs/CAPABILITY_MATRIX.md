@@ -8,11 +8,11 @@
 
 | 功能域 | 公开能力摘要 | 黑盒场景数 | 当前开放待办 |
 | --- | --- | ---: | --- |
-| [1. 草图与约束](#1-草图与约束) | 直线、矩形、圆、圆角矩形、槽、`arc_slot` 弧形槽、`polygon` 多边形、圆弧、椭圆、`b_spline` 样条（含多实体共享顶点自动合并与收敛恢复）、构造线、自动焊接闭环、倾斜解析平面、子区域拉伸 | 9 | [1 项](BACKLOG.md#草图与约束) |
+| [1. 草图与约束](#1-草图与约束) | 直线、矩形、圆、圆角矩形、槽、`arc_slot` 弧形槽、`polygon` 多边形、圆弧、椭圆、`b_spline` 样条（含多实体共享顶点自动合并与收敛恢复）、构造线、自动焊接闭环、解析线+圆弧 2D 布尔外环合并（`contour_union`）、倾斜解析平面、子区域拉伸 | 9 | [0 项](BACKLOG.md#草图与约束) |
 | [2. 基础实体与特征编辑](#2-基础实体与特征编辑) | 拉伸（盲深/`to_next`/`to_surface`/`start_offset`/拔模/薄壁/双侧）、旋转、标准/螺纹孔、螺旋扫描、`feature_state` 删改与参数改写 | 8 | [2 项](BACKLOG.md#基础实体与特征编辑) |
 | [3. 圆角与倒角](#3-圆角与倒角) | 恒定半径圆角、全圆圆角、G2 曲率连续圆角、`d1_d2` per-set 参考面/共面消歧、`distance_angle` `auto_planar_neighbor`/逐边参考面、环形台阶宽度与凹边符号预检、零匹配跳过与失败诊断 | 8 | [1 项](BACKLOG.md#圆角与倒角) |
-| [4. 阵列、镜像与多实体](#4-阵列镜像与多实体) | 轴阵列（含基准轴自动重排与 `full_circle`/`total_angle_deg`）、2D 线性阵列、曲线阵列拉伸、特征镜像（含同计划 `revolve` 镜像）、多实体新建/`body_labels` 作用域/布尔运算/抽壳 | 5 | [2 项](BACKLOG.md#阵列镜像与多实体) |
-| [5. 曲面、放样与种子库](#5-曲面放样与种子库) | 12 枚免回调混合种子放样（含旋转截面+追加实体特征）、空间 3D 曲线、边界混合/填充/修剪/合并/实体化 | 2 | [2 项](BACKLOG.md#曲面放样与种子库) |
+| [4. 阵列、镜像与多实体](#4-阵列镜像与多实体) | 轴阵列（含基准轴自动重排与 `full_circle`/`total_angle_deg`）、2D 线性阵列、曲线阵列拉伸、特征镜像（含同计划 `revolve` 镜像与 `associative=true` 关系式关联镜像）、多实体新建/`body_labels` 作用域/布尔运算/抽壳 | 5 | [1 项](BACKLOG.md#阵列镜像与多实体) |
+| [5. 曲面、放样与种子库](#5-曲面放样与种子库) | 12 枚免回调混合种子放样（含旋转截面+追加实体特征，以及 `loft_append`+`import_geometry(mode="add"|"cut"|"new_body")` 向已有零件免回调追加 2–8 截面平滑放样）、空间 3D 曲线、边界混合（含 `tangent` `stretch∈(0,5]` 与导线边界）/填充/修剪/合并/实体化 | 2 | [1 项](BACKLOG.md#曲面放样与种子库) |
 | [6. 钣金](#6-钣金) | 新建钣金、原生平面首壁、附着折边法兰（`bend_outside`）、折弯/切口/展平与折回 | 2 | [1 项](BACKLOG.md#钣金) |
 | [7. 装配与干涉](#7-装配与干涉) | 装配创建、`default`/`packaged` 位姿约束（含 `transform_13` 13 元组、正交化与手性诊断）、SO(3) 组件阵列、删件与替换、分色、实例包围盒、干涉检查与分页 | 4 | [1 项](BACKLOG.md#装配与干涉) |
 | [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、空间弧长/距离查询、`surface_type_summary`、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、`list_jobs`/`list_models` 增量索引、工程图视图与标注 | 9 | [1 项](BACKLOG.md#工程图检测与视觉预览) |
@@ -34,7 +34,7 @@
   - `s34_sketch_endpoint_weld_and_line_arc_snap`：线弧微缝焊接与端点吸附
   - `s35_extrude_region_closed_chain_and_interior_point`：多区域草图子域内点选择拉伸
   - `s36_sketch_contour_union_touching_polygons`：相触矩形轮廓自动外环合并
-- **当前开放项**：[BACKLOG#草图与约束](BACKLOG.md#草图与约束)（`FEAT-114`）。
+- **当前开放项**：当前无开放待办（`FEAT-114` 已于 `0.110.0` 交付）。
 
 ## 2. 基础实体与特征编辑
 
@@ -55,18 +55,18 @@
 ## 4. 阵列、镜像与多实体
 
 - **核心能力与代表工具**：`creo_axis_pattern`（支持自动将引用基准轴重排到 leader 之前，并显式拒绝圆角 leader）、`creo_linear_pattern`、`creo_curve_array_extrude`、`creo_mirror`（`extrude`/`revolve`/`sweep` 等特征回放镜像与曲面 quilt 镜像；`kind='body'` 明确不支持并指引替代）、多实体创建/布尔/作用域切除/分色与抽壳（`body_labels` / `body_id`，含非法作用域错误诊断 `F08_SCOPE_RESOLVE_FAILED`）。
-- **已知边界**：关联式特征镜像和原生曲线阵列尚未接入；修改尺寸后如需镜像同步更新建议重新生成或重跑计划。
+- **已知边界**：原生曲线驱动阵列尚未接入；关联式特征镜像（`mirror(associative=true)`）已于 `0.110.0` 交付，通过原生回放 + `ProRelset` 关系式绑定源/镜像尺寸实现修改源尺寸后镜像侧自动对称随动。
 - **黑盒回归（`s19`、`s40`、`s41`、`s50`）**：
   - `s19_axis_pattern_auto_reorder_and_mirror`、`s40_multibody_scope_cut_boolean_extent_recolor`、`s41_multibody_shell_by_body_id_and_invalid_scope`、`s50_axis_pattern_unsupported_round_leader_and_linear_pattern`。
-- **当前开放项**：[BACKLOG#阵列镜像与多实体](BACKLOG.md#阵列镜像与多实体)（`FEAT-032`、`FEAT-098`）。
+- **当前开放项**：[BACKLOG#阵列镜像与多实体](BACKLOG.md#阵列镜像与多实体)（`FEAT-032`）。
 
 ## 5. 曲面、放样与种子库
 
-- **核心能力与代表工具**：12 枚免常驻回调混合种子库（`creo_list_seeds`、`creo_new_loft_part`：直线 2–6 截面 / 平滑 2–8 截面，支持 XZ/YZ/XY 平面新建并追加实体特征）；常驻回调就绪时支持 `creo_loft`、`creo_surface_loft`、`creo_quilt_merge`、`creo_surface_round`、`creo_solidify`、`thicken`（`reference` 引用，`symmetric` 总壁厚，`new_body=true` 独立体已修复）、`surface_trim`（支持草图 `tool` 自动展开帘面）、`creo_new_airfoil_blade`、`creo_measure_surface_curvature` 及[配方索引](../src/creo_mechdog/recipes/)。
-- **已知边界**：`creo_new_loft_part` 仅用于新建放样起点零件（不可向已有零件插入新放样特征），已有零件内插放样需要 Creo 辅助应用程序面板处于 `ready`。
+- **核心能力与代表工具**：12 枚免常驻回调混合种子库（`creo_list_seeds`、`creo_new_loft_part`：直线 2–6 截面 / 平滑 2–8 截面，支持 XZ/YZ/XY 平面新建并追加实体特征；`0.110.0` 新增 `loft_append.append_loft_callback_free` + `import_geometry(mode="add"|"cut"|"new_body")` 基于 `ProImportfeatCreate` 免回调向已有零件追加 2–8 截面平滑或 2–6 截面直纹放样）；常驻回调就绪时支持 `creo_loft`、`creo_surface_loft`（含 `tangent` `stretch∈(0,5]` 与 `first_guide`/`last_guide` 切矢支持）、`creo_quilt_merge`、`creo_surface_round`、`creo_solidify`、`thicken`（`reference` 引用，`symmetric` 总壁厚，`new_body=true` 独立体已修复）、`surface_trim`（支持草图 `tool` 自动展开帘面）、`creo_new_airfoil_blade`、`creo_measure_surface_curvature` 及[配方索引](../src/creo_mechdog/recipes/)。
+- **已知边界**：免回调放样严格限定直纹 2–6 截面、平滑 2–8 截面且无引导线（超限报 `LOFT_CALLBACK_FREE_LIMIT_EXCEEDED` / `LOFT_CALLBACK_FREE_GUIDES_UNSUPPORTED`）；`surface_loft` G2 `curvature` 连续受 PTC SDK `Probbl.h` 上限限制保持 Fail-Closed，原生边界混合需 Creo 辅助应用程序面板处于 `ready`。
 - **黑盒回归（`s20`、`s29`、`s45`）**：
   - `s20_new_loft_part_yz_and_append_extrude`、`s29_seeds_12_and_missing_combo_rejection`、`s45_spatial_curve_from_points_and_edge_inspect`。
-- **当前开放项**：[BACKLOG#曲面放样与种子库](BACKLOG.md#曲面放样与种子库)（`FEAT-094`、`FEAT-101`）。
+- **当前开放项**：[BACKLOG#曲面放样与种子库](BACKLOG.md#曲面放样与种子库)（`FEAT-101` 部分交付余项）。
 
 ## 6. 钣金
 

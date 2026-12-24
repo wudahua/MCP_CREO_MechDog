@@ -356,6 +356,152 @@ static std::string unique_mirror_label(const std::string &base, const std::strin
     return base.substr(0, 20) + "_m" + std::to_string(aliases.size());
 }
 
+struct MirrorDimRec {
+    std::string symbol;
+    int type_int = 0;
+    double value = 0.0;
+};
+
+static ProError collect_mirror_dim_cb(ProDimension *dim, ProError status, ProAppData data) {
+    if (status != PRO_TK_NO_ERROR || !dim || !data)
+        return PRO_TK_NO_ERROR;
+    if (dim->type != PRO_DIMENSION)
+        return PRO_TK_NO_ERROR;
+    ProBoolean rel_driven = PRO_B_FALSE;
+    if (ProDimensionIsReldriven(dim, &rel_driven) == PRO_TK_NO_ERROR && rel_driven == PRO_B_TRUE)
+        return PRO_TK_NO_ERROR;
+    ProName sym = {};
+    double val = 0.0;
+    ProDimensiontype dtype = PRODIMTYPE_UNKNOWN;
+    if (ProDimensionSymbolGet(dim, sym) != PRO_TK_NO_ERROR)
+        return PRO_TK_NO_ERROR;
+    if (ProDimensionValueGet(dim, &val) != PRO_TK_NO_ERROR || !std::isfinite(val))
+        return PRO_TK_NO_ERROR;
+    ProDimensionTypeGet(dim, &dtype);
+    static_cast<std::vector<MirrorDimRec> *>(data)->push_back({utf8(sym), (int)dtype, val});
+    return PRO_TK_NO_ERROR;
+}
+
+static void bind_associative_mirror_pair(int src_fid, int mir_fid,
+                                         std::vector<std::string> &new_lines, J &bound_pairs) {
+    if (src_fid <= 0 || mir_fid <= 0 || src_fid == mir_fid)
+        return;
+    ProFeature sf = {}, mf = {};
+    if (ProFeatureInit((ProSolid)board, src_fid, &sf) != PRO_TK_NO_ERROR ||
+        ProFeatureInit((ProSolid)board, mir_fid, &mf) != PRO_TK_NO_ERROR)
+        return;
+    std::vector<MirrorDimRec> sdims, mdims;
+    ProFeatureDimensionVisit(&sf, collect_mirror_dim_cb, nullptr, &sdims);
+    ProFeatureDimensionVisit(&mf, collect_mirror_dim_cb, nullptr, &mdims);
+    std::vector<bool> used(sdims.size(), false);
+    for (const auto &md : mdims) {
+        if (md.symbol.empty() || std::fabs(md.value) < 1e-9)
+            continue;
+        int match_idx = -1;
+        for (size_t i = 0; i < sdims.size(); ++i) {
+            if (used[i] || sdims[i].symbol.empty() || sdims[i].symbol == md.symbol)
+                continue;
+            if (sdims[i].type_int == md.type_int && std::fabs(sdims[i].value - md.value) <= 1e-4) {
+                match_idx = (int)i;
+                break;
+            }
+        }
+        if (match_idx >= 0) {
+            used[match_idx] = true;
+            std::string rel_line = md.symbol + " = " + sdims[match_idx].symbol;
+            new_lines.push_back(rel_line);
+            bound_pairs.push_back({{"source", sdims[match_idx].symbol},
+                                   {"mirrored", md.symbol},
+                                   {"value", md.value},
+                                   {"source_feature_id", src_fid},
+                                   {"mirrored_feature_id", mir_fid}});
+        }
+    }
+}
+
+static void append_part_relations(const std::vector<std::string> &new_lines,
+                                  std::vector<std::string> &accepted_lines) {
+    accepted_lines.clear();
+    if (new_lines.empty())
+        return;
+    ProModelitem owner = {};
+    CK(ProMdlToModelitem(board, &owner));
+    ProRelset rel = {};
+    ProError e = ProModelitemToRelset(&owner, &rel);
+    if (e == PRO_TK_E_NOT_FOUND)
+        CK(ProRelsetCreate(&owner, &rel));
+    else
+        check(e, "GetRelations");
+
+    std::vector<std::wstring> base_lines;
+    ProWstring *existing = nullptr;
+    if (ProRelsetRelationsGet(&rel, &existing) == PRO_TK_NO_ERROR && existing) {
+        int n_existing = 0;
+        if (ProArraySizeGet(existing, &n_existing) == PRO_TK_NO_ERROR) {
+            for (int i = 0; i < n_existing; ++i) {
+                if (existing[i])
+                    base_lines.emplace_back(existing[i]);
+            }
+        }
+        ProWstringproarrayFree(existing);
+    }
+
+    auto try_set_and_regen = [&](const std::vector<std::wstring> &lines) -> ProError {
+        std::vector<ProWstring> ptrs;
+        ptrs.reserve(lines.size());
+        for (const auto &w : lines)
+            ptrs.push_back(const_cast<wchar_t *>(w.c_str()));
+        ProError se = ProRelsetRelationsSet(&rel, ptrs.data(), (int)ptrs.size());
+        if (se != PRO_TK_NO_ERROR)
+            return se;
+        return ProRelsetRegenerate(&rel);
+    };
+
+    // First try all candidate lines in one batch (fast path).
+    std::vector<std::wstring> batch = base_lines;
+    for (const auto &line : new_lines) {
+        std::wstring wline = wide(line);
+        if (std::find(batch.begin(), batch.end(), wline) == batch.end())
+            batch.push_back(std::move(wline));
+    }
+    ProError batch_err = try_set_and_regen(batch);
+    if (batch_err == PRO_TK_NO_ERROR) {
+        accepted_lines = new_lines;
+    } else {
+        // Fallback: validate each relation line individually so internal/read-only
+        // dimensions (e.g. non-drivable extrude/sketch dims) are skipped cleanly.
+        log("ASSOC_MIRROR_BATCH_REGEN_ERR=%d fallback=per_line\n", (int)batch_err);
+        std::vector<std::wstring> current = base_lines;
+        for (const auto &line : new_lines) {
+            std::wstring wline = wide(line);
+            if (std::find(current.begin(), current.end(), wline) != current.end()) {
+                accepted_lines.push_back(line);
+                continue;
+            }
+            current.push_back(wline);
+            ProError le = try_set_and_regen(current);
+            if (le == PRO_TK_NO_ERROR) {
+                accepted_lines.push_back(line);
+            } else {
+                current.pop_back();
+                log("ASSOC_MIRROR_REL_SKIPPED=%s err=%d\n", line.c_str(), (int)le);
+            }
+        }
+        // Restore final accepted relation set.
+        if (!current.empty()) {
+            CK(try_set_and_regen(current));
+        } else {
+            ProRelsetRelationsSet(&rel, nullptr, 0);
+        }
+    }
+    J log_lines = J::array();
+    for (const auto &s : accepted_lines)
+        log_lines.push_back(s);
+    log("ASSOC_MIRROR_RELATIONS_ACCEPTED=%s\n", log_lines.dump().c_str());
+    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+    mark_sketch_geometry_stale();
+}
+
 J generic_mirror(const J &op) {
     J refs = op.value("references", J::array());
     if (refs.empty())
@@ -790,16 +936,65 @@ J generic_mirror(const J &op) {
                                      {"source_op", entry.value("source_op", "")},
                                      {"expanded_features", std::move(exp_feats)}});
         }
-        return J{{"implementation", "solid_extrude_mirror_replay"},
-                 {"feature_level_mirror", false},
-                 {"mirror_expanded", true},
-                 {"reference_count", (int)refs.size()},
-                 {"feature_reference_count", feature_references},
-                 {"mirrored_features", std::move(created_features)},
-                 {"expansion_map", std::move(expansion_map)},
-                 {"mirror_plane_origin_mm", xyz(p0.data())},
-                 {"mirror_plane_normal", xyz(m_n.data())},
-                 {"reference_kinds", kinds}};
+        const bool want_associative = op.value("associative", false);
+        std::vector<std::string> assoc_relation_lines;
+        J assoc_bound_pairs = J::array();
+        if (want_associative) {
+            for (const auto &entry : created_features) {
+                const std::string src_lbl = entry.value("source_feature", "");
+                int src_fid = aliases.contains(src_lbl) && aliases[src_lbl].is_object()
+                                  ? aliases[src_lbl].value("feature_id", -1)
+                                  : -1;
+                int mir_fid = entry.value("feature_id", -1);
+                bind_associative_mirror_pair(src_fid, mir_fid, assoc_relation_lines,
+                                             assoc_bound_pairs);
+                // Also bind sketch dimensions if source & mirrored sketches exist
+                const std::string mir_sk = entry.value("mirrored_sketch", "");
+                std::string src_sk;
+                if (!mir_sk.empty() && aliases.contains(src_lbl) && aliases[src_lbl].is_object()) {
+                    for (const char *spec_key : {"extrude_spec", "revolve_spec", "source_op"}) {
+                        if (aliases[src_lbl].contains(spec_key) &&
+                            aliases[src_lbl][spec_key].is_object() &&
+                            aliases[src_lbl][spec_key].contains("sketch") &&
+                            aliases[src_lbl][spec_key]["sketch"].is_string()) {
+                            src_sk = aliases[src_lbl][spec_key]["sketch"].get<std::string>();
+                            break;
+                        }
+                    }
+                }
+                if (!src_sk.empty()) {
+                    int src_sk_fid = aliases.contains(src_sk) && aliases[src_sk].is_object()
+                                         ? aliases[src_sk].value("feature_id", -1)
+                                         : -1;
+                    int mir_sk_fid = aliases.contains(mir_sk) && aliases[mir_sk].is_object()
+                                         ? aliases[mir_sk].value("feature_id", -1)
+                                         : -1;
+                    bind_associative_mirror_pair(src_sk_fid, mir_sk_fid, assoc_relation_lines,
+                                                 assoc_bound_pairs);
+                }
+            }
+            if (!assoc_relation_lines.empty()) {
+                std::vector<std::string> accepted_lines;
+                append_part_relations(assoc_relation_lines, accepted_lines);
+                assoc_relation_lines = std::move(accepted_lines);
+            }
+        }
+        J mirror_out = {{"implementation", "solid_extrude_mirror_replay"},
+                        {"feature_level_mirror", false},
+                        {"mirror_expanded", true},
+                        {"associative", want_associative},
+                        {"reference_count", (int)refs.size()},
+                        {"feature_reference_count", feature_references},
+                        {"mirrored_features", std::move(created_features)},
+                        {"expansion_map", std::move(expansion_map)},
+                        {"mirror_plane_origin_mm", xyz(p0.data())},
+                        {"mirror_plane_normal", xyz(m_n.data())},
+                        {"reference_kinds", kinds}};
+        if (want_associative) {
+            mirror_out["bound_relations"] = assoc_relation_lines;
+            mirror_out["bound_dimension_pairs"] = std::move(assoc_bound_pairs);
+        }
+        return mirror_out;
     }
     if (whole && resolved_refs.size() != 1)
         throw std::runtime_error("Whole-part mirror cannot be mixed with geometry selections");

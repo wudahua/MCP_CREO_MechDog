@@ -309,6 +309,293 @@ def _union_polygons(
     return loops if loops else None
 
 
+def _line_circle_intersections(
+    a: tuple[float, float],
+    b: tuple[float, float],
+    center: tuple[float, float],
+    radius: float,
+) -> list[tuple[float, float]]:
+    """Return exact intersection points of segment a->b with circle(center, radius)."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    fx, fy = a[0] - center[0], a[1] - center[1]
+    aa = dx * dx + dy * dy
+    if aa <= 1e-18:
+        return []
+    bb = 2.0 * (fx * dx + fy * dy)
+    cc = fx * fx + fy * fy - radius * radius
+    disc = bb * bb - 4.0 * aa * cc
+    if disc < -1e-9:
+        return []
+    sqrt_d = math.sqrt(max(0.0, disc))
+    out: list[tuple[float, float]] = []
+    for sign in (-1.0, 1.0):
+        t = (-bb + sign * sqrt_d) / (2.0 * aa)
+        if -1e-7 <= t <= 1.0 + 1e-7:
+            t_c = max(0.0, min(1.0, t))
+            pt = (a[0] + t_c * dx, a[1] + t_c * dy)
+            if not out or _pt_dist(out[-1], pt) > 1e-6:
+                out.append(pt)
+    return out
+
+
+def _circle_circle_intersections(
+    c1: tuple[float, float],
+    r1: float,
+    c2: tuple[float, float],
+    r2: float,
+) -> list[tuple[float, float]]:
+    """Return exact intersection points of two circles."""
+    dx, dy = c2[0] - c1[0], c2[1] - c1[1]
+    d = math.hypot(dx, dy)
+    if d <= 1e-9 or d > r1 + r2 + 1e-7 or d < abs(r1 - r2) - 1e-7:
+        return []
+    a = (r1 * r1 - r2 * r2 + d * d) / (2.0 * d)
+    h2 = r1 * r1 - a * a
+    if h2 < -1e-9:
+        return []
+    h = math.sqrt(max(0.0, h2))
+    px = c1[0] + a * dx / d
+    py = c1[1] + a * dy / d
+    if h <= 1e-7:
+        return [(px, py)]
+    rx, ry = -dy * h / d, dx * h / d
+    return [(px + rx, py + ry), (px - rx, py - ry)]
+
+
+def _extract_mixed_shapes(
+    entities: list[dict[str, Any]],
+) -> list[dict[str, Any]] | None:
+    """FEAT-114: extract closed analytic shapes (circles, polygons, slots, rounded_rectangles).
+
+    Each shape is either:
+      - ``{"kind": "circle", "center": (cx, cy), "radius": r}``
+      - ``{"kind": "polygon", "ring": [(x, y), ...]}``
+    """
+    shapes: list[dict[str, Any]] = []
+    loose_lines: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    for ent in entities:
+        if not isinstance(ent, dict) or ent.get("construction"):
+            continue
+        etype = ent.get("type")
+        if etype == "circle":
+            cx, cy = float(ent["center"][0]), float(ent["center"][1])
+            r = float(ent["radius"])
+            if r <= _EPS:
+                return None
+            shapes.append({"kind": "circle", "center": (cx, cy), "radius": r})
+        elif etype == "rectangle":
+            x0, y0 = float(ent["min"][0]), float(ent["min"][1])
+            x1, y1 = float(ent["max"][0]), float(ent["max"][1])
+            if abs(x1 - x0) <= _EPS or abs(y1 - y0) <= _EPS:
+                return None
+            shapes.append({"kind": "polygon", "ring": [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]})
+        elif etype == "polyline":
+            pts = [(float(p[0]), float(p[1])) for p in ent.get("points", [])]
+            if len(pts) < 3:
+                return None
+            if _pt_dist(pts[0], pts[-1]) <= 1e-4:
+                pts = pts[:-1]
+            if len(pts) < 3:
+                return None
+            shapes.append({"kind": "polygon", "ring": pts})
+        elif etype == "line":
+            p0 = (float(ent["start"][0]), float(ent["start"][1]))
+            p1 = (float(ent["end"][0]), float(ent["end"][1]))
+            if _pt_dist(p0, p1) > _EPS:
+                loose_lines.append((p0, p1))
+        else:
+            return None
+
+    if loose_lines:
+        unused = list(loose_lines)
+        while unused:
+            p0, p1 = unused.pop(0)
+            ring = [p0, p1]
+            while True:
+                if len(ring) >= 3 and _pt_dist(ring[-1], ring[0]) <= 1e-4:
+                    ring.pop()
+                    shapes.append({"kind": "polygon", "ring": ring})
+                    break
+                cur = ring[-1]
+                found = -1
+                nxt = None
+                for idx, (a, b) in enumerate(unused):
+                    if _pt_dist(cur, a) <= 1e-4:
+                        found, nxt = idx, b
+                        break
+                    if _pt_dist(cur, b) <= 1e-4:
+                        found, nxt = idx, a
+                        break
+                if found < 0 or nxt is None:
+                    return None
+                unused.pop(found)
+                ring.append(nxt)
+
+    return shapes if len(shapes) >= 2 else None
+
+
+def _point_in_shape(pt: tuple[float, float], shape: dict[str, Any]) -> bool:
+    if shape["kind"] == "circle":
+        return _pt_dist(pt, shape["center"]) < shape["radius"] - 1e-7
+    return _point_in_polygon(pt, shape["ring"])
+
+
+def _union_mixed_shapes(shapes: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """FEAT-114: exact analytic 2D outer-loop union of circles and polygons.
+
+    Splits every circle and polygon edge at all exact pairwise intersections
+    (line-line, line-circle, circle-circle) and keeps only outer boundary
+    segments/arcs (interior on exactly one side), emitting exact Creo ``line``
+    and ``arc`` (``three_points``) entities with zero faceting.
+    """
+    lines: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    circles: list[tuple[tuple[float, float], float]] = []
+    for sh in shapes:
+        if sh["kind"] == "circle":
+            circles.append((sh["center"], sh["radius"]))
+        else:
+            ring = sh["ring"]
+            for i in range(len(ring)):
+                a, b = ring[i], ring[(i + 1) % len(ring)]
+                if _pt_dist(a, b) > _EPS:
+                    lines.append((a, b))
+
+    # 1. Split polygon line segments at all line-line, line-vertex, and line-circle intersections.
+    out_entities: list[dict[str, Any]] = []
+    seen_lines: set[tuple[tuple[int, int], tuple[int, int]]] = set()
+    ent_idx = 0
+
+    for idx, (a, b) in enumerate(lines):
+        params = [0.0, 1.0]
+        for jdx, (c, d) in enumerate(lines):
+            if idx == jdx:
+                continue
+            t = _segment_intersection_param(a, b, c, d)
+            if t is not None:
+                params.append(t)
+            for v in (c, d):
+                tv = _point_on_segment_param(v, a, b)
+                if tv is not None:
+                    params.append(tv)
+        for ctr, rad in circles:
+            for ipt in _line_circle_intersections(a, b, ctr, rad):
+                ti = _point_on_segment_param(ipt, a, b)
+                if ti is not None:
+                    params.append(ti)
+        params.sort()
+        dedup_t = [params[0]]
+        for t in params[1:]:
+            if t - dedup_t[-1] > 1e-6:
+                dedup_t.append(t)
+        for t0, t1 in zip(dedup_t, dedup_t[1:]):
+            p0 = (a[0] + t0 * (b[0] - a[0]), a[1] + t0 * (b[1] - a[1]))
+            p1 = (a[0] + t1 * (b[0] - a[0]), a[1] + t1 * (b[1] - a[1]))
+            seg_len = _pt_dist(p0, p1)
+            if seg_len <= 1e-4:
+                continue
+            k0, k1 = _snap_key(p0), _snap_key(p1)
+            ek = (k0, k1) if k0 < k1 else (k1, k0)
+            if ek in seen_lines:
+                continue
+            dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+            nx, ny = -dy / seg_len, dx / seg_len
+            off = min(1e-3, 0.05 * seg_len)
+            mx, my = 0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])
+            in_l = any(_point_in_shape((mx + off * nx, my + off * ny), sh) for sh in shapes)
+            in_r = any(_point_in_shape((mx - off * nx, my - off * ny), sh) for sh in shapes)
+            if in_l != in_r:
+                seen_lines.add(ek)
+                sp, ep = (p0, p1) if in_l else (p1, p0)
+                out_entities.append(
+                    {
+                        "type": "line",
+                        "name": f"u_{ent_idx}",
+                        "start": [round(sp[0], 6), round(sp[1], 6)],
+                        "end": [round(ep[0], 6), round(ep[1], 6)],
+                    }
+                )
+                ent_idx += 1
+
+    # 2. Split every circle at all circle-line and circle-circle intersections.
+    for cidx, (ctr, rad) in enumerate(circles):
+        angles: list[float] = []
+        for a, b in lines:
+            for ipt in _line_circle_intersections(a, b, ctr, rad):
+                angles.append(math.atan2(ipt[1] - ctr[1], ipt[0] - ctr[0]) % (2.0 * math.pi))
+        for oidx, (octr, orad) in enumerate(circles):
+            if cidx == oidx:
+                continue
+            for ipt in _circle_circle_intersections(ctr, rad, octr, orad):
+                angles.append(math.atan2(ipt[1] - ctr[1], ipt[0] - ctr[0]) % (2.0 * math.pi))
+        angles.sort()
+        dedup_a: list[float] = []
+        for ang in angles:
+            if not dedup_a or (ang - dedup_a[-1]) > 1e-6:
+                dedup_a.append(ang)
+        if len(dedup_a) >= 2 and (2.0 * math.pi - dedup_a[-1] + dedup_a[0]) <= 1e-6:
+            dedup_a.pop()
+
+        if len(dedup_a) < 2:
+            # Whole circle: keep only if its boundary lies outside all other shapes.
+            probe = (ctr[0] + (rad + 1e-3), ctr[1])
+            if not any(_point_in_shape(probe, sh) for sh in shapes):
+                out_entities.append(
+                    {
+                        "type": "circle",
+                        "name": f"u_{ent_idx}",
+                        "center": [round(ctr[0], 6), round(ctr[1], 6)],
+                        "radius": round(rad, 6),
+                    }
+                )
+                ent_idx += 1
+            continue
+
+        n_a = len(dedup_a)
+        for i in range(n_a):
+            a0 = dedup_a[i]
+            a1 = dedup_a[(i + 1) % n_a]
+            sweep = (a1 - a0) % (2.0 * math.pi)
+            if sweep <= 1e-6:
+                continue
+            amid = a0 + 0.5 * sweep
+            off = min(1e-3, 0.05 * rad * sweep)
+            in_pt = (ctr[0] + (rad - off) * math.cos(amid), ctr[1] + (rad - off) * math.sin(amid))
+            out_pt = (ctr[0] + (rad + off) * math.cos(amid), ctr[1] + (rad + off) * math.sin(amid))
+            in_inside = any(_point_in_shape(in_pt, sh) for sh in shapes)
+            out_inside = any(_point_in_shape(out_pt, sh) for sh in shapes)
+            if in_inside and not out_inside:
+                # Split arcs >= 175 deg into two sub-arcs so three_points is always well-conditioned.
+                sub_spans = (
+                    [(a0, a0 + 0.5 * sweep), (a0 + 0.5 * sweep, a0 + sweep)]
+                    if sweep > math.radians(175.0)
+                    else [(a0, a0 + sweep)]
+                )
+                for sa, ea in sub_spans:
+                    ma = 0.5 * (sa + ea)
+                    ps = [
+                        round(ctr[0] + rad * math.cos(sa), 6),
+                        round(ctr[1] + rad * math.sin(sa), 6),
+                    ]
+                    pm = [
+                        round(ctr[0] + rad * math.cos(ma), 6),
+                        round(ctr[1] + rad * math.sin(ma), 6),
+                    ]
+                    pe = [
+                        round(ctr[0] + rad * math.cos(ea), 6),
+                        round(ctr[1] + rad * math.sin(ea), 6),
+                    ]
+                    out_entities.append(
+                        {
+                            "type": "arc",
+                            "name": f"u_{ent_idx}",
+                            "three_points": [ps, pm, pe],
+                        }
+                    )
+                    ent_idx += 1
+
+    return out_entities if out_entities else None
+
+
 def auto_union_touching_contours(
     operations: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -349,41 +636,64 @@ def auto_union_touching_contours(
             continue
 
         polygons = _extract_polygons(analysis_entities, tolerance=tolerance)
-        if polygons is None:
-            out.append(op)
-            continue
-        merged_loops = _union_polygons(polygons)
-        if not merged_loops:
-            out.append(op)
+        if polygons is not None:
+            merged_loops = _union_polygons(polygons)
+            if not merged_loops:
+                out.append(op)
+                continue
+
+            new_entities: list[dict[str, Any]] = [
+                copy.deepcopy(e) for e in entities if isinstance(e, dict) and e.get("construction")
+            ]
+            seg_idx = 0
+            for loop in merged_loops:
+                n = len(loop)
+                for i in range(n):
+                    p0 = loop[i]
+                    p1 = loop[(i + 1) % n]
+                    new_entities.append(
+                        {
+                            "type": "line",
+                            "name": f"u_{seg_idx}",
+                            "start": [round(p0[0], 6), round(p0[1], 6)],
+                            "end": [round(p1[0], 6), round(p1[1], 6)],
+                        }
+                    )
+                    seg_idx += 1
+
+            updated = {**op, "entities": new_entities}
+            out.append(updated)
+            adaptations.append(
+                {
+                    "sketch_label": op.get("label"),
+                    "mode": "polygon_union",
+                    "input_polygons": len(polygons),
+                    "output_loops": len(merged_loops),
+                    "output_vertices": seg_idx,
+                }
+            )
             continue
 
-        new_entities: list[dict[str, Any]] = [
+        # FEAT-114: exact analytic Line + Arc / Circle 2D outer-loop union.
+        mixed_shapes = _extract_mixed_shapes(analysis_entities)
+        if mixed_shapes is None:
+            out.append(op)
+            continue
+        merged_mixed = _union_mixed_shapes(mixed_shapes)
+        if not merged_mixed:
+            out.append(op)
+            continue
+        new_entities = [
             copy.deepcopy(e) for e in entities if isinstance(e, dict) and e.get("construction")
-        ]
-        seg_idx = 0
-        for loop in merged_loops:
-            n = len(loop)
-            for i in range(n):
-                p0 = loop[i]
-                p1 = loop[(i + 1) % n]
-                new_entities.append(
-                    {
-                        "type": "line",
-                        "name": f"u_{seg_idx}",
-                        "start": [round(p0[0], 6), round(p0[1], 6)],
-                        "end": [round(p1[0], 6), round(p1[1], 6)],
-                    }
-                )
-                seg_idx += 1
-
+        ] + merged_mixed
         updated = {**op, "entities": new_entities}
         out.append(updated)
         adaptations.append(
             {
                 "sketch_label": op.get("label"),
-                "input_polygons": len(polygons),
-                "output_loops": len(merged_loops),
-                "output_vertices": seg_idx,
+                "mode": "analytic_line_arc_union",
+                "input_shapes": len(mixed_shapes),
+                "output_entities": len(merged_mixed),
             }
         )
 

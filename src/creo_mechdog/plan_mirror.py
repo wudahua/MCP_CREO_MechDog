@@ -715,6 +715,7 @@ def adapt_feature_mirrors(
     if not any(
         isinstance(op, dict)
         and op.get("op") == "mirror"
+        and not op.get("associative")
         and any(
             isinstance(r, dict) and r.get("kind") == "feature" for r in (op.get("references") or [])
         )
@@ -824,6 +825,9 @@ def adapt_feature_mirrors(
             out.append(op)
             continue
         if kind == "mirror":
+            if op.get("associative"):
+                out.append(op)
+                continue
             raw_refs = op.get("references") or []
             # BUG-245: resolve references to previously expanded multi-feature
             # mirror labels (e.g. f_n11 -> [f_n11_1, f_n11_2]) before checking

@@ -18,6 +18,7 @@
 // Included by generic.cpp after the shared geometry, measurement and unit
 // helpers are visible.
 
+#include <ProImportfeat.h>
 #include <ProIntfimport.h>
 
 #include <filesystem>
@@ -88,6 +89,10 @@ const J *import_geometry_choice(const J &request) {
     const J *chosen = nullptr;
     for (const auto &op : request["operations"]) {
         if (op.value("op", "") != "import_geometry")
+            continue;
+        // FEAT-094: mode="add"|"cut"|"new_body" appends an import feature into
+        // an existing part via ProImportfeatCreate instead of creating a new part.
+        if (op.value("mode", "new_part") != "new_part")
             continue;
         if (chosen)
             throw std::runtime_error(
@@ -261,11 +266,49 @@ ProMdl import_geometry_create(const J &op, const std::wstring &model_name, J &re
     return created;
 }
 
-// Dispatch: the model and its receipt already exist, so the operation only
-// republishes them. Reaching here without an import means the plan tried to
-// append an import to an existing model, which the importer cannot do.
+// Dispatch: for mode="new_part", the model and its receipt already exist, so
+// the operation only republishes them. For mode="add"|"cut"|"new_body"
+// (FEAT-094), create an in-part import feature via ProImportfeatCreate.
 void generic_import_geometry(const J &op) {
-    (void)op;
+    const std::string mode = op.value("mode", "new_part");
+    if (mode != "new_part") {
+        const std::string file = op.at("file").get<std::string>();
+        const std::string format = op.value("format", "step");
+        const std::filesystem::path file_path = std::filesystem::u8path(file);
+        if (!std::filesystem::is_regular_file(file_path))
+            throw std::runtime_error("import_geometry file does not exist at execution time: " +
+                                     file);
+        ProPath import_file = {};
+        path(import_file, wide(file));
+        ProIntfType intf_type = (format == "iges") ? PRO_INTF_IGES : PRO_INTF_STEP;
+        ProIntfDataSource source = {};
+        CK(ProIntfDataSourceInit(intf_type, (void *)import_file, &source));
+
+        ProImportfeatAttr attr = {};
+        attr.join_surfaces = 1;
+        attr.attempt_make_solid = 1;
+        attr.cut_or_add = (mode == "cut") ? 1 : 0;
+        attr.add_bodies = 0;
+        attr.body_use_opt =
+            (mode == "new_body") ? PRO_IMPORT_BODY_USE_NEW : PRO_IMPORT_BODY_USE_DEFAULT;
+        attr.body_arr = nullptr;
+
+        ProFeature feat = {};
+        const ProError code = ProImportfeatCreate((ProSolid)board, &source, nullptr, &attr, &feat);
+        ProIntfDataSourceClean(&source);
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error(
+                "import_geometry(mode=" + mode + ") failed: ProImportfeatCreate returned " +
+                std::to_string((int)code) + " (" + import_geometry_error_label(code) + ")");
+        CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+        stage_operation_result({{"op", "import_geometry"},
+                                {"mode", mode},
+                                {"format", format},
+                                {"file", file},
+                                {"feature_id", (int)feat.id},
+                                {"implementation", "ProImportfeatCreate"}});
+        return;
+    }
     if (!import_geometry_state.attempted)
         throw std::runtime_error(
             "import_geometry creates its own new part: submit it as the only operation of a new "
