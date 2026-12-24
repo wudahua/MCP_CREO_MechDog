@@ -6,10 +6,22 @@
 
 ### v0.106.0 发布后核对
 
-预发布段（冻结于发布提交内，代表打包时点快照）。目标 Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.106.0
+- Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.106.0
 
-- 发布附件清单：`MCP_CREO_MechDog-0.106.0-source.zip`、`MCP_CREO_MechDog-0.106.0-source.zip.sha256`、`MCP_CREO_MechDog-0.106.0-seed-library.zip`、`MCP_CREO_MechDog-0.106.0-seed-library.zip.sha256`。
-- 种子包 SHA256：`80bbe47e1889c84ba4f4e6e7bdad1f86e2ab467af4ed7ccf041fba9b77706e81`；两个 `.sha256` sidecar 分别记录对应 ZIP 的摘要，源码包摘要位于其同名 sidecar。远端附件、tag 与 body 核对：发布后执行，当前未验证。
+2026-12-24（Release 创建于 `2026-12-24T05:34:57Z` / 北京时间 `2026-12-24T13:34:57+08:00`，发布于 `2026-12-24T05:35:10Z`；核对时间 `2026-12-24T05:36:35Z` / `2026-12-24T13:36:35+08:00`）核对 GitHub Release（Release `495672253`，非草稿、非 Pre-release；附注标签 `v0.106.0` 的对象为 `0049d4c1b40326ab0694e31f31e661268ef341b8`，解引用为目标提交 `e8983c55381c47794e20c241f03b5ecffe6635a9`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.106.0` 从远端逐个下载复核并退出码 0，输出 `v0.106.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。说明：首版正文误含一个非附件的 64 位源码指纹串且缺 sidecar 摘要说明短语，已通过 `gh release edit` 仅修订正文后复跑门禁通过；四个冻结附件与 Tag 均未改动或重传。
+
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.106.0-source.zip` | 5,868,956 | `b6e253c84e22a6af9ded363a41e3a03f4d476d5bccefff95b0141dab5bd2793f` |
+| `MCP_CREO_MechDog-0.106.0-source.zip.sha256` | 102 | `8be64d6b6122a42b0c2261cc04b6cc337d7c0ea18772fa5e2241181f8c86ed94` |
+| `MCP_CREO_MechDog-0.106.0-seed-library.zip` | 672,555 | `80bbe47e1889c84ba4f4e6e7bdad1f86e2ab467af4ed7ccf041fba9b77706e81` |
+| `MCP_CREO_MechDog-0.106.0-seed-library.zip.sha256` | 108 | `a7bb0abde32700aa2652a7f74f8a699745be1a065ff9b81de21b18737ed27c73` |
+
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `b6e253c8…2793f`（对应 `MCP_CREO_MechDog-0.106.0-source.zip`），种子包 sidecar 记录 `80bbe47e…06e81`（对应 `MCP_CREO_MechDog-0.106.0-seed-library.zip`）。Release 正文已写明源码包摘要记录在同名 sidecar 中，body 自证通过。
+
+发布提交 `e8983c55381c47794e20c241f03b5ecffe6635a9`（干净 worktree `dirty=false`）上运行 `tools/test_unit.py`（单测报告 `run_id=4612e7b0b43e4a17a2b545ecd037684c`，源码指纹 `ca922b22bccf8a87c3b07ada4b7d7082b95d03175f083a6a714488102c887f0e`）共登记 6041 项，14 项跳过，失败与错误均为 0；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过；DEV-075 官方 `source.zip` 在全新临时目录（无 `.git`）独立 venv 解压全量单测登记 6041 项、17 项跳过，失败与错误均为 0（`run_id=6cb41596dd624612bc2c73ed1229125b`）；本版重编了 `creo_worker.exe` 并在本机 Creo 10 实机验证加厚独立体、周期样条、草图裁剪、按 id 镜像与 JPEG 基准轴隐藏/恢复，loader 与注册路径未变。远端核对后 `tools/check_release_records.py --version 0.106.0 --post-release` 通过。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.105.0
 

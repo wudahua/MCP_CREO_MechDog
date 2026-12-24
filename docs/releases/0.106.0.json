@@ -4,7 +4,7 @@
   "previous_version": "0.105.0",
   "previous_release_tag": "v0.105.0",
   "previous_release_commit": "9458110cf9ab360a0e1f0ef65de3ee5b7b8ff331",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-341",
     "BUG-342",
