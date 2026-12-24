@@ -4,7 +4,7 @@
   "previous_version": "0.108.0",
   "previous_release_tag": "v0.108.0",
   "previous_release_commit": "e5ac68c3a6bce7415343fdb9e57a693c5a8e9e70",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-165",
     "FEAT-234",
