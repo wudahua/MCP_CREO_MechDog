@@ -258,9 +258,27 @@ def load_ir_with_envelope(
             raise ValueError("ir_file field 'ir' must be a JSON object or null")
         if "graph" in ir_env:
             inner_graph = ir_env.get("graph")
-            if isinstance(inner_graph, dict):
+            if isinstance(inner_graph, dict) and isinstance(inner_graph.get("nodes"), list):
                 graph = inner_graph
-                source_format = "analysis_json" if "recipe" in parsed else "ir_package_json"
+                source_format = (
+                    "analysis_json"
+                    if ("recipe" in parsed or "out2_recipe" in parsed)
+                    else "ir_package_json"
+                )
+            elif (
+                isinstance(parsed.get("out2_recipe"), dict)
+                and isinstance(parsed["out2_recipe"].get("graph"), dict)
+                and isinstance(parsed["out2_recipe"]["graph"].get("nodes"), list)
+            ):
+                graph = parsed["out2_recipe"]["graph"]
+                source_format = "analysis_json"
+            elif isinstance(inner_graph, dict):
+                graph = inner_graph
+                source_format = (
+                    "analysis_json"
+                    if ("recipe" in parsed or "out2_recipe" in parsed)
+                    else "ir_package_json"
+                )
             else:
                 verif = (
                     ir_env.get("verification")
@@ -275,6 +293,11 @@ def load_ir_with_envelope(
             source_format = "analysis_json"
         else:
             raise ValueError("ir_file field 'ir' contains neither 'graph' nor 'nodes'")
+    elif isinstance(parsed.get("out2_recipe"), dict) and isinstance(
+        parsed["out2_recipe"].get("graph"), dict
+    ):
+        graph = parsed["out2_recipe"]["graph"]
+        source_format = "analysis_json"
     else:
         artifact = parsed.get("artifact")
         if isinstance(artifact, dict) and isinstance(artifact.get("ir"), dict):
@@ -288,6 +311,15 @@ def load_ir_with_envelope(
                 graph = art_ir
             source_format = "analysis_json"
 
+    normalized_sv: dict[str, str] | None = None
+    if (
+        source_format in ("analysis_json", "ir_package_json")
+        and graph.get("schema_version") == "0.8.0-draft"
+    ):
+        graph = dict(graph)
+        graph["schema_version"] = "0.8.0-mechdog-draft"
+        normalized_sv = {"from": "0.8.0-draft", "to": "0.8.0-mechdog-draft"}
+
     record = {
         "path": str(candidate),
         "resolved_path": str(candidate.resolve()),
@@ -295,6 +327,8 @@ def load_ir_with_envelope(
         "sha256": hashlib.sha256(raw).hexdigest(),
         "source_format": source_format,
     }
+    if normalized_sv is not None:
+        record["normalized_schema_version"] = normalized_sv
     if "nodes" in graph:
         baseline_path = locate_sibling_baseline(candidate)
         if baseline_path is not None:
@@ -682,7 +716,16 @@ def _check_profile_2d(
                     message="slot_arc.width must be > 0 (meters).",
                 )
         elif kind == "spline":
-            has_nurbs = all(prim.get(k) is not None for k in ("control_points", "knots", "degree"))
+            has_deg_or_order = prim.get("degree") is not None or (
+                isinstance(prim.get("order"), int)
+                and not isinstance(prim.get("order"), bool)
+                and prim["order"] >= 2
+            )
+            has_nurbs = (
+                prim.get("control_points") is not None
+                and prim.get("knots") is not None
+                and has_deg_or_order
+            )
             has_pts = prim.get("points") is not None
             if not (has_nurbs or has_pts):
                 _issue(
@@ -690,7 +733,7 @@ def _check_profile_2d(
                     code="INVALID_PROFILE_PRIMITIVE",
                     path=ppath,
                     node_id=node_id,
-                    message="spline requires either NURBS triplet (control_points/knots/degree) or points.",
+                    message="spline requires either NURBS triplet (control_points/knots/degree|order) or points.",
                 )
             if has_pts:
                 pts = prim.get("points")
@@ -707,14 +750,14 @@ def _check_profile_2d(
                         node_id=node_id,
                         message="spline.points must be a flat even-length numeric list (>= 4).",
                     )
-            if prim.get("closed") is True:
+            if prim.get("closed") is True and prim.get("periodic") is not True:
                 _issue(
                     gaps,
                     code="GAP_PERIODIC_SPLINE",
                     path=f"{ppath}.closed",
                     node_id=node_id,
                     message="Closed periodic spline is not directly supported in v1.",
-                    hint="Split into open clamped B-spline segments or mark as approximated.",
+                    hint="Split into open clamped B-spline segments, or pass periodic=true with NURBS control_points/knots.",
                 )
         elif kind == "point":
             for k in ("x", "y"):

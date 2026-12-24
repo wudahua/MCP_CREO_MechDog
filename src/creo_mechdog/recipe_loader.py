@@ -50,7 +50,11 @@ def available_topics() -> tuple[str, ...]:
 
 @lru_cache(maxsize=32)
 def get_recipe(topic: str) -> dict[str, Any]:
-    """Load one whitelisted recipe by topic name (strictly prevents path traversal)."""
+    """Load one whitelisted recipe by topic name (or same-source ``skill:<rel>`` doc)."""
+    if isinstance(topic, str) and topic.startswith("skill:"):
+        from creo_mechdog.skill_sync import read_skill_document
+
+        return read_skill_document(topic[len("skill:") :])
     if not isinstance(topic, str) or not _TOPIC_RE.match(topic):
         raise ValueError(
             f"Invalid recipe topic {topic!r}; available topics: {list(available_topics())}"

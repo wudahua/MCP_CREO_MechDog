@@ -115,9 +115,9 @@ static std::string selector_edge_error(const std::string &form, const std::vecto
                            std::to_string(candidates) +
                            " eligible model edges (tolerance_mm=" + std::to_string(tolerance) + ")";
         if (form == "point_mm") {
-            text += "; a single point matches a finite straight edge or a circular arc edge "
-                    "(not the circle's centre point) - name a circular edge with "
-                    "center_mm+radius_mm (+full_circle:true) instead of its centre point";
+            text += "; a single point matches a finite straight edge, a circular arc edge, or a "
+                    "sampled curve/spline edge (not the circle's centre point) - name a circular "
+                    "edge with center_mm+radius_mm (+full_circle:true) instead of its centre point";
         } else if (form == "circular") {
             text += "; re-read creo_inspect_model edges[].arc origin/radius and pass current "
                     "model coordinates";
@@ -706,6 +706,20 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                     candidates++;
                     const double error =
                         selector_polyline_distance(expected[0], *polyline, mm_scale);
+                    if (!std::isfinite(error) || error > tolerance)
+                        continue;
+                    matches.push_back(edge["id"].get<int>());
+                    all_matches_are_arcs = false;
+                    matched.push_back({{"id", edge["id"]}, {"anchor_error_mm", error}});
+                } else if (edge.contains("curve_start") && edge.contains("curve_midpoint") &&
+                           edge.contains("curve_end")) {
+                    // BUG-350: fallback 3-point curve polyline when edge exceeded
+                    // edge_near_polylines budget.
+                    candidates++;
+                    const J fallback_poly =
+                        J::array({edge["curve_start"], edge["curve_midpoint"], edge["curve_end"]});
+                    const double error =
+                        selector_polyline_distance(expected[0], fallback_poly, mm_scale);
                     if (!std::isfinite(error) || error > tolerance)
                         continue;
                     matches.push_back(edge["id"].get<int>());

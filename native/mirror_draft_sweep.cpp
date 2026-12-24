@@ -1335,13 +1335,20 @@ J generic_sweep(const J &op) {
                         ? " (trajectory_reversed=true: Creo started sweeping from the opposite end "
                           "of the trajectory sketch chain)"
                         : "";
+                std::string pin_note;
+                if (!effective_traj_start.empty()) {
+                    pin_note = "; requested trajectory_start='" + effective_traj_start +
+                               "' did not pin Creo's sweep origin to the requested end "
+                               "(omit trajectory_start and align profile_frame to the actual "
+                               "section_frame below)";
+                }
                 throw std::runtime_error(
                     "Sweep profile_frame alignment failed "
                     "(reason=requested_frame_not_in_section_plane, det=" +
-                    std::to_string(det) + ")" + rev_note + ". Actual Creo section_frame: origin=" +
-                    xyz(sloc_orig.data()).dump() + ", normal=" + xyz(sloc_n.data()).dump() +
-                    ", u_axis=" + xyz(sloc_u.data()).dump() +
-                    ", v_axis=" + xyz(sloc_v.data()).dump() +
+                    std::to_string(det) + ")" + rev_note + pin_note +
+                    ". Actual Creo section_frame: origin=" + xyz(sloc_orig.data()).dump() +
+                    ", normal=" + xyz(sloc_n.data()).dump() + ", u_axis=" +
+                    xyz(sloc_u.data()).dump() + ", v_axis=" + xyz(sloc_v.data()).dump() +
                     ". Re-specify profile_frame with u_axis/v_axis orthogonal to normal (or omit "
                     "profile_frame to use Creo's default frame).");
             }

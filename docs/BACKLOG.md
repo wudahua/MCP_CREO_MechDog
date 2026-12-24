@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.107.0**（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `FEAT-231`（钣金常规直通）、`FEAT-232`（Profile 1.0.0 空间与曲面补位）与 `FEAT-233`（Profile 1.1.0 自由曲面扩词与统一 `surface_exchange.py`），C1 自动编译扩至 30/36 并通过 SW 2026（`v0.26.0`）↔ Creo 10 跨端实机总联调。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.108.0**（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。基于差速器齿轮箱与运动太阳镜两份 0.107.0 实机建模反馈，交付 `BUG-348`、`BUG-349`、`BUG-350`、`FEAT-243`：修复 CrossCAD C1 多体映射、IR 信封/样条兼容与大批量圆角顺序容错，统一 `surface_trim` 草图预展开与 `creo_capabilities` 精确跨类回退，修复原生 `datum_plane.name`、`geometry_selector` 样条兜底、`sweep.trajectory_start` 冲突诊断与 JPEG 递归隐藏草图曲线，并新增同源 Skill 分发与安全启动自动同步器。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
@@ -84,6 +84,7 @@
 
 ## 近期动态
 
+- 2026-12-24（v0.108.0）：基于差速器齿轮箱（8 零件 + 7 组件总装）与运动太阳镜（3 实体自由曲面件）两份 0.107.0 实机反馈，交付 `BUG-348`、`BUG-349`、`BUG-350`、`FEAT-243`（移入[完成档案](BACKLOG_COMPLETED.md)）并重编 `creo_worker.exe`：修复 CrossCAD `merge_result:false -> new_body:true` 映射与静态体一致性告警、`.analysis.json` 信封与 `"0.8.0-draft"` 归一化、`spline.order`/周期 `periodic=true` 兼容及 >10 边大批量 `fillet` 自动 `sequential+skip_failed`；统一 `surface_trim` 草图帘面预展开进 `validate_operations`、增强 `creo_capabilities` 跨类精确回退并更新 `surface_trim_merge` 配方；修复原生 `datum_plane.name` 解析、`geometry_selector(point_mm)` 样条 3 点兜底、`sweep.trajectory_start` 冲突诊断与 JPEG 递归隐藏草图曲线；新增 `creo_get_recipe(topic="skill:...")` 同源手册分发、`skill_sync.py` 安全启动自动同步器，并升级 `creo-modeling` 手册至 `0.108.0`。Creo 10 实机 `tools/live_tests/test_v0108_feedback_fixes_live.py` 全项通过（`saved_file_reloaded_and_verified=true`）。
 - 2026-12-24（v0.107.0）：交付 `FEAT-231`、`FEAT-232`、`FEAT-233`，移入[完成档案](BACKLOG_COMPLETED.md)；C1 自动编译节点扩至 **30/36**（Profile 1.1.0，兼容 Profile 1.0.0），重编 `creo_worker.exe` 并完成 SW 2026（`v0.26.0`）↔ Creo 10 跨端实机总联调（MechDog 18/18 门禁件全过、`ortabacakservotutucu0xyz` 与 4 项真实 SW 导出曲面 IR 均直通 `geometry_equivalent`，Creo 单端 `FEAT-231` 3/3、`FEAT-232` 3/3、`FEAT-233` 6/6 全过）。
 - 2026-12-24（v0.105.0）：交付 `FEAT-229`、`FEAT-230`、`FEAT-237`、`FEAT-238`、`FEAT-239`，移入[完成档案](BACKLOG_COMPLETED.md)；C1 自动编译扩至 20/32 Core 词表节点（新增受限 `loft`/`sweep`），21 件真实 MechDog Core 零件实机 20/21 `geometry_equivalent`（95.24%，余 1 件 AyakXYZ 偏心放样保留 GAP），冻结容差未放宽、源文件 SHA-256 不变。
 

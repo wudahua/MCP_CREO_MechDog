@@ -1564,6 +1564,8 @@ def _compile_node(
                 return ops, op_nodes, produced
             op_dict["thin"] = m_to_mm(node["thin_thickness"])
             op_dict["thin_side"] = thin_side
+        if mode == "add" and (node.get("merge_result") is False or node.get("new_body") is True):
+            op_dict["new_body"] = True
 
         ops.append(op_dict)
         op_nodes.append(node_id)
@@ -1642,6 +1644,8 @@ def _compile_node(
                 return ops, op_nodes, produced
             op_dict["thin"] = m_to_mm(node["thin_thickness"])
             op_dict["thin_side"] = thin_side
+        if mode == "add" and (node.get("merge_result") is False or node.get("new_body") is True):
+            op_dict["new_body"] = True
         ops.append(op_dict)
         op_nodes.append(node_id)
         produced.append(node_id)
@@ -1679,6 +1683,20 @@ def _compile_node(
         }
         if node.get("propagate_tangent", True) is not False:
             op_dict["propagate"] = "chain"
+        if len(refs) > 10:
+            op_dict["reference_mode"] = "sequential"
+            op_dict["on_reference_failure"] = "skip_failed"
+            warnings.append(
+                {
+                    "code": "CROSSCAD_LARGE_FILLET_SEQUENTIAL",
+                    "node_id": node_id,
+                    "message": (
+                        f"Fillet '{node_id}' has {len(refs)} edge references; compiled with "
+                        "reference_mode='sequential' and on_reference_failure='skip_failed' "
+                        "to prevent a single tangent or conflicting edge from rolling back the batch."
+                    ),
+                }
+            )
         ops.append(op_dict)
         op_nodes.append(node_id)
         produced.append(node_id)
@@ -2190,16 +2208,17 @@ def _compile_node(
         thickness_mm = m_to_mm(node["thickness"])
         if side_key == "both":
             thickness_mm *= 2.0
-        ops.append(
-            {
-                "op": "thicken",
-                "label": node_id,
-                "reference": {"kind": "quilt_feature", "label": node["surface"]},
-                "thickness": thickness_mm,
-                "side": side,
-                "mode": "add",
-            }
-        )
+        thicken_op: dict[str, Any] = {
+            "op": "thicken",
+            "label": node_id,
+            "reference": {"kind": "quilt_feature", "label": node["surface"]},
+            "thickness": thickness_mm,
+            "side": side,
+            "mode": "add",
+        }
+        if node.get("merge_result") is False or node.get("new_body") is True:
+            thicken_op["new_body"] = True
+        ops.append(thicken_op)
         op_nodes.append(node_id)
         produced.append(node_id)
         used_labels.add(node_id)
@@ -2507,6 +2526,55 @@ def compile_sw_graph(
                 operations.extend(node_ops)
                 operation_nodes.extend(node_op_ids)
                 node_to_labels[nid] = produced
+
+    # BUG-348: Static multi-body consistency check — every body label named by
+    # boolean_bodies must originate from an independent solid body creator
+    # (either the first solid-adding op, an op with new_body=True, or a prior
+    # boolean_bodies/geometry_transform).
+    solid_body_labels: set[str] = set()
+    first_solid_seen = False
+    for idx_op, op_item in enumerate(operations):
+        op_name = op_item.get("op")
+        op_lbl = op_item.get("label")
+        if op_name in ("extrude", "revolve", "sweep", "loft", "thicken", "solidify", "box"):
+            is_add = op_item.get("mode", "add") == "add"
+            if is_add and isinstance(op_lbl, str):
+                if not first_solid_seen:
+                    first_solid_seen = True
+                    solid_body_labels.add(op_lbl)
+                elif op_item.get("new_body") is True:
+                    solid_body_labels.add(op_lbl)
+        elif op_name == "geometry_transform" and isinstance(op_lbl, str):
+            solid_body_labels.add(op_lbl)
+        elif op_name == "boolean_bodies":
+            if not allow_external_refs:
+                for role in ("targets", "tools"):
+                    for ref in op_item.get(role) or ():
+                        if isinstance(ref, dict) and ref.get("kind") == "body":
+                            rlbl = ref.get("label")
+                            if isinstance(rlbl, str) and rlbl not in solid_body_labels:
+                                nid_err = (
+                                    operation_nodes[idx_op]
+                                    if idx_op < len(operation_nodes)
+                                    else op_lbl
+                                )
+                                warnings.append(
+                                    {
+                                        "code": "CROSSCAD_BODY_LABEL_NOT_INDEPENDENT",
+                                        "node_id": nid_err,
+                                        "message": (
+                                            f"combine '{nid_err}' references body label '{rlbl}' "
+                                            "which was not created as an independent body "
+                                            "(missing merge_result=false / new_body=true on creator)."
+                                        ),
+                                        "hint": (
+                                            f"Set merge_result=false on node '{rlbl}' so it "
+                                            "creates an independent solid body before combine."
+                                        ),
+                                    }
+                                )
+            if isinstance(op_lbl, str):
+                solid_body_labels.add(op_lbl)
 
     if errors or gaps:
         first_node = (errors[0].get("node_id") if errors else None) or (

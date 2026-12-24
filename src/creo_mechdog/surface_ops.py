@@ -87,8 +87,12 @@ class SurfaceTrimOp(StrictModel):
 
     op: Literal["surface_trim"]
     label: Label
-    target: dict[str, Any]
-    tool: dict[str, Any]
+    target: dict[str, Any] = Field(
+        description="Target quilt to trim: {'kind':'quilt_feature','label':...} or {'kind':'quilt','id':N} (sketch is not valid for target)."
+    )
+    tool: dict[str, Any] = Field(
+        description="Trimming tool: quilt_feature/quilt, datum_plane, curve, or {'kind':'sketch','label':...} (auto-expanded to symmetric curtain extrude, default depth=200)."
+    )
     keep_side: Literal["one", "two"] | None = None
     # FEAT-102: name the region to keep with a reference point instead of a
     # one/two flag. The native side decides the flag from the point's

@@ -679,8 +679,20 @@ ProSelection resolve(const J &r) {
         if (r.contains("label"))
             throw std::runtime_error(
                 std::string("Kind '") + kind +
-                "' plane references resolve by id/axis/normal and do not honour a label; use "
+                "' plane references resolve by id/axis/normal/name and do not honour a label; use "
                 "{kind:'datum_feature',label:...} for a plane feature label");
+        if (r.contains("name")) {
+            if (!r.at("name").is_string())
+                throw std::runtime_error(
+                    "Plane reference 'name' must be a string (e.g. 'FRONT', 'TOP', 'RIGHT')");
+            const std::string plane_name = r.at("name").get<std::string>();
+            const int default_plane_id = find_default_datum_plane_surface_id(plane_name);
+            if (default_plane_id < 0)
+                throw std::runtime_error(
+                    "Datum plane name not found: " + plane_name +
+                    " (use 'FRONT', 'TOP', 'RIGHT', or {kind:'datum_feature',label:...})");
+            return selection(default_plane_id, PRO_SURFACE);
+        }
         J candidates = J::array();
         J datum_list = J::array();
         if (kind == "datum_plane") {
