@@ -741,6 +741,64 @@ def _baseline_from_doc_fallback(analysis_doc: dict[str, Any]) -> dict[str, Any]:
     return _PKG.extract_baseline_from_artifact(analysis_doc)
 
 
+def _explicit_boss_directions(graph: dict) -> tuple[dict, list[str]]:
+    """SW ReadExtrude omits false after normalizing boss direction to the datum."""
+    result = copy.deepcopy(graph)
+    restored = []
+    for node in result["nodes"]:
+        if (
+            node.get("type") == "extrude"
+            and node.get("operation") == "boss"
+            and node.get("end") == "blind"
+            and "reversed" not in node
+        ):
+            node["reversed"] = False
+            restored.append(node["id"])
+    return result, restored
+
+
+def _read_midplane_depths(graph: dict, artifact: dict, doc: Any, path: str) -> tuple[dict, list]:
+    """Recover SI values only from the same reloaded SW document, never the input IR."""
+    import math
+
+    if not same_document(doc.GetPathName, path):
+        raise ValueError("SW precision readback document mismatch")
+    nodes = [n for n in graph["nodes"] if n["type"] == "extrude"]
+    features = [f for f in artifact["recipe"]["features"]["features"] if f.get("extrude")]
+    if len(nodes) != len(features):
+        raise ValueError("SW export has ambiguous feature correspondence")
+    result = copy.deepcopy(graph)
+    changes = []
+    for node, feature in zip((n for n in result["nodes"] if n["type"] == "extrude"), features):
+        spec = feature["extrude"]
+        if node.get("end") != "mid_plane":
+            continue
+        if any(node.get(k) != spec.get(k) for k in ("operation", "depth", "end")):
+            raise ValueError("SW recipe/IR extrusion mismatch")
+        dims = feature.get("dimensions", [])
+        if len(dims) != 1 or dims[0].get("value_si") != node["depth"]:
+            continue
+        name = dims[0]["name"].split("@")
+        if len(name) != 3 or name[1] != feature["name"]:
+            continue
+        dim = doc.Parameter("@".join(name[:2]))
+        depth = float(dim.SystemValue)
+        delta = abs(depth - node["depth"])
+        if not math.isfinite(depth) or depth <= 0 or delta > 5.00001e-7:
+            raise ValueError("SW native depth outside the six-decimal rounding interval")
+        if delta > 1e-14:
+            changes.append(
+                {
+                    "node": node["id"],
+                    "dimension": dims[0]["name"],
+                    "rounded_m": node["depth"],
+                    "native_m": depth,
+                }
+            )
+            node["depth"] = depth
+    return result, changes
+
+
 def _pick_source_ir_and_baseline(
     input_graph: dict[str, Any],
     artifact: dict[str, Any] | None,
@@ -1047,6 +1105,20 @@ def _build_source_item(
         ir_export, ir_kind, pkg_baseline, bl_src = _pick_source_ir_and_baseline(
             graph, artifact, analysis_doc, save_analysis_error
         )
+        if ir_kind == "save_analysis_artifact_ir":
+            ir_export, res["explicit_boss_defaults"] = _explicit_boss_directions(ir_export)
+        if ir_kind == "save_analysis_artifact_ir" and any(
+            n.get("end") == "mid_plane" and n["type"] == "extrude" for n in ir_export["nodes"]
+        ):
+            try:
+                import win32com.client
+
+                app = win32com.client.GetActiveObject("SldWorks.Application")
+                ir_export, res["native_depths"] = _read_midplane_depths(
+                    ir_export, artifact, app.ActiveDoc, saved_path
+                )
+            except Exception as exc:
+                res["depth_readback_error"] = str(exc)[:300]
         res["ir_source_kind"] = ir_kind
         res["baseline_source_kind"] = bl_src
         res["artifact_ir_verification"] = (

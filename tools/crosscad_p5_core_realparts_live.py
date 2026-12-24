@@ -1,7 +1,7 @@
 """P5 Core real-part hardening re-run: all 21 MechDog IR parts, strictly serial.
 
 Phase 0 (offline): offline C1 classification for every part (PASS / GAP with codes).
-Phase 1 (SolidWorks 2026): native build + reload + precision-9 baseline for C1-PASS parts.
+Phase 1 (SolidWorks 2026): native build + reload + precision-9 baseline for C1-PASS parts and SW index resolution.
 Phase 2 (Creo 10): native IR build + save/reload + measurement, then strict comparison.
 
 The SW worker subprocess exits before any Creo modeling starts. Dataset IR files are
@@ -155,7 +155,14 @@ async def run_live(
     all_cases = build_part_cases()
     if only_keys:
         all_cases = [c for c in all_cases if c["key"] in only_keys]
-    gate_cases = [c for c in all_cases if c["c1_status"] == "PASS"]
+    original_pass = sum(c["c1_status"] == "PASS" for c in all_cases)
+    # SW owns its region enumeration. Only SW may turn those indices into geometry.
+    sw_cases = [
+        c
+        for c in all_cases
+        if c["c1_status"] == "PASS"
+        or (c["gap_details"] and all("region_indices" in g["message"] for g in c["gap_details"]))
+    ]
 
     source_sha_before = {c["source_path"]: _sha256_file(Path(c["source_path"])) for c in all_cases}
 
@@ -171,7 +178,7 @@ async def run_live(
             "saved_sldprt_path": str(sw_out_dir / f"{c['key']}.SLDPRT"),
             "sketch_mode": "frozen",
         }
-        for c in gate_cases
+        for c in sw_cases
     ]
     t_sw0 = time.monotonic()
     sw_out, sw_ready = p3._ensure_sw_ready_in_batch(
@@ -198,6 +205,39 @@ async def run_live(
     }
 
     # PHASE 2: Creo strictly serial (SW worker subprocess already exited).
+    gate_cases = []
+    for case in sw_cases:
+        if case["c1_status"] == "PASS":
+            gate_cases.append(case)
+            continue
+        item = sw_by_key.get(case["key"], {})
+        graph = item.get("export_ir") or {}
+        case["source_gap_details"] = case["gap_details"]
+        indexed = [n for n in case["graph"]["nodes"] if n.get("region_indices") is not None]
+        exported = {n["id"]: n for n in graph.get("nodes", [])}
+        if (
+            item.get("status") != "ok"
+            or item.get("ir_source_kind") != "save_analysis_artifact_ir"
+            or not indexed
+            or any(
+                not exported.get(n["id"], {}).get("region_anchors")
+                or exported[n["id"]].get("type") != "extrude"
+                or exported[n["id"]].get("sketch") != n.get("sketch")
+                or len(exported[n["id"]]["region_anchors"]) != len(n["region_indices"])
+                or exported[n["id"]].get("operation") != n.get("operation")
+                for n in indexed
+            )
+        ):
+            case["reexport_error"] = item.get("error") or "Missing SW region anchors"
+            continue
+        try:
+            compile_sw_graph(graph)
+        except CrossCADCompilationError as exc:
+            case["reexport_error"] = exc.gaps or exc.code
+            continue
+        case.update(c1_status="PASS", gap_details=[], resolved_by_sw_reexport=True)
+        gate_cases.append(case)
+
     creo_env = dict(os.environ)
     creo_env["PYTHONDONTWRITEBYTECODE"] = "1"
     creo_env["PYTHONPATH"] = (
@@ -237,6 +277,9 @@ async def run_live(
                 "sw_native_executed": bool(sw_it.get("native_executed")),
                 "sw_saved_reloaded": bool(sw_it.get("saved_reloaded")),
                 "ir_source_kind": sw_it.get("ir_source_kind"),
+                "explicit_boss_defaults": sw_it.get("explicit_boss_defaults", []),
+                "native_depths": sw_it.get("native_depths", []),
+                "depth_readback_error": sw_it.get("depth_readback_error"),
                 "verdict": "failed",
                 "native_executed": False,
                 "saved_reloaded": False,
@@ -356,7 +399,7 @@ async def run_live(
 
     report = {
         "batch": "P5-core-realparts",
-        "work_items": ["FEAT-237", "FEAT-238"],
+        "work_items": ["FEAT-237", "FEAT-238", "FEAT-239"],
         "created_at_utc": __import__("datetime")
         .datetime.now(__import__("datetime").UTC)
         .isoformat(),
@@ -374,13 +417,14 @@ async def run_live(
             "ready_status": (sw_ready or {}).get("status"),
             "sw_version": (sw_ready or {}).get("sw_version") or sw_out.get("sw_version"),
             "elapsed_s": sw_elapsed_s,
-            "items_total": len(gate_cases),
+            "items_total": len(sw_cases),
             "items_ok": sum(
-                1 for c in gate_cases if (sw_by_key.get(c["key"]) or {}).get("status") == "ok"
+                1 for c in sw_cases if (sw_by_key.get(c["key"]) or {}).get("status") == "ok"
             ),
         },
         "dataset_total": len(all_cases),
         "offline_c1_summary": {
+            "original_input_pass": original_pass,
             "pass": len(gate_cases),
             "gap": len(all_cases) - len(gate_cases),
             "gap_histogram": gap_hist,

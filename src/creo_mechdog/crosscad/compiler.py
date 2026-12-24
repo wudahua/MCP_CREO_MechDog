@@ -1176,7 +1176,9 @@ def _selected_circle_profile(sketch: dict[str, Any], anchors: Any) -> list[dict[
     normal = vec_cross(u, v)
     circles = [e for e in sketch["profile"] if not e.get("construction")]
     if not circles or any(e["kind"] != "circle" for e in circles):
-        raise ValueError("only independent circular regions are supported")
+        from creo_mechdog.crosscad.regions import select_regions
+
+        return select_regions(sketch["profile"], anchors, frame)
     centers = [[m_to_mm(e.get(k, 0)) for k in ("cx", "cy")] for e in circles]
     radii = [
         m_to_mm(e["diameter"]) / 2 if e.get("diameter") is not None else m_to_mm(e["radius"])
@@ -1360,7 +1362,7 @@ def _compile_node(
                     raise ValueError("region_indices are not portable between CAD kernels")
                 sketch = sketch_nodes[node["sketch"]]
                 selected = _selected_circle_profile(sketch, node["region_anchors"])
-                if len(selected) != len(sketch["profile"]):
+                if selected != sketch["profile"]:
                     selected_label = make_unique_label(
                         node_id, "_region", used_labels | set(nodes_order)
                     )
@@ -1381,7 +1383,7 @@ def _compile_node(
                     )
                     op_nodes.append(node_id)
                     produced.append(selected_label)
-            except (ValueError, KeyError) as exc:
+            except (ValueError, KeyError, ArithmeticError, TypeError) as exc:
                 _add_gap(
                     gaps,
                     node_id=node_id,
@@ -1920,6 +1922,16 @@ def _compile_node(
                 )
                 return ops, op_nodes, produced
             plane_ref = surface_anchor_to_ref(face)
+            # Coordinate mirrors can be replayed across an axis-aligned face at zero.
+            normal = face.get("normal")
+            if is_vec3(normal):
+                for i, axis in enumerate(("x", "y", "z")):
+                    if (
+                        abs(abs(normal[i]) - 1) < 1e-10
+                        and abs(face["near"][i]) < 1e-12
+                        and all(abs(normal[j]) < 1e-10 for j in range(3) if j != i)
+                    ):
+                        plane_ref = {"kind": "datum_plane", "axis": axis}
         else:
             datum = plane_in["datum"]
             offset_m = float(plane_in.get("offset", 0.0))

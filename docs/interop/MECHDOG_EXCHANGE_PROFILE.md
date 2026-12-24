@@ -432,6 +432,14 @@
 3. **SW 版本对齐状态**：P2 已将 Creo 白名单、桥接词表断言（32⊆49 + 显式 17 扩展节点）与双包基准格式对齐到 SW 主线 `main` **v0.17.4 @ `eb537e5`**；旧 M7 `0.9.16` 分叉分支（`feat/crosscad-m7-offline-gate`）不再作为对齐目标。SW 后续每次发版仍须重跑 R12 全量双校验。
 4. **离线门禁分工**：Creo 仓 CI（纯 MIT）只跑自身 `test_crosscad_*.py`、`check_doc_links.py`、`check_doc_drift.py` 与 `tools/check_worktree_clean.py`（R9），**严禁拉取或依赖 AGPL 的 SW 仓**；SW v0.17.4 `main` 上**不含** `scripts/crosscad_offline_gate.py`（该脚本仅存在于未合入的旧 M7 分支），因此桥接层在脚本缺失时改调 SW 既有离线单测入口（README 的 adapter unittest discover 与 `test_schema_contract.py`，外加 `test_ir_schema_contract.py`）并做前后 `git status --porcelain` 零变化断言；跨仓双端全量样例校验、Mode B 对比与 SW 发版后 R12 指纹复查统一在独立桥接层 `crosscad_bridge/` 通过 `python -B tests/verify_full_drift.py` 执行。
 
+### FEAT-239 复杂选区与 SW 重导出（分支，未发版）
+
+- 在线段、圆及圆弧的交点处分段，按草图平面内的切线顺序遍历有界区域。用边数、周长、边中点的长度加权平均位置唯一匹配。多个相邻区域消去公共边，保留解析圆弧与单一拉伸标签。纯圆沿用 FEAT-238 规则。
+- 混合草图限 96 条输入曲线，拒绝断开的边界、开放端点、歧义或重复锚点和非流形选区。锚点用于识别区域，不保证位于区域内部。坐标面镜像要求轴向法向与过原点的面位置一致。
+- 原始 IR 仅含区域序号时，离线编译继续拒收。P5 运行器可让 SW 重建并重新导出，核对节点、草图、操作和选区数，再独立编译。报告的 original_input_pass 仅统计原输入，pass 包含通过重导出补齐的件。
+- 联调使用 SW v0.17.4 的导出约定。对重导出的盲拉伸凸台补显式默认方向。对称拉伸仅在活动件路径、特征顺序与参数、单一驱动尺寸一致时读取原生米制值，限六位小数舍入范围。读取异常保留原导出精度并记录原因。原始导出文件及输入数据均保持不变。
+- 对照报告中的 native_depths、explicit_boss_defaults 和 creo_input_ir_choice 可区分尺寸修正、默认方向补全与复用输入。全部按相同冻结容差验收。
+
 ### FEAT-238 真实件复测边界（分支，未发版）
 
 - 选区锚点由三维坐标投影到草图坐标，单边圆用边中点到圆心的距离及周长唯一匹配。多个互不相交的圆按原几何共用一次拉伸，保留一个特征标签。仅给区域序号、相切、嵌套、重复或混合线弧均拒收。
