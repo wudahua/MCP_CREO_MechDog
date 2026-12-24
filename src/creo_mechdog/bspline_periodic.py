@@ -87,11 +87,19 @@ def periodic_bspline_to_clamped(
     if len(ext_knots) != len(ext_points) + degree + 1:
         raise AssertionError("internal periodic knot vector length mismatch")
 
-    homog = (
-        [[pt[0] * w, pt[1] * w, w] for pt, w in zip(ext_points, weights)]
-        if weights is not None
-        else ext_points
-    )
+    if weights is not None:
+        if len(weights) != n_unique:
+            raise ValueError(
+                f"periodic b_spline weights need one value per unique control point "
+                f"({n_unique}), got {len(weights)}"
+            )
+        w_vals = [float(w) for w in weights]
+        if any(not math.isfinite(w) or w <= 0.0 for w in w_vals):
+            raise ValueError("periodic b_spline weights must be finite and greater than zero")
+        ext_weights = w_vals + w_vals[:degree]
+        homog = [[pt[0] * w, pt[1] * w, w] for pt, w in zip(ext_points, ext_weights)]
+    else:
+        homog = ext_points
     for _ in range(degree):
         ext_knots, homog = _insert_once(ext_knots, homog, degree, u_start)
     for _ in range(degree):
