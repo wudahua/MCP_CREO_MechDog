@@ -104,7 +104,11 @@ def build_part_cases() -> list[dict[str, Any]]:
                     "code": exc.code,
                     "message": str(exc.payload.get("message") or "")[:400],
                     "validation_errors": [
-                        {"code": e.get("code"), "path": e.get("path"), "message": str(e.get("message"))[:240]}
+                        {
+                            "code": e.get("code"),
+                            "path": e.get("path"),
+                            "message": str(e.get("message"))[:240],
+                        }
                         for e in (exc.payload.get("errors") or [])
                     ],
                 }
@@ -113,7 +117,9 @@ def build_part_cases() -> list[dict[str, Any]]:
     return cases
 
 
-def _select_creo_input_ir(sw_it: dict[str, Any], input_graph: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
+def _select_creo_input_ir(
+    sw_it: dict[str, Any], input_graph: dict[str, Any]
+) -> tuple[dict[str, Any], str, str | None]:
     export_ir = sw_it.get("export_ir")
     label = (
         "sw_save_analysis_reexported_graph"
@@ -125,7 +131,11 @@ def _select_creo_input_ir(sw_it: dict[str, Any], input_graph: dict[str, Any]) ->
             compile_sw_graph(export_ir)
             return export_ir, label, None
         except CrossCADCompilationError as exc:
-            return input_graph, "input_profile_graph_fallback", f"{exc.code}: {len(exc.gaps)} gap(s)"
+            return (
+                input_graph,
+                "input_profile_graph_fallback",
+                f"{exc.code}: {len(exc.gaps)} gap(s)",
+            )
     return input_graph, "input_profile_graph_fallback", "SW export_ir missing"
 
 
@@ -183,12 +193,16 @@ async def run_live(
     )
     sw_elapsed_s = round(time.monotonic() - t_sw0, 3)
     sw_cmd_res = (sw_out.get("command_results") or [{}])[0] or {}
-    sw_by_key = {str(r.get("key")): r for r in (sw_cmd_res.get("items") or []) if isinstance(r, dict)}
+    sw_by_key = {
+        str(r.get("key")): r for r in (sw_cmd_res.get("items") or []) if isinstance(r, dict)
+    }
 
     # PHASE 2: Creo strictly serial (SW worker subprocess already exited).
     creo_env = dict(os.environ)
     creo_env["PYTHONDONTWRITEBYTECODE"] = "1"
-    creo_env["PYTHONPATH"] = str(REPO_ROOT / "src") + os.pathsep + str(creo_env.get("PYTHONPATH") or "")
+    creo_env["PYTHONPATH"] = (
+        str(REPO_ROOT / "src") + os.pathsep + str(creo_env.get("PYTHONPATH") or "")
+    )
     params = StdioServerParameters(
         command=sys.executable,
         args=["-u", "server.py"],
@@ -203,7 +217,9 @@ async def run_live(
     async with Client(params) as raw_client:
         client = p3._CreoClientAdapter(raw_client)
         await p3._wait_creo_ready(client, timeout_s=300.0)
-        _e_rt, runtime_capability = await client.call_tool("creo_capabilities", {"detail": "full", "section": "runtime"})
+        _e_rt, runtime_capability = await client.call_tool(
+            "creo_capabilities", {"detail": "full", "section": "runtime"}
+        )
         _e_cb, callback_status = await client.call_tool("creo_callback_status", {})
 
         for c in gate_cases:
@@ -226,10 +242,16 @@ async def run_live(
                 "saved_reloaded": False,
                 "saved_file_reloaded_and_verified": False,
             }
-            if (sw_it.get("status") != "ok" or not isinstance(sw_it.get("analysis_doc"), dict)
-                    or sw_it.get("native_executed") is not True or sw_it.get("saved_reloaded") is not True
-                    or sw_it.get("sldprt_unchanged_by_save_analysis") is not True):
-                rec["error"] = f"SW build/measure failed: {sw_it.get('error') or sw_it.get('status')}"
+            if (
+                sw_it.get("status") != "ok"
+                or not isinstance(sw_it.get("analysis_doc"), dict)
+                or sw_it.get("native_executed") is not True
+                or sw_it.get("saved_reloaded") is not True
+                or sw_it.get("sldprt_unchanged_by_save_analysis") is not True
+            ):
+                rec["error"] = (
+                    f"SW build/measure failed: {sw_it.get('error') or sw_it.get('status')}"
+                )
                 rec["failure_stage"] = "solidworks"
                 rec["elapsed_s"] = round(time.monotonic() - t_case, 3)
                 records.append(rec)
@@ -251,7 +273,9 @@ async def run_live(
             bres = await p3._build_creo_from_ir(client, ir_dict=creo_ir, timeout_s=600.0)
             rec["native_executed"] = bool(bres.get("native_executed"))
             rec["saved_reloaded"] = bool(bres.get("saved_reloaded"))
-            rec["saved_file_reloaded_and_verified"] = bool(bres.get("saved_file_reloaded_and_verified"))
+            rec["saved_file_reloaded_and_verified"] = bool(
+                bres.get("saved_file_reloaded_and_verified")
+            )
             rec["creo_model_id"] = bres.get("model_id")
             rec["creo_job_id"] = bres.get("job_id")
             rec["creo_build_elapsed_s"] = bres.get("elapsed_s")
@@ -260,7 +284,8 @@ async def run_live(
                 rec["failure_stage"] = "creo_native"
                 job = bres.get("job") or {}
                 rec["creo_failure_evidence"] = {
-                    k: job.get(k) for k in ("status", "error", "failed_operation", "failed_label", "message")
+                    k: job.get(k)
+                    for k in ("status", "error", "failed_operation", "failed_label", "message")
                     if isinstance(job, dict) and k in job
                 }
 
@@ -276,7 +301,9 @@ async def run_live(
                 sw_gb,
                 creo_gb,
                 native_executed=bool(bres["native_executed"]),
-                saved_reloaded=bool(bres["saved_reloaded"] and rec["saved_file_reloaded_and_verified"]),
+                saved_reloaded=bool(
+                    bres["saved_reloaded"] and rec["saved_file_reloaded_and_verified"]
+                ),
                 has_approximated=bool(getattr(sw_gb, "has_approximated_nodes", False)),
                 omitted=list(getattr(sw_gb, "omitted_features", None) or []),
                 gap_blocked=False,
@@ -288,21 +315,22 @@ async def run_live(
             rec["elapsed_s"] = round(time.monotonic() - t_case, 3)
             records.append(rec)
 
-    source_unchanged = all(
-        _sha256_file(Path(p)) == sha for p, sha in source_sha_before.items()
-    )
+    source_unchanged = all(_sha256_file(Path(p)) == sha for p, sha in source_sha_before.items())
 
     for rec in records:
         path = rec["source_path"]
         rec["source_sha256_unchanged"] = _sha256_file(Path(path)) == source_sha_before[path]
         if not rec["source_sha256_unchanged"]:
-            rec.update(geometry_equivalent_or_better=False, verdict="failed", reason_code="SOURCE_CHANGED")
+            rec.update(
+                geometry_equivalent_or_better=False, verdict="failed", reason_code="SOURCE_CHANGED"
+            )
 
     (report_dir / "p5_core_realparts_checkpoint.json").write_text(
         json.dumps(
-            {"records": records, "offline": [
-                {k: v for k, v in c.items() if k != "graph"} for c in all_cases
-            ]},
+            {
+                "records": records,
+                "offline": [{k: v for k, v in c.items() if k != "graph"} for c in all_cases],
+            },
             ensure_ascii=False,
             indent=2,
         ),
@@ -329,14 +357,17 @@ async def run_live(
     report = {
         "batch": "P5-core-realparts",
         "work_items": ["FEAT-237", "FEAT-238"],
-        "created_at_utc": __import__("datetime").datetime.now(__import__("datetime").UTC).isoformat(),
+        "created_at_utc": __import__("datetime")
+        .datetime.now(__import__("datetime").UTC)
+        .isoformat(),
         "provenance": local_provenance(REPO_ROOT),
         "worktree_root": str(REPO_ROOT),
         "python_executable": sys.executable,
         "sw_repo_source": str(sw_repo),
         "sw_python": str(sw_python),
         "tolerances": DEFAULT_CORE_TOLERANCES.to_dict(),
-        "frozen_tolerances_unchanged_from_p3": DEFAULT_CORE_TOLERANCES.to_dict() == CALIBRATION_METADATA["frozen_strict_tolerances"],
+        "frozen_tolerances_unchanged_from_p3": DEFAULT_CORE_TOLERANCES.to_dict()
+        == CALIBRATION_METADATA["frozen_strict_tolerances"],
         "creo_runtime_capability": runtime_capability,
         "creo_callback_status": callback_status,
         "sw_phase_summary": {
@@ -344,7 +375,9 @@ async def run_live(
             "sw_version": (sw_ready or {}).get("sw_version") or sw_out.get("sw_version"),
             "elapsed_s": sw_elapsed_s,
             "items_total": len(gate_cases),
-            "items_ok": sum(1 for c in gate_cases if (sw_by_key.get(c["key"]) or {}).get("status") == "ok"),
+            "items_ok": sum(
+                1 for c in gate_cases if (sw_by_key.get(c["key"]) or {}).get("status") == "ok"
+            ),
         },
         "dataset_total": len(all_cases),
         "offline_c1_summary": {
@@ -352,14 +385,17 @@ async def run_live(
             "gap": len(all_cases) - len(gate_cases),
             "gap_histogram": gap_hist,
         },
-        "offline_parts": [
-            {k: v for k, v in c.items() if k != "graph"} for c in all_cases
-        ],
+        "offline_parts": [{k: v for k, v in c.items() if k != "graph"} for c in all_cases],
         "summary": {
             "live_gated": _stats(records),
             "all_parts": _stats(records + [{} for c in all_cases if c["c1_status"] != "PASS"]),
-            "sw_reexported": _stats([row for row in records if row.get("creo_input_ir_choice")
-                                     == "sw_save_analysis_reexported_graph"]),
+            "sw_reexported": _stats(
+                [
+                    row
+                    for row in records
+                    if row.get("creo_input_ir_choice") == "sw_save_analysis_reexported_graph"
+                ]
+            ),
             "live_failed": sum(1 for r in records if not r.get("geometry_equivalent_or_better")),
             "source_files_sha256_unchanged": source_unchanged,
         },
@@ -370,13 +406,19 @@ async def run_live(
         source_unchanged
         and records
         and report["frozen_tolerances_unchanged_from_p3"]
-        and all(r.get("sw_status") == "ok" and r.get("native_executed")
-                and r.get("saved_file_reloaded_and_verified") and r.get("comparison")
-                and r.get("reason_code") in (None, "METRIC_OUT_OF_TOLERANCE")
-                for r in records)
+        and all(
+            r.get("sw_status") == "ok"
+            and r.get("native_executed")
+            and r.get("saved_file_reloaded_and_verified")
+            and r.get("comparison")
+            and r.get("reason_code") in (None, "METRIC_OUT_OF_TOLERANCE")
+            for r in records
+        )
     )
     out_path = report_dir / "p5_core_realparts_live_report.json"
-    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    out_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+    )
     return report
 
 
@@ -393,13 +435,19 @@ def main(argv: list[str] | None = None) -> int:
             only_keys=set(args.only_key) if args.only_key else None,
         )
     )
-    print(json.dumps({
-        "exit_ok": rep["exit_ok"],
-        "dataset_total": rep["dataset_total"],
-        "offline_c1_summary": rep["offline_c1_summary"],
-        "summary": rep["summary"],
-        "report": str(Path(args.report_dir) / "p5_core_realparts_live_report.json"),
-    }, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "exit_ok": rep["exit_ok"],
+                "dataset_total": rep["dataset_total"],
+                "offline_c1_summary": rep["offline_c1_summary"],
+                "summary": rep["summary"],
+                "report": str(Path(args.report_dir) / "p5_core_realparts_live_report.json"),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0 if rep["exit_ok"] else 1
 
 

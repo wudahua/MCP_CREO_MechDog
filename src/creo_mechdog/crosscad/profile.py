@@ -884,12 +884,19 @@ def _base_origin_is_interior(nodes: list[Any], face: Any) -> bool:
     if not all(isinstance(n, dict) for n in nodes[:4]):
         return False
     sk, boss, second, target = nodes[:4]
-    if (sk.get("type") != "sketch" or second.get("type") != "sketch"
-            or target.get("end") != "up_to_surface" or target.get("sketch") != second.get("id")
-            or boss.get("type") != "extrude" or boss.get("operation") != "boss"
-            or boss.get("end") != "blind" or boss.get("sketch") != sk.get("id")
-            or set(boss) - {"type", "operation", "end", "sketch", "depth", "id", "reversed"}
-            or boss.get("reversed") or not is_positive_number(boss.get("depth"))):
+    if (
+        sk.get("type") != "sketch"
+        or second.get("type") != "sketch"
+        or target.get("end") != "up_to_surface"
+        or target.get("sketch") != second.get("id")
+        or boss.get("type") != "extrude"
+        or boss.get("operation") != "boss"
+        or boss.get("end") != "blind"
+        or boss.get("sketch") != sk.get("id")
+        or set(boss) - {"type", "operation", "end", "sketch", "depth", "id", "reversed"}
+        or boss.get("reversed")
+        or not is_positive_number(boss.get("depth"))
+    ):
         return False
     for sketch, z in ((sk, 0), (second, boss["depth"])):
         if sketch.get("frame") != {"origin": [0, 0, z], "xdir": [1, 0, 0], "ydir": [0, 1, 0]}:
@@ -902,12 +909,14 @@ def _base_origin_is_interior(nodes: list[Any], face: Any) -> bool:
             return False
         if e.get("construction"):
             continue
-        if e.get("kind") != "line" or not all(is_finite_number(e.get(k)) for k in ("x1","y1","x2","y2")):
+        if e.get("kind") != "line" or not all(
+            is_finite_number(e.get(k)) for k in ("x1", "y1", "x2", "y2")
+        ):
             return False
         a, b = (e["x1"], e["y1"]), (e["x2"], e["y2"])
-        if a == b or (a[0] != b[0] and a[1] != b[1]) or frozenset((a,b)) in edges:
+        if a == b or (a[0] != b[0] and a[1] != b[1]) or frozenset((a, b)) in edges:
             return False
-        edges.add(frozenset((a,b)))
+        edges.add(frozenset((a, b)))
     corners = set().union(*edges)
     return len(edges) == len(corners) == 4 and all(
         len(values) == 2 and min(values) < -1e-5 and max(values) > 1e-5

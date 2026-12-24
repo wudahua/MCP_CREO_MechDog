@@ -139,9 +139,7 @@ def _bbox_bounds(obj: Any) -> tuple[list[float] | None, list[float] | None, str 
     return bmin, bmax, (str(basis) if basis is not None else None)
 
 
-def _sorted_pm_and_axes(
-    pm: Any, pa: Any
-) -> tuple[list[float] | None, list[list[float]] | None]:
+def _sorted_pm_and_axes(pm: Any, pa: Any) -> tuple[list[float] | None, list[list[float]] | None]:
     """Order principal moments descending paired with eigenvectors (GeometricBaseline shape).
 
     ``GeometricBaseline.principal_axes[i]`` is eigenvector ``i`` (a 3-vector list),
@@ -154,7 +152,11 @@ def _sorted_pm_and_axes(
     except (TypeError, ValueError):
         return None, None
     vecs: list[list[float]] | None = None
-    if isinstance(pa, (list, tuple)) and len(pa) == 3 and all(isinstance(r, (list, tuple)) for r in pa):
+    if (
+        isinstance(pa, (list, tuple))
+        and len(pa) == 3
+        and all(isinstance(r, (list, tuple)) for r in pa)
+    ):
         if all(len(r) == 3 for r in pa):
             try:
                 vecs = [[float(x) for x in row] for row in pa]
@@ -241,9 +243,7 @@ def pairwise_metric_diffs(a: Any, b: Any, tolerances: Any = None) -> dict[str, A
     bbox_abs_m = None
     bbox_axis_abs = None
     if abmin is not None and abmax is not None and bbmin is not None and bbmax is not None:
-        bbox_axis_abs = [
-            max(abs(bbmin[i] - abmin[i]), abs(bbmax[i] - abmax[i])) for i in range(3)
-        ]
+        bbox_axis_abs = [max(abs(bbmin[i] - abmin[i]), abs(bbmax[i] - abmax[i])) for i in range(3)]
         bbox_abs_m = max(bbox_axis_abs)
 
     cg_dist = None
@@ -281,7 +281,11 @@ def pairwise_metric_diffs(a: Any, b: Any, tolerances: Any = None) -> dict[str, A
     pa_status = "PASS" if pa_deg is None or pa_deg <= tol.principal_axis_deg else "FAIL"
 
     metrics = {
-        "volume": {"value": vol_rel, "tolerance": tol.volume_rel, "status": _st(vol_rel, tol.volume_rel)},
+        "volume": {
+            "value": vol_rel,
+            "tolerance": tol.volume_rel,
+            "status": _st(vol_rel, tol.volume_rel),
+        },
         "surface_area": {
             "value": area_rel,
             "tolerance": tol.surface_area_rel,
@@ -402,8 +406,14 @@ def parse_mode_b_result(report: dict[str, Any] | None, summary: str | None) -> d
     sw_recomputed_tier: str | None = None
     extra_checks = rep.get("crosscad_extra_checks")
     topo_metric_names = {
-        "bodies", "faces", "edges", "vertices",
-        "topology.bodies", "topology.faces", "topology.edges", "topology.vertices",
+        "bodies",
+        "faces",
+        "edges",
+        "vertices",
+        "topology.bodies",
+        "topology.faces",
+        "topology.edges",
+        "topology.vertices",
     }
     if isinstance(extra_checks, dict) and isinstance(metrics_raw, (list, dict)):
         entries: list[tuple[str, str]] = []
@@ -411,7 +421,10 @@ def parse_mode_b_result(report: dict[str, Any] | None, summary: str | None) -> d
             for m in metrics_raw:
                 if isinstance(m, dict):
                     entries.append(
-                        (str(m.get("metric") or m.get("name") or ""), str(m.get("status") or "").upper())
+                        (
+                            str(m.get("metric") or m.get("name") or ""),
+                            str(m.get("status") or "").upper(),
+                        )
                     )
         else:
             for name, m in metrics_raw.items():
@@ -423,9 +436,12 @@ def parse_mode_b_result(report: dict[str, Any] | None, summary: str | None) -> d
         required = {"mass.volume_m3", "mass.surface_area_m2", "topology.bodies"}
         required.update(f"mass.cg.{axis}" for axis in "xyz")
         required.update(f"bbox.{bound}_{axis}" for bound in ("min", "max") for axis in "xyz")
-        any_unk = (len(entries) != total_metrics or len(names) != len(entries)
-                   or not required.issubset(names)
-                   or any(st not in {"PASS", "FAIL"} for _nm, st in entries))
+        any_unk = (
+            len(entries) != total_metrics
+            or len(names) != len(entries)
+            or not required.issubset(names)
+            or any(st not in {"PASS", "FAIL"} for _nm, st in entries)
+        )
         extra_ok = all(
             extra_checks.get(k) is True
             for k in (
@@ -436,9 +452,13 @@ def parse_mode_b_result(report: dict[str, Any] | None, summary: str | None) -> d
                 "body_volumes_ok",
             )
         )
-        if (non_topo_fail or any_unk or not extra_ok
-                or ("topology.bodies", "FAIL") in entries
-                or (not topo_fail and (str(verdict).upper() != "PASS" or tier == "failed"))):
+        if (
+            non_topo_fail
+            or any_unk
+            or not extra_ok
+            or ("topology.bodies", "FAIL") in entries
+            or (not topo_fail and (str(verdict).upper() != "PASS" or tier == "failed"))
+        ):
             sw_recomputed_tier = "failed"
         elif tier == "approximated_geometry":
             sw_recomputed_tier = tier
@@ -467,7 +487,8 @@ def parse_mode_b_result(report: dict[str, Any] | None, summary: str | None) -> d
         "sw_mode_b_pass": sw_mode_b_pass,
         "geometry_equivalent_or_better": geo_eq,
         "report_summary": rep.get("summary"),
-        "summary_counts_present": isinstance(rep.get("summary"), dict) or isinstance(rep.get("summary"), str),
+        "summary_counts_present": isinstance(rep.get("summary"), dict)
+        or isinstance(rep.get("summary"), str),
         "total_metrics": total_metrics,
         "failed_metrics": failed_metrics,
         "unknown_metrics": unknown_metrics,
@@ -594,7 +615,10 @@ def rewrite_assembly_component_paths(
 
     new_graph = copy.deepcopy(graph)
     new_graph["nodes"] = _rewrite_list(graph.get("nodes") or [], "")
-    if new_graph.get("document_type") is None and stats["rewritten_count"] + stats["unresolved_count"] > 0:
+    if (
+        new_graph.get("document_type") is None
+        and stats["rewritten_count"] + stats["unresolved_count"] > 0
+    ):
         has_comp = any(
             isinstance(n, dict) and n.get("type") in ("component", "mate")
             for n in (new_graph.get("nodes") or [])
@@ -682,7 +706,9 @@ def count_assembly_instances(
             pk = src.get("part_key") or (
                 Path(str(src.get("path"))).stem if src.get("path") else None
             )
-            sub_g = n.get("subassembly_graph") if isinstance(n.get("subassembly_graph"), dict) else None
+            sub_g = (
+                n.get("subassembly_graph") if isinstance(n.get("subassembly_graph"), dict) else None
+            )
             if sub_g is None and pk is not None and pk in subs:
                 sub_g = subs[pk]
             if sub_g is not None:
@@ -786,7 +812,9 @@ def build_sw_to_creo_assembly_graphs() -> dict[str, Any]:
     2-piece subassembly. Both counts are explicitly reported by callers.
     """
 
-    def _rect_sketch(nid: str, hx: float, hy: float, extrude_id: str, depth: float) -> list[dict[str, Any]]:
+    def _rect_sketch(
+        nid: str, hx: float, hy: float, extrude_id: str, depth: float
+    ) -> list[dict[str, Any]]:
         corners = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]
         profile = [
             {
@@ -803,7 +831,11 @@ def build_sw_to_creo_assembly_graphs() -> dict[str, Any]:
                 "id": nid,
                 "type": "sketch",
                 "ref": {"datum": "front"},
-                "frame": {"origin": [0.0, 0.0, 0.0], "xdir": [1.0, 0.0, 0.0], "ydir": [0.0, 1.0, 0.0]},
+                "frame": {
+                    "origin": [0.0, 0.0, 0.0],
+                    "xdir": [1.0, 0.0, 0.0],
+                    "ydir": [0.0, 1.0, 0.0],
+                },
                 "profile": profile,
             },
             {
@@ -1277,7 +1309,9 @@ def _sha256_file(path: Path | str) -> str:
 
 def _json_write(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(obj, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"
+    )
 
 
 def _utc_now() -> str:
@@ -1309,7 +1343,9 @@ def _reloaded_flag(job: dict[str, Any] | None) -> bool:
     if not isinstance(job, dict):
         return False
     res = job.get("result") if isinstance(job.get("result"), dict) else {}
-    return bool(job.get("saved_file_reloaded_and_verified") or res.get("saved_file_reloaded_and_verified"))
+    return bool(
+        job.get("saved_file_reloaded_and_verified") or res.get("saved_file_reloaded_and_verified")
+    )
 
 
 class _CreoClientAdapter:
@@ -1392,7 +1428,9 @@ def _read_native_result(job_id: str) -> dict[str, Any]:
     return {}
 
 
-def _find_ir_source(job_payload: dict[str, Any], job_id: str | None = None) -> dict[str, Any] | None:
+def _find_ir_source(
+    job_payload: dict[str, Any], job_id: str | None = None
+) -> dict[str, Any] | None:
     jid = job_id or job_payload.get("job_id")
     nr = _read_native_result(str(jid)) if jid else {}
     for op in nr.get("operations") or []:
@@ -1410,16 +1448,22 @@ def _find_ir_source(job_payload: dict[str, Any], job_id: str | None = None) -> d
     return None
 
 
-async def _measure_creo_part(client: _CreoClientAdapter, model_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+async def _measure_creo_part(
+    client: _CreoClientAdapter, model_id: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
     _e1, mp = await client.call_tool("creo_get_mass_properties", {"model_id": model_id})
-    _e2, insp = await client.call_tool("creo_inspect_model", {"model_id": model_id, "detail": "full"})
+    _e2, insp = await client.call_tool(
+        "creo_inspect_model", {"model_id": model_id, "detail": "full"}
+    )
     if "volume_mm3" not in mp and isinstance(mp.get("mass_properties"), dict):
         mp = mp["mass_properties"]
     return mp, insp
 
 
 async def _model_file_path(client: _CreoClientAdapter, model_id: str) -> Path | None:
-    _e, insp = await client.call_tool("creo_inspect_model", {"model_id": model_id, "detail": "compact"})
+    _e, insp = await client.call_tool(
+        "creo_inspect_model", {"model_id": model_id, "detail": "compact"}
+    )
     inner = insp.get("inspection") if isinstance(insp.get("inspection"), dict) else insp
     p = (
         inner.get("part_file")
@@ -1432,7 +1476,12 @@ async def _model_file_path(client: _CreoClientAdapter, model_id: str) -> Path | 
         if ctrl.is_file():
             try:
                 d = json.loads(ctrl.read_text(encoding="utf-8"))
-                p = d.get("part_file") or d.get("model_file") or d.get("asm_file") or d.get("file_path")
+                p = (
+                    d.get("part_file")
+                    or d.get("model_file")
+                    or d.get("asm_file")
+                    or d.get("file_path")
+                )
             except Exception:
                 p = None
     return Path(str(p)).resolve() if p else None
@@ -1502,8 +1551,10 @@ async def _export_creo_ir_source(
             }
         )
     else:
-        rec["error"] = "export_ir_source job did not return ir_source" if job.get("status") == "succeeded" else str(
-            job.get("error") or job.get("message") or f"job status {job.get('status')}"
+        rec["error"] = (
+            "export_ir_source job did not return ir_source"
+            if job.get("status") == "succeeded"
+            else str(job.get("error") or job.get("message") or f"job status {job.get('status')}")
         )
     return rec
 
@@ -1585,8 +1636,10 @@ def _classify_creo_failure_as_gap(build_res: dict[str, Any]) -> tuple[bool, list
     )
     is_gap = (
         "CROSSCAD_GAP_REJECTED" in txt
-        or '"gaps"' in txt and '"gap_blocked"' in txt
-        or "GAP_" in txt and "CROSSCAD_PROFILE_INVALID" not in txt
+        or '"gaps"' in txt
+        and '"gap_blocked"' in txt
+        or "GAP_" in txt
+        and "CROSSCAD_PROFILE_INVALID" not in txt
     )
     reasons = [
         {
@@ -1693,7 +1746,11 @@ def _phase_integrity_summary(
     infra_errors: list[str], source_sha_checks: list[bool], exit_ok: bool | None = None
 ) -> dict[str, Any]:
     sha_ok = bool(source_sha_checks) and all(bool(x) for x in source_sha_checks)
-    ok = (not infra_errors) and sha_ok if exit_ok is None else bool(exit_ok and sha_ok and not infra_errors)
+    ok = (
+        (not infra_errors) and sha_ok
+        if exit_ok is None
+        else bool(exit_ok and sha_ok and not infra_errors)
+    )
     return {
         "infrastructure_errors": list(infra_errors),
         "source_sha256_checks_count": len(source_sha_checks),
@@ -1739,9 +1796,11 @@ def _compare_sw_gb_to_creo_gb(
         gap_reasons=gap_reasons,
     )
     if isinstance(res.get("metrics"), dict):
-        res["metric_diffs_summary"] = pairwise_metric_diffs(
-            sw_gb, creo_gb, tolerances=_active_core_tolerances()
-        ) if (sw_gb is not None and creo_gb is not None) else None
+        res["metric_diffs_summary"] = (
+            pairwise_metric_diffs(sw_gb, creo_gb, tolerances=_active_core_tolerances())
+            if (sw_gb is not None and creo_gb is not None)
+            else None
+        )
     return res
 
 
@@ -1825,7 +1884,11 @@ async def _run_sw_to_creo_core(
         }
         if not sw_it or sw_it.get("status") != "ok" or not sw_it.get("part_ir_path"):
             case["error"] = (
-                (sw_it.get("error") or sw_it.get("package_error") or sw_it.get("save_analysis_error"))
+                (
+                    sw_it.get("error")
+                    or sw_it.get("package_error")
+                    or sw_it.get("save_analysis_error")
+                )
                 if sw_it
                 else "SW worker did not return this fixture item"
             )
@@ -1888,12 +1951,16 @@ async def _run_sw_to_creo_core(
         # keep its comparison recorded separately for transparency.
         sw_gb_ref = sw_gb_indep if sw_gb_indep is not None else sw_gb_pkg
         case["sw_baseline_used_for_verdict"] = (
-            "sw_reloaded_analyze_precision9" if sw_gb_indep is not None else "crosscad_package_baseline"
+            "sw_reloaded_analyze_precision9"
+            if sw_gb_indep is not None
+            else "crosscad_package_baseline"
         )
         case["sw_sketch_datum_normalization"] = sw_it.get("sketch_frame_datum_fixes") or []
 
         if not (native_executed and saved_reloaded and creo_gb is not None):
-            gap, reasons = _classify_creo_failure_as_gap(bres) if not bres["status_ok"] else (False, [])
+            gap, reasons = (
+                _classify_creo_failure_as_gap(bres) if not bres["status_ok"] else (False, [])
+            )
             comp = _compare_sw_gb_to_creo_gb(
                 sw_gb_ref,
                 creo_gb,
@@ -1906,7 +1973,11 @@ async def _run_sw_to_creo_core(
             case["verdict"] = comp.get("verdict") or "failed"
             case["reason_code"] = comp.get("reason_code")
             case["comparison"] = comp
-            case["error"] = bres.get("error") or case.get("creo_measurement_error") or "Creo build did not pass final_reload"
+            case["error"] = (
+                bres.get("error")
+                or case.get("creo_measurement_error")
+                or "Creo build did not pass final_reload"
+            )
         else:
             has_approx = bool(sw_gb_ref.has_approximated_nodes)
             omitted = list(sw_gb_ref.omitted_features or [])
@@ -1957,12 +2028,18 @@ async def _run_sw_to_creo_core(
         "saved_reloaded_count": sum(1 for c in cases if c.get("saved_reloaded")),
         "ir_source_kind_counts": {
             kind: sum(1 for c in cases if c.get("ir_source_kind") == kind)
-            for kind in sorted({str(c.get("ir_source_kind")) for c in cases if c.get("ir_source_kind")})
+            for kind in sorted(
+                {str(c.get("ir_source_kind")) for c in cases if c.get("ir_source_kind")}
+            )
         },
         "sw_package_dir": str(cfg.work_root / "sw_to_creo" / "core_sw_package"),
         "sw_version": sw_version,
     }
-    return {"summary": summary, "cases": cases, "sw_package_verify": cmd_res.get("package_exports")}, sw_version
+    return {
+        "summary": summary,
+        "cases": cases,
+        "sw_package_verify": cmd_res.get("package_exports"),
+    }, sw_version
 
 
 def _select_mechdog_real_parts() -> list[dict[str, Any]]:
@@ -1979,7 +2056,17 @@ def _select_mechdog_real_parts() -> list[dict[str, Any]]:
         "loft",
         "gear",
     }
-    preferred_types_ok = {"sketch", "extrude", "revolve", "fillet", "chamfer", "hole", "mirror", "shell", "cut"}
+    preferred_types_ok = {
+        "sketch",
+        "extrude",
+        "revolve",
+        "fillet",
+        "chamfer",
+        "hole",
+        "mirror",
+        "shell",
+        "cut",
+    }
 
     candidates: list[tuple[int, str, dict[str, Any]]] = []
     m2_verdicts: dict[str, str] = {}
@@ -2003,7 +2090,11 @@ def _select_mechdog_real_parts() -> list[dict[str, Any]]:
                 continue
             types_set = set(scr["node_types"])
             complex_penalty = len(types_set - preferred_types_ok) * 10
-            n_m2 = 0 if m2_verdicts.get(fp.name) in ("strict_topology_pass", "geometry_equivalent") else 1
+            n_m2 = (
+                0
+                if m2_verdicts.get(fp.name) in ("strict_topology_pass", "geometry_equivalent")
+                else 1
+            )
             pref_bonus = preferred_names.index(fp.name) if fp.name in preferred_names else 50
             # Prefer geometry-clean M2 parts, then simple node sets, then known names, then smaller graphs.
             rank = (n_m2, complex_penalty, pref_bonus, scr["node_count"])
@@ -2100,7 +2191,9 @@ async def _run_sw_to_creo_real_parts(
             "sw_ir_source_kind": sw_it.get("ir_source_kind") if sw_it else None,
         }
         if not sw_it or sw_it.get("status") != "ok" or not sw_it.get("part_ir_path"):
-            case["error"] = (sw_it or {}).get("error") or "SW real part build/package did not succeed"
+            case["error"] = (sw_it or {}).get(
+                "error"
+            ) or "SW real part build/package did not succeed"
             cases.append(case)
             continue
 
@@ -2146,7 +2239,9 @@ async def _run_sw_to_creo_real_parts(
                 omitted=list(sw_gb.omitted_features or []),
             )
         else:
-            gap, reasons = _classify_creo_failure_as_gap(bres) if not bres["status_ok"] else (False, [])
+            gap, reasons = (
+                _classify_creo_failure_as_gap(bres) if not bres["status_ok"] else (False, [])
+            )
             comp = _compare_sw_gb_to_creo_gb(
                 sw_gb,
                 creo_gb,
@@ -2155,7 +2250,9 @@ async def _run_sw_to_creo_real_parts(
                 gap_blocked=gap,
                 gap_reasons=reasons or None,
             )
-            case["error"] = bres.get("error") or "Creo real part build did not complete final_reload"
+            case["error"] = (
+                bres.get("error") or "Creo real part build did not complete final_reload"
+            )
         case["verdict"] = comp.get("verdict")
         case["comparison"] = comp
         case["metric_diffs"] = comp.get("metric_diffs_summary")
@@ -2307,9 +2404,7 @@ async def _run_sw_to_creo_assembly(
         norm_manifest,
     )
     hashes = _load_json_if_file(final_pkg / "hashes.json") or {}
-    pkg_obj = CrossCADPackage(
-        root=final_pkg.resolve(), manifest=norm_manifest, hashes=hashes
-    )
+    pkg_obj = CrossCADPackage(root=final_pkg.resolve(), manifest=norm_manifest, hashes=hashes)
 
     orch = AssemblyOrchestrator(
         pkg_obj,
@@ -2321,7 +2416,9 @@ async def _run_sw_to_creo_assembly(
     try:
         orch_report = await orch.run()
     except Exception as ex:
-        infra_errors.append(f"Creo AssemblyOrchestrator raised exception: {type(ex).__name__}: {ex}")
+        infra_errors.append(
+            f"Creo AssemblyOrchestrator raised exception: {type(ex).__name__}: {ex}"
+        )
         result["error"] = f"{type(ex).__name__}: {ex}"
         return result
 
@@ -2339,7 +2436,8 @@ def _summarize_sw_to_creo_assembly_orch(
     sub_rec = next((a for a in asms if a.get("asm_key") == sub_key), None)
     all_parts_ok = bool(parts) and all(p.get("status") in ("succeeded", "reused") for p in parts)
     all_asm_reloaded = bool(asms) and all(
-        a.get("saved_file_reloaded_and_verified") is True and a.get("status") == "assembly_fixed_pass"
+        a.get("saved_file_reloaded_and_verified") is True
+        and a.get("status") == "assembly_fixed_pass"
         for a in asms
     )
     native_executed = (
@@ -2401,7 +2499,9 @@ def _summarize_sw_to_creo_assembly_orch(
     return result
 
 
-async def run_sw_to_creo_phase(client: _CreoClientAdapter, cfg: _Cfg) -> tuple[dict[str, Any], bool]:
+async def run_sw_to_creo_phase(
+    client: _CreoClientAdapter, cfg: _Cfg
+) -> tuple[dict[str, Any], bool]:
     t0 = time.monotonic()
     started_at = _utc_now()
     infra_errors: list[str] = []
@@ -2412,9 +2512,7 @@ async def run_sw_to_creo_phase(client: _CreoClientAdapter, cfg: _Cfg) -> tuple[d
     sw_core, sw_version = await _run_sw_to_creo_core(client, cfg, infra_errors, source_checks)
     sw_version = sw_version or sw_core.get("summary", {}).get("sw_version")
     real_suite = await _run_sw_to_creo_real_parts(client, cfg, infra_errors, source_checks)
-    asm_suite = await _run_sw_to_creo_assembly(
-        client, cfg, infra_errors, source_checks, sw_version
-    )
+    asm_suite = await _run_sw_to_creo_assembly(client, cfg, infra_errors, source_checks, sw_version)
     sw_version = asm_suite.get("sw_version") or sw_version
 
     all_cases = list(sw_core.get("cases") or []) + list(real_suite.get("cases") or []) + [asm_suite]
@@ -2436,7 +2534,9 @@ async def run_sw_to_creo_phase(client: _CreoClientAdapter, cfg: _Cfg) -> tuple[d
             "sw_health_initial": health,
             "core_exam_suite": {
                 "summary": sw_core["summary"],
-                "core_geometry_equivalent_or_better_rate": sw_core["summary"]["core_geometry_equivalent_or_better_rate"],
+                "core_geometry_equivalent_or_better_rate": sw_core["summary"][
+                    "core_geometry_equivalent_or_better_rate"
+                ],
                 "core_pass_rate": sw_core["summary"]["core_geometry_equivalent_or_better_rate"],
                 "cases": sw_core["cases"],
             },
@@ -2651,7 +2751,11 @@ async def _assemble_creo_components(
     if isinstance(rev, int):
         plan_params["expected_revision"] = rev
     is_err, init = await client.call_tool("creo_execute_plan", plan_params)
-    job = await _wait_job(client, init, timeout_s=360.0) if (not is_err or init.get("job_id")) else init
+    job = (
+        await _wait_job(client, init, timeout_s=360.0)
+        if (not is_err or init.get("job_id"))
+        else init
+    )
     ok = (not is_err) and job.get("status") == "succeeded"
     err_val = (
         job.get("error")
@@ -2694,10 +2798,16 @@ async def _build_creo_native_small_assembly(
             "error": bres["error"],
         }
         if not bres["ok"] or not bres.get("model_id"):
-            return {"ok": False, "error": f"Native Creo part {key} build failed: {bres['error']}", "builds": build_receipts}
+            return {
+                "ok": False,
+                "error": f"Native Creo part {key} build failed: {bres['error']}",
+                "builds": build_receipts,
+            }
         ids[key] = str(bres["model_id"])
 
-    def _fixed_comp(label: str, comp_id: str, x_mm: float, y_mm: float, z_mm: float) -> dict[str, Any]:
+    def _fixed_comp(
+        label: str, comp_id: str, x_mm: float, y_mm: float, z_mm: float
+    ) -> dict[str, Any]:
         return {
             "op": "assemble_component",
             "label": label,
@@ -2726,7 +2836,11 @@ async def _build_creo_native_small_assembly(
     )
     build_receipts["p3asm_sub_plan"] = sub_plan
     if not sub_plan["ok"] or not sub_plan["saved_reloaded"]:
-        return {"ok": False, "error": f"Subassembly build failed: {sub_plan.get('error')}", "builds": build_receipts}
+        return {
+            "ok": False,
+            "error": f"Subassembly build failed: {sub_plan.get('error')}",
+            "builds": build_receipts,
+        }
 
     is_err_top, top_init = await client.call_tool(
         "creo_new_assembly", {"model_name": "p3asm_top", "replace_if_exists": True}
@@ -2750,7 +2864,11 @@ async def _build_creo_native_small_assembly(
     )
     build_receipts["p3asm_top_plan"] = top_plan
     if not top_plan["ok"] or not top_plan["saved_reloaded"]:
-        return {"ok": False, "error": f"Top assembly build failed: {top_plan.get('error')}", "builds": build_receipts}
+        return {
+            "ok": False,
+            "error": f"Top assembly build failed: {top_plan.get('error')}",
+            "builds": build_receipts,
+        }
 
     watched_ids = {
         "top_asm": str(top_id),
@@ -2764,7 +2882,11 @@ async def _build_creo_native_small_assembly(
     for label, mid in watched_ids.items():
         p = await _model_file_path(client, mid)
         if not p or not p.is_file():
-            return {"ok": False, "error": f"Could not resolve model file for {label} ({mid})", "builds": build_receipts}
+            return {
+                "ok": False,
+                "error": f"Could not resolve model file for {label} ({mid})",
+                "builds": build_receipts,
+            }
         watched_paths[label] = str(p)
         watched_sha_before[label] = _sha256_file(p)
 
@@ -2832,7 +2954,9 @@ async def _run_creo_mode_b_cases(
     cases = _merge_mode_b_case_results(prepared, creo_prep_errors, sw_by_case)
     mode_b_rate = compute_core_pass_rate(cases, verdict_key="verdict")
     indep_rate = compute_core_pass_rate(cases, verdict_key="independent_c3_verdict")
-    mode_b_pass_count = sum(1 for c in cases if str(c.get("mode_b_verdict") or "").upper() == "PASS")
+    mode_b_pass_count = sum(
+        1 for c in cases if str(c.get("mode_b_verdict") or "").upper() == "PASS"
+    )
     all_sha_ok = bool(source_checks) and all(bool(x) for x in source_checks)
 
     summary = {
@@ -2917,7 +3041,9 @@ async def _prepare_mode_b_for_fixtures(
             prepared.append(rec)
             continue
 
-        exp = await _export_creo_ir_source(client, bres["model_id"], f"{stem}_creo_ir_source", export_dir)
+        exp = await _export_creo_ir_source(
+            client, bres["model_id"], f"{stem}_creo_ir_source", export_dir
+        )
         source_checks.append(bool(exp.get("source_sha256_unchanged")))
         rec["source_path"] = exp.get("source_path")
         rec["source_sha256_before"] = exp.get("source_sha256_before")
@@ -3085,13 +3211,16 @@ def _merge_mode_b_case_results(
             case["verdict"] = tier if tier in FOUR_TIER_VERDICTS else "failed"
             if case["verdict"] in GEOMETRY_EQUIVALENT_VERDICTS and (
                 case["independent_c3_verdict"] not in GEOMETRY_EQUIVALENT_VERDICTS
-                or not case["creo_source_saved_reloaded"] or not case["creo_source_native_executed"]
+                or not case["creo_source_saved_reloaded"]
+                or not case["creo_source_native_executed"]
             ):
                 case["verdict"] = "failed"
         else:
             case["verdict"] = "failed"
             if not case.get("error"):
-                case["error"] = (sw_it or {}).get("error") or "SW build/reload/Mode B pipeline not ok"
+                case["error"] = (sw_it or {}).get(
+                    "error"
+                ) or "SW build/reload/Mode B pipeline not ok"
 
         cases.append(case)
     return cases
@@ -3111,10 +3240,15 @@ def _fixed_poses_match(graph: dict[str, Any], measurement: dict[str, Any]) -> bo
             if os.path.normcase(observed.get("path") or "") != os.path.normcase(path):
                 continue
             actual = parse_component_transform(observed.get("transform"))
-            if (observed.get("fixed") is True and abs(actual.scale - 1) <= 1e-7
-                    and math.dist(translation, actual.translation_mm) <= 0.01
-                    and all(math.dist(a, b) <= 1e-5 for a, b in zip(
-                        rotation, actual.rotation_matrix_col_vec))):
+            if (
+                observed.get("fixed") is True
+                and abs(actual.scale - 1) <= 1e-7
+                and math.dist(translation, actual.translation_mm) <= 0.01
+                and all(
+                    math.dist(a, b) <= 1e-5
+                    for a, b in zip(rotation, actual.rotation_matrix_col_vec)
+                )
+            ):
                 pool.pop(i)
                 return True
         return False
@@ -3182,7 +3316,9 @@ async def _export_creo_small_assembly_for_sw(
         label: (_sha256_file(Path(p)) if Path(p).is_file() else None)
         for label, p in native["watched_paths"].items()
     }
-    sha_all_ok = watched_sha_after == watched_before and exp_top.get("source_sha256_unchanged") is True
+    sha_all_ok = (
+        watched_sha_after == watched_before and exp_top.get("source_sha256_unchanged") is True
+    )
     source_checks.append(sha_all_ok)
 
     ctx: dict[str, Any] = {
@@ -3228,7 +3364,9 @@ async def _export_creo_small_assembly_for_sw(
                 "exported_baseline_component_count": exported.baseline.get("component_count"),
                 "graph_path": exp_top.get("graph_path"),
                 "baseline_path": exp_top.get("baseline_path"),
-                "mate_nodes": sum(1 for n in ex_graph.get("nodes") or [] if n.get("type") == "mate"),
+                "mate_nodes": sum(
+                    1 for n in ex_graph.get("nodes") or [] if n.get("type") == "mate"
+                ),
                 "component_nodes_top_level": sum(
                     1 for n in ex_graph.get("nodes") or [] if n.get("type") == "component"
                 ),
@@ -3236,7 +3374,9 @@ async def _export_creo_small_assembly_for_sw(
                     "Exchange graph keeps relative source.path filenames from normalize_creo_ir_source; "
                     "only the transient SW execution graph below uses absolute .SLDPRT paths."
                 ),
-                "leaf_stem_mapping": {k: v["matched_name"] for k, v in stems_map["stem_to_part"].items()},
+                "leaf_stem_mapping": {
+                    k: v["matched_name"] for k, v in stems_map["stem_to_part"].items()
+                },
                 "unmatched_stems": stems_map["unmatched_stems"],
                 "profile_validation_on_exchange_graph": {
                     "schema_version": getattr(prof_rep, "schema_version", None),
@@ -3302,7 +3442,9 @@ async def _build_creo_small_assembly_in_sw(
         (ready_lib or {}).get("sw_version") if isinstance(ready_lib, dict) else None
     ) or out_lib.get("sw_version")
     if not ready_lib or ready_lib.get("status") != "ok":
-        infra_errors.append("SW ensure_ready failed during Creo small-assembly leaf part library build.")
+        infra_errors.append(
+            "SW ensure_ready failed during Creo small-assembly leaf part library build."
+        )
     lib_res = (out_lib.get("command_results") or [{}])[0] or {}
     lib_items_out = lib_res.get("items") or []
     lib_ok = (
@@ -3407,8 +3549,13 @@ async def _build_creo_small_assembly_in_sw(
         {
             "native_executed": native_executed,
             "saved_reloaded": saved_reloaded,
-            "status": "ok" if (sw_it.get("status") == "ok" and native_executed and saved_reloaded) else "error",
-            "sw_version": sw_it.get("sw_version") or sw_version_asm or sw_version_lib or sw_version_hint,
+            "status": "ok"
+            if (sw_it.get("status") == "ok" and native_executed and saved_reloaded)
+            else "error",
+            "sw_version": sw_it.get("sw_version")
+            or sw_version_asm
+            or sw_version_lib
+            or sw_version_hint,
             "sw_build_summary": sw_it.get("build_summary"),
             "sw_saved_assembly_path": sw_it.get("saved_path") or saved_asm_path,
             "sw_saved_assembly_sha256": sw_it.get("saved_part_sha256"),
@@ -3436,8 +3583,13 @@ async def _build_creo_small_assembly_in_sw(
     )
     sw_res["poses_match"] = _fixed_poses_match(transient_graph, sw_asm_meas)
     sw_res["assembly_fixed_pass_in_sw"] = bool(
-        sw_res["poses_match"] and vol_rel is not None and vol_rel <= _active_core_tolerances().volume_rel and
-        sw_res["status"] == "ok" and top_match and leaf_match and sha_all_ok
+        sw_res["poses_match"]
+        and vol_rel is not None
+        and vol_rel <= _active_core_tolerances().volume_rel
+        and sw_res["status"] == "ok"
+        and top_match
+        and leaf_match
+        and sha_all_ok
     )
     return sw_res, sw_res["sw_version"]
 
@@ -3500,7 +3652,9 @@ async def _run_creo_small_assembly(
     return out_res, sw_ver
 
 
-async def run_creo_to_sw_phase(client: _CreoClientAdapter, cfg: _Cfg) -> tuple[dict[str, Any], bool]:
+async def run_creo_to_sw_phase(
+    client: _CreoClientAdapter, cfg: _Cfg
+) -> tuple[dict[str, Any], bool]:
     t0 = time.monotonic()
     started_at = _utc_now()
     infra_errors: list[str] = []
@@ -3508,11 +3662,17 @@ async def run_creo_to_sw_phase(client: _CreoClientAdapter, cfg: _Cfg) -> tuple[d
     sw_version: str | None = None
 
     health = _probe_sw_health(f"{cfg.sw_base_url}/health")
-    mode_b_suite, sw_version = await _run_creo_mode_b_cases(client, cfg, infra_errors, source_checks)
+    mode_b_suite, sw_version = await _run_creo_mode_b_cases(
+        client, cfg, infra_errors, source_checks
+    )
     small_asm, sw_version2 = await _run_creo_small_assembly(
         client, cfg, infra_errors, source_checks, sw_version
     )
-    sw_version = sw_version2 or sw_version or (small_asm.get("sw_version") if isinstance(small_asm.get("sw_version"), str) else None)
+    sw_version = (
+        sw_version2
+        or sw_version
+        or (small_asm.get("sw_version") if isinstance(small_asm.get("sw_version"), str) else None)
+    )
 
     # Top-level flags reflect primary Core part suite (assembly reported separately and combined in flags detail).
     core_cases = mode_b_suite.get("cases") or []
@@ -3589,7 +3749,9 @@ def _with_verdict(diffs: dict[str, Any], comp: dict[str, Any] | None) -> dict[st
 def _graph_has_approx_nodes(graph: Any) -> bool:
     if not isinstance(graph, dict):
         return False
-    return any(isinstance(n, dict) and bool(n.get("approximated")) for n in (graph.get("nodes") or []))
+    return any(
+        isinstance(n, dict) and bool(n.get("approximated")) for n in (graph.get("nodes") or [])
+    )
 
 
 async def _roundtrip_chain_a(
@@ -3618,9 +3780,7 @@ async def _roundtrip_chain_a(
     fix_sha_before = _sha256_file(fp)
 
     # ---- Hop 0: native SW build/reload/measure + crosscad_package export ----
-    sw_version, it0, hop0_gb = _chain_a_hop0_sw(
-        cfg, stem, fp, chain_dir, infra_errors, rec
-    )
+    sw_version, it0, hop0_gb = _chain_a_hop0_sw(cfg, stem, fp, chain_dir, infra_errors, rec)
     if rec["hop0"]["status"] != "ok" or hop0_gb is None:
         rec["failed_at_hop"] = "hop0_sw_build_or_package"
         rec["status"] = "blocked_hop0_sw_failed"
@@ -3658,7 +3818,9 @@ async def _roundtrip_chain_a(
         else None
     )
     rec["hop2_vs_hop0"] = _with_verdict(
-        pairwise_metric_diffs(hop0_gb, hop2_gb, _active_core_tolerances()) if hop2_gb is not None else {},
+        pairwise_metric_diffs(hop0_gb, hop2_gb, _active_core_tolerances())
+        if hop2_gb is not None
+        else {},
         hop2_c3,
     )
     rec["hop2_vs_hop1"] = _with_verdict(
@@ -3821,7 +3983,9 @@ async def _chain_a_hop1_creo(
         "error": bres1.get("error") if not bres1["ok"] else None,
     }
     rec["hop1_vs_hop0"] = _with_verdict(
-        pairwise_metric_diffs(hop0_gb, creo1_gb, _active_core_tolerances()) if creo1_gb is not None else {},
+        pairwise_metric_diffs(hop0_gb, creo1_gb, _active_core_tolerances())
+        if creo1_gb is not None
+        else {},
         hop1_c3,
     )
     rec["hop1_vs_hop0_elapsed_s"] = round(bres1["elapsed_s"], 3)
@@ -3830,7 +3994,8 @@ async def _chain_a_hop1_creo(
     hop0_sldprt = Path(rec["hop0"]["sldprt_path"])
     hop0_sha_after_hop1 = _sha256_file(hop0_sldprt) if hop0_sldprt.is_file() else None
     rec["hop0_sldprt_sha256_unchanged_after_hop1"] = (
-        rec["hop0"]["sldprt_sha256"] is not None and hop0_sha_after_hop1 == rec["hop0"]["sldprt_sha256"]
+        rec["hop0"]["sldprt_sha256"] is not None
+        and hop0_sha_after_hop1 == rec["hop0"]["sldprt_sha256"]
     )
     return bres1, creo1_gb
 
@@ -3881,8 +4046,10 @@ async def _chain_a_hop2_sw(
         )
         ready2 = out2.get("ready_result") or ready2
         sw_version = (
-            (ready2 or {}).get("sw_version") if isinstance(ready2, dict) else None
-        ) or out2.get("sw_version") or sw_version
+            ((ready2 or {}).get("sw_version") if isinstance(ready2, dict) else None)
+            or out2.get("sw_version")
+            or sw_version
+        )
         if not ready2 or ready2.get("status") != "ok":
             infra_errors.append(f"Chain A Hop 2 SW ensure_ready failed ({stem}).")
         it2_list = ((out2.get("command_results") or [{}])[0] or {}).get("items") or []
@@ -3981,7 +4148,9 @@ async def _roundtrip_chain_b(
     )
 
     hop0_prt_str = rec["hop0"].get("prt_path")
-    hop0_sha_end = _sha256_file(Path(hop0_prt_str)) if hop0_prt_str and Path(hop0_prt_str).is_file() else None
+    hop0_sha_end = (
+        _sha256_file(Path(hop0_prt_str)) if hop0_prt_str and Path(hop0_prt_str).is_file() else None
+    )
     hop0_prt_unchanged = (
         rec["hop0"].get("prt_sha256") is not None and hop0_sha_end == rec["hop0"]["prt_sha256"]
     )
@@ -3995,9 +4164,7 @@ async def _roundtrip_chain_b(
     rec["native_executed"] = bool(
         rec["hop0"]["native_executed"] and hop1_native_flag and hop2_native
     )
-    rec["saved_reloaded"] = bool(
-        rec["hop0"]["saved_reloaded"] and hop1_reload_flag and hop2_reload
-    )
+    rec["saved_reloaded"] = bool(rec["hop0"]["saved_reloaded"] and hop1_reload_flag and hop2_reload)
     rec["full_two_hop_completed"] = bool(
         rec["native_executed"]
         and rec["saved_reloaded"]
@@ -4010,7 +4177,11 @@ async def _roundtrip_chain_b(
     rec["status"] = (
         "ok"
         if rec["full_two_hop_completed"]
-        else ("blocked_no_sw_ir_export" if hop2_ir_method == "blocked_no_sw_ir_export" else "partial_or_failed")
+        else (
+            "blocked_no_sw_ir_export"
+            if hop2_ir_method == "blocked_no_sw_ir_export"
+            else "partial_or_failed"
+        )
     )
     if not rec["full_two_hop_completed"] and rec["status"] != "blocked_no_sw_ir_export":
         rec["failed_at_hop"] = "hop2_creo_build_or_reload"
@@ -4063,7 +4234,10 @@ async def _chain_b_hop1_sw(
     rec: dict[str, Any],
 ) -> tuple[str | None, Any, bool, bool]:
     exp0 = await _export_creo_ir_source(
-        client, rec["hop0"]["model_id"], f"{stem}_chainB_hop0_creo_export", chain_dir / "hop1_creo_export"
+        client,
+        rec["hop0"]["model_id"],
+        f"{stem}_chainB_hop0_creo_export",
+        chain_dir / "hop1_creo_export",
     )
     source_checks.append(bool(exp0.get("source_sha256_unchanged")))
     rec["hop0_prt_sha256_unchanged_across_export"] = exp0.get("source_sha256_unchanged")
@@ -4141,7 +4315,9 @@ async def _chain_b_hop1_sw(
         "error": it1.get("error") or (exp0.get("error") if not exp0.get("ok") else None),
     }
     rec["hop1_vs_hop0"] = _with_verdict(
-        pairwise_metric_diffs(creo0_gb, sw1_gb, _active_core_tolerances()) if sw1_gb is not None else {},
+        pairwise_metric_diffs(creo0_gb, sw1_gb, _active_core_tolerances())
+        if sw1_gb is not None
+        else {},
         hop1_c3,
     )
     rec["hop1_vs_hop0_c3_comparison"] = hop1_c3
@@ -4274,9 +4450,7 @@ async def _chain_b_hop2_creo(
         "package_export_status": exp_it.get("package_export_status"),
         "model_id": (bres2 or {}).get("model_id"),
         "job_id": (bres2 or {}).get("job_id"),
-        "error": (bres2 or {}).get("error")
-        or exp_it.get("error")
-        or exp_it.get("package_error"),
+        "error": (bres2 or {}).get("error") or exp_it.get("error") or exp_it.get("package_error"),
     }
     rec["hop2_vs_hop0"] = (
         _with_verdict(
@@ -4307,9 +4481,7 @@ async def _chain_b_hop2_creo(
 def _roundtrip_chain_summary(chains: list[dict[str, Any]], chain_kind: str) -> dict[str, Any]:
     n = len(chains)
     full_ok = sum(1 for c in chains if c.get("full_two_hop_completed"))
-    strict_ir_ok = sum(
-        1 for c in chains if c.get("full_two_hop_completed_strict_save_analysis_ir")
-    )
+    strict_ir_ok = sum(1 for c in chains if c.get("full_two_hop_completed_strict_save_analysis_ir"))
     nat_all = sum(1 for c in chains if c.get("native_executed"))
     rel_all = sum(1 for c in chains if c.get("saved_reloaded"))
     method_counts: dict[str, int] = {}
@@ -4317,7 +4489,11 @@ def _roundtrip_chain_summary(chains: list[dict[str, Any]], chain_kind: str) -> d
     for c in chains:
         m = str(c.get("hop2_ir_method") or ("n/a_chain_a" if chain_kind == "A" else "not_reached"))
         method_counts[m] = method_counts.get(m, 0) + 1
-        v = (c.get("hop2_vs_hop0") or {}).get("verdict") if isinstance(c.get("hop2_vs_hop0"), dict) else "not_completed"
+        v = (
+            (c.get("hop2_vs_hop0") or {}).get("verdict")
+            if isinstance(c.get("hop2_vs_hop0"), dict)
+            else "not_completed"
+        )
         key_v = str(v)
         hop2_verdicts[key_v] = hop2_verdicts.get(key_v, 0) + 1
     return {
@@ -4467,17 +4643,19 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--sw-repo", default=str(DEFAULT_SW_REPO))
     parser.add_argument("--sw-python", default=None)
     parser.add_argument("--sw-exe", default=str(DEFAULT_SW_EXE))
-    parser.add_argument("--creo-python", default=str(REPO_ROOT / ".venv" / "Scripts" / "python.exe"))
+    parser.add_argument(
+        "--creo-python", default=str(REPO_ROOT / ".venv" / "Scripts" / "python.exe")
+    )
     parser.add_argument("--report-dir", default=str(DEFAULT_REPORT_DIR))
     parser.add_argument("--work-root", default=None)
-    parser.add_argument("--sketch-mode", default="frozen", choices=["frozen", "auto_dimension", "fully_defined"])
+    parser.add_argument(
+        "--sketch-mode", default="frozen", choices=["frozen", "auto_dimension", "fully_defined"]
+    )
     parser.add_argument("--sw-base-url", default=DEFAULT_SW_BASE_URL)
     return parser.parse_args(argv)
 
 
-def _write_error_report(
-    cfg: _Cfg, phase: str, filename: str, exc: Exception
-) -> Path:
+def _write_error_report(cfg: _Cfg, phase: str, filename: str, exc: Exception) -> Path:
     path = cfg.report_dir / filename
     report = {
         "report_kind": f"{phase}_infrastructure_failure",
@@ -4505,9 +4683,13 @@ async def _run_selected_phases(client: _CreoClientAdapter, cfg: _Cfg) -> dict[st
     outcomes: dict[str, dict[str, Any]] = {}
     phase_plan: list[tuple[str, str, str, Any]] = []
     if cfg.phase in ("all", "sw_to_creo"):
-        phase_plan.append(("sw_to_creo", "conversion_report.json", "SW->Creo", run_sw_to_creo_phase))
+        phase_plan.append(
+            ("sw_to_creo", "conversion_report.json", "SW->Creo", run_sw_to_creo_phase)
+        )
     if cfg.phase in ("all", "creo_to_sw"):
-        phase_plan.append(("creo_to_sw", "creo_to_sw_report.json", "Creo->SW", run_creo_to_sw_phase))
+        phase_plan.append(
+            ("creo_to_sw", "creo_to_sw_report.json", "Creo->SW", run_creo_to_sw_phase)
+        )
     if cfg.phase in ("all", "roundtrip"):
         phase_plan.append(("roundtrip", "roundtrip_report.json", "roundtrip", run_roundtrip_phase))
 
@@ -4517,7 +4699,11 @@ async def _run_selected_phases(client: _CreoClientAdapter, cfg: _Cfg) -> dict[st
             report, ok = await fn(client, cfg)
             rpath = Path(report.get("report_path") or (cfg.report_dir / fname))
             # Refresh written file with report_path included (report header fields persisted).
-            _json_write(rpath, {k: v for k, v in report.items() if k != "report_path"} | {"report_path": str(rpath)})
+            _json_write(
+                rpath,
+                {k: v for k, v in report.items() if k != "report_path"}
+                | {"report_path": str(rpath)},
+            )
             outcomes[key] = {
                 "phase": key,
                 "exit_ok": bool(ok),
@@ -4561,7 +4747,11 @@ def main(argv: list[str] | None = None) -> int:
         if not (cfg.sw_repo / "adapters" / "claude" / "server.py").is_file():
             missing.append(f"SW server.py missing in {cfg.sw_repo}")
     if missing:
-        print(json.dumps({"exit_ok": False, "preflight_missing": missing}, ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                {"exit_ok": False, "preflight_missing": missing}, ensure_ascii=False, indent=2
+            )
+        )
         return 2
 
     params = StdioServerParameters(

@@ -192,7 +192,9 @@ def _parse_artifact_path_from_summary(summary: Any, sldprt_path: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _prepare_sw_env(sw_repo: str | Path, base_url: str, exe_path: str, work_dir: str | Path) -> None:
+def _prepare_sw_env(
+    sw_repo: str | Path, base_url: str, exe_path: str, work_dir: str | Path
+) -> None:
     """Set env/sys.path and redirect adapter_log before importing server/config."""
     sw_root = Path(sw_repo).resolve()
     wdir = Path(work_dir).resolve()
@@ -297,8 +299,12 @@ def require_empty_session(call: Any) -> None:
 
 
 def same_document(actual: str, expected: str) -> bool:
-    return bool(actual and os.path.isabs(actual) and os.path.normcase(os.path.realpath(actual))
-                == os.path.normcase(os.path.realpath(expected)))
+    return bool(
+        actual
+        and os.path.isabs(actual)
+        and os.path.normcase(os.path.realpath(actual))
+        == os.path.normcase(os.path.realpath(expected))
+    )
 
 
 def close_saved_document(call: Any, path: str) -> None:
@@ -393,7 +399,9 @@ def _measure_sw_part(
     mass: dict[str, Any] = {
         "volume_m3": mp_kv.get("volume"),
         "surface_area_m2": mp_kv.get("surface_area"),
-        "center_of_mass_m": [cx, cy, cz] if cx is not None and cy is not None and cz is not None else None,
+        "center_of_mass_m": [cx, cy, cz]
+        if cx is not None and cy is not None and cz is not None
+        else None,
         "cg": {"x": cx, "y": cy, "z": cz},
         "mass_kg": mp_kv.get("mass"),
         "density_kg_m3": density,
@@ -508,7 +516,9 @@ def _measure_sw_assembly() -> dict[str, Any]:
         out["assembly_geometry_error"] = f"{type(ex).__name__}: {ex}"
 
     try:
-        mp_resp = _raw("analyze_model", {"analysis_type": "mass_properties", "name": "", "precision": 9})
+        mp_resp = _raw(
+            "analyze_model", {"analysis_type": "mass_properties", "name": "", "precision": 9}
+        )
         mp_kv = _SERVER._kv_dict(_SERVER._analysis_items(mp_resp))
         out["mass_properties_kv"] = mp_kv
         out["mass_properties"] = {
@@ -676,7 +686,10 @@ def _run_native_flow(
     kw = _submit_graph_kwargs(
         src_graph if src_graph is not None else graph,
         None if src_graph is not None else graph_path,
-        sketch_mode, is_assembly, base_dir, defer_mate_rebuild
+        sketch_mode,
+        is_assembly,
+        base_dir,
+        defer_mate_rebuild,
     )
     build_summary = _tool(_SERVER.submit_feature_graph, **kw)
     state["native_executed"] = True
@@ -743,8 +756,10 @@ def _pick_source_ir_and_baseline(
 
     if artifact is not None:
         baseline = _PKG.extract_baseline_from_artifact(artifact)
-        kind = "submitted_ir_with_sw_measured_baseline" if not save_analysis_error else (
-            "input_ir_with_sw_reloaded_measured_baseline"
+        kind = (
+            "submitted_ir_with_sw_measured_baseline"
+            if not save_analysis_error
+            else ("input_ir_with_sw_reloaded_measured_baseline")
         )
         return copy.deepcopy(input_graph), kind, baseline, "sw_artifact_recipe"
 
@@ -802,7 +817,9 @@ def _export_parts_packages(
         manifest = _load_json_file(manifest_path) if os.path.isfile(manifest_path) else {}
         m_parts = manifest.get("parts") if isinstance(manifest, dict) else []
         by_key = {
-            p.get("part_key"): p for p in (m_parts or []) if isinstance(p, dict) and p.get("part_key")
+            p.get("part_key"): p
+            for p in (m_parts or [])
+            if isinstance(p, dict) and p.get("part_key")
         }
         pkg_rec["manifest_part_keys"] = sorted(by_key.keys())
 
@@ -830,7 +847,9 @@ def _export_parts_packages(
             res["package_export_status"] = "ok" if pkg_ok else "error"
             if not pkg_ok and res.get("status") == "ok":
                 res["status"] = "package_error"
-                res["package_error"] = pkg_rec.get("export_error") or "package integrity/paths check failed"
+                res["package_error"] = (
+                    pkg_rec.get("export_error") or "package integrity/paths check failed"
+                )
         summary[checked_dir] = pkg_rec
     return summary
 
@@ -922,7 +941,9 @@ def _build_source_item(
     state = {"native_executed": False, "saved_reloaded": False, "stage": "validate_input"}
     try:
         _ensure_com_ready_once()
-        graph = item.get("ir_graph") or (item.get("ir") if isinstance(item.get("ir"), dict) else None)
+        graph = item.get("ir_graph") or (
+            item.get("ir") if isinstance(item.get("ir"), dict) else None
+        )
         graph_path = item.get("graph_path")
         if graph is None and graph_path:
             raw_doc = _load_json_file(graph_path)
@@ -931,9 +952,13 @@ def _build_source_item(
                 graph = raw_doc
         if graph is None:
             raise ValueError("Item requires ir_graph, ir, or a readable graph_path.")
-        input_sha = _sha256_bytes(json.dumps(graph, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+        input_sha = _sha256_bytes(
+            json.dumps(graph, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        )
         res["input_graph_sha256"] = input_sha
-        file_sha_before = _sha256_file(graph_path) if graph_path and os.path.isfile(graph_path) else None
+        file_sha_before = (
+            _sha256_file(graph_path) if graph_path and os.path.isfile(graph_path) else None
+        )
         res["input_file_sha256_before"] = file_sha_before
 
         saved_path = _check_output_path(
@@ -986,7 +1011,9 @@ def _build_source_item(
                     artifact = _load_json_file(artifact_path)
                     res["artifact_path"] = artifact_path
                 else:
-                    save_analysis_error = f"save_analysis artifact not found on disk: {artifact_path}"
+                    save_analysis_error = (
+                        f"save_analysis artifact not found on disk: {artifact_path}"
+                    )
                     res["artifact_path"] = artifact_path
             except Exception as sa_ex:
                 save_analysis_error = f"{type(sa_ex).__name__}: {sa_ex}"
@@ -996,7 +1023,11 @@ def _build_source_item(
             res["sldprt_sha256_after_save_analysis"] = sha_after_sa
             res["sldprt_unchanged_by_save_analysis"] = sha_after_sa == sld_sha
 
-        if res.get("artifact_path") and os.path.isfile(res["artifact_path"]) and item.get("save_analysis_dir"):
+        if (
+            res.get("artifact_path")
+            and os.path.isfile(res["artifact_path"])
+            and item.get("save_analysis_dir")
+        ):
             copy_dir = _check_output_path(item["save_analysis_dir"], allowed_roots, sw_repo)
             os.makedirs(copy_dir, exist_ok=True)
             copied_to = os.path.join(copy_dir, os.path.basename(res["artifact_path"]))
@@ -1033,9 +1064,7 @@ def _build_source_item(
                 "key": key,
                 "part_key": item.get("part_key") or key,
                 "source_name": item.get("source_name")
-                or (
-                    os.path.splitext(os.path.basename(saved_path))[0] + ".SLDPRT"
-                ),
+                or (os.path.splitext(os.path.basename(saved_path))[0] + ".SLDPRT"),
                 "ir": ir_export,
                 "baseline": pkg_baseline,
                 "package_dir": item.get("package_dir") or cmd.get("package_dir"),
@@ -1065,7 +1094,10 @@ def _build_source_item(
 
 
 def _finalize_source_action(
-    cmd: dict[str, Any], raw_results: list[dict[str, Any]], allowed_roots: list[str], sw_repo: str | Path
+    cmd: dict[str, Any],
+    raw_results: list[dict[str, Any]],
+    allowed_roots: list[str],
+    sw_repo: str | Path,
 ) -> dict[str, Any]:
     staged = []
     items_out = []
@@ -1174,7 +1206,9 @@ def action_analyze_real_ir_part(
         enriched_item.pop("_pre", None)
         if sha_after is None and ir_json_path:
             sha_after = sha_after_read
-        out = _build_source_item(enriched_item, cmd=cmd, allowed_roots=allowed_roots, sw_repo=sw_repo)
+        out = _build_source_item(
+            enriched_item, cmd=cmd, allowed_roots=allowed_roots, sw_repo=sw_repo
+        )
         res = out["result"]
         res["part_key"] = part_key
         res["source_name"] = source_name
@@ -1247,7 +1281,9 @@ def action_build_graph_and_mode_b(
             is_assembly = (
                 graph.get("document_type") == "assembly"
                 or item.get("document_type") == "assembly"
-                or any(isinstance(n, dict) and n.get("type") in ("component", "mate") for n in nodes)
+                or any(
+                    isinstance(n, dict) and n.get("type") in ("component", "mate") for n in nodes
+                )
             )
             if not saved_path:
                 raise ValueError("Case requires saved_sldprt_path (or saved_path).")
@@ -1262,7 +1298,9 @@ def action_build_graph_and_mode_b(
                 res["report_path"] = report_path
 
             sketch_mode = str(item.get("sketch_mode") or cmd.get("sketch_mode") or "frozen")
-            density = float(item.get("density_kg_m3") or cmd.get("density_kg_m3") or SW_DENSITY_KG_M3)
+            density = float(
+                item.get("density_kg_m3") or cmd.get("density_kg_m3") or SW_DENSITY_KG_M3
+            )
             base_dir = item.get("base_dir") or cmd.get("base_dir")
             dmr = item.get("defer_mate_rebuild")
 
@@ -1354,7 +1392,9 @@ def action_build_graph_and_mode_b(
             if not res.get("sw_version"):
                 try:
                     vs_q = _SERVER._call_raw("verify_state", {"allow_empty": True})
-                    res["sw_version"] = ((vs_q or {}).get("cadState") or {}).get("solidworks_version")
+                    res["sw_version"] = ((vs_q or {}).get("cadState") or {}).get(
+                        "solidworks_version"
+                    )
                 except Exception:
                     pass
             res["elapsed_s"] = round(time.monotonic() - t0, 3)
@@ -1451,7 +1491,9 @@ def action_export_analysis_ir_only(
             _tool(_SERVER.open_document, file_path=sldprt_path, as_assembly=False)
             _vs1, st1 = _verify_active_doc_matches(sldprt_path)
             sld_sha = _sha256_file(sldprt_path)
-            sw_v2, analysis_doc = _measure_sw_part(os.path.basename(sldprt_path), sldprt_path, sld_sha, 9)
+            sw_v2, analysis_doc = _measure_sw_part(
+                os.path.basename(sldprt_path), sldprt_path, sld_sha, 9
+            )
             sw_version_any = sw_version_any or sw_v2 or sw_v
             res["sw_version"] = sw_v2 or sw_v
             res["analysis_doc"] = analysis_doc
@@ -1465,7 +1507,9 @@ def action_export_analysis_ir_only(
             )
             res["baseline"] = baseline
             res["baseline_source_kind"] = (
-                "sw_artifact_recipe" if artifact is not None else "sw_reloaded_analyze_model_precision9"
+                "sw_artifact_recipe"
+                if artifact is not None
+                else "sw_reloaded_analyze_model_precision9"
             )
 
             ir_block = (artifact or {}).get("ir") if isinstance(artifact, dict) else None
@@ -1474,7 +1518,9 @@ def action_export_analysis_ir_only(
             if has_ir:
                 res["ir_graph"] = cand_graph
                 res["ir_source_kind"] = "sw_save_analysis_ir_graph"
-                res["ir_verification"] = ir_block.get("verification") if isinstance(ir_block, dict) else None
+                res["ir_verification"] = (
+                    ir_block.get("verification") if isinstance(ir_block, dict) else None
+                )
                 staged.append(
                     {
                         "result": res,
@@ -1570,7 +1616,11 @@ def action_export_analysis_ir_only(
             source_version=str(cmd.get("source_version") or sw_version_any or ""),
         )
     for r in results:
-        if r.get("ir_graph") and r.get("status") not in ("no_ir_graph", "error", "source_sha256_changed"):
+        if r.get("ir_graph") and r.get("status") not in (
+            "no_ir_graph",
+            "error",
+            "source_sha256_changed",
+        ):
             r["status"] = "ok" if r.get("package_export_status") == "ok" else "package_error"
 
     return {
@@ -1663,7 +1713,9 @@ def _normalize_batch(payload: Any) -> tuple[list[dict[str, Any]], dict[str, Any]
         return [payload], payload
     if isinstance(payload, list):
         return payload, {}
-    raise ValueError("stdin JSON must be {'commands': [...]}, a single action dict, or a list of actions.")
+    raise ValueError(
+        "stdin JSON must be {'commands': [...]}, a single action dict, or a list of actions."
+    )
 
 
 def _batch_sw_version(results: list[dict[str, Any]]) -> str | None:
@@ -1680,7 +1732,9 @@ def _batch_sw_version(results: list[dict[str, Any]]) -> str | None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="P3 SW cross-CAD serial worker")
     parser.add_argument("--sw-repo", default=os.environ.get("P3_SW_REPO", str(DEFAULT_SW_REPO)))
-    parser.add_argument("--base-url", default=os.environ.get("EXECUTION_BASE_URL", DEFAULT_BASE_URL))
+    parser.add_argument(
+        "--base-url", default=os.environ.get("EXECUTION_BASE_URL", DEFAULT_BASE_URL)
+    )
     parser.add_argument("--exe", default=os.environ.get("EXECUTION_EXE_PATH", DEFAULT_EXE_PATH))
     parser.add_argument("--work-dir", default=os.environ.get("P3_SW_WORK_DIR") or os.getcwd())
     parser.add_argument("--self-check-imports", action="store_true")
@@ -1790,7 +1844,9 @@ def main(argv: list[str] | None = None) -> int:
         "command_count": len(commands),
         "results": results,
     }
-    sys.__stdout__.write(MARKER + "\n" + json.dumps(batch_out, ensure_ascii=False, default=str) + "\n")
+    sys.__stdout__.write(
+        MARKER + "\n" + json.dumps(batch_out, ensure_ascii=False, default=str) + "\n"
+    )
     sys.__stdout__.flush()
     return 0
 

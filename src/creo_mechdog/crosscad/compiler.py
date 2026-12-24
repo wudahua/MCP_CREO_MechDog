@@ -296,10 +296,7 @@ def _inject_revolve_centerlines(operations: list[dict[str, Any]]) -> None:
             continue
         start, end = axis.get("start_mm"), axis.get("end_mm")
         if not (
-            isinstance(start, list)
-            and len(start) == 2
-            and isinstance(end, list)
-            and len(end) == 2
+            isinstance(start, list) and len(start) == 2 and isinstance(end, list) and len(end) == 2
         ):
             continue
         sketch_op = sketches.get(op.get("sketch"))
@@ -316,7 +313,9 @@ def _inject_revolve_centerlines(operations: list[dict[str, Any]]) -> None:
         while name in names:
             suffix += 1
             name = f"rev_centerline{suffix}"
-        entities.append({"type": "centerline", "name": name, "start": list(start), "end": list(end)})
+        entities.append(
+            {"type": "centerline", "name": name, "start": list(start), "end": list(end)}
+        )
 
 
 def _sketch_local_frame_mm(
@@ -343,7 +342,11 @@ def _translate_entity_2d(ent: dict[str, Any], dx_mm: float, dy_mm: float) -> dic
     kind = e.get("type")
 
     def shift(pt: Any) -> Any:
-        return [float(pt[0]) + dx_mm, float(pt[1]) + dy_mm] if isinstance(pt, list) and len(pt) >= 2 else pt
+        return (
+            [float(pt[0]) + dx_mm, float(pt[1]) + dy_mm]
+            if isinstance(pt, list) and len(pt) >= 2
+            else pt
+        )
 
     for key in ("start", "end", "center", "min", "max"):
         if key in e:
@@ -356,7 +359,9 @@ def _translate_entity_2d(ent: dict[str, Any], dx_mm: float, dy_mm: float) -> dic
     return e
 
 
-def _sweep_profile_entities(entities: list[dict[str, Any]], dx_mm: float, dy_mm: float) -> list[dict[str, Any]] | None:
+def _sweep_profile_entities(
+    entities: list[dict[str, Any]], dx_mm: float, dy_mm: float
+) -> list[dict[str, Any]] | None:
     out: list[dict[str, Any]] = []
     for idx, ent in enumerate(entities):
         etype = ent.get("type")
@@ -512,7 +517,9 @@ def _path_chain_info(
     return {"segs": segs, "adj": adj, "ends": ends, "pt_by_key": pt_by_key}  # type: ignore[return-value]
 
 
-def _walk_path_chain(chain: dict[str, Any], start_key: tuple[float, float, float]) -> tuple[list[list[float]], list[float]] | None:
+def _walk_path_chain(
+    chain: dict[str, Any], start_key: tuple[float, float, float]
+) -> tuple[list[list[float]], list[float]] | None:
     adj = chain["adj"]
     segs = chain["segs"]
     pts_world = [list(chain["pt_by_key"][start_key])]
@@ -554,15 +561,30 @@ def _profile_local_center_2d(profile: Any) -> tuple[float, float] | None:
         if not isinstance(e, dict) or e.get("construction") is True:
             continue
         kind = e.get("kind")
-        if kind == "circle" and isinstance(e.get("cx"), (int, float)) and isinstance(e.get("cy"), (int, float)):
+        if (
+            kind == "circle"
+            and isinstance(e.get("cx"), (int, float))
+            and isinstance(e.get("cy"), (int, float))
+        ):
             pts.append((float(e["cx"]), float(e["cy"])))
         elif kind in ("line", "arc", "arc_3point") and all(
             isinstance(e.get(k), (int, float)) for k in ("x1", "y1", "x2", "y2")
         ):
-            pts.append((0.5 * (float(e["x1"]) + float(e["x2"])), 0.5 * (float(e["y1"]) + float(e["y2"]))))
-        elif kind == "rectangle" and isinstance(e.get("min"), list) and isinstance(e.get("max"), list):
+            pts.append(
+                (0.5 * (float(e["x1"]) + float(e["x2"])), 0.5 * (float(e["y1"]) + float(e["y2"])))
+            )
+        elif (
+            kind == "rectangle"
+            and isinstance(e.get("min"), list)
+            and isinstance(e.get("max"), list)
+        ):
             if len(e["min"]) >= 2 and len(e["max"]) >= 2:
-                pts.append((0.5 * (float(e["min"][0]) + float(e["max"][0])), 0.5 * (float(e["min"][1]) + float(e["max"][1]))))
+                pts.append(
+                    (
+                        0.5 * (float(e["min"][0]) + float(e["max"][0])),
+                        0.5 * (float(e["min"][1]) + float(e["max"][1])),
+                    )
+                )
             else:
                 return None
         else:
@@ -584,8 +606,10 @@ def _compile_loft_into(
     used_labels: set[str],
 ) -> None:
     profiles = node.get("profiles")
-    if not isinstance(profiles, list) or len(profiles) != 2 or not all(
-        isinstance(p, str) and p for p in profiles
+    if (
+        not isinstance(profiles, list)
+        or len(profiles) != 2
+        or not all(isinstance(p, str) and p for p in profiles)
     ):
         _add_gap(
             gaps,
@@ -684,7 +708,11 @@ def _compile_loft_into(
                 hint="Use start_tangency/end_tangency omitted or 'none'/'default'.",
             )
             return
-    if node.get("reverse_start_tangent") or node.get("reverse_end_tangent") or node.get("maintain_tangency"):
+    if (
+        node.get("reverse_start_tangent")
+        or node.get("reverse_end_tangent")
+        or node.get("maintain_tangency")
+    ):
         _add_gap(
             gaps,
             node_id=node_id,
@@ -769,9 +797,7 @@ def _compile_loft_into(
             )
             return
         px_mm, py_mm, _ = pt3_m_to_mm([c_local[0], c_local[1], 0.0])
-        centers_world.append(
-            [o[k] + px_mm * u_ax[k] + py_mm * v_ax[k] for k in range(3)]
-        )
+        centers_world.append([o[k] + px_mm * u_ax[k] + py_mm * v_ax[k] for k in range(3)])
     dv = [centers_world[1][k] - centers_world[0][k] for k in range(3)]
     dv_normal = vec_dot(dv, n0)
     lateral = [dv[k] - dv_normal * n0[k] for k in range(3)]
@@ -820,7 +846,11 @@ def _compile_sweep_into(
     used_labels: set[str],
 ) -> None:
     path_id = node.get("path")
-    if not isinstance(path_id, str) or node_types.get(path_id) != "sketch" or path_id not in sketch_nodes:
+    if (
+        not isinstance(path_id, str)
+        or node_types.get(path_id) != "sketch"
+        or path_id not in sketch_nodes
+    ):
         _add_gap(
             gaps,
             node_id=node_id,
@@ -836,8 +866,14 @@ def _compile_sweep_into(
     twist_turns = node.get("twist_turns")
     if (
         twist_ctrl not in (None, "none", "follow_path")
-        or (twist_angle is not None and (not is_finite_number(twist_angle) or abs(float(twist_angle)) > 1e-12))
-        or (twist_turns is not None and (not is_finite_number(twist_turns) or abs(float(twist_turns)) > 1e-12))
+        or (
+            twist_angle is not None
+            and (not is_finite_number(twist_angle) or abs(float(twist_angle)) > 1e-12)
+        )
+        or (
+            twist_turns is not None
+            and (not is_finite_number(twist_turns) or abs(float(twist_turns)) > 1e-12)
+        )
     ):
         _add_gap(
             gaps,
@@ -951,7 +987,9 @@ def _compile_sweep_into(
         prof_origin_mm, prof_xdir, prof_ydir = pf
         prof_normal = normalize_vec3(vec_cross(prof_xdir, prof_ydir))
         non_construction = [
-            p for p in (prof_sk.get("profile") or []) if isinstance(p, dict) and not p.get("construction")
+            p
+            for p in (prof_sk.get("profile") or [])
+            if isinstance(p, dict) and not p.get("construction")
         ]
         entities, sk_gaps, _sk_warns = map_sketch_profile(non_construction, node_id=sk_id)
         if sk_gaps or not entities:
@@ -1048,7 +1086,13 @@ def _compile_sweep_into(
             )
             return
 
-    if prof_sk is not None and prof_origin_mm is not None and prof_xdir is not None and prof_ydir is not None and prof_normal is not None:
+    if (
+        prof_sk is not None
+        and prof_origin_mm is not None
+        and prof_xdir is not None
+        and prof_ydir is not None
+        and prof_normal is not None
+    ):
         # Section normal of Creo sweep is path tangent at start; profile plane must be parallel to it.
         if abs(abs(vec_dot(prof_normal, t_start)) - 1.0) > 1e-5:
             _add_gap(
@@ -1100,12 +1144,17 @@ def _on_prism_boundary(nodes: list[dict[str, Any]], pos: int) -> bool:
     if pos != 3:
         return False
     base, boss, section, cut = nodes[:4]
-    if (boss.get("type") != "extrude" or boss.get("operation") != "boss"
-            or boss.get("sketch") != base.get("id") or cut.get("sketch") != section.get("id")
-            or boss.get("end") != "blind" or boss.get("reversed")
-            or not is_positive_number(boss.get("depth"))
-            or any(k in boss for k in ("from_offset", "depth2", "through"))
-            or "from_offset" in cut):
+    if (
+        boss.get("type") != "extrude"
+        or boss.get("operation") != "boss"
+        or boss.get("sketch") != base.get("id")
+        or cut.get("sketch") != section.get("id")
+        or boss.get("end") != "blind"
+        or boss.get("reversed")
+        or not is_positive_number(boss.get("depth"))
+        or any(k in boss for k in ("from_offset", "depth2", "through"))
+        or "from_offset" in cut
+    ):
         return False
     first = _sketch_local_frame_mm(base)
     second = _sketch_local_frame_mm(section)
@@ -1129,22 +1178,31 @@ def _selected_circle_profile(sketch: dict[str, Any], anchors: Any) -> list[dict[
     if not circles or any(e["kind"] != "circle" for e in circles):
         raise ValueError("only independent circular regions are supported")
     centers = [[m_to_mm(e.get(k, 0)) for k in ("cx", "cy")] for e in circles]
-    radii = [m_to_mm(e["diameter"]) / 2 if e.get("diameter") is not None
-             else m_to_mm(e["radius"]) for e in circles]
+    radii = [
+        m_to_mm(e["diameter"]) / 2 if e.get("diameter") is not None else m_to_mm(e["radius"])
+        for e in circles
+    ]
     eps = 0.001  # max projected error of a 3D point rounded to 1 micrometre
     for i, center in enumerate(centers):
         if any(math.dist(center, centers[j]) <= radii[i] + radii[j] + eps for j in range(i)):
             raise ValueError("nested, touching or overlapping circular regions")
     selected = set()
     for a in anchors:
-        if (not isinstance(a, dict) or not is_vec3(a.get("center"))
-                or a.get("edge_count") != 1 or not is_positive_number(a.get("perimeter"))):
+        if (
+            not isinstance(a, dict)
+            or not is_vec3(a.get("center"))
+            or a.get("edge_count") != 1
+            or not is_positive_number(a.get("perimeter"))
+        ):
             raise ValueError("a circular anchor requires center, edge_count=1 and perimeter")
         delta = [x - y for x, y in zip(pt3_m_to_mm(a["center"]), origin)]
         pt = [vec_dot(delta, u), vec_dot(delta, v)]
-        matches = [i for i, radius in enumerate(radii)
-                   if abs(math.dist(pt, centers[i]) - radius) <= eps
-                   and abs(m_to_mm(a["perimeter"]) - math.tau * radius) <= eps]
+        matches = [
+            i
+            for i, radius in enumerate(radii)
+            if abs(math.dist(pt, centers[i]) - radius) <= eps
+            and abs(m_to_mm(a["perimeter"]) - math.tau * radius) <= eps
+        ]
         if abs(vec_dot(delta, normal)) > eps or len(matches) != 1 or matches[0] in selected:
             raise ValueError("ambiguous, repeated or off-plane region anchor")
         selected.add(matches[0])
@@ -1160,11 +1218,15 @@ def _mirror_row(node: dict[str, Any], nodes: list[dict[str, Any]]) -> bool:
     return (
         row.get("type") == "linear_pattern"
         and not set(row) - {"id", "type", "feature", "direction", "spacing", "count", "flip"}
-        and seed.get("type") == "extrude" and seed.get("operation") == "boss"
-        and seed.get("end") == "blind" and row.get("feature") == seed["id"]
+        and seed.get("type") == "extrude"
+        and seed.get("operation") == "boss"
+        and seed.get("end") == "blind"
+        and row.get("feature") == seed["id"]
         and not set(seed) - {"id", "type", "operation", "sketch", "depth", "end", "reversed"}
-        and len(node["features"]) == 2 and set(node["features"]) == {row["id"], seed["id"]}
-        and plane.get("datum") in DATUM_TO_NORMAL_VEC and not plane.get("offset")
+        and len(node["features"]) == 2
+        and set(node["features"]) == {row["id"], seed["id"]}
+        and plane.get("datum") in DATUM_TO_NORMAL_VEC
+        and not plane.get("offset")
         and not plane.get("face")
     )
 
@@ -1299,20 +1361,35 @@ def _compile_node(
                 sketch = sketch_nodes[node["sketch"]]
                 selected = _selected_circle_profile(sketch, node["region_anchors"])
                 if len(selected) != len(sketch["profile"]):
-                    selected_label = make_unique_label(node_id, "_region", used_labels | set(nodes_order))
+                    selected_label = make_unique_label(
+                        node_id, "_region", used_labels | set(nodes_order)
+                    )
                     used_labels.add(selected_label)
                     entities, issues, _ = map_sketch_profile(selected, node_id=selected_label)
                     if issues:
                         raise ValueError("selected circle mapping failed")
-                    ops.append({"op": "sketch", "label": selected_label, "dimensioning": "coordinates",
-                                "plane": frame_to_analytic_plane(sketch.get("frame") or sketch["ref"]["frame"]),
-                                "entities": entities})
+                    ops.append(
+                        {
+                            "op": "sketch",
+                            "label": selected_label,
+                            "dimensioning": "coordinates",
+                            "plane": frame_to_analytic_plane(
+                                sketch.get("frame") or sketch["ref"]["frame"]
+                            ),
+                            "entities": entities,
+                        }
+                    )
                     op_nodes.append(node_id)
                     produced.append(selected_label)
             except (ValueError, KeyError) as exc:
-                _add_gap(gaps, node_id=node_id, node_type=ntype, code="GAP_UNSUPPORTED_SUBMODE",
-                         message=f"extrude region selection: {exc}",
-                         hint="Provide unique geometric anchors or isolate the selected contours.")
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_UNSUPPORTED_SUBMODE",
+                    message=f"extrude region selection: {exc}",
+                    hint="Provide unique geometric anchors or isolate the selected contours.",
+                )
                 return ops, op_nodes, produced
 
         mode = "add" if node["operation"] == "boss" else "cut"
@@ -1350,7 +1427,10 @@ def _compile_node(
         use_into_material = (
             mode == "cut"
             and end not in ("mid_plane", "through_all_both")
-            and (not has_explicit_reversed or (is_through_all_cut and _on_prism_boundary(graph_nodes, pos)))
+            and (
+                not has_explicit_reversed
+                or (is_through_all_cut and _on_prism_boundary(graph_nodes, pos))
+            )
         )
         op_dict: dict[str, Any] = {
             "op": "extrude",
@@ -1790,14 +1870,26 @@ def _compile_node(
             direction = CANONICAL_AXIS_VEC[row["direction"]]
             # Reflect the row vector and seed, with a single copy of instance 0.
             reflected = [d - 2 * vec_dot(direction, normal) * n for d, n in zip(direction, normal)]
-            ops.extend([
-                {"op": "mirror", "label": mirrored,
-                 "plane": {"kind": "datum_plane", "axis": DATUM_TO_NORMAL_AXIS[datum]},
-                 "references": [{"kind": "feature", "label": seed["id"]}], "keep_original": True},
-                {"op": "linear_pattern", "label": node_id, "leader": mirrored,
-                 "direction": reflected, "count": row["count"], "spacing": m_to_mm(row["spacing"]),
-                 "flip": bool(row.get("flip", False))},
-            ])
+            ops.extend(
+                [
+                    {
+                        "op": "mirror",
+                        "label": mirrored,
+                        "plane": {"kind": "datum_plane", "axis": DATUM_TO_NORMAL_AXIS[datum]},
+                        "references": [{"kind": "feature", "label": seed["id"]}],
+                        "keep_original": True,
+                    },
+                    {
+                        "op": "linear_pattern",
+                        "label": node_id,
+                        "leader": mirrored,
+                        "direction": reflected,
+                        "count": row["count"],
+                        "spacing": m_to_mm(row["spacing"]),
+                        "flip": bool(row.get("flip", False)),
+                    },
+                ]
+            )
             used_labels.update((mirrored, node_id))
             return ops, [node_id, node_id], [mirrored, node_id]
         if non_extrude:

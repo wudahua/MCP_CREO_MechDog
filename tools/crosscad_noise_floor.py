@@ -782,10 +782,14 @@ async def _run_creo_phase(
             imp_reloaded = _saved_reloaded_flag(imp_term)
             native_reloaded = _saved_reloaded_flag(term)
             if imp_term.get("status") != "succeeded" or not imp_reloaded:
-                msg = imp_term.get("error") or imp_term.get("message") or "reimport_reload_unverified"
+                msg = (
+                    imp_term.get("error") or imp_term.get("message") or "reimport_reload_unverified"
+                )
                 print(f"  [CREO] REIMPORT FAILED: {msg}", flush=True)
                 results[name] = {
-                    "status": "reimport_failed" if imp_term.get("status") != "succeeded" else "reload_unverified",
+                    "status": "reimport_failed"
+                    if imp_term.get("status") != "succeeded"
+                    else "reload_unverified",
                     "native_executed": imp_term.get("status") == "succeeded",
                     "saved_reloaded": imp_reloaded,
                     "native_source_saved_reloaded": native_reloaded,
@@ -1127,7 +1131,10 @@ def main() -> int:
         for v in creo_results.values()
         if v.get("status") == "ok" and v.get("native_executed") and v.get("saved_reloaded")
     )
-    print(f"\n[CREO SUMMARY] {ok_creo}/{len(creo_results)} STEP round-trips saved+reloaded OK.", flush=True)
+    print(
+        f"\n[CREO SUMMARY] {ok_creo}/{len(creo_results)} STEP round-trips saved+reloaded OK.",
+        flush=True,
+    )
 
     sw_version = None
     sw_items: dict[str, Any] = {}

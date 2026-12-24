@@ -95,10 +95,24 @@ def build_target_cases() -> list[dict[str, Any]]:
                 "schema_version": "0.8.0-mechdog-draft",
                 "units": "meters",
                 "nodes": [
-                    _sk("s1", "front", 0.0, [0, 0, 0], [1, 0, 0], [0, 1, 0],
-                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.024}]),
-                    _sk("s2", "front", 0.04, [0, 0, 0.04], [1, 0, 0], [0, 1, 0],
-                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.012}]),
+                    _sk(
+                        "s1",
+                        "front",
+                        0.0,
+                        [0, 0, 0],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.024}],
+                    ),
+                    _sk(
+                        "s2",
+                        "front",
+                        0.04,
+                        [0, 0, 0.04],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.012}],
+                    ),
                     {"id": "lf", "type": "loft", "profiles": ["s1", "s2"], "merge_result": True},
                 ],
             },
@@ -116,11 +130,30 @@ def build_target_cases() -> list[dict[str, Any]]:
                 "schema_version": "0.8.0-mechdog-draft",
                 "units": "meters",
                 "nodes": [
-                    _sk("s1", "front", 0.04, [0, 0, 0.04], [1, 0, 0], [0, 1, 0],
-                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.022}]),
-                    _sk("s2", "front", 0.0, [0, 0, 0], [1, 0, 0], [0, 1, 0],
-                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.03}]),
-                    {"id": "lf", "type": "loft", "profiles": ["s1", "s2"], "interpolation": "straight"},
+                    _sk(
+                        "s1",
+                        "front",
+                        0.04,
+                        [0, 0, 0.04],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.022}],
+                    ),
+                    _sk(
+                        "s2",
+                        "front",
+                        0.0,
+                        [0, 0, 0],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.03}],
+                    ),
+                    {
+                        "id": "lf",
+                        "type": "loft",
+                        "profiles": ["s1", "s2"],
+                        "interpolation": "straight",
+                    },
                 ],
             },
         }
@@ -137,23 +170,44 @@ def build_target_cases() -> list[dict[str, Any]]:
                 "schema_version": "0.8.0-mechdog-draft",
                 "units": "meters",
                 "nodes": [
-                    _sk("path", "front", 0.0, [0, 0, 0], [1, 0, 0], [0, 1, 0], [
-                        {"kind": "line", "x1": 0, "y1": 0, "x2": 0.05, "y2": 0},
-                        {
-                            "kind": "arc",
-                            "x1": 0.05,
-                            "y1": 0,
-                            "x2": 0.06,
-                            "y2": 0.01,
-                            "cx": 0.05,
-                            "cy": 0.01,
-                            "dir": 1,
-                        },
-                        {"kind": "line", "x1": 0.06, "y1": 0.01, "x2": 0.06, "y2": 0.045},
-                    ]),
-                    _sk("ps", "right", 0.0, [0, 0, 0], [0, 0, -1], [0, 1, 0],
-                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.01}]),
-                    {"id": "sw", "type": "sweep", "sketch": "ps", "path": "path", "merge_result": True},
+                    _sk(
+                        "path",
+                        "front",
+                        0.0,
+                        [0, 0, 0],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        [
+                            {"kind": "line", "x1": 0, "y1": 0, "x2": 0.05, "y2": 0},
+                            {
+                                "kind": "arc",
+                                "x1": 0.05,
+                                "y1": 0,
+                                "x2": 0.06,
+                                "y2": 0.01,
+                                "cx": 0.05,
+                                "cy": 0.01,
+                                "dir": 1,
+                            },
+                            {"kind": "line", "x1": 0.06, "y1": 0.01, "x2": 0.06, "y2": 0.045},
+                        ],
+                    ),
+                    _sk(
+                        "ps",
+                        "right",
+                        0.0,
+                        [0, 0, 0],
+                        [0, 0, -1],
+                        [0, 1, 0],
+                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.01}],
+                    ),
+                    {
+                        "id": "sw",
+                        "type": "sweep",
+                        "sketch": "ps",
+                        "path": "path",
+                        "merge_result": True,
+                    },
                 ],
             },
         }
@@ -170,12 +224,27 @@ def build_target_cases() -> list[dict[str, Any]]:
                 "schema_version": "0.8.0-mechdog-draft",
                 "units": "meters",
                 "nodes": [
-                    _sk("path", "front", 0.0, [0, 0, 0], [1, 0, 0], [0, 1, 0], [
-                        {"kind": "line", "x1": 0, "y1": 0, "x2": 0.06, "y2": 0},
-                        {"kind": "line", "x1": 0.06, "y1": 0, "x2": 0.06, "y2": 0.04},
-                    ]),
-                    _sk("ps", "right", 0.0, [0, 0, 0], [0, 0, -1], [0, 1, 0],
-                        _rect_loop(-0.006, -0.004, 0.006, 0.004)),
+                    _sk(
+                        "path",
+                        "front",
+                        0.0,
+                        [0, 0, 0],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        [
+                            {"kind": "line", "x1": 0, "y1": 0, "x2": 0.06, "y2": 0},
+                            {"kind": "line", "x1": 0.06, "y1": 0, "x2": 0.06, "y2": 0.04},
+                        ],
+                    ),
+                    _sk(
+                        "ps",
+                        "right",
+                        0.0,
+                        [0, 0, 0],
+                        [0, 0, -1],
+                        [0, 1, 0],
+                        _rect_loop(-0.006, -0.004, 0.006, 0.004),
+                    ),
                     {"id": "sw", "type": "sweep", "sketch": "ps", "path": "path"},
                 ],
             },
@@ -193,8 +262,15 @@ def build_target_cases() -> list[dict[str, Any]]:
                 "schema_version": "0.8.0-mechdog-draft",
                 "units": "meters",
                 "nodes": [
-                    _sk("path", "front", 0.0, [0, 0, 0], [1, 0, 0], [0, 1, 0],
-                        [{"kind": "line", "x1": 0, "y1": 0, "x2": 0.05, "y2": 0}]),
+                    _sk(
+                        "path",
+                        "front",
+                        0.0,
+                        [0, 0, 0],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        [{"kind": "line", "x1": 0, "y1": 0, "x2": 0.05, "y2": 0}],
+                    ),
                     {"id": "sw", "type": "sweep", "circular_diameter": 0.008, "path": "path"},
                 ],
             },
@@ -212,8 +288,15 @@ def build_target_cases() -> list[dict[str, Any]]:
                 "schema_version": "0.8.0-mechdog-draft",
                 "units": "meters",
                 "nodes": [
-                    _sk("bs", "front", 0.0, [0, 0, 0], [1, 0, 0], [0, 1, 0],
-                        _rect_loop(-0.03, -0.02, 0.03, 0.02)),
+                    _sk(
+                        "bs",
+                        "front",
+                        0.0,
+                        [0, 0, 0],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        _rect_loop(-0.03, -0.02, 0.03, 0.02),
+                    ),
                     {
                         "id": "be",
                         "type": "extrude",
@@ -223,11 +306,31 @@ def build_target_cases() -> list[dict[str, Any]]:
                         "depth": 0.02,
                         "reversed": False,
                     },
-                    _sk("path", "front", 0.018, [0, 0, 0.018], [1, 0, 0], [0, 1, 0],
-                        [{"kind": "line", "x1": -0.015, "y1": 0, "x2": 0.015, "y2": 0}]),
-                    _sk("ps", "right", -0.015, [-0.015, 0, 0.018], [0, 0, -1], [0, 1, 0],
-                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.006}]),
-                    {"id": "sw", "type": "sweep", "sketch": "ps", "path": "path", "operation": "cut"},
+                    _sk(
+                        "path",
+                        "front",
+                        0.018,
+                        [0, 0, 0.018],
+                        [1, 0, 0],
+                        [0, 1, 0],
+                        [{"kind": "line", "x1": -0.015, "y1": 0, "x2": 0.015, "y2": 0}],
+                    ),
+                    _sk(
+                        "ps",
+                        "right",
+                        -0.015,
+                        [-0.015, 0, 0.018],
+                        [0, 0, -1],
+                        [0, 1, 0],
+                        [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.006}],
+                    ),
+                    {
+                        "id": "sw",
+                        "type": "sweep",
+                        "sketch": "ps",
+                        "path": "path",
+                        "operation": "cut",
+                    },
                 ],
             },
         }
@@ -264,20 +367,45 @@ def build_negative_gap_cases() -> list[dict[str, Any]]:
     loft_three = copy.deepcopy(build_target_cases()[1]["graph"])
     loft_three["nodes"].insert(
         -1,
-        _sk("s3", "front", 0.08, [0.01, 0, 0.08], [1, 0, 0], [0, 1, 0],
-            [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.012}]),
+        _sk(
+            "s3",
+            "front",
+            0.08,
+            [0.01, 0, 0.08],
+            [1, 0, 0],
+            [0, 1, 0],
+            [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.012}],
+        ),
     )
     loft_three["nodes"][-1]["profiles"] = ["s1", "s2", "s3"]
     loft_three["nodes"][-1]["interpolation"] = "straight"
 
     return [
-        {"key": "neg_loft_guide_curves", "graph": loft_guide, "expected_code": "GAP_EXT_PRECONDITION_FAILED"},
-        {"key": "neg_sweep_twist_angle", "graph": sweep_twist, "expected_code": "GAP_EXT_PRECONDITION_FAILED"},
-        {"key": "neg_loft_cut_operation", "graph": loft_cut, "expected_code": "GAP_EXT_PRECONDITION_FAILED"},
-        {"key": "neg_loft_three_section_straight", "graph": loft_three, "expected_code": "GAP_EXT_PRECONDITION_FAILED"},
+        {
+            "key": "neg_loft_guide_curves",
+            "graph": loft_guide,
+            "expected_code": "GAP_EXT_PRECONDITION_FAILED",
+        },
+        {
+            "key": "neg_sweep_twist_angle",
+            "graph": sweep_twist,
+            "expected_code": "GAP_EXT_PRECONDITION_FAILED",
+        },
+        {
+            "key": "neg_loft_cut_operation",
+            "graph": loft_cut,
+            "expected_code": "GAP_EXT_PRECONDITION_FAILED",
+        },
+        {
+            "key": "neg_loft_three_section_straight",
+            "graph": loft_three,
+            "expected_code": "GAP_EXT_PRECONDITION_FAILED",
+        },
         {
             "key": "neg_ayakxyz_real_eccentric_loft",
-            "graph": p3.extract_mechdog_graph(json.loads(AYAKXYZ_IR_PATH.read_text(encoding="utf-8-sig"))),
+            "graph": p3.extract_mechdog_graph(
+                json.loads(AYAKXYZ_IR_PATH.read_text(encoding="utf-8-sig"))
+            ),
             "expected_code": "GAP_EXT_PRECONDITION_FAILED",
             "source_path": str(AYAKXYZ_IR_PATH),
         },
@@ -308,7 +436,9 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def _select_creo_input_ir(sw_it: dict[str, Any], input_graph: dict[str, Any]) -> tuple[dict[str, Any], str, str | None]:
+def _select_creo_input_ir(
+    sw_it: dict[str, Any], input_graph: dict[str, Any]
+) -> tuple[dict[str, Any], str, str | None]:
     """Prefer SW native re-exported graph when it compiles offline; otherwise input graph."""
     export_ir = sw_it.get("export_ir")
     label = (
@@ -327,7 +457,11 @@ def _select_creo_input_ir(sw_it: dict[str, Any], input_graph: dict[str, Any]) ->
                 f"sw export_ir failed offline C1 compile ({exc.code}, {len(exc.gaps)} gaps): "
                 + "; ".join(f"{g.get('node_type')}:{g.get('code')}" for g in exc.gaps[:4]),
             )
-    return copy.deepcopy(input_graph), "input_profile_graph_fallback", "sw export_ir missing or empty"
+    return (
+        copy.deepcopy(input_graph),
+        "input_profile_graph_fallback",
+        "sw export_ir missing or empty",
+    )
 
 
 async def run_live(
@@ -355,7 +489,9 @@ async def run_live(
     tolerances = DEFAULT_CORE_TOLERANCES.to_dict()
 
     source_files: list[Path] = [
-        Path(p) for p in ([c.get("source_path") for c in cases] + [n.get("source_path") for n in neg_cases]) if p
+        Path(p)
+        for p in ([c.get("source_path") for c in cases] + [n.get("source_path") for n in neg_cases])
+        if p
     ]
     source_sha_before = {str(p): _sha256_file(p) for p in source_files}
 
@@ -364,7 +500,9 @@ async def run_live(
     for c in cases:
         comp = compile_sw_graph(c["graph"])
         target_ops = [
-            op for op in comp.operations if c["target_node_type"] and op["op"] == c["target_node_type"]
+            op
+            for op in comp.operations
+            if c["target_node_type"] and op["op"] == c["target_node_type"]
         ]
         offline_precheck[c["key"]] = {
             "compiled": True,
@@ -372,7 +510,9 @@ async def run_live(
             "target_op_count": len(target_ops),
         }
         if c["target_node_type"] and not target_ops:
-            raise RuntimeError(f"{c['key']}: expected plan op {c['target_node_type']} was not emitted")
+            raise RuntimeError(
+                f"{c['key']}: expected plan op {c['target_node_type']} was not emitted"
+            )
 
     neg_offline: dict[str, Any] = {}
     for nc in neg_cases:
@@ -433,7 +573,9 @@ async def run_live(
     )
     sw_phase_elapsed_s = round(time.monotonic() - t_sw0, 3)
     sw_cmd_res = (sw_out.get("command_results") or [{}])[0] or {}
-    sw_by_key = {str(r.get("key")): r for r in (sw_cmd_res.get("items") or []) if isinstance(r, dict)}
+    sw_by_key = {
+        str(r.get("key")): r for r in (sw_cmd_res.get("items") or []) if isinstance(r, dict)
+    }
 
     sw_phase_summary = {
         "ready_status": (sw_ready or {}).get("status"),
@@ -452,7 +594,9 @@ async def run_live(
     # PHASE 2: Creo strictly serial (SW worker subprocess has already exited above).
     creo_env = dict(os.environ)
     creo_env["PYTHONDONTWRITEBYTECODE"] = "1"
-    creo_env["PYTHONPATH"] = str(REPO_ROOT / "src") + os.pathsep + str(creo_env.get("PYTHONPATH") or "")
+    creo_env["PYTHONPATH"] = (
+        str(REPO_ROOT / "src") + os.pathsep + str(creo_env.get("PYTHONPATH") or "")
+    )
     params = StdioServerParameters(
         command=sys.executable,
         args=["-u", "server.py"],
@@ -470,7 +614,9 @@ async def run_live(
         client = p3._CreoClientAdapter(raw_client)
         await p3._wait_creo_ready(client, timeout_s=300.0)
         _e_si, server_info = await client.call_tool("creo_server_info", {})
-        _e_rt, runtime_capability = await client.call_tool("creo_capabilities", {"detail": "full", "section": "runtime"})
+        _e_rt, runtime_capability = await client.call_tool(
+            "creo_capabilities", {"detail": "full", "section": "runtime"}
+        )
         _e_cb, callback_status = await client.call_tool("creo_callback_status", {})
 
         for c in cases:
@@ -487,7 +633,8 @@ async def run_live(
                     else True
                 ),
                 "input_graph_file_sha256_unchanged": (
-                    _sha256_file(graph_files[c["key"]]) == input_file_sha_before[str(graph_files[c["key"]])]
+                    _sha256_file(graph_files[c["key"]])
+                    == input_file_sha_before[str(graph_files[c["key"]])]
                 ),
                 "sw_status": sw_it.get("status"),
                 "sw_error": sw_it.get("error"),
@@ -502,7 +649,9 @@ async def run_live(
             }
             analysis_doc = sw_it.get("analysis_doc")
             if sw_it.get("status") != "ok" or not isinstance(analysis_doc, dict):
-                rec["error"] = f"SW source build/measure failed: {sw_it.get('error') or sw_it.get('status')}"
+                rec["error"] = (
+                    f"SW source build/measure failed: {sw_it.get('error') or sw_it.get('status')}"
+                )
                 rec["elapsed_s"] = round(time.monotonic() - t_case, 3)
                 records.append(rec)
                 continue
@@ -522,7 +671,9 @@ async def run_live(
             bres = await p3._build_creo_from_ir(client, ir_dict=creo_ir, timeout_s=420.0)
             rec["native_executed"] = bool(bres.get("native_executed"))
             rec["saved_reloaded"] = bool(bres.get("saved_reloaded"))
-            rec["saved_file_reloaded_and_verified"] = bool(bres.get("saved_file_reloaded_and_verified"))
+            rec["saved_file_reloaded_and_verified"] = bool(
+                bres.get("saved_file_reloaded_and_verified")
+            )
             rec["creo_model_id"] = bres.get("model_id")
             rec["creo_job_id"] = bres.get("job_id")
             rec["creo_build_elapsed_s"] = bres.get("elapsed_s")
@@ -587,16 +738,27 @@ async def run_live(
                         is_err
                         and native_flag is not True
                         and not payload.get("model_id")
-                        and (err_code == "CROSSCAD_GAP_REJECTED" or payload.get("status") == "rejected")
+                        and (
+                            err_code == "CROSSCAD_GAP_REJECTED"
+                            or payload.get("status") == "rejected"
+                        )
                     ),
                     "elapsed_s": round(time.monotonic() - t_neg, 3),
-                    "payload_excerpt": {k: payload.get(k) for k in ("error_code", "message", "status") if k in payload},
+                    "payload_excerpt": {
+                        k: payload.get(k)
+                        for k in ("error_code", "message", "status")
+                        if k in payload
+                    },
                 }
             )
 
     (report_dir / "p5_b1_live_checkpoint.json").write_text(
         json.dumps(
-            {"records": records, "negative_live": neg_live, "creo_runtime_capability": runtime_capability},
+            {
+                "records": records,
+                "negative_live": neg_live,
+                "creo_runtime_capability": runtime_capability,
+            },
             ensure_ascii=False,
             indent=2,
         ),
@@ -631,12 +793,18 @@ async def run_live(
             cat: _stats([r for r in records if r["category"] == cat])
             for cat in ("loft", "sweep", "core_regression")
         },
-        "negative_live_fail_closed_passed": sum(1 for n in neg_live if n["fail_closed_live_verified"]),
+        "negative_live_fail_closed_passed": sum(
+            1 for n in neg_live if n["fail_closed_live_verified"]
+        ),
         "negative_live_total": len(neg_live),
         "source_files_sha256_unchanged": source_files_unchanged,
         "written_input_graphs_sha256_unchanged": input_files_unchanged,
-        "all_positive_native_executed": all(r["native_executed"] for r in records) if records else False,
-        "all_positive_saved_reloaded": all(r["saved_reloaded"] for r in records) if records else False,
+        "all_positive_native_executed": all(r["native_executed"] for r in records)
+        if records
+        else False,
+        "all_positive_saved_reloaded": all(r["saved_reloaded"] for r in records)
+        if records
+        else False,
     }
 
     report = {
@@ -644,7 +812,9 @@ async def run_live(
         "work_items": ["FEAT-229", "FEAT-230"],
         "profile_vocab_count": 32,
         "c1_compiled_node_count": 20,
-        "created_at_utc": __import__("datetime").datetime.now(__import__("datetime").UTC).isoformat(),
+        "created_at_utc": __import__("datetime")
+        .datetime.now(__import__("datetime").UTC)
+        .isoformat(),
         "provenance": prov,
         "worktree_root": str(REPO_ROOT),
         "python_executable": sys.executable,
@@ -668,7 +838,9 @@ async def run_live(
     # Strip bulky embedded job_full after evidence metrics extracted? Keep job_full on disk evidence
     # for traceability (saved in reports/p5/b1 only, never in git repo).
     out_path = report_dir / "p5_b1_live_report.json"
-    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    out_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+    )
 
     exit_ok = bool(
         source_files_unchanged
@@ -680,8 +852,16 @@ async def run_live(
         and len(neg_live) > 0
     )
     report["exit_ok"] = exit_ok
-    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-    print(json.dumps({"report": str(out_path), "exit_ok": exit_ok, "summary": summary}, ensure_ascii=False, indent=2))
+    out_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+    )
+    print(
+        json.dumps(
+            {"report": str(out_path), "exit_ok": exit_ok, "summary": summary},
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return report
 
 

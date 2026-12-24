@@ -304,7 +304,13 @@ class CrossCADSweepCompileTests(unittest.TestCase):
             "units": "meters",
             "nodes": [
                 _sweep_graph()["nodes"][0],
-                {"id": "sw", "type": "sweep", "circular_diameter": 0.008, "path": "path", "operation": "cut"},
+                {
+                    "id": "sw",
+                    "type": "sweep",
+                    "circular_diameter": 0.008,
+                    "path": "path",
+                    "operation": "cut",
+                },
             ],
         }
         compiled = compile_sw_graph(g)

@@ -167,7 +167,11 @@ def build_sw_mode_b_baseline(
         moments, _ = symmetric_eigen_3x3([[ixx, ixy, ixz], [ixy, iyy, iyz], [ixz, iyz, izz]])
         max_moment = max(abs(m) for m in moments) * rho
 
-    bb = creo_baseline.get("bounding_box") if isinstance(creo_baseline.get("bounding_box"), dict) else {}
+    bb = (
+        creo_baseline.get("bounding_box")
+        if isinstance(creo_baseline.get("bounding_box"), dict)
+        else {}
+    )
     bmin, bmax = bb.get("min"), bb.get("max")
     tight_bbox = None
     if is_vec3(bmin) and is_vec3(bmax):

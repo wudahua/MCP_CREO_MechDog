@@ -48,10 +48,15 @@ class P5B1LiveFixtureTests(unittest.TestCase):
             compile_sw_graph(nc["graph"])
         self.assertFalse(ctx.exception.payload["native_called"])
         loft_gaps = [
-            g for g in ctx.exception.gaps
-            if g["node_type"] == "loft" and g["node_id"] == "n9" and g["code"] == nc["expected_code"]
+            g
+            for g in ctx.exception.gaps
+            if g["node_type"] == "loft"
+            and g["node_id"] == "n9"
+            and g["code"] == nc["expected_code"]
         ]
-        self.assertTrue(loft_gaps, "AyakXYZ real eccentric loft n9 must be fail-closed rejected at C1")
+        self.assertTrue(
+            loft_gaps, "AyakXYZ real eccentric loft n9 must be fail-closed rejected at C1"
+        )
         self.assertEqual(hashlib.sha256(src.read_bytes()).hexdigest(), sha_before)
 
     def test_negative_cases_fail_offline_with_native_called_false(self) -> None:

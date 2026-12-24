@@ -67,9 +67,7 @@ class CalibrationFreezeTests(unittest.TestCase):
         if CALIBRATION_METADATA["status"] == "calibrated_sw2026_creo10":
             self.assertIsNotNone(CALIBRATION_METADATA["sw_version"])
             self.assertIsNotNone(CALIBRATION_METADATA["creo_version"])
-            noise = {
-                k: v for k, v in CALIBRATION_METADATA["noise_floor"].items()
-            }
+            noise = {k: v for k, v in CALIBRATION_METADATA["noise_floor"].items()}
             expected = compute_frozen_core_tolerances(
                 noise, multiplier=float(CALIBRATION_METADATA["multiplier"])
             ).to_dict()

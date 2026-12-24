@@ -219,7 +219,14 @@ class CrossCADCompilerCoreNodesTests(unittest.TestCase):
                     {"kind": "line", "x1": 0.02, "y1": 0.0, "x2": 0.02, "y2": 0.03},
                     {"kind": "line", "x1": 0.02, "y1": 0.03, "x2": 0.01, "y2": 0.03},
                     {"kind": "line", "x1": 0.01, "y1": 0.03, "x2": 0.01, "y2": 0.0},
-                    {"kind": "line", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.03, "construction": True},
+                    {
+                        "kind": "line",
+                        "x1": 0.0,
+                        "y1": 0.0,
+                        "x2": 0.0,
+                        "y2": 0.03,
+                        "construction": True,
+                    },
                 ],
             },
             {
