@@ -28,7 +28,7 @@ from creo_mechdog.crosscad.baseline import (
 )
 from creo_mechdog.crosscad.profile import (
     ALLOWED_SCHEMA_VERSIONS,
-    PROFILE_VERSION,
+    default_profile_version,
 )
 from creo_mechdog.crosscad.units import (
     is_finite_number,
@@ -1087,7 +1087,7 @@ def normalize_creo_ir_source(
         base_a["components"] = pose_records
         graph_a: dict[str, Any] = {
             "schema_version": sv,
-            "profile_version": PROFILE_VERSION,
+            "profile_version": default_profile_version(sv),
             "units": "meters",
             "nodes": nodes_a,
         }
@@ -1741,7 +1741,7 @@ def normalize_creo_ir_source(
 
     graph: dict[str, Any] = {
         "schema_version": sv,
-        "profile_version": PROFILE_VERSION,
+        "profile_version": default_profile_version(sv),
         "units": "meters",
         "require_sketch_frame": True,
         "nodes": nodes,

@@ -36,7 +36,9 @@ def _matmul(a, b):
 
 class SchemaAndCircleTests(unittest.TestCase):
     def test_allowlist_dual_and_unknown_rejected(self) -> None:
-        self.assertEqual(ALLOWED_SCHEMA_VERSIONS, {"0.8.0-mechdog-draft", "crosscad-ir/1.0"})
+        self.assertEqual(
+            ALLOWED_SCHEMA_VERSIONS, {"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1"}
+        )
         box = {"id": "b1", "type": "box", "width": 0.05, "depth": 0.04, "height": 0.02}
         for sv in ("crosscad-ir/1.0", "0.8.0-mechdog-draft"):
             rep = validate_profile(_graph([box], schema=sv))

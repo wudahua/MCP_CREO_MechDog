@@ -799,6 +799,9 @@ void set_refs(ProElement e, const J &refs) {
 // name so the caller gets the two-step route instead of a bare regeneration
 // failure.
 static std::set<std::string> labels_created_this_job;
+void clear_created_labels() {
+    labels_created_this_job.clear();
+}
 bool created_this_job(const std::string &label) {
     return labels_created_this_job.count(label) > 0;
 }
