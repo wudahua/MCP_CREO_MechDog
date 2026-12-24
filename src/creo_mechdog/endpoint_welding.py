@@ -1233,6 +1233,266 @@ def _repair_degenerate_segments(
     return repaired, removed
 
 
+def unify_bspline_shared_vertices(
+    entities: list[dict[str, Any]],
+    tolerance_mm: float,
+    max_move_mm: float | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """BUG-165: Unify shared vertices / micro-gaps involving b_spline or spline entities.
+
+    Clusters non-construction endpoints within ``tolerance_mm`` across ``b_spline``,
+    ``spline`` (open), ``line``, and ``arc`` entities (including self-closing
+    ``b_spline`` start/end pairs). Any cluster touching at least one ``b_spline``
+    or ``spline`` is unified onto a single shared point (anchored to any ``arc``
+    endpoint in the cluster so arc circle geometry is never disturbed). Clusters
+    exceeding ``max_move_mm`` are left untouched and reported in ``skipped`` for
+    pre-failure diagnostics.
+    """
+    receipt: dict[str, Any] = {
+        "applied": False,
+        "tolerance_mm": float(tolerance_mm),
+        "max_move_mm": float(max_move_mm) if max_move_mm is not None else None,
+        "merged_cluster_count": 0,
+        "self_closed_entities": [],
+        "max_shift_mm": 0.0,
+        "merged_clusters": [],
+        "skipped": [],
+    }
+    if not isinstance(entities, list) or not entities or tolerance_mm <= 0.0:
+        return entities, receipt
+
+    has_spline = any(
+        isinstance(e, dict)
+        and not e.get("construction")
+        and e.get("type") in ("b_spline", "spline")
+        for e in entities
+    )
+    if not has_spline:
+        return entities, receipt
+
+    ends: list[dict[str, Any]] = []
+    for idx, ent in enumerate(entities):
+        if not isinstance(ent, dict) or ent.get("construction"):
+            continue
+        etype = ent.get("type")
+        ename = str(ent.get("name") or f"{etype}_{idx}")
+        if etype == "b_spline":
+            cpts = ent.get("control_points")
+            if isinstance(cpts, list) and len(cpts) >= 2:
+                p0 = (float(cpts[0][0]), float(cpts[0][1]))
+                p1 = (float(cpts[-1][0]), float(cpts[-1][1]))
+                ends.append(
+                    {
+                        "idx": idx,
+                        "name": ename,
+                        "type": etype,
+                        "end": "start",
+                        "point": p0,
+                        "fixed": False,
+                    }
+                )
+                ends.append(
+                    {
+                        "idx": idx,
+                        "name": ename,
+                        "type": etype,
+                        "end": "end",
+                        "point": p1,
+                        "fixed": False,
+                    }
+                )
+        elif etype == "spline" and not ent.get("closed"):
+            pts = ent.get("points")
+            if isinstance(pts, list) and len(pts) >= 2:
+                p0 = (float(pts[0][0]), float(pts[0][1]))
+                p1 = (float(pts[-1][0]), float(pts[-1][1]))
+                ends.append(
+                    {
+                        "idx": idx,
+                        "name": ename,
+                        "type": etype,
+                        "end": "start",
+                        "point": p0,
+                        "fixed": False,
+                    }
+                )
+                ends.append(
+                    {
+                        "idx": idx,
+                        "name": ename,
+                        "type": etype,
+                        "end": "end",
+                        "point": p1,
+                        "fixed": False,
+                    }
+                )
+        elif etype == "line":
+            s_pt, e_pt = ent.get("start"), ent.get("end")
+            if (
+                isinstance(s_pt, (list, tuple))
+                and isinstance(e_pt, (list, tuple))
+                and len(s_pt) == 2
+                and len(e_pt) == 2
+            ):
+                ends.append(
+                    {
+                        "idx": idx,
+                        "name": ename,
+                        "type": etype,
+                        "end": "start",
+                        "point": (float(s_pt[0]), float(s_pt[1])),
+                        "fixed": False,
+                    }
+                )
+                ends.append(
+                    {
+                        "idx": idx,
+                        "name": ename,
+                        "type": etype,
+                        "end": "end",
+                        "point": (float(e_pt[0]), float(e_pt[1])),
+                        "fixed": False,
+                    }
+                )
+        elif etype == "arc":
+            try:
+                ga = _arc_current_geom(ent)
+            except (KeyError, TypeError, ValueError):
+                continue
+            ends.append(
+                {
+                    "idx": idx,
+                    "name": ename,
+                    "type": etype,
+                    "end": "start",
+                    "point": ga["start"],
+                    "fixed": True,
+                }
+            )
+            ends.append(
+                {
+                    "idx": idx,
+                    "name": ename,
+                    "type": etype,
+                    "end": "end",
+                    "point": ga["end"],
+                    "fixed": True,
+                }
+            )
+
+    if len(ends) < 2:
+        return entities, receipt
+
+    repaired = copy.deepcopy(entities)
+    visited = [False] * len(ends)
+    max_shift_overall = 0.0
+
+    for i in range(len(ends)):
+        if visited[i]:
+            continue
+        cluster = [i]
+        visited[i] = True
+        head = 0
+        while head < len(cluster):
+            cur = ends[cluster[head]]
+            head += 1
+            for j in range(len(ends)):
+                if visited[j]:
+                    continue
+                if _distance(cur["point"], ends[j]["point"]) <= tolerance_mm:
+                    visited[j] = True
+                    cluster.append(j)
+        if len(cluster) < 2:
+            continue
+        if not any(ends[c]["type"] in ("b_spline", "spline") for c in cluster):
+            continue
+
+        # Measure pairwise spread in this cluster
+        max_gap = 0.0
+        for a_i in range(len(cluster)):
+            for b_i in range(a_i + 1, len(cluster)):
+                d = _distance(ends[cluster[a_i]]["point"], ends[cluster[b_i]]["point"])
+                if d > max_gap:
+                    max_gap = d
+        if max_gap == 0.0:
+            continue
+
+        fixed_members = [ends[c] for c in cluster if ends[c]["fixed"]]
+        if fixed_members:
+            target = fixed_members[0]["point"]
+        else:
+            tx = sum(ends[c]["point"][0] for c in cluster) / len(cluster)
+            ty = sum(ends[c]["point"][1] for c in cluster) / len(cluster)
+            target = (tx, ty)
+
+        shifts = [_distance(ends[c]["point"], target) for c in cluster if not ends[c]["fixed"]]
+        cluster_max_shift = max(shifts) if shifts else 0.0
+        member_tags = [f"{ends[c]['name']}.{ends[c]['end']}" for c in cluster]
+
+        if max_move_mm is not None and cluster_max_shift > max_move_mm:
+            receipt["skipped"].append(
+                {
+                    "members": member_tags,
+                    "gap_mm": max_gap,
+                    "required_move_mm": cluster_max_shift,
+                    "reason": "max_move_exceeded",
+                    "hint": (
+                        f"B-spline vertex cluster ({', '.join(member_tags)}) has gap "
+                        f"{max_gap:.3e} mm (requires {cluster_max_shift:.3e} mm shift > "
+                        f"max_endpoint_move_mm={max_move_mm:g}); raise max_endpoint_move_mm "
+                        "or fix endpoint coordinates."
+                    ),
+                }
+            )
+            continue
+
+        moved_any = False
+        for c in cluster:
+            if ends[c]["fixed"]:
+                continue
+            ent = repaired[ends[c]["idx"]]
+            if ends[c]["type"] == "b_spline":
+                cpts = ent["control_points"]
+                if ends[c]["end"] == "start":
+                    cpts[0] = [target[0], target[1]]
+                else:
+                    cpts[-1] = [target[0], target[1]]
+                moved_any = True
+            elif ends[c]["type"] == "spline":
+                pts = ent["points"]
+                if ends[c]["end"] == "start":
+                    pts[0] = [target[0], target[1]]
+                else:
+                    pts[-1] = [target[0], target[1]]
+                moved_any = True
+            elif ends[c]["type"] == "line":
+                ent[ends[c]["end"]] = [target[0], target[1]]
+                moved_any = True
+
+        if moved_any:
+            unique_names = {ends[c]["name"] for c in cluster}
+            if len(unique_names) == 1:
+                receipt["self_closed_entities"].append(next(iter(unique_names)))
+            if cluster_max_shift > max_shift_overall:
+                max_shift_overall = cluster_max_shift
+            receipt["merged_clusters"].append(
+                {
+                    "members": member_tags,
+                    "gap_mm": max_gap,
+                    "max_shift_mm": cluster_max_shift,
+                    "target": [target[0], target[1]],
+                }
+            )
+
+    if receipt["merged_clusters"]:
+        receipt["applied"] = True
+        receipt["merged_cluster_count"] = len(receipt["merged_clusters"])
+        receipt["max_shift_mm"] = max_shift_overall
+        receipt["merged_clusters"] = receipt["merged_clusters"][:SAMPLE_LIMIT]
+    receipt["skipped"] = receipt["skipped"][:SAMPLE_LIMIT]
+    return repaired, receipt
+
+
 def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Refuse a profile the policy rejects, before a job exists.
 
@@ -1313,6 +1573,27 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
             if (snap or policy == "weld") and cluster_tol is None and max_move is not None:
                 cluster_tol = max(CLUSTER_TOLERANCE_MM, 2.0 * float(max_move))
             pair_tolerance = float(cluster_tol) if cluster_tol is not None else CLUSTER_TOLERANCE_MM
+        # BUG-165: unify shared vertices / micro-gaps involving b_spline or spline
+        # entities before _plan() runs so multi-entity B-spline profiles close cleanly.
+        if (
+            isinstance(entities, list)
+            and entities
+            and policy != "reject"
+            and not (max_move is not None and float(max_move) == 0.0)
+        ):
+            bs_bound = (
+                float(max_move)
+                if max_move is not None
+                else (AUTO_MICRO_GAP_SNAP_MM if micro_default else pair_tolerance)
+            )
+            bs_entities, bs_receipt = unify_bspline_shared_vertices(
+                entities,
+                tolerance_mm=pair_tolerance,
+                max_move_mm=bs_bound,
+            )
+            if bs_receipt.get("applied") or bs_receipt.get("skipped"):
+                operation["entities"] = entities = bs_entities
+                operation["bspline_vertex_merge"] = bs_receipt
         cocircular: dict[str, Any] | None = None
         if isinstance(entities, list) and entities:
             bound = _cocircular_bound(max_move, pair_tolerance)
@@ -1540,6 +1821,9 @@ def annotate_result(result: dict[str, Any], operations: list[dict[str, Any]]) ->
             entry["arc_input_audit"] = arc_input_audit
         if isinstance(arc_reseat, dict):
             entry["arc_reseat_receipt"] = arc_reseat
+        bs_merge = operation.get("bspline_vertex_merge")
+        if isinstance(bs_merge, dict):
+            entry["bspline_vertex_merge"] = bs_merge
         if (
             policy == "report"
             and receipt.get("accepted_pairs", 0) == 0

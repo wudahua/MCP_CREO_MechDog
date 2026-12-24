@@ -263,6 +263,27 @@ def _owners(
     )
     if owner:
         worker = _stopped(owner)
+        # FEAT-234: a persistent warm daemon (identified by session_fingerprint)
+        # stays alive between jobs. When the job's runner has exited cleanly,
+        # job.status is terminal "failed" (never running/unknown_outcome), and
+        # native_result.json was written, this job's native execution has
+        # provably completed even though the shared daemon remains idle.
+        if (
+            not worker["stopped"]
+            and runner["stopped"]
+            and job.get("status") == "failed"
+            and owner.get("session_fingerprint")
+            and (directory / "native_result.json").is_file()
+        ):
+            worker = {
+                **worker,
+                "stopped": True,
+                "warm_daemon_idle": True,
+                "reason": (
+                    "Persistent warm worker completed this failed job "
+                    "(runner stopped and native_result.json present)"
+                ),
+            }
     else:
         if job.get("worker_started") is False and runner["stopped"]:
             worker = {"stopped": True, "reason": "Runner ended before native worker started"}

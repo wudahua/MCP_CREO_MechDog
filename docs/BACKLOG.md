@@ -1,17 +1,17 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.108.0**（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。基于差速器齿轮箱与运动太阳镜两份 0.107.0 实机建模反馈，交付 `BUG-348`、`BUG-349`、`BUG-350`、`FEAT-243`：修复 CrossCAD C1 多体映射、IR 信封/样条兼容与大批量圆角顺序容错，统一 `surface_trim` 草图预展开与 `creo_capabilities` 精确跨类回退，修复原生 `datum_plane.name`、`geometry_selector` 样条兜底、`sweep.trajectory_start` 冲突诊断与 JPEG 递归隐藏草图曲线，并新增同源 Skill 分发与安全启动自动同步器。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.109.0**（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。完成 Phase 1 待完善能力计划，交付 `BUG-165`、`FEAT-234`、`FEAT-235` 与 Profile 1.1.0 剩余零件节点/反向导出收口：增强多实体复杂 B 样条共享顶点合并、原生端点焊接/刚体收敛恢复与失败前诊断；完成 24 件真实 MechDog 整机装配实机压测（12/12 分阶段配合 100% 通过）并修复热守护进程下 `reconcile` 状态机误锁缺陷；落地 Creo→SW 草图设计意图导出（`sketch.constraints[]`/`sketch.dimensions[]` 与 `sketch_mode` 兼容，带几何漂移护栏）；将 `helix` 与 `curve_pattern` 纳入 C1 自动编译（30/36 → **32/36**）并补齐 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **16**（BUG **1**、FEAT **15**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **13**（BUG **0**、FEAT **13**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 草图与约束 | 2 |
+| 草图与约束 | 1 |
 | 基础实体与特征编辑 | 2 |
 | 圆角与倒角 | 1 |
 | 阵列、镜像与多实体 | 2 |
@@ -19,14 +19,13 @@
 | 钣金 | 1 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 1 |
-| MCP 协议、IR 与工程治理 | 4 |
+| MCP 协议、IR 与工程治理 | 2 |
 
 ## 草图与约束
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-114 | P2 | 待规划 | 未排期 | 同草图相切/相交轮廓 2D 布尔外环合并进阶用例与 `feature_state delete` 自动处理伴随基准面。 |
-| BUG-165 | P1 | 待规划 | 未排期 | 复杂多实体 B 样条极少见“内核判未闭合”场景下的共享顶点/端段合并增强。 |
 
 ## 基础实体与特征编辑
 
@@ -78,11 +77,11 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-021 | P1 | 待规划 | 未排期 | 受控长任务安全取消契约与通道中断恢复状态机（如后续确有长操作刚需再实施）。 |
-| FEAT-234 | P2 | 待办 | P5 后续批次 | P5 M3/M4 推进至 20–50 件真实 MechDog 整机装配压测，监控耗时、内存与 checkpoint 回滚 |
-| FEAT-235 | P2 | 待办 | P5 后续批次 | P5 Creo→SW 草图设计意图试点：基于 C3 Spike 4 把草图关键驱动尺寸与约束写入 `sketch.constraints[]`/`sketch.dimensions[]`（坐标系变换与采样护栏）并联动 SW `sketch_mode` |
 | FEAT-236 | P2 | 待办 | P5 跟踪项（D19） | D19 `creo-ir/1.0` 旧路由清理条件跟踪：仅在 `v0.104.0` 完整发版周期已过（不早于 `0.105.0`）且补齐剩余 30 节点/`semantic_ref` 等价能力后，单开 PR 移除 |
 
 ## 近期动态
+
+- 2026-12-24（v0.109.0）：完成 Phase 1 待完善能力计划，交付 `BUG-165`、`FEAT-234`、`FEAT-235` 与 Profile 1.1.0 剩余零件节点/反向导出收口（移入[完成档案](BACKLOG_COMPLETED.md)）并重编 `creo_worker.exe`：`BUG-165` 在 Python 预检/焊接与原生 `endpoint_weld.h`/`generic_sketch.cpp` 补齐 B 样条共享顶点合并、自闭合与 post-solve 刚体收敛恢复；`FEAT-234` 完成 24 件 MechDog 整机装配实机压测（12/12 分阶段配合 100% 通过，总耗时 `168.9 s`，`xtop.exe` 内存增量 `+23.4 MB`，详见[压测报告](interop/FEAT-234_ASSEMBLY_STRESS_REPORT.md)）并修复热守护模式下 `reconciliation_parts/state.py` 误锁缺陷；`FEAT-235` 原生 `ir_source_section.cpp` 接入 `ProSecdimReferencesGet`/`ProSecdimLocationGet`，`exporter.py` 导出带漂移护栏的 `sketch.constraints[]`/`sketch.dimensions[]` 与 `sketch_mode`（Creo 10 回环体积相对误差 `1.137e-16`）；Profile 1.1.0 C1 新增 `helix`（含 `sweep(path=helix)`→`helical_sweep`）与 `curve_pattern`（→`curve_array_extrude`）达 **32/36**，并补齐 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出（`mirror_body`/`hem`/D7 多轴旋转保持明确 fail-closed）。Creo 10 实机 `tools/live_tests/test_v0109_phase1_live.py` 全项通过（全部 `saved_file_reloaded_and_verified=true`）。
 
 - 2026-12-24（v0.108.0）：基于差速器齿轮箱（8 零件 + 7 组件总装）与运动太阳镜（3 实体自由曲面件）两份 0.107.0 实机反馈，交付 `BUG-348`、`BUG-349`、`BUG-350`、`FEAT-243`（移入[完成档案](BACKLOG_COMPLETED.md)）并重编 `creo_worker.exe`：修复 CrossCAD `merge_result:false -> new_body:true` 映射与静态体一致性告警、`.analysis.json` 信封与 `"0.8.0-draft"` 归一化、`spline.order`/周期 `periodic=true` 兼容及 >10 边大批量 `fillet` 自动 `sequential+skip_failed`；统一 `surface_trim` 草图帘面预展开进 `validate_operations`、增强 `creo_capabilities` 跨类精确回退并更新 `surface_trim_merge` 配方；修复原生 `datum_plane.name` 解析、`geometry_selector(point_mm)` 样条 3 点兜底、`sweep.trajectory_start` 冲突诊断与 JPEG 递归隐藏草图曲线；新增 `creo_get_recipe(topic="skill:...")` 同源手册分发、`skill_sync.py` 安全启动自动同步器，并升级 `creo-modeling` 手册至 `0.108.0`。Creo 10 实机 `tools/live_tests/test_v0108_feedback_fixes_live.py` 全项通过（`saved_file_reloaded_and_verified=true`）。
 - 2026-12-24（v0.107.0）：交付 `FEAT-231`、`FEAT-232`、`FEAT-233`，移入[完成档案](BACKLOG_COMPLETED.md)；C1 自动编译节点扩至 **30/36**（Profile 1.1.0，兼容 Profile 1.0.0），重编 `creo_worker.exe` 并完成 SW 2026（`v0.26.0`）↔ Creo 10 跨端实机总联调（MechDog 18/18 门禁件全过、`ortabacakservotutucu0xyz` 与 4 项真实 SW 导出曲面 IR 均直通 `geometry_equivalent`，Creo 单端 `FEAT-231` 3/3、`FEAT-232` 3/3、`FEAT-233` 6/6 全过）。

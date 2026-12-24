@@ -1250,6 +1250,69 @@ def validate_profile(
                     errors=errors,
                     gaps=gaps,
                 )
+            # FEAT-235: optional design-intent layer (sketch_mode, constraints[], dimensions[])
+            if node.get("sketch_mode") is not None:
+                if node["sketch_mode"] not in (
+                    "geometry_first",
+                    "design_intent",
+                    "hybrid",
+                    "profile_only",
+                ):
+                    _issue(
+                        errors,
+                        code="INVALID_ENUM",
+                        path=f"{npath}.sketch_mode",
+                        node_id=nid_key,
+                        message=(
+                            f"sketch.sketch_mode {node['sketch_mode']!r} must be one of "
+                            "'geometry_first', 'design_intent', 'hybrid', 'profile_only'."
+                        ),
+                    )
+            if node.get("constraints") is not None:
+                if not isinstance(node["constraints"], list):
+                    _issue(
+                        errors,
+                        code="INVALID_FIELD_TYPE",
+                        path=f"{npath}.constraints",
+                        node_id=nid_key,
+                        message="sketch.constraints must be an array.",
+                    )
+                else:
+                    for cidx, constr in enumerate(node["constraints"]):
+                        if not isinstance(constr, dict) or not isinstance(constr.get("type"), str):
+                            _issue(
+                                errors,
+                                code="INVALID_FIELD_TYPE",
+                                path=f"{npath}.constraints[{cidx}]",
+                                node_id=nid_key,
+                                message="Each sketch constraint must be an object with string 'type'.",
+                            )
+            if node.get("dimensions") is not None:
+                if not isinstance(node["dimensions"], list):
+                    _issue(
+                        errors,
+                        code="INVALID_FIELD_TYPE",
+                        path=f"{npath}.dimensions",
+                        node_id=nid_key,
+                        message="sketch.dimensions must be an array.",
+                    )
+                else:
+                    for didx, dim in enumerate(node["dimensions"]):
+                        if (
+                            not isinstance(dim, dict)
+                            or not isinstance(dim.get("type"), str)
+                            or not is_finite_number(dim.get("value"))
+                        ):
+                            _issue(
+                                errors,
+                                code="INVALID_FIELD_TYPE",
+                                path=f"{npath}.dimensions[{didx}]",
+                                node_id=nid_key,
+                                message=(
+                                    "Each sketch dimension must be an object with string 'type' "
+                                    "and finite numeric 'value' (meters/radians)."
+                                ),
+                            )
 
         elif ntype == "box":
             for k in ("width", "depth", "height"):

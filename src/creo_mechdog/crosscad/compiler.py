@@ -84,6 +84,8 @@ _CORE_COMPILED_NODES = frozenset(
         "move_copy_body",
         "loft",
         "sweep",
+        "helix",
+        "curve_pattern",
     }
 )
 
@@ -847,6 +849,441 @@ def _compile_loft_into(
     used_labels.add(node_id)
 
 
+def _compile_helix_into(
+    node: dict[str, Any],
+    *,
+    node_id: str,
+    nodes_order: dict[str, int],
+    pos: int,
+    sketch_nodes: dict[str, dict[str, Any]],
+    helix_specs: dict[str, dict[str, Any]],
+    gaps: list[dict[str, Any]],
+    ops: list[dict[str, Any]],
+    op_nodes: list[str],
+    produced: list[str],
+    used_labels: set[str],
+) -> None:
+    """Compile a constant-radius SW helix node into a 3D curve_from_points + descriptor."""
+    sk_id = node.get("sketch")
+    if not isinstance(sk_id, str) or sk_id not in sketch_nodes or nodes_order.get(sk_id) != pos - 1:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="helix",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"helix.sketch {sk_id!r} must reference the immediately preceding circle sketch.",
+            hint="Place the base circle sketch immediately before the helix node.",
+        )
+        return
+    taper = node.get("taper_angle")
+    if taper is not None and (not is_finite_number(taper) or abs(float(taper)) > 1e-12):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="helix",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message="Tapered helix (non-zero taper_angle) is not supported by C1 constant-radius helix.",
+            hint="Use taper_angle=0 or omit taper_angle.",
+        )
+        return
+    if node.get("variable_pitch"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="helix",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message="Variable-pitch helix is not supported by C1.",
+            hint="Use constant pitch.",
+        )
+        return
+
+    sk_node = sketch_nodes[sk_id]
+    frame = sk_node.get("frame") or (sk_node.get("ref") or {}).get("frame")
+    if not isinstance(frame, dict):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="helix",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"helix base sketch '{sk_id}' lacks an orthonormal frame.",
+            hint="Provide sketch.frame {origin, xdir, ydir}.",
+        )
+        return
+    real_prims = [
+        p
+        for p in (sk_node.get("profile") or [])
+        if isinstance(p, dict) and not p.get("construction")
+    ]
+    if len(real_prims) != 1 or real_prims[0].get("kind") != "circle":
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="helix",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message="helix base sketch must contain exactly one non-construction circle.",
+            hint="Use a single circle primitive in the helix base sketch.",
+        )
+        return
+
+    circle = real_prims[0]
+    cx_m = float(circle.get("cx", 0.0))
+    cy_m = float(circle.get("cy", 0.0))
+    radius_m = (
+        float(circle["diameter"]) * 0.5
+        if circle.get("diameter") is not None
+        else float(circle["radius"])
+    )
+    radius_mm = m_to_mm(radius_m)
+
+    defined_by = str(node.get("defined_by") or "pitch_revolutions")
+    pitch_m = node.get("pitch")
+    revs = node.get("revolutions")
+    height_m = node.get("height")
+    if defined_by == "pitch_revolutions":
+        if not (is_positive_number(pitch_m) and is_positive_number(revs)):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="helix",
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message="helix(defined_by='pitch_revolutions') requires positive pitch and revolutions.",
+                hint="Provide positive pitch (m) and revolutions.",
+            )
+            return
+        pitch_mm = m_to_mm(float(pitch_m))
+        turns = float(revs)
+        height_mm = pitch_mm * turns
+    elif defined_by == "height_revolutions":
+        if not (is_positive_number(height_m) and is_positive_number(revs)):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="helix",
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message="helix(defined_by='height_revolutions') requires positive height and revolutions.",
+                hint="Provide positive height (m) and revolutions.",
+            )
+            return
+        height_mm = m_to_mm(float(height_m))
+        turns = float(revs)
+        pitch_mm = height_mm / turns
+    elif defined_by == "height_pitch":
+        if not (is_positive_number(height_m) and is_positive_number(pitch_m)):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="helix",
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message="helix(defined_by='height_pitch') requires positive height and pitch.",
+                hint="Provide positive height (m) and pitch (m).",
+            )
+            return
+        height_mm = m_to_mm(float(height_m))
+        pitch_mm = m_to_mm(float(pitch_m))
+        turns = height_mm / pitch_mm
+    else:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="helix",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"Unsupported helix.defined_by={defined_by!r}.",
+            hint="Use 'pitch_revolutions', 'height_revolutions', or 'height_pitch'.",
+        )
+        return
+
+    xdir = normalize_vec3(frame["xdir"])
+    ydir = normalize_vec3(frame["ydir"])
+    if xdir is None or ydir is None:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="helix",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message="helix base sketch frame has degenerate axes.",
+            hint="Provide orthonormal xdir and ydir.",
+        )
+        return
+    axis = normalize_vec3(vec_cross(xdir, ydir))
+    if axis is None:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="helix",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message="helix base sketch frame normal is degenerate.",
+            hint="Provide orthonormal xdir and ydir.",
+        )
+        return
+    if node.get("reverse_direction") is True:
+        axis = [-axis[0], -axis[1], -axis[2]]
+
+    f_orig_mm = pt3_m_to_mm(frame["origin"])
+    cx_mm, cy_mm = m_to_mm(cx_m), m_to_mm(cy_m)
+    origin_mm = [f_orig_mm[i] + cx_mm * xdir[i] + cy_mm * ydir[i] for i in range(3)]
+    start_angle_rad = float(node.get("start_angle", 0.0))
+    start_angle_deg = rad_to_deg(start_angle_rad)
+    clockwise = bool(node.get("clockwise", False))
+    angle_sign = -1.0 if clockwise else 1.0
+
+    # Sample 3D helix curve points in world mm
+    n_pts = min(2000, max(17, int(math.ceil(turns * 36.0)) + 1))
+    pts_mm: list[list[float]] = []
+    for i in range(n_pts):
+        t = i / (n_pts - 1)
+        theta = start_angle_rad + angle_sign * (2.0 * math.pi * turns * t)
+        ct, st = math.cos(theta), math.sin(theta)
+        z_t = height_mm * t
+        pts_mm.append(
+            [
+                origin_mm[k] + radius_mm * (ct * xdir[k] + st * ydir[k]) + z_t * axis[k]
+                for k in range(3)
+            ]
+        )
+
+    lbl = make_unique_label(node_id, "", used_labels)
+    ops.append(
+        {
+            "op": "curve_from_points",
+            "label": lbl,
+            "points": pts_mm,
+        }
+    )
+    op_nodes.append(node_id)
+    produced.append(lbl)
+    used_labels.add(lbl)
+    helix_specs[node_id] = {
+        "origin": origin_mm,
+        "axis": axis,
+        "start_direction": xdir,
+        "radius": radius_mm,
+        "pitch": pitch_mm,
+        "turns": turns,
+        "start_angle_deg": start_angle_deg,
+        "handedness": "left" if clockwise else "right",
+        "curve_label": lbl,
+    }
+
+
+def _extract_2d_polyline_mm(profile: list[dict[str, Any]]) -> tuple[list[list[float]], bool] | None:
+    """Extract an ordered 2D polyline in mm from a sketch containing only line segments."""
+    segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    for prim in profile:
+        if not isinstance(prim, dict) or prim.get("construction"):
+            continue
+        if prim.get("kind") != "line":
+            return None
+        segs.append(
+            (
+                (m_to_mm(prim["x1"]), m_to_mm(prim["y1"])),
+                (m_to_mm(prim["x2"]), m_to_mm(prim["y2"])),
+            )
+        )
+    if not segs:
+        return None
+    pts: list[tuple[float, float]] = [segs[0][0], segs[0][1]]
+    for p0, p1 in segs[1:]:
+        if math.dist(pts[-1], p0) <= 1e-2:
+            pts.append(p1)
+        elif math.dist(pts[-1], p1) <= 1e-2:
+            pts.append(p0)
+        else:
+            return None
+    closed = len(pts) >= 3 and math.dist(pts[0], pts[-1]) <= 1e-2
+    if closed:
+        pts.pop()
+    if len(pts) < 2:
+        return None
+    return [[p[0], p[1]] for p in pts], closed
+
+
+def _compile_curve_pattern_into(
+    node: dict[str, Any],
+    *,
+    node_id: str,
+    node_types: dict[str, str],
+    graph_nodes: list[dict[str, Any]],
+    sketch_nodes: dict[str, dict[str, Any]],
+    gaps: list[dict[str, Any]],
+    ops: list[dict[str, Any]],
+    op_nodes: list[str],
+    produced: list[str],
+    used_labels: set[str],
+) -> None:
+    """Compile a planar 2D curve_pattern of a blind/through_all extrude into curve_array_extrude."""
+    if node.get("features") or node.get("bodies"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message="curve_pattern with multiple features or bodies is not supported in C1.",
+            hint="Use a single feature reference (curve_pattern.feature) to a blind/through_all extrude.",
+        )
+        return
+    feat_id = node.get("feature")
+    curve_id = node.get("curve")
+    if not isinstance(feat_id, str) or node_types.get(feat_id) != "extrude":
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"curve_pattern.feature {feat_id!r} must reference an earlier extrude node.",
+            hint="Reference a single earlier extrude node in curve_pattern.feature.",
+        )
+        return
+    if not isinstance(curve_id, str) or curve_id not in sketch_nodes:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"curve_pattern.curve {curve_id!r} must reference an earlier 2D sketch node in C1.",
+            hint="Supply a planar 2D line-chain sketch as curve_pattern.curve.",
+        )
+        return
+
+    feat_node = next(
+        (n for n in graph_nodes if isinstance(n, dict) and n.get("id") == feat_id), None
+    )
+    if feat_node is None:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"Could not locate leader extrude node '{feat_id}'.",
+            hint="Verify curve_pattern.feature references an earlier extrude.",
+        )
+        return
+    feat_sk_id = feat_node.get("sketch")
+    if not isinstance(feat_sk_id, str) or feat_sk_id not in sketch_nodes:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"Leader extrude '{feat_id}' lacks a valid sketch.",
+            hint="Ensure leader extrude references a valid 2D sketch.",
+        )
+        return
+    end_cond = str(feat_node.get("end_condition") or "blind")
+    if end_cond not in ("blind", "through_all", "mid_plane"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"curve_pattern leader extrude end_condition={end_cond!r} is not supported in C1.",
+            hint="Use blind, mid_plane, or through_all on the leader extrude.",
+        )
+        return
+
+    curve_sk = sketch_nodes[curve_id]
+    curve_frame = curve_sk.get("frame") or (curve_sk.get("ref") or {}).get("frame")
+    if not isinstance(curve_frame, dict):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"curve_pattern.curve '{curve_id}' lacks a valid sketch.frame.",
+            hint="Provide an orthonormal sketch.frame on the curve sketch.",
+        )
+        return
+    poly_res = _extract_2d_polyline_mm(curve_sk.get("profile") or [])
+    if poly_res is None:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message=f"curve_pattern.curve '{curve_id}' must be a continuous 2D line chain in C1.",
+            hint="Use connected 2D line segments in the curve sketch.",
+        )
+        return
+    path_points, is_closed = poly_res
+
+    feat_sk = sketch_nodes[feat_sk_id]
+    real_leader = [
+        p
+        for p in (feat_sk.get("profile") or [])
+        if isinstance(p, dict) and not p.get("construction")
+    ]
+    if len(real_leader) != 1 or real_leader[0].get("kind") not in ("circle", "rectangle"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message="curve_pattern leader sketch must be a single circle or rectangle in C1.",
+            hint="Use a single circle or rectangle profile for the leader extrude.",
+        )
+        return
+
+    lp = real_leader[0]
+    lcx_mm = m_to_mm(float(lp.get("cx", 0.0)))
+    lcy_mm = m_to_mm(float(lp.get("cy", 0.0)))
+    if lp["kind"] == "circle":
+        r_mm = (
+            float(lp["diameter"]) * 500.0
+            if lp.get("diameter") is not None
+            else float(lp["radius"]) * 1000.0
+        )
+        station_profile = [{"type": "circle", "name": "c1", "center": [0.0, 0.0], "radius": r_mm}]
+    else:
+        hw = float(lp["width"]) * 500.0
+        hh = float(lp["height"]) * 500.0
+        station_profile = [{"type": "rectangle", "name": "r1", "min": [-hw, -hh], "max": [hw, hh]}]
+
+    # Skip station 1 if the leader feature is already located at path_points[0]
+    skip_instances = [1] if math.dist((lcx_mm, lcy_mm), tuple(path_points[0])) <= 0.5 else []
+
+    mode = "cut" if feat_node.get("operation") == "cut" else "add"
+    if end_cond == "mid_plane":
+        direction = "symmetric"
+        depth_type = "blind"
+        depth_mm = m_to_mm(float(feat_node["depth"]))
+    elif end_cond == "through_all":
+        direction = "negative" if feat_node.get("reversed") else "positive"
+        depth_type = "through_all"
+        depth_mm = 10.0
+    else:
+        direction = "negative" if feat_node.get("reversed") else "positive"
+        depth_type = "blind"
+        depth_mm = m_to_mm(float(feat_node["depth"]))
+
+    align_tangent = True
+    if node.get("align_to_seed") is True or node.get("tangent_to_curve") is False:
+        align_tangent = False
+
+    lbl = make_unique_label(node_id, "", used_labels)
+    cae_op: dict[str, Any] = {
+        "op": "curve_array_extrude",
+        "label": lbl,
+        "plane": frame_to_analytic_plane(curve_frame),
+        "path_points": path_points,
+        "closed": is_closed,
+        "align_tangent": align_tangent,
+        "skip_instances": skip_instances,
+        "profile": station_profile,
+        "depth": depth_mm,
+        "mode": mode,
+        "direction": direction,
+        "depth_type": depth_type,
+    }
+    if node.get("spacing") is not None and not node.get("equal_spacing"):
+        cae_op["spacing"] = m_to_mm(float(node["spacing"]))
+    else:
+        cae_op["count"] = int(node["count"])
+
+    ops.append(cae_op)
+    op_nodes.append(node_id)
+    produced.append(lbl)
+    used_labels.add(lbl)
+
+
 def _compile_sweep_into(
     node: dict[str, Any],
     *,
@@ -855,6 +1292,7 @@ def _compile_sweep_into(
     nodes_order: dict[str, int],
     pos: int,
     sketch_nodes: dict[str, dict[str, Any]],
+    helix_specs: dict[str, dict[str, Any]] | None = None,
     gaps: list[dict[str, Any]],
     ops: list[dict[str, Any]],
     op_nodes: list[str],
@@ -862,6 +1300,61 @@ def _compile_sweep_into(
     used_labels: set[str],
 ) -> None:
     path_id = node.get("path")
+    # Support sweep(path=helix_id, circular_diameter=...) -> native helical_sweep
+    if isinstance(path_id, str) and helix_specs is not None and path_id in helix_specs:
+        circ_d = node.get("circular_diameter")
+        if not is_positive_number(circ_d) or node.get("sketch") is not None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message="sweep along a helix path currently requires circular_diameter (circular profile) in C1.",
+                hint="Provide circular_diameter (meters) when sweeping along a helix.",
+            )
+            return
+        if node.get("is_surface") is True or node.get("operation", "boss") not in ("boss", "cut"):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"Helical sweep operation={node.get('operation')!r} is outside C1 solid boss/cut scope.",
+                hint="Use operation='boss' or 'cut'.",
+            )
+            return
+        hspec = helix_specs[path_id]
+        lbl = make_unique_label(node_id, "", used_labels)
+        ops.append(
+            {
+                "op": "helical_sweep",
+                "label": lbl,
+                "origin": list(hspec["origin"]),
+                "axis": list(hspec["axis"]),
+                "start_direction": list(hspec["start_direction"]),
+                "radius": hspec["radius"],
+                "pitch": hspec["pitch"],
+                "turns": hspec["turns"],
+                "start_angle_deg": hspec["start_angle_deg"],
+                "handedness": hspec["handedness"],
+                "frame_mode": "normal_to_trajectory",
+                "profile": [
+                    {
+                        "type": "circle",
+                        "name": "c1",
+                        "center": [0.0, 0.0],
+                        "radius": m_to_mm(circ_d) / 2.0,
+                    }
+                ],
+                "mode": "cut" if node.get("operation") == "cut" else "add",
+                "new_body": node.get("merge_result") is False,
+            }
+        )
+        op_nodes.append(node_id)
+        produced.append(lbl)
+        used_labels.add(lbl)
+        return
+
     if (
         not isinstance(path_id, str)
         or node_types.get(path_id) != "sketch"
@@ -872,8 +1365,8 @@ def _compile_sweep_into(
             node_id=node_id,
             node_type="sweep",
             code=_SWEEP_GAP_CODE,
-            message=f"sweep.path {path_id!r} must reference an earlier compiled sketch node in C1 B1.",
-            hint="Provide path as an earlier sketch node id (sketch_3d/helix paths are not compiled by C1 in B1).",
+            message=f"sweep.path {path_id!r} must reference an earlier compiled sketch or helix node in C1.",
+            hint="Provide path as an earlier sketch or helix node id.",
         )
         return
 
@@ -1258,6 +1751,7 @@ def _compile_node(
     nodes_order: dict[str, int],
     graph_nodes: list[dict[str, Any]],
     sketch_nodes: dict[str, dict[str, Any]],
+    helix_specs: dict[str, dict[str, Any]],
     used_labels: set[str],
     gaps: list[dict[str, Any]],
     warnings: list[dict[str, Any]],
@@ -2418,6 +2912,34 @@ def _compile_node(
             nodes_order=nodes_order,
             pos=pos,
             sketch_nodes=sketch_nodes,
+            helix_specs=helix_specs,
+            gaps=gaps,
+            ops=ops,
+            op_nodes=op_nodes,
+            produced=produced,
+            used_labels=used_labels,
+        )
+    elif ntype == "helix":
+        _compile_helix_into(
+            node,
+            node_id=node_id,
+            nodes_order=nodes_order,
+            pos=pos,
+            sketch_nodes=sketch_nodes,
+            helix_specs=helix_specs,
+            gaps=gaps,
+            ops=ops,
+            op_nodes=op_nodes,
+            produced=produced,
+            used_labels=used_labels,
+        )
+    elif ntype == "curve_pattern":
+        _compile_curve_pattern_into(
+            node,
+            node_id=node_id,
+            node_types=node_types,
+            graph_nodes=graph_nodes,
+            sketch_nodes=sketch_nodes,
             gaps=gaps,
             ops=ops,
             op_nodes=op_nodes,
@@ -2452,6 +2974,7 @@ def compile_sw_graph(
     used_labels: set[str] = set()
     node_types: dict[str, str] = {}
     sketch_nodes: dict[str, dict[str, Any]] = {}
+    helix_specs: dict[str, dict[str, Any]] = {}
     nodes_order: dict[str, int] = {}
 
     sheet = isinstance(nodes, list) and any(
@@ -2510,6 +3033,7 @@ def compile_sw_graph(
                 nodes_order=nodes_order,
                 graph_nodes=nodes,
                 sketch_nodes=sketch_nodes,
+                helix_specs=helix_specs,
                 used_labels=used_labels,
                 gaps=gaps,
                 warnings=warnings,

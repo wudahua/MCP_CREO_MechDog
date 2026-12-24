@@ -482,6 +482,38 @@ ProSelection selected(ProSection section, int id, ProSectionPointType type) {
             p[1] = arc->center[1] + arc->radius * sin(a);
         }
         have = true;
+    } else if (def->type == PRO_2D_B_SPLINE) {
+        auto bs = (Pro2dBSplinedef *)def;
+        if (bs->num_c_points >= 2 && bs->c_pnts) {
+            if (type == PRO_ENT_END) {
+                p[0] = bs->c_pnts[bs->num_c_points - 1][0];
+                p[1] = bs->c_pnts[bs->num_c_points - 1][1];
+            } else if (type == PRO_ENT_START) {
+                p[0] = bs->c_pnts[0][0];
+                p[1] = bs->c_pnts[0][1];
+            } else {
+                int mid = bs->num_c_points / 2;
+                p[0] = bs->c_pnts[mid][0];
+                p[1] = bs->c_pnts[mid][1];
+            }
+            have = true;
+        }
+    } else if (def->type == PRO_2D_SPLINE) {
+        auto sp = (Pro2dSplinedef *)def;
+        if (sp->n_points >= 2 && sp->point_arr) {
+            if (type == PRO_ENT_END) {
+                p[0] = sp->point_arr[sp->n_points - 1][0];
+                p[1] = sp->point_arr[sp->n_points - 1][1];
+            } else if (type == PRO_ENT_START) {
+                p[0] = sp->point_arr[0][0];
+                p[1] = sp->point_arr[0][1];
+            } else {
+                unsigned mid = sp->n_points / 2;
+                p[0] = sp->point_arr[mid][0];
+                p[1] = sp->point_arr[mid][1];
+            }
+            have = true;
+        }
     }
     ProSelection s = nullptr;
     CK(ProSectionEntityGetSelected(section, id, type, have ? p : nullptr, PRO_VALUE_UNUSED, &s));
@@ -843,6 +875,119 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         // before anything is written, so the move is bounded by construction.
         J spec = op.at("entities");
         J weld_report = apply_endpoint_weld(op, spec);
+        // BUG-165: for multi-entity B-spline profiles, unify micro-gap shared
+        // vertices (<= 1e-4 mm) involving b_spline entities before projection
+        // so bitwise-identical endpoints reach ProSectionEntityAdd.
+        bool spec_has_bspline = false;
+        for (const auto &item : spec) {
+            if (item.value("type", std::string()) == "b_spline" &&
+                !item.value("construction", false)) {
+                spec_has_bspline = true;
+                break;
+            }
+        }
+        int bspline_native_vertex_merges = 0;
+        if (spec_has_bspline && op.value("endpoint_policy", "report") != "reject") {
+            const double merge_tol = 1e-4;
+            struct BsEndRef {
+                size_t idx;
+                std::string type;
+                bool is_start;
+                bool anchor_fixed;
+                double x;
+                double y;
+            };
+            std::vector<BsEndRef> ends;
+            for (size_t i = 0; i < spec.size(); ++i) {
+                const auto &item = spec[i];
+                if (item.value("construction", false))
+                    continue;
+                const std::string t = item.value("type", std::string());
+                if (t == "b_spline" && item.contains("control_points") &&
+                    item["control_points"].is_array() && item["control_points"].size() >= 2) {
+                    const auto &pts = item["control_points"];
+                    ends.push_back({i, t, true, false, pts.front()[0].get<double>(),
+                                    pts.front()[1].get<double>()});
+                    ends.push_back({i, t, false, false, pts.back()[0].get<double>(),
+                                    pts.back()[1].get<double>()});
+                } else if (t == "line" && item.contains("start") && item.contains("end")) {
+                    ends.push_back({i, t, true, false, item["start"][0].get<double>(),
+                                    item["start"][1].get<double>()});
+                    ends.push_back({i, t, false, false, item["end"][0].get<double>(),
+                                    item["end"][1].get<double>()});
+                } else if (t == "arc" && item.contains("center") && item.contains("radius") &&
+                           item.contains("start_angle") && item.contains("end_angle")) {
+                    const double cx = item["center"][0].get<double>();
+                    const double cy = item["center"][1].get<double>();
+                    const double r = item["radius"].get<double>();
+                    const double sa = item["start_angle"].get<double>() * acos(-1.0) / 180.0;
+                    const double ea = item["end_angle"].get<double>() * acos(-1.0) / 180.0;
+                    ends.push_back({i, t, true, true, cx + r * cos(sa), cy + r * sin(sa)});
+                    ends.push_back({i, t, false, true, cx + r * cos(ea), cy + r * sin(ea)});
+                }
+            }
+            std::vector<bool> visited(ends.size(), false);
+            for (size_t i = 0; i < ends.size(); ++i) {
+                if (visited[i])
+                    continue;
+                std::vector<size_t> cluster = {i};
+                visited[i] = true;
+                for (size_t q = 0; q < cluster.size(); ++q) {
+                    const auto &cur = ends[cluster[q]];
+                    for (size_t j = 0; j < ends.size(); ++j) {
+                        if (visited[j])
+                            continue;
+                        if (std::hypot(cur.x - ends[j].x, cur.y - ends[j].y) <= merge_tol) {
+                            visited[j] = true;
+                            cluster.push_back(j);
+                        }
+                    }
+                }
+                if (cluster.size() < 2)
+                    continue;
+                bool touches_bspline = false;
+                double tx = 0.0, ty = 0.0;
+                bool has_fixed = false;
+                for (size_t c : cluster) {
+                    if (ends[c].type == "b_spline")
+                        touches_bspline = true;
+                    if (ends[c].anchor_fixed && !has_fixed) {
+                        tx = ends[c].x;
+                        ty = ends[c].y;
+                        has_fixed = true;
+                    }
+                }
+                if (!touches_bspline)
+                    continue;
+                if (!has_fixed) {
+                    for (size_t c : cluster) {
+                        tx += ends[c].x;
+                        ty += ends[c].y;
+                    }
+                    tx /= (double)cluster.size();
+                    ty /= (double)cluster.size();
+                }
+                bool any_moved = false;
+                for (size_t c : cluster) {
+                    if (ends[c].anchor_fixed)
+                        continue;
+                    if (ends[c].x == tx && ends[c].y == ty)
+                        continue;
+                    any_moved = true;
+                    auto &ent = spec[ends[c].idx];
+                    if (ends[c].type == "b_spline") {
+                        if (ends[c].is_start)
+                            ent["control_points"].front() = J::array({tx, ty});
+                        else
+                            ent["control_points"].back() = J::array({tx, ty});
+                    } else if (ends[c].type == "line") {
+                        ent[ends[c].is_start ? "start" : "end"] = J::array({tx, ty});
+                    }
+                }
+                if (any_moved)
+                    bspline_native_vertex_merges++;
+            }
+        }
         for (auto e : spec) {
             std::string type = e.at("type"), name = e.at("name");
             bool construction = e.value("construction", false);
@@ -1187,6 +1332,120 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         in_solve = true;
         J solver_info = solve_profile(section, solving_op);
         in_solve = false;
+        // BUG-165: verify multi-entity B-spline closure post-solve; if the kernel
+        // still reports open endpoints within <= 1e-3 mm, apply explicit
+        // PRO_CONSTRAINT_SAME_POINT + bounded rigid-solve convergence retry and
+        // emit structured pre-failure diagnostics.
+        J bspline_closure_diag = nullptr;
+        if (spec_has_bspline) {
+            J post_rep = section_profile_summary(section, "post_solve_bspline");
+            int open_before = post_rep.value("open_ends", 0);
+            bool recovery_attempted = false;
+            bool recovery_succeeded = false;
+            int constraints_added = 0;
+            if (open_before > 0) {
+                recovery_attempted = true;
+                std::set<std::pair<int, int>> constrained_pairs;
+                for (const auto &sample : post_rep.value("open_end_samples", J::array())) {
+                    const double gap = sample.value("nearest_gap_mm", 1e9);
+                    const int ea = sample.value("entity", -1);
+                    const int eb = sample.value("nearest_entity", -1);
+                    if (ea < 0 || eb < 0 || ea == eb || gap > 1e-3)
+                        continue;
+                    auto key = std::minmax(ea, eb);
+                    if (constrained_pairs.count(key))
+                        continue;
+                    constrained_pairs.insert(key);
+                    const auto &pa = sample.at("point");
+                    const auto &pb = sample.at("nearest_point");
+                    auto pick_end = [&](int eid, double px, double py) -> ProSectionPointType {
+                        Pro2dEntdef *def = nullptr;
+                        if (ProSectionEntityGet(section, eid, &def) != PRO_TK_NO_ERROR || !def)
+                            return PRO_ENT_START;
+                        double sx = 0.0, sy = 0.0, ex = 0.0, ey = 0.0;
+                        if (def->type == PRO_2D_B_SPLINE) {
+                            auto *bs = (Pro2dBSplinedef *)def;
+                            if (bs->num_c_points >= 2 && bs->c_pnts) {
+                                sx = bs->c_pnts[0][0];
+                                sy = bs->c_pnts[0][1];
+                                ex = bs->c_pnts[bs->num_c_points - 1][0];
+                                ey = bs->c_pnts[bs->num_c_points - 1][1];
+                            }
+                        } else if (def->type == PRO_2D_LINE) {
+                            auto *ln = (Pro2dLinedef *)def;
+                            sx = ln->end1[0];
+                            sy = ln->end1[1];
+                            ex = ln->end2[0];
+                            ey = ln->end2[1];
+                        } else if (def->type == PRO_2D_ARC) {
+                            auto *ar = (Pro2dArcdef *)def;
+                            sx = ar->center[0] + ar->radius * cos(ar->start_angle);
+                            sy = ar->center[1] + ar->radius * sin(ar->start_angle);
+                            ex = ar->center[0] + ar->radius * cos(ar->end_angle);
+                            ey = ar->center[1] + ar->radius * sin(ar->end_angle);
+                        }
+                        return std::hypot(px - sx, py - sy) <= std::hypot(px - ex, py - ey)
+                                   ? PRO_ENT_START
+                                   : PRO_ENT_END;
+                    };
+                    ProSectionPointType pt_a =
+                        pick_end(ea, pa[0].get<double>(), pa[1].get<double>());
+                    ProSectionPointType pt_b =
+                        pick_end(eb, pb[0].get<double>(), pb[1].get<double>());
+                    ProSelection sa = nullptr, sb = nullptr;
+                    try {
+                        sa = selected(section, ea, pt_a);
+                        sb = selected(section, eb, pt_b);
+                        ProSelection pair_refs[2] = {sa, sb};
+                        int cid = 0;
+                        ProError cerr = ProSectionConstraintCreate(section, pair_refs, 2,
+                                                                   PRO_CONSTRAINT_SAME_POINT, &cid);
+                        if (cerr == PRO_TK_NO_ERROR || cerr == PRO_TK_E_FOUND)
+                            constraints_added++;
+                    } catch (...) {
+                    }
+                    if (sa)
+                        ProSelectionFree(&sa);
+                    if (sb)
+                        ProSelectionFree(&sb);
+                }
+                if (constraints_added > 0) {
+                    ProWSecerror rerr = nullptr;
+                    if (ProSecerrorAlloc(&rerr) == PRO_TK_NO_ERROR) {
+                        ProError rcode = ProSectionSolveRigid(section, &rerr);
+                        if (rcode != PRO_TK_NO_ERROR) {
+                            ProSectionEpsilonSet(section, 0.0001);
+                            rcode = ProSectionSolveRigid(section, &rerr);
+                        }
+                        ProSecerrorFree(&rerr);
+                        if (rcode == PRO_TK_NO_ERROR) {
+                            ProSectionRegenerate(section, nullptr);
+                        }
+                    }
+                }
+                J after_rep = section_profile_summary(section, "post_recovery_bspline");
+                int open_after = after_rep.value("open_ends", 0);
+                recovery_succeeded = (open_after == 0);
+                bspline_closure_diag = {
+                    {"native_vertex_merges", bspline_native_vertex_merges},
+                    {"open_ends_before_recovery", open_before},
+                    {"open_ends_after_recovery", open_after},
+                    {"recovery_attempted", recovery_attempted},
+                    {"recovery_succeeded", recovery_succeeded},
+                    {"same_point_constraints_added", constraints_added},
+                    {"max_endpoint_gap_mm", after_rep.value("max_endpoint_gap_mm", 0.0)},
+                    {"open_end_samples", after_rep.value("open_end_samples", J::array())},
+                };
+            } else if (bspline_native_vertex_merges > 0) {
+                bspline_closure_diag = {
+                    {"native_vertex_merges", bspline_native_vertex_merges},
+                    {"open_ends_before_recovery", 0},
+                    {"open_ends_after_recovery", 0},
+                    {"recovery_attempted", false},
+                    {"recovery_succeeded", true},
+                };
+            }
+        }
         solver_info["requested"] = op.value("dimensioning", "auto");
         if (last_sketch_solver_info.is_object() && last_sketch_solver_info.contains("rigid_solve"))
             solver_info["rigid_solve"] = last_sketch_solver_info["rigid_solve"];
@@ -1412,6 +1671,8 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
             sketch_result["sketch_shifted"] = sketch_shifted;
         if (!approximations.empty())
             sketch_result["b_spline_approximations"] = std::move(approximations);
+        if (!bspline_closure_diag.is_null())
+            sketch_result["bspline_closure_diagnostic"] = std::move(bspline_closure_diag);
         return sketch_result;
     } catch (const std::exception &ex) {
         log("BUG220_TRACE catch_std id=%d message=%s\n", (int)f.id, ex.what());

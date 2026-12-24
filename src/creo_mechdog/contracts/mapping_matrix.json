@@ -351,9 +351,9 @@
       "domain": "part",
       "tier": "Ext",
       "secondary_tier": null,
-      "creo_op": "curve_pattern",
+      "creo_op": "curve_array_extrude",
       "creo_ops": [
-        "curve_pattern"
+        "curve_array_extrude"
       ],
       "required_fields": [
         "id",

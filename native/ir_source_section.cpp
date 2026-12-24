@@ -479,14 +479,39 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
                 if (t_err == PRO_TK_NO_ERROR && v_err == PRO_TK_NO_ERROR) {
                     bool is_ang =
                         (dtype == PRO_TK_DIM_LINES_ANGLE || dtype == PRO_TK_DIM_ARC_ANGLE);
-                    dims.push_back({
+                    J dim_entry = {
                         {"id", dids[i]},
                         {"type_int", (int)dtype},
                         {"type_name", secdim_type_name(dtype)},
                         {"is_angle", is_ang},
                         {"value", is_ang ? dval : dval * scale_mm},
                         {"unit", is_ang ? "deg" : "mm"},
-                    });
+                    };
+                    int *ref_eids = nullptr;
+                    ProSectionPointType *ref_ptypes = nullptr;
+                    int n_refs = 0;
+                    if (ProSecdimReferencesGet(section, dids[i], &ref_eids, &ref_ptypes, &n_refs) ==
+                            PRO_TK_NO_ERROR &&
+                        n_refs > 0) {
+                        J re_arr = J::array();
+                        J rp_arr = J::array();
+                        for (int r = 0; r < n_refs; ++r) {
+                            re_arr.push_back(ref_eids ? ref_eids[r] : -1);
+                            rp_arr.push_back(ref_ptypes ? (int)ref_ptypes[r] : -1);
+                        }
+                        dim_entry["entity_ids"] = re_arr;
+                        dim_entry["point_types"] = rp_arr;
+                    }
+                    if (ref_eids)
+                        ProArrayFree((ProArray *)&ref_eids);
+                    if (ref_ptypes)
+                        ProArrayFree((ProArray *)&ref_ptypes);
+                    Pro2dPnt dim_loc = {};
+                    if (ProSecdimLocationGet(section, dids[i], dim_loc) == PRO_TK_NO_ERROR) {
+                        dim_entry["location_2d_mm"] =
+                            J::array({dim_loc[0] * scale_mm, dim_loc[1] * scale_mm});
+                    }
+                    dims.push_back(std::move(dim_entry));
                 }
             }
             ProArrayFree((ProArray *)&dids);
