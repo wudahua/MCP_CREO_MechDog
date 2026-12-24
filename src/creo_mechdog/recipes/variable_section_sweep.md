@@ -24,7 +24,7 @@ When section geometry must vary continuously along guide trajectories (variable-
 ## 1. Key Modeling Rules
 - **Trajectory**: one open or closed sketch / spatial curve (`{kind: "curve", id: N}`).
 - **Section frame**: local `(u, v)` coordinates lie perpendicular to the trajectory start tangent.
-- **Surface vs Solid**: set `mode="surface"` for open profile walls, then cap with `surface_fill` + `quilt_merge` + `solidify`, or use `thicken` for constant-thickness shells.
+- **Surface vs Solid**: set `mode="surface"` for open profile walls, then cap with `surface_fill` + `quilt_merge` + `solidify`, or use `thicken` (`reference={"kind":"quilt_feature","label":...}`) for constant-thickness shells. For `thicken(side="symmetric")`, `thickness` is the **total** wall thickness; `new_body=true` (verified in 0.106.0) creates a separate body and returns `body_id`/`body_label`/`new_body_verified`.
 - **Varying cross-sections**: when section profile changes along the spine, use multi-section `surface_loft` with 2–8 guide trajectories.
 
 ## 2. Standard `creo_execute_ir` JSON Example
@@ -49,18 +49,17 @@ When section geometry must vary continuously along guide trajectories (variable-
       "type": "sweep",
       "trajectory": "traj",
       "mode": "surface",
-      "section": {
-        "entities": [
-          {"type": "circle", "name": "c0", "center": [0, 0], "radius": 10.0}
-        ]
-      }
+      "profile": [
+        {"type": "circle", "name": "c0", "center": [0, 0], "radius": 10.0}
+      ]
     },
     {
       "id": "duct_solid",
       "type": "thicken",
-      "quilt": {"kind": "quilt_feature", "label": "duct_wall"},
+      "reference": {"kind": "quilt_feature", "label": "duct_wall"},
       "thickness": 2.0,
-      "side": "positive"
+      "side": "positive",
+      "new_body": false
     }
   ]
 }

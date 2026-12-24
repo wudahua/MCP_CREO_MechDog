@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.105.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，无 C++ 原生变更，沿用 v0.104.0 同源码 `creo_worker.exe`）。交付 `FEAT-229`、`FEAT-230`、`FEAT-237`、`FEAT-238`、`FEAT-239`：C1 自动编译纳入受限 `loft`/`sweep`（18 → 20/32），真实 MechDog 21 件 Core 零件实机 20/21 `geometry_equivalent`（95.24%，余 AyakXYZ 偏心放样 GAP），冻结容差未变。版本说明与实机/门禁证据见[版本说明](../release-notes/RELEASE_NOTES_0.105.0.md)与[发布记录](../validation/RELEASE-0.105.0.md)。
+当前版本为 0.106.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-341`–`BUG-345`、`FEAT-240`–`FEAT-242`：修复 `thicken(new_body=true)` 静默并入当前体（改创建前新建激活体 + 落体校验 + 空体清理，`redefine_solidify_body` 明确拒绝 thicken）、周期 `b_spline` 原生精确转夹持与 `creo_capabilities` 实体关键字检索、草图面积假漂移与位移/自配对噪声、`surface_trim` 草图帘面工具、`sweep` 起点核验与快速失败诊断、JPEG 导出基准轴栅格期隐藏并恢复、compact 面积/体标识 essential 字段与失败上下文回显，修正 recipe `reference`/`profile`/`side` 字段与建模手册。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.106.0.md)与[发布记录](../validation/RELEASE-0.106.0.md)。
+
+此前的 0.105.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，无 C++ 原生变更）。交付 `FEAT-229`、`FEAT-230`、`FEAT-237`–`FEAT-239`：C1 自动编译纳入受限 `loft`/`sweep`（20/32 节点），21 件 Core 实机 20/21 `geometry_equivalent`。[版本说明](../release-notes/RELEASE_NOTES_0.105.0.md)
 
 此前的 0.104.0（2026-12-23 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `FEAT-228`：SolidWorks ↔ Creo 双向特征级互转（M1–M7 + P2 对齐 SW `v0.17.4` + P3 SW 2026 ↔ Creo 10 实机联调）。新增 MechDog Exchange Profile `1.0.0`（双 `schema_version` 白名单 `crosscad-ir/1.0` / `0.8.0-mechdog-draft`、32 节点词表为 SW `v0.17.4` 49 词表的子集并显式声明 17 个扩展节点）、C1 18 Core 零件节点离线确定性编译与失败关闭 GAP 拒收、原生只读 plan op `export_ir_source` 与 `normalize_creo_ir_source`（含 Mode B 外部基线对比）、`compile_assembly_fixed` + `compile_assembly_mates` 四阶段装配管线、几何基线对比与跨内核噪声底标定 `calibrated_sw2026_creo10` 冻结严格容差、`creo-ir/1.0` 弃用警告按 D19 保留，以及纯 MIT 离线 CI、R9/R12 门禁与 `creo-modeling` `crosscad_interop.md` 手册。版本说明与实机/门禁证据见[版本说明](../release-notes/RELEASE_NOTES_0.104.0.md)与[发布记录](../validation/RELEASE-0.104.0.md)。
 

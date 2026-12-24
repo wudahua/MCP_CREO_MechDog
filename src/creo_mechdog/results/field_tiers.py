@@ -535,6 +535,14 @@ FIELD_RULES: tuple[FieldRule, ...] = (
         source_ref="FEAT-008",
         on_failure_tier="essential",
     ),
+    # BUG-345: surface area scalars are primary trim/offset evidence, not
+    # optional diagnostics; keep them ahead of the 32 KiB compact byte budget.
+    FieldRule(path="area_before_mm2", tier="essential", source_ref="BUG-345"),
+    FieldRule(path="area_after_mm2", tier="essential", source_ref="BUG-345"),
+    FieldRule(path="retained_area_mm2", tier="essential", source_ref="BUG-345"),
+    FieldRule(path="source_area_mm2", tier="essential", source_ref="BUG-345"),
+    FieldRule(path="new_body_verified", tier="essential", source_ref="BUG-341"),
+    FieldRule(path="trajectory_start_verified", tier="essential", source_ref="FEAT-242"),
     *(
         FieldRule(path=key, tier="diagnostic", source_ref="DEV-127")
         for key in (
@@ -605,9 +613,7 @@ FIELD_RULES: tuple[FieldRule, ...] = (
             # surface_curvature / solidify / assembly pose / pattern / curve /
             # regenerate / sheetmetal_planar_wall scalars:
             "target_quilt_id",
-            "area_before_mm2",
             "area_before_status",
-            "area_after_mm2",
             "area_after_status",
             "keep_side",
             "offset_mm",
@@ -617,10 +623,8 @@ FIELD_RULES: tuple[FieldRule, ...] = (
             "kept_quilt_visit_code",
             "kept_side_basis",
             "regeneration",
-            "retained_area_mm2",
             "retained_area_status",
             "keep_near_point",
-            "source_area_mm2",
             "source_area_status",
             "offset_distance_mm",
             "measured_offset_distance_mm",

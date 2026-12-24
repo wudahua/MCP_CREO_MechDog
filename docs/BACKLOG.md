@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.104.0**（2026-12-23 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `FEAT-228`：SolidWorks ↔ Creo 双向特征级互转（M1–M7 + P2 对齐 SW `v0.17.4` + P3 SW 2026 ↔ Creo 10 实机联调）。新增 MechDog Exchange Profile `1.0.0`（双 `schema_version` 白名单 `crosscad-ir/1.0` / `0.8.0-mechdog-draft`、32 节点词表为 SW `v0.17.4` 49 词表的子集并显式声明 17 个扩展节点）、C1 18 Core 零件节点离线确定性编译与失败关闭 GAP 拒收、原生只读 plan op `export_ir_source` 与 `normalize_creo_ir_source`（含 Mode B 外部基线对比）、`compile_assembly_fixed` + `compile_assembly_mates` 四阶段装配管线、几何基线对比与跨内核噪声底标定 `calibrated_sw2026_creo10` 冻结严格容差、`creo-ir/1.0` 弃用警告按 D19 保留，以及纯 MIT 离线 CI、R9/R12 门禁与 `creo-modeling` `crosscad_interop.md` 手册。详见[版本说明](release-notes/RELEASE_NOTES_0.104.0.md)。
+最新正式版 **0.106.0**（2026-12-23 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `FEAT-228`：SolidWorks ↔ Creo 双向特征级互转（M1–M7 + P2 对齐 SW `v0.17.4` + P3 SW 2026 ↔ Creo 10 实机联调）。新增 MechDog Exchange Profile `1.0.0`（双 `schema_version` 白名单 `crosscad-ir/1.0` / `0.8.0-mechdog-draft`、32 节点词表为 SW `v0.17.4` 49 词表的子集并显式声明 17 个扩展节点）、C1 18 Core 零件节点离线确定性编译与失败关闭 GAP 拒收、原生只读 plan op `export_ir_source` 与 `normalize_creo_ir_source`（含 Mode B 外部基线对比）、`compile_assembly_fixed` + `compile_assembly_mates` 四阶段装配管线、几何基线对比与跨内核噪声底标定 `calibrated_sw2026_creo10` 冻结严格容差、`creo-ir/1.0` 弃用警告按 D19 保留，以及纯 MIT 离线 CI、R9/R12 门禁与 `creo-modeling` `crosscad_interop.md` 手册。0.105.0/0.106.0 详见对应版本说明（本行仅作版本锚点，历史交付详情见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 使用与计数
 

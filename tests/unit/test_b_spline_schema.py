@@ -87,9 +87,18 @@ class BSplineSchemaTests(unittest.TestCase):
                 ],
             )
 
-    def test_closed_is_not_a_field(self):
+    def test_closed_true_selects_periodic_and_unknown_field_rejected(self):
+        # FEAT-240 (0.106.0): closed=True is an explicit alias for periodic=True;
+        # unknown spellings and conflicting closed=False are still rejected.
+        entity = curve(periodic=True, closed=True)
+        dumped = entity.model_dump()
+        self.assertNotIn("periodic", dumped)
+        self.assertNotIn("closed", dumped)
+        self.assertEqual(len(dumped["knots"]), len(dumped["control_points"]) + entity.degree + 1)
         with self.assertRaises(ValidationError):
-            curve(closed=True)
+            curve(periodic=True, closed=False)
+        with self.assertRaises(ValidationError):
+            curve(closed_loop=True)
 
     def test_entity_union_discriminates_b_spline(self):
         op = SketchOp(

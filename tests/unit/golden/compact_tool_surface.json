@@ -142,7 +142,7 @@
       "schema_sha256": "30a0f2160608fa5c7b8b6b96e474e686e9e3a4186a8856632e4ba410d8562c18"
     },
     {
-      "description_sha256": "dce4695e32425a1c5a434940998630ef81176ba6176104201b157806b0dc28a0",
+      "description_sha256": "3407e3aa69ad9a331203624f9e47aad26a496e9ebed6ab7614bc2fb2793d8861",
       "name": "creo_execute_plan",
       "property_names": [
         "operations",

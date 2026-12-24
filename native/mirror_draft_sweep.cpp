@@ -400,6 +400,25 @@ J generic_mirror(const J &op) {
                                          ? r["label"].get<std::string>()
                                          : std::string();
             ProFeature target = feature(r.contains("label") ? r.at("label") : r.at("id"));
+            if (feat_label.empty() && aliases.is_object()) {
+                // BUG-342: allow {"kind":"feature","id":N} to find the alias label
+                // for exact mirror replay instead of falling back to quilt mirror.
+                for (auto it = aliases.begin(); it != aliases.end(); ++it) {
+                    const J &entry = it.value();
+                    if (!entry.is_object())
+                        continue;
+                    const int entry_fid =
+                        entry.contains("feature_id") && entry["feature_id"].is_number_integer()
+                            ? entry["feature_id"].get<int>()
+                            : (entry.contains("id") && entry["id"].is_number_integer()
+                                   ? entry["id"].get<int>()
+                                   : -1);
+                    if (entry_fid == (int)target.id) {
+                        feat_label = entry.value("label", it.key());
+                        break;
+                    }
+                }
+            }
             const bool has_solid_replay_spec =
                 is_replayable_solid_alias(feat_label, is_replayable_solid_alias);
             if (has_solid_replay_spec) {
@@ -1052,6 +1071,70 @@ J generic_draft(const J &op) {
     details["reference_application"] = draft_reference_application(f, (int)op["surfaces"].size());
     return details;
 }
+// FEAT-242: order one-by-one chain curve refs starting from the segment that
+// touches `pin` and walking the chain connectivity. ProFeatureGeomitemVisit
+// returns kernel item order (independent of sketch entities order), which is
+// why editing entity order alone never changed Creo's sweep start end.
+static J order_curve_refs_from_point(const J &refs, const V &pin) {
+    struct Seg {
+        J ref;
+        V a;
+        V b;
+        bool ok = false;
+    };
+    std::vector<Seg> segs;
+    auto d3 = [](const V &x, const V &y) {
+        const double dx = x[0] - y[0], dy = x[1] - y[1], dz = x[2] - y[2];
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    };
+    for (const auto &r : refs) {
+        Seg s;
+        s.ref = r;
+        if (r.is_object() && r.value("kind", "") == "curve" && r.contains("id")) {
+            ProCurve crv = nullptr;
+            if (ProCurveInit((ProSolid)board, r["id"].get<int>(), &crv) == PRO_TK_NO_ERROR && crv) {
+                Pro3dPnt p0 = {0, 0, 0}, p1 = {0, 0, 0};
+                if (ProCurveXyzdataEval(crv, 0.0, p0, nullptr, nullptr) == PRO_TK_NO_ERROR &&
+                    ProCurveXyzdataEval(crv, 1.0, p1, nullptr, nullptr) == PRO_TK_NO_ERROR) {
+                    s.a = {p0[0], p0[1], p0[2]};
+                    s.b = {p1[0], p1[1], p1[2]};
+                    s.ok = d3(s.a, s.b) > 1e-6;
+                }
+            }
+        }
+        segs.push_back(s);
+    }
+    J ordered = J::array();
+    std::vector<bool> used(segs.size(), false);
+    V cur = pin;
+    for (size_t step = 0; step < segs.size(); step++) {
+        int best = -1;
+        double best_d = 0.0;
+        bool best_from_a = true;
+        for (size_t i = 0; i < segs.size(); i++) {
+            if (used[i] || !segs[i].ok)
+                continue;
+            const double da = d3(segs[i].a, cur);
+            const double db = d3(segs[i].b, cur);
+            const double dd = std::min(da, db);
+            if (best < 0 || dd < best_d) {
+                best = (int)i;
+                best_d = dd;
+                best_from_a = (da <= db);
+            }
+        }
+        if (best < 0)
+            break;
+        used[best] = true;
+        ordered.push_back(segs[best].ref);
+        cur = best_from_a ? segs[best].b : segs[best].a;
+    }
+    for (size_t i = 0; i < segs.size(); i++)
+        if (!used[i])
+            ordered.push_back(segs[i].ref);
+    return ordered;
+}
+
 J generic_sweep(const J &op) {
     std::string mode = op.value("mode", "add");
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
@@ -1080,8 +1163,26 @@ J generic_sweep(const J &op) {
     V traj_start_pt = {0, 0, 0}, traj_end_pt = {0, 0, 0};
     const bool has_traj_ends =
         trajectory_chain_endpoints(op["trajectory"], traj_curve_refs, traj_start_pt, traj_end_pt);
-    curve_collection(node(node(trajectory, PRO_E_STD_SEC_SELECT), PRO_E_STD_CURVE_COLLECTION_APPL),
-                     traj_curve_refs);
+    std::string effective_traj_start = op.value("trajectory_start", std::string());
+    if (effective_traj_start.empty() && op.value("flip_trajectory", false))
+        effective_traj_start = "end";
+    V pinned_start_pt = {0, 0, 0};
+    J curve_refs_ordered = traj_curve_refs;
+    if (!effective_traj_start.empty()) {
+        if (effective_traj_start != "start" && effective_traj_start != "end")
+            throw std::runtime_error("sweep trajectory_start must be 'start' or 'end'");
+        if (!has_traj_ends)
+            throw std::runtime_error(
+                "sweep trajectory_start requires an identifiable trajectory chain with endpoints");
+        pinned_start_pt = effective_traj_start == "end" ? traj_end_pt : traj_start_pt;
+        for (double &c : pinned_start_pt)
+            if (std::fabs(c) < 1e-12)
+                c = 0.0;
+        curve_refs_ordered = order_curve_refs_from_point(traj_curve_refs, pinned_start_pt);
+    }
+    ProElement traj_select =
+        node(node(trajectory, PRO_E_STD_SEC_SELECT), PRO_E_STD_CURVE_COLLECTION_APPL);
+    curve_collection(traj_select, curve_refs_ordered);
     ProElement setup = node(frame, PRO_E_FRAME_SETUP);
     const bool has_pivot = op.contains("pivot_direction") && !op["pivot_direction"].is_null();
     const bool has_const_normal =
@@ -1547,6 +1648,50 @@ J generic_sweep(const J &op) {
                     "explicit dimensions/constraints or inspect sweep_geometry.section_frame.");
             }
         }
+    }
+
+    if (!effective_traj_start.empty()) {
+        sweep_geometry["trajectory_start_pin_mode"] = effective_traj_start;
+        sweep_geometry["trajectory_start_ordering"] = "chain_connectivity_from_requested_start";
+        sweep_geometry["requested_trajectory_start_mm"] = xyz(pinned_start_pt.data());
+        double mismatch = -1.0;
+        if (sweep_geometry.contains("section_frame") &&
+            sweep_geometry["section_frame"].is_object() &&
+            sweep_geometry["section_frame"].contains("origin_mm")) {
+            const J &o = sweep_geometry["section_frame"]["origin_mm"];
+            if (o.is_array() && o.size() == 3) {
+                const double dx = o[0].get<double>() - pinned_start_pt[0];
+                const double dy = o[1].get<double>() - pinned_start_pt[1];
+                const double dz = o[2].get<double>() - pinned_start_pt[2];
+                mismatch = std::sqrt(dx * dx + dy * dy + dz * dz);
+            }
+        }
+        sweep_geometry["trajectory_start_pin_mismatch_mm"] = mismatch;
+        const bool start_ok = mismatch >= 0.0 && mismatch <= 1.0;
+        sweep_geometry["trajectory_start_verified"] = start_ok;
+        if (!start_ok) {
+            // Never silently sweep from the opposite end: fail fast with the
+            // exact measured section frame so one edit can adapt the profile.
+            J geom_copy = sweep_geometry;
+            stage_operation_result(
+                {{"sweep_geometry", geom_copy}, {"trajectory_start_verified", false}});
+            const J sf = sweep_geometry.value("section_frame", J::object());
+            throw std::runtime_error(
+                "SWEEP_TRAJECTORY_START_NOT_ACHIEVED: requested trajectory_start='" +
+                effective_traj_start + "' point " + xyz(pinned_start_pt.data()).dump() +
+                " but Creo fixed the sketch trajectory chain start at " +
+                (sf.value("origin_mm", J::array()).dump()) +
+                " (mismatch_mm=" + std::to_string(mismatch) +
+                "). Creo kernel fixes the chain "
+                "start for this trajectory regardless of ProCollection order/direction. "
+                "Omit trajectory_start and use the measured section_frame (origin=" +
+                sf.value("origin_mm", J::array()).dump() +
+                ", normal=" + sf.value("normal", J::array()).dump() +
+                ") to place your profile, or reverse "
+                "the trajectory geometry/choose the other logical end.");
+        }
+        extra["trajectory_start_verified"] = true;
+        extra["trajectory_start_mismatch_mm"] = mismatch;
     }
 
     extra["section_path"] = path;

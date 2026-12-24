@@ -6,9 +6,9 @@ do not live in :mod:`creo_mechdog.surface_ops`."""
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from creo_mechdog.schema_base import Label, Positive, StrictModel
 from creo_mechdog.schemas.entities import SketchRef
@@ -22,13 +22,60 @@ class FillOp(StrictModel):
 
 
 class ThickenOp(StrictModel):
+    """Thicken a quilt into a solid shell (or cut material).
+
+    ``new_body=True`` (``mode='add'`` only) activates a fresh solid body via
+    ``ProSolidBodyCreate`` + ``ProSolidDefaultBodySet`` before creating the
+    thicken feature so it cannot silently merge into the previously active body
+    (BUG-341). ``body_id``/``body_label``/``new_body_verified`` are returned in the
+    receipt. For ``redefine_solidify_body``, thicken features do not expose a
+    redefinable ``PRO_E_BODY`` branch; recreate with ``new_body=True`` instead.
+    """
+
     op: Literal["thicken"]
     label: Label
     reference: dict[str, Any]
-    thickness: Positive
-    side: Literal["positive", "negative", "symmetric"] = "symmetric"
+    thickness: Annotated[
+        float,
+        Field(
+            gt=0,
+            description=(
+                "Wall thickness in mm (>0). For side='symmetric' this is the TOTAL wall "
+                "thickness (thickness/2 on each side of the quilt; measured on Creo: "
+                "thickness=2 gives z in [-1,+1] around a z=0 quilt). To get T per side "
+                "pass thickness=2*T."
+            ),
+        ),
+    ]
+    side: Annotated[
+        Literal["positive", "negative", "symmetric"],
+        Field(
+            description=(
+                "positive/negative thicken to one side (total = thickness); symmetric "
+                "thickens both sides equally (total = thickness). Note CrossCAD IR "
+                "thicken side='both' means T per side (total 2T) and compiles to symmetric 2T."
+            )
+        ),
+    ] = "symmetric"
     mode: Literal["add", "cut"] = "add"
-    new_body: bool = False
+    new_body: Annotated[
+        bool,
+        Field(
+            description=(
+                "If True (mode='add' only), place the thickened solid in its own new body "
+                "and make that body active. cut+new_body is rejected before submission."
+            )
+        ),
+    ] = False
+
+    @model_validator(mode="after")
+    def mode_must_support_thickening(self):
+        if self.new_body and self.mode != "add":
+            raise ValueError(
+                "thicken new_body=True requires mode='add' (a cut removes material from an "
+                "existing body and cannot create a new solid body)"
+            )
+        return self
 
 
 class SurfaceOffsetOp(StrictModel):

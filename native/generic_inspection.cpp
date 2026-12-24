@@ -1665,6 +1665,10 @@ J inspection(bool require_healthy) {
                 Pro3dPnt bounds[2];
                 CK(ProSolidBodyOutlineGet(&list[i], bounds));
                 b["bbox"] = J::array({xyz(bounds[0]), xyz(bounds[1])});
+                // BUG-345: label the basis explicitly; ProSolidBodyOutlineGet
+                // is a conservative regeneration outline, not a tight AABB.
+                b["conservative_bbox_mm"] = b["bbox"];
+                b["bbox_basis"] = "ProSolidBodyOutlineGet_conservative_regeneration_outline";
                 b["bbox_query_code"] = PRO_TK_NO_ERROR;
             } else {
                 b["bbox"] = nullptr;

@@ -449,7 +449,10 @@ class MirrorOp(StrictModel):
         if any(r.get("kind") not in allowed for r in self.references):
             raise ValueError(
                 "Mirror accepts curves, axes, quilts, quilt_feature, feature, datum planes, "
-                "coordinate systems, points or the whole part."
+                "coordinate systems, points or the whole part. kind='body' is NOT supported "
+                "(SolidWorks MirrorSolid with merge_solids=false): mirror the body's creating "
+                "features via feature/label replay, or mirror coordinates on a new body and "
+                "combine with boolean_bodies."
             )
         if any(r.get("kind") == "part" for r in self.references) and len(self.references) != 1:
             raise ValueError("Whole-part mirror cannot mix reference types")

@@ -10,6 +10,8 @@
 #include <ProFlatsrf.h>
 #include <ProThicken.h>
 #include <ProSolidify.h>
+#include <ProSolidBody.h>
+#include <set>
 #include <ProBooleanBodies.h>
 #include <ProRib.h>
 #include <ProCsys.h>
@@ -191,6 +193,104 @@ void generic_fill(const J &op) {
     }
     stage_operation_result(details);
 }
+static std::set<int> thicken_local_body_ids() {
+    std::set<int> ids;
+    ProSolidBody *bodies = nullptr;
+    if (ProSolidBodiesCollect((ProSolid)board, &bodies) != PRO_TK_NO_ERROR || !bodies)
+        return ids;
+    int n = 0;
+    if (ProArraySizeGet((ProArray)bodies, &n) == PRO_TK_NO_ERROR) {
+        for (int i = 0; i < n; i++)
+            ids.insert(bodies[i].id);
+    }
+    ProArrayFree((ProArray *)&bodies);
+    return ids;
+}
+
+static int thicken_local_body_for_feature(int feature_id) {
+    ProSolidBody *bodies = nullptr;
+    if (ProSolidBodiesCollect((ProSolid)board, &bodies) != PRO_TK_NO_ERROR || !bodies)
+        return -1;
+    int n = 0;
+    int found = -1;
+    if (ProArraySizeGet((ProArray)bodies, &n) == PRO_TK_NO_ERROR) {
+        for (int i = 0; i < n && found < 0; i++) {
+            ProFeature *feats = nullptr;
+            if (ProSolidBodyFeaturesGet(&bodies[i], &feats) == PRO_TK_NO_ERROR && feats) {
+                int fn = 0;
+                if (ProArraySizeGet((ProArray)feats, &fn) == PRO_TK_NO_ERROR) {
+                    for (int k = 0; k < fn; k++) {
+                        if (feats[k].id == feature_id) {
+                            found = bodies[i].id;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (feats)
+                ProArrayFree((ProArray *)&feats);
+        }
+    }
+    ProArrayFree((ProArray *)&bodies);
+    return found;
+}
+
+struct ThickenSurfaceAreaAcc {
+    double sum_native = 0.0;
+    int visited = 0;
+    bool ok = true;
+    ProError code = PRO_TK_NO_ERROR;
+};
+
+static ProError thicken_surface_area_cb(ProSurface surf, ProError status, ProAppData data) {
+    auto *acc = static_cast<ThickenSurfaceAreaAcc *>(data);
+    if (status || !surf) {
+        acc->ok = false;
+        acc->code = status;
+        return PRO_TK_NO_ERROR;
+    }
+    MeasurementOutcome a = surface_area_native(surf);
+    if (!a.available) {
+        acc->ok = false;
+        acc->code = a.query_code;
+        return PRO_TK_NO_ERROR;
+    }
+    acc->sum_native += a.value;
+    acc->visited++;
+    return PRO_TK_NO_ERROR;
+}
+
+static MeasurementOutcome thicken_feature_area_native(int body_id) {
+    MeasurementOutcome out;
+    ProSolidBody *bodies = nullptr;
+    if (body_id < 0 || ProSolidBodiesCollect((ProSolid)board, &bodies) != PRO_TK_NO_ERROR ||
+        !bodies) {
+        out.reason = "body_not_found_for_area";
+        return out;
+    }
+    int bn = 0;
+    ProArraySizeGet((ProArray)bodies, &bn);
+    ThickenSurfaceAreaAcc acc;
+    ProError vc = PRO_TK_BAD_INPUTS;
+    for (int i = 0; i < bn; i++) {
+        if (bodies[i].id == body_id) {
+            vc = ProSolidBodySurfaceVisit(&bodies[i], thicken_surface_area_cb, &acc);
+            break;
+        }
+    }
+    ProArrayFree((ProArray *)&bodies);
+    if (vc != PRO_TK_NO_ERROR || !acc.ok || acc.visited == 0) {
+        out.reason = vc != PRO_TK_NO_ERROR ? "body_surface_visit_failed"
+                     : !acc.ok             ? "surface_area_eval_failed"
+                                           : "body_has_no_surfaces";
+        out.query_code = vc ? vc : acc.code;
+        return out;
+    }
+    out.available = true;
+    out.value = acc.sum_native;
+    return out;
+}
+
 void generic_surface_solid(const J &op) {
     bool thin = op["op"] == "thicken", cut = op.value("mode", "add") == "cut";
     // S06: a quilt becomes a solid only when it is closed. ProQuiltVolumeEval
@@ -229,6 +329,47 @@ void generic_surface_solid(const J &op) {
     } catch (...) {
         volume_before_known = false;
     }
+    double source_area_mm2 = 0.0;
+    bool source_area_known = false;
+    MillimeterScale length_scale = length_scale_to_mm(board, inspect_length_units(board));
+    const double unit_area_to_mm2 =
+        length_scale.known ? length_scale.scale * length_scale.scale : 1.0;
+    if (thin) {
+        ProModelitem sitem;
+        ProQuilt sq = nullptr;
+        if (!ProSelectionModelitemGet(s, &sitem) &&
+            ProQuiltInit((ProSolid)board, sitem.id, &sq) == PRO_TK_NO_ERROR && sq) {
+            MeasurementOutcome sa = quilt_area_native(sq);
+            if (sa.available) {
+                source_area_mm2 = sa.value * unit_area_to_mm2;
+                source_area_known = true;
+            }
+        }
+    }
+    const bool want_new_body = op.value("new_body", false);
+    std::set<int> body_ids_before;
+    if (thin && want_new_body) {
+        if (cut)
+            throw std::runtime_error(
+                "THICKEN_NEW_BODY_CONTRADICTION: new_body=true requires mode='add'");
+        // BUG-341: Thicken silently ignores PRO_E_BODY=PRO_BODY_USE_NEW on both
+        // Creo 10 and Creo 12.4 (ProThicken.h omits PRO_E_BODY and ProBodyOpts.h
+        // Note 1 excludes surface features). Proven path: create and activate
+        // the target body BEFORE creating the thicken so it lands there.
+        body_ids_before = thicken_local_body_ids();
+        ProSolidBody fresh_body{};
+        ProError bc = ProSolidBodyCreate((ProSolid)board, &fresh_body);
+        if (bc != PRO_TK_NO_ERROR)
+            throw std::runtime_error(
+                "THICKEN_NEW_BODY_CREATE_FAILED: ProSolidBodyCreate code " +
+                std::to_string((int)bc) +
+                "; thicken was not run so existing bodies cannot absorb it silently");
+        ProError dc = ProSolidDefaultBodySet(&fresh_body);
+        if (dc != PRO_TK_NO_ERROR && dc != PRO_TK_NO_CHANGE)
+            throw std::runtime_error(
+                "THICKEN_NEW_BODY_ACTIVATE_FAILED: ProSolidDefaultBodySet code " +
+                std::to_string((int)dc));
+    }
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, cut ? PRO_FEAT_CUT : PRO_FEAT_PROTRUSION);
     integer(root, PRO_E_FEATURE_FORM, PRO_USE_SURFS);
@@ -248,7 +389,10 @@ void generic_surface_solid(const J &op) {
     } else
         integer(root, PRO_E_PATCH_MATERIAL_SIDE,
                 op["side"] == "positive" ? PRO_SOLIDIFY_SIDE_ONE : PRO_SOLIDIFY_SIDE_TWO);
-    body_options(root, op);
+    // Thicken does not own a reliable/redefinable PRO_E_BODY branch; omit it so
+    // thicken writes into the active/default body set up above.
+    if (!thin)
+        body_options(root, op);
     ProFeature f = create(root);
     ProElementFree(&root);
     J extra = {{"target_quilt_id", target_quilt_id >= 0 ? J(target_quilt_id) : J(nullptr)},
@@ -257,6 +401,77 @@ void generic_surface_solid(const J &op) {
     if (!cut) {
         double volume_after = volume();
         extra["volume_after_mm3"] = volume_after;
+    }
+    if (thin) {
+        extra["thickness"] = op["thickness"];
+        extra["side"] = op["side"];
+        extra["thickness_semantics"] =
+            op["side"] == "symmetric"
+                ? "total_wall_thickness (thickness/2 on each side of the reference quilt)"
+                : "single_side_wall_thickness";
+        extra["source_area_mm2"] = source_area_known ? J(source_area_mm2) : J(nullptr);
+        extra["area_before_mm2"] = source_area_known ? J(source_area_mm2) : J(nullptr);
+        const int thin_body_id = thicken_local_body_for_feature((int)f.id);
+        MeasurementOutcome aa = thicken_feature_area_native(thin_body_id);
+        extra["area_after_mm2"] = aa.available ? J(aa.value * unit_area_to_mm2) : J(nullptr);
+        extra["area_after_basis"] = "thickened_body_solid_surface_area_mm2";
+        extra["area_after_status"] = {{"available", aa.available},
+                                      {"reason", aa.reason ? J(aa.reason) : J(nullptr)},
+                                      {"query_code", (int)aa.query_code}};
+        extra["new_body_requested"] = want_new_body;
+        if (want_new_body) {
+            const int actual_body_id = thicken_local_body_for_feature((int)f.id);
+            // Clean up the leftover template/seed empty body (state NO_GEOMETRY /
+            // NO_CONTR_FEAT) so body_counts reflects only material bodies, just
+            // like feature_state orphan-body cleanup. Cleanup failure never
+            // fails an otherwise verified thicken.
+            J removed_empty = J::array();
+            if (actual_body_id >= 0) {
+                ProSolidBody *all_b = nullptr;
+                if (ProSolidBodiesCollect((ProSolid)board, &all_b) == PRO_TK_NO_ERROR && all_b) {
+                    int bn = 0;
+                    ProArraySizeGet((ProArray)all_b, &bn);
+                    for (int i = 0; i < bn; i++) {
+                        if (all_b[i].id == actual_body_id) {
+                            ProSolidDefaultBodySet(&all_b[i]);
+                            break;
+                        }
+                    }
+                    if (ProArraySizeGet((ProArray)all_b, &bn) == PRO_TK_NO_ERROR) {
+                        for (int bi = 0; bi < bn; bi++) {
+                            if (all_b[bi].id == actual_body_id)
+                                continue;
+                            ProBoolean is_const = PRO_B_FALSE;
+                            ProSolidBodyIsConstruction(&all_b[bi], &is_const);
+                            if (is_const == PRO_B_TRUE)
+                                continue;
+                            ProSolidBodyState st = PRO_BODY_STATE_ACTIVE;
+                            if (ProSolidBodyStateGet(&all_b[bi], &st) == PRO_TK_NO_ERROR &&
+                                (st == PRO_BODY_STATE_NO_CONTR_FEAT ||
+                                 st == PRO_BODY_STATE_NO_GEOMETRY)) {
+                                if (ProSolidBodyDelete(&all_b[bi]) == PRO_TK_NO_ERROR)
+                                    removed_empty.push_back((int)all_b[bi].id);
+                            }
+                        }
+                    }
+                    ProArrayFree((ProArray *)&all_b);
+                }
+            }
+            const std::set<int> body_ids_after = thicken_local_body_ids();
+            const bool verified =
+                actual_body_id >= 0 && body_ids_before.count(actual_body_id) == 0 &&
+                body_ids_after.size() >= 1 && body_ids_after.count(actual_body_id) > 0;
+            if (!verified)
+                throw std::runtime_error(
+                    "THICKEN_NEW_BODY_VERIFY_FAILED: thickened feature landed in an existing "
+                    "body or failed to form a new body; rolling back instead of silently merging");
+            extra["body_id"] = actual_body_id;
+            extra["body_label"] = op["label"];
+            extra["new_body_verified"] = true;
+            extra["body_count_before"] = (int)body_ids_before.size();
+            extra["body_count_after"] = (int)body_ids_after.size();
+            extra["removed_empty_body_ids"] = removed_empty;
+        }
     }
     // The operation result is what a client reads, so the measured numbers are
     // staged there as well; remember() only feeds the alias table.

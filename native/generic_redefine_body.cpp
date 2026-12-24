@@ -240,6 +240,21 @@ J generic_redefine_solidify_body(const J &op) {
         throw std::runtime_error(message);
     };
 
+    bool has_thin_elem = false;
+    try {
+        (void)get_path(tree, {PRO_E_FEAT_FORM_ALWAYS_THIN});
+        has_thin_elem = true;
+    } catch (...) {
+    }
+    if (has_thin_elem) {
+        fail("unsupported_thicken_body_branch",
+             "FEAT070_THICKEN_NOT_REDEFINABLE: feature " + std::to_string(fid) +
+                 " is a thicken/thin feature; its body placement cannot be redefined via "
+                 "PRO_E_BODY. Recreate it with thicken(new_body=true) (which creates and "
+                 "activates a dedicated body before thickening) instead.",
+             J::object());
+    }
+
     ProElement body_elem = nullptr;
     try {
         body_elem = get_path(tree, {PRO_E_BODY});
@@ -247,7 +262,7 @@ J generic_redefine_solidify_body(const J &op) {
         fail("locate_body_branch",
              "FEAT070_NO_BODY_BRANCH: feature " + std::to_string(fid) +
                  " has no PRO_E_BODY body-options branch; only solidify/patch features "
-                 "carry one (query_code=" +
+                 "carry one (thicken uses thicken(new_body=true) at creation time) (query_code=" +
                  std::to_string(missing) + ")",
              J::object());
     }

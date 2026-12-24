@@ -1354,3 +1354,64 @@ def adapt_symmetric_draft_extrudes(
         out.append(op)
 
     return out, adaptations
+
+
+def adapt_surface_trim_sketch_tools(
+    operations: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """FEAT-241: expand ``surface_trim.tool={kind:'sketch', label:...}`` into a curtain.
+
+    Inserts a symmetric (by default) surface extrude of the named sketch just
+    before the trim and points ``tool`` at that new surface feature's label.
+    """
+    if not any(
+        isinstance(op, dict)
+        and op.get("op") == "surface_trim"
+        and isinstance(op.get("tool"), dict)
+        and op["tool"].get("kind") == "sketch"
+        for op in operations
+    ):
+        return operations, []
+
+    used_labels = {
+        op["label"]
+        for op in operations
+        if isinstance(op, dict) and isinstance(op.get("label"), str)
+    }
+    out: list[dict[str, Any]] = []
+    adaptations: list[dict[str, Any]] = []
+    for op in operations:
+        if not (
+            isinstance(op, dict)
+            and op.get("op") == "surface_trim"
+            and isinstance(op.get("tool"), dict)
+            and op["tool"].get("kind") == "sketch"
+        ):
+            out.append(op)
+            continue
+        tool = op["tool"]
+        curtain_label = _unique_label(str(op["label"]), "_curtain", used_labels)
+        sketch_ref = tool.get("label", tool.get("id"))
+        curtain = {
+            "op": "extrude",
+            "label": curtain_label,
+            "sketch": sketch_ref,
+            "mode": "surface",
+            "depth": float(tool.get("depth", 200.0)),
+            "direction": tool.get("direction", "symmetric"),
+        }
+        clean_trim = copy.deepcopy(op)
+        clean_trim["tool"] = {"kind": "quilt_feature", "label": curtain_label}
+        out.append(curtain)
+        out.append(clean_trim)
+        adaptations.append(
+            {
+                "kind": "surface_trim_sketch_curtain",
+                "trim_label": op["label"],
+                "curtain_label": curtain_label,
+                "sketch": sketch_ref,
+                "depth": curtain["depth"],
+                "direction": curtain["direction"],
+            }
+        )
+    return out, adaptations

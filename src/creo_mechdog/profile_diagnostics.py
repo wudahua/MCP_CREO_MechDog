@@ -274,7 +274,9 @@ def _expand(entities: list[dict]) -> tuple[list[Curve], list[str]]:
             if knots is not None and len(ctrl) > deg >= 1 and len(knots) == len(ctrl) + deg + 1:
                 u0 = float(knots[deg])
                 u1 = float(knots[len(ctrl)])
-                n_samples = max(64, len(ctrl) * 16)
+                # BUG-343: dense chord sampling keeps the polygon area within
+                # ~1e-4% of the exact NURBS integral instead of ~0.17% drift noise.
+                n_samples = max(256, len(ctrl) * 64)
                 sampled = [
                     tuple(
                         evaluate_bspline(

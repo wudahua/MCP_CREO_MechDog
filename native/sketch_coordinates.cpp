@@ -508,7 +508,10 @@ J verify_coordinate_plan(ProSection section, const J &targets, int origin,
     double residual = 0;
     for (auto &offset : offsets)
         residual = std::max(residual, hypot(offset[0] - mean_u, offset[1] - mean_v));
-    const bool shifted = max_point > 1e-9;
+    // BUG-343: 1 nm (1e-6 mm) is pure rigid-solver floating noise on ~50 mm
+    // coordinates; 2e-7 mm must not raise sketch_shifted.detected=true.
+    const double shift_noise_floor_mm = 1e-6;
+    const bool shifted = max_point > shift_noise_floor_mm;
     const bool rigid = shifted && residual <= 1e-9;
     if (rigid)
         log("SKETCH_SHIFT_RIGID u=%.12f v=%.12f points=%d\n", mean_u, mean_v, points);
@@ -525,6 +528,7 @@ J verify_coordinate_plan(ProSection section, const J &targets, int origin,
                {"shape_deviation_mm", residual},
                {"accepted_rigid", rigid_accepted},
                {"max_point_mm", max_point},
+               {"noise_floor_mm", shift_noise_floor_mm},
                {"point_count", points},
                {"sample", shift_sample},
                {"truncated", shift_truncated},

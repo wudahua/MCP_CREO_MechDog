@@ -23,7 +23,9 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
         "creo_capabilities(category=..., keyword=...). wait_seconds (default 12, max 25, 0=async) "
         "waits inline and returns a job_id for creo_get_job(detail='poll', wait_seconds=60). "
         "Pass plan_file for large plans, replay_from_model_id to rebuild a fresh model from a "
-        "previous model's recorded plan, replace_if_exists=true to overwrite, verify_mode='memory'|'final_reload'|'every_step_reload'."
+        "previous model's recorded plan, replace_if_exists=true to overwrite, verify_mode='memory'|'final_reload'|'every_step_reload'. "
+        "There is NO tool-level dry_run parameter here: dry_run belongs inside round/chamfer op dicts. "
+        "On failure read message and result.failed_operation (result.operations only holds ops completed before failure)."
     ),
     "creo_new_loft_part": (
         "Create a NEW metric part with a native solid Blend from 2-20 parallel XY/YZ/XZ sections "

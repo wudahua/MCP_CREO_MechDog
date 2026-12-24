@@ -22,7 +22,7 @@
 
 ## 1. 草图与约束
 
-- **核心能力与代表工具**：`creo_create_sketch` 或在 `creo_execute_plan` 内嵌 `sketch`；支持 `line`、`rectangle`、`circle`、`rounded_rectangle`、`slot`、`arc`（端点/角度/大圆弧 `sweep_deg`）、`ellipse`、`b_spline`（`through_points` + 起止切矢）、`construction` 构造线；默认 `endpoint_policy="weld"` 自动焊接 `<=1e-3 mm` 缝隙（含 3 位小数圆弧），支持参考无关解析倾斜平面与多轮廓 `contour_union` / `region` 子区域选择。
+- **核心能力与代表工具**：`creo_create_sketch` 或在 `creo_execute_plan` 内嵌 `sketch`；支持 `line`、`rectangle`、`circle`、`rounded_rectangle`、`slot`、`arc`（端点/角度/大圆弧 `sweep_deg`）、`ellipse`、`b_spline`（`through_points` + 起止切矢，或 `periodic=true` 周期闭合控制点+区间断点精确转夹持）、`construction` 构造线；默认 `endpoint_policy="weld"` 自动焊接 `<=1e-3 mm` 缝隙（含 3 位小数圆弧），支持参考无关解析倾斜平面与多轮廓 `contour_union` / `region` 子区域选择。
 - **已知边界**：极端复杂度多实体样条偶发需要显式控点或拆草图；语法详见[参考语法](REFERENCE_SYNTAX.md)。
 - **黑盒回归（`s06`、`s07`、`s09`、`s31`–`s36`）**：
   - `s06_arc_3decimal_seam_autoweld`：三位小数圆弧端点默认自动焊闭环
@@ -54,7 +54,7 @@
 
 ## 4. 阵列、镜像与多实体
 
-- **核心能力与代表工具**：`creo_axis_pattern`（支持自动将引用基准轴重排到 leader 之前，并显式拒绝圆角 leader）、`creo_linear_pattern`、`creo_curve_array_extrude`、`creo_mirror`（特征镜像）、多实体创建/布尔/作用域切除/分色与抽壳（`body_labels` / `body_id`，含非法作用域错误诊断 `F08_SCOPE_RESOLVE_FAILED`）。
+- **核心能力与代表工具**：`creo_axis_pattern`（支持自动将引用基准轴重排到 leader 之前，并显式拒绝圆角 leader）、`creo_linear_pattern`、`creo_curve_array_extrude`、`creo_mirror`（`extrude`/`revolve`/`sweep` 等特征回放镜像与曲面 quilt 镜像；`kind='body'` 明确不支持并指引替代）、多实体创建/布尔/作用域切除/分色与抽壳（`body_labels` / `body_id`，含非法作用域错误诊断 `F08_SCOPE_RESOLVE_FAILED`）。
 - **已知边界**：关联式特征镜像和原生曲线阵列尚未接入；修改尺寸后如需镜像同步更新建议重新生成或重跑计划。
 - **黑盒回归（`s19`、`s40`、`s41`、`s50`）**：
   - `s19_axis_pattern_auto_reorder_and_mirror`、`s40_multibody_scope_cut_boolean_extent_recolor`、`s41_multibody_shell_by_body_id_and_invalid_scope`、`s50_axis_pattern_unsupported_round_leader_and_linear_pattern`。
@@ -62,7 +62,7 @@
 
 ## 5. 曲面、放样与种子库
 
-- **核心能力与代表工具**：12 枚免常驻回调混合种子库（`creo_list_seeds`、`creo_new_loft_part`：直线 2–6 截面 / 平滑 2–8 截面，支持 XZ/YZ/XY 平面新建并追加实体特征）；常驻回调就绪时支持 `creo_loft`、`creo_surface_loft`、`creo_quilt_merge`、`creo_surface_round`、`creo_solidify`、`creo_new_airfoil_blade`、`creo_measure_surface_curvature` 及[配方索引](../src/creo_mechdog/recipes/)。
+- **核心能力与代表工具**：12 枚免常驻回调混合种子库（`creo_list_seeds`、`creo_new_loft_part`：直线 2–6 截面 / 平滑 2–8 截面，支持 XZ/YZ/XY 平面新建并追加实体特征）；常驻回调就绪时支持 `creo_loft`、`creo_surface_loft`、`creo_quilt_merge`、`creo_surface_round`、`creo_solidify`、`thicken`（`reference` 引用，`symmetric` 总壁厚，`new_body=true` 独立体已修复）、`surface_trim`（支持草图 `tool` 自动展开帘面）、`creo_new_airfoil_blade`、`creo_measure_surface_curvature` 及[配方索引](../src/creo_mechdog/recipes/)。
 - **已知边界**：`creo_new_loft_part` 仅用于新建放样起点零件（不可向已有零件插入新放样特征），已有零件内插放样需要 Creo 辅助应用程序面板处于 `ready`。
 - **黑盒回归（`s20`、`s29`、`s45`）**：
   - `s20_new_loft_part_yz_and_append_extrude`、`s29_seeds_12_and_missing_combo_rejection`、`s45_spatial_curve_from_points_and_edge_inspect`。
@@ -86,7 +86,7 @@
 
 ## 8. 工程图、检测与视觉预览
 
-- **核心能力与代表工具**：`creo_inspect_model`（含紧凑单块包络与圆柱 `radius_mm`、`recommended_envelope_key`、全负坐标六向极值）、`creo_get_mass_properties`（含 `set_material` 快速材质与惯量张量、what-if 密度计算）、`creo_probe_points`（内外点与射线材料区间）、`creo_export_model`（STEP/IGES/STL/JPEG 预览：`fit=tight`、正交视角与自定义 3×3 视图矩阵、隐匿基准显示并恢复）、工程图创建视图/投影/注解/几何公差/粗糙度（`s56`）。
+- **核心能力与代表工具**：`creo_inspect_model`（含紧凑单块包络与圆柱 `radius_mm`、`recommended_envelope_key`、全负坐标六向极值）、`creo_get_mass_properties`（含 `set_material` 快速材质与惯量张量、what-if 密度计算）、`creo_probe_points`（内外点与射线材料区间）、`creo_export_model`（STEP/IGES/STL/JPEG 预览：`fit=tight`、正交视角与自定义 3×3 视图矩阵、隐匿基准显示并恢复；0.106.0 起栅格化期间额外 `ProModelitemHide` 可见基准轴并在出图后恢复）、工程图创建视图/投影/注解/几何公差/粗糙度（`s56`）。
 - **已知边界**：工程图剖视图、局部放大与自动 BOM 尚未开放。
 - **黑盒回归（`s12`、`s14`、`s37`、`s43`、`s44`、`s54`、`s56`）**：
   - `s12_cylinder_envelope_and_mass_properties`、`s14_export_preview_tight_fit`、`s37_negative_coord_bbox_and_datum_plane_fallback`、`s43_set_material_fast_path_and_inertia_tensor`、`s44_probe_points_and_ray_intervals`、`s54_preview_ortho_views_datum_hide_and_view_matrix`、`s56_drawing_new_view_and_annotations`。
