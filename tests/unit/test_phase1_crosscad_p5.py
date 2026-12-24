@@ -543,13 +543,25 @@ class Feat234WarmDaemonReconcileTests(unittest.TestCase):
         import os
         import tempfile
         from pathlib import Path
+        from unittest.mock import patch
 
-        from creo_mechdog.reconciliation_parts.state import _owner_status
+        import creo_mechdog.reconciliation  # noqa: F401
+        from creo_mechdog.reconciliation_parts import state as rec_state
 
         with tempfile.TemporaryDirectory() as td:
             jdir = Path(td)
             # Simulate a terminal failed job whose runner exited cleanly,
             # native_result.json was written, and worker PID is the live warm daemon.
+            (jdir / "job.json").write_text(
+                json.dumps(
+                    {
+                        "job_id": "job_warm_failed",
+                        "status": "failed",
+                        "runner_identity": {"pid": 999999999, "created": 1},
+                    }
+                ),
+                encoding="utf-8",
+            )
             (jdir / "native_owner.json").write_text(
                 json.dumps(
                     {
@@ -562,17 +574,8 @@ class Feat234WarmDaemonReconcileTests(unittest.TestCase):
             (jdir / "native_result.json").write_text(
                 json.dumps({"ok": False, "error": "simulated"}), encoding="utf-8"
             )
-            job = {
-                "job_id": "job_warm_failed",
-                "status": "failed",
-                "runner_identity": {"pid": 999999999, "created": 1},
-            }
-            status = _owner_status(
-                "job_warm_failed",
-                jdir,
-                job,
-                reader=lambda p: json.loads(p.read_text(encoding="utf-8")),
-            )
+            with patch.object(rec_state.bridge, "job_path", return_value=jdir):
+                status = rec_state._owners("job_warm_failed")
             self.assertTrue(status["stopped"])
             self.assertTrue(status["worker"].get("warm_daemon_idle"))
 
