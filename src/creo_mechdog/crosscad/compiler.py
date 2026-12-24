@@ -34,6 +34,7 @@ from creo_mechdog.crosscad.refs_map import (
     surface_anchor_to_ref,
     sw_datum_to_analytic_plane,
 )
+from creo_mechdog.crosscad.sheetmetal_map import SHEET_NODES, TEMPLATE, SheetGap, lower_sheet
 from creo_mechdog.crosscad.sketch_map import map_sketch_profile
 from creo_mechdog.crosscad.units import (
     is_finite_number,
@@ -59,6 +60,7 @@ from creo_mechdog.validation_errors import PreflightError
 
 _CORE_COMPILED_NODES = frozenset(
     {
+        *SHEET_NODES,
         "sketch",
         "extrude",
         "revolve",
@@ -136,6 +138,17 @@ class CompiledCrossCAD:
     compatibility: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[dict[str, Any]] = field(default_factory=list)
     source_status: str | None = None
+
+    @property
+    def template_name(self) -> str | None:
+        return TEMPLATE if self.model_type == "sheetmetal" else None
+
+    @property
+    def stages(self) -> list[list[dict[str, Any]]]:
+        """Creo 10 needs a saved bend sketch before the bend job."""
+        if self.raw_operations and self.raw_operations[-1]["op"] == "sheetmetal_bend":
+            return [self.raw_operations[:-1], self.raw_operations[-1:]]
+        return [self.raw_operations]
 
 
 def _add_gap(
@@ -2377,7 +2390,32 @@ def compile_sw_graph(
     sketch_nodes: dict[str, dict[str, Any]] = {}
     nodes_order: dict[str, int] = {}
 
-    if isinstance(nodes, list):
+    sheet = isinstance(nodes, list) and any(
+        isinstance(n, dict) and isinstance(n.get("type"), str) and n["type"] in SHEET_NODES
+        for n in nodes
+    )
+    if sheet:
+        if not errors and not gaps:
+            try:
+                operations, node_to_labels = lower_sheet(nodes, warnings)
+            except SheetGap as exc:
+                nid = exc.node["id"]
+                _add_gap(
+                    gaps,
+                    node_id=nid,
+                    node_type=exc.node["type"],
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    message=str(exc),
+                    hint=exc.hint,
+                )
+                for entry in compat_by_idx:
+                    if entry["node_id"] == nid:
+                        entry.update(status="gap", reason_code=gaps[-1]["code"], hint=exc.hint)
+            else:
+                operation_nodes = [op["label"] for op in operations]
+                for entry in compat_by_idx:
+                    entry["status"] = "compiled"
+    elif isinstance(nodes, list):
         for idx, raw_node in enumerate(nodes):
             if isinstance(raw_node, dict) and isinstance(raw_node.get("id"), str):
                 nodes_order[raw_node["id"]] = idx
@@ -2508,7 +2546,7 @@ def compile_sw_graph(
         schema_version=str(profile_report.schema_version),
         profile_version=profile_report.profile_version,
         units=str(graph.get("units", "meters")),
-        model_type="part",
+        model_type="sheetmetal" if sheet else "part",
         model_name=model_name,
         operations=validated_ops,
         raw_operations=raw_ops,

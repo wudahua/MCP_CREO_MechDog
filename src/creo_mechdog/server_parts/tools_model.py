@@ -477,6 +477,9 @@ async def creo_execute_ir(
     ``parts/<key>.ir.json`` whose sibling ``<key>.baseline.json`` is located and
     reported in the ``ir_file`` receipt metadata). Legacy ``schema_version='creo-ir/1.0'``
     (mm/deg) remains supported during its deprecation window and returns a deprecation warning.
+    C1 sheet metal creates a new sheet part. A sketched bend waits for the first
+    job to save and reload before submitting the bend. wait_seconds applies to
+    the final job. A failed second stage leaves the saved blank available.
     """
     if (ir is not None) == (ir_file is not None):
         payload = {
@@ -559,6 +562,10 @@ async def creo_execute_ir(
         elif isinstance(schema_version, str) and schema_version in crosscad.ALLOWED_SCHEMA_VERSIONS:
             compiler_name = "crosscad"
             compiled = crosscad.compile_sw_graph(ir_doc, allow_external_refs=allow_external)
+            if compiled.model_type == "sheetmetal" and model_id is not None:
+                raise IRValidationError(
+                    "C1 sheet metal requires a new part. Omit model_id.", code="IR_INVALID_INPUT"
+                )
             compatibility = compiled.compatibility
             profile_version = compiled.profile_version
         else:
@@ -575,9 +582,59 @@ async def creo_execute_ir(
             structured_content=exc.payload,
         )
 
+    stages = getattr(compiled, "stages", [compiled.raw_operations or compiled.operations])
+    options = {}
+    if getattr(compiled, "template_name", None):
+        options["template_name"] = compiled.template_name
+    saved_stage = None
+    if len(stages) == 2:
+        from creo_mechdog.server_parts.tools_jobs import creo_get_job
+
+        first = await _facade.invoke(
+            general.submit,
+            stages[0],
+            None,
+            compiled.model_name,
+            expected_revision,
+            model_type=compiled.model_type,
+            timeout_seconds=timeout_seconds,
+            response_detail="compact",
+            verify_mode="final_reload",
+            replace_if_exists=replace_if_exists,
+            skip_preview=True,
+            _wait_seconds=0,
+            **options,
+        )
+        if not isinstance(first, dict) or not first.get("job_id"):
+            return first
+        while True:
+            saved = await creo_get_job(first["job_id"], detail="poll", limit=50, wait_seconds=60)
+            if not isinstance(saved, dict) or saved.get("status") not in ("queued", "running"):
+                break
+        if not isinstance(saved, dict) or saved.get("status") != "succeeded":
+            return saved
+        if (
+            (saved.get("result") or {}).get("saved_file_reloaded_and_verified") is not True
+            or not saved.get("model_id")
+            or saved["model_id"] != first.get("model_id")
+            or saved.get("revision") is None
+        ):
+            raise ToolError(
+                f"Missing saved bend sketch evidence for job {first['job_id']}. Bend not submitted."
+            )
+        model_id, expected_revision = saved["model_id"], saved["revision"]
+        saved_stage = {
+            "job_id": first["job_id"],
+            "model_id": model_id,
+            "revision": expected_revision,
+            "saved_file_reloaded_and_verified": True,
+        }
+        options.clear()
+        replace_if_exists = False
+
     result = await _facade.invoke(
         general.submit,
-        compiled.raw_operations or compiled.operations,
+        stages[-1],
         model_id,
         compiled.model_name if model_id is None else None,
         expected_revision,
@@ -589,7 +646,10 @@ async def creo_execute_ir(
         replace_if_exists=replace_if_exists,
         skip_preview=skip_preview,
         _wait_seconds=wait_seconds,
+        **options,
     )
+    if saved_stage and isinstance(result, CallToolResult) and result.structured_content:
+        result.structured_content["saved_sketch_stage"] = saved_stage
     if isinstance(result, dict):
         compilation: dict[str, Any] = {
             "compiler": compiler_name,
@@ -599,6 +659,8 @@ async def creo_execute_ir(
             "operation_count": len(compiled.operations),
             "node_to_labels": compiled.node_to_labels,
         }
+        if saved_stage:
+            compilation["saved_sketch_stage"] = saved_stage
         if profile_version is not None:
             compilation["profile_version"] = profile_version
         if compatibility is not None:

@@ -78,7 +78,7 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-021 | P1 | 待规划 | 未排期 | 受控长任务安全取消契约与通道中断恢复状态机（如后续确有长操作刚需再实施）。 |
-| FEAT-231 | P1 | 待办 | P5 后续批次 | P5-B2 钣金常规直通：`sheet_metal`、`sketched_bend`、`edge_flange` 纳入 C1，展开长差异显式标注；高级选项保持 fail-closed |
+| FEAT-231 | P1 | Creo 侧已验证，待跨端 | 未合入未发版 | P5-B2 钣金常规直通：`sheet_metal`、`sketched_bend`、`edge_flange` 纳入 C1，展开长差异显式标注；高级选项保持 fail-closed |
 | FEAT-232 | P2 | 待办 | P5 后续批次 | P5 在 Profile 32 词表内补位（如 `surface_loft`、`trim_surface`）冲刺 C1 ≥25 节点，不扩 Profile 词表 |
 | FEAT-233 | P1 | 待办 | P5 后续批次 | P5 自由曲面双向互通与 Profile 词表扩词评审：对接 SW 49 词表的 `surface_loft`、`surface_offset`、`surface_revolve`、`surface_sweep`、`trim_surface` 与 Creo 原生曲面 op；扩词须按 Minor 版本与映射矩阵/桥接契约同步升级 |
 | FEAT-234 | P2 | 待办 | P5 后续批次 | P5 M3/M4 推进至 20–50 件真实 MechDog 整机装配压测，监控耗时、内存与 checkpoint 回滚 |
@@ -86,6 +86,8 @@
 | FEAT-236 | P2 | 待办 | P5 跟踪项（D19） | D19 `creo-ir/1.0` 旧路由清理条件跟踪：仅在 `v0.104.0` 完整发版周期已过（不早于 `0.105.0`）且补齐剩余 30 节点/`semantic_ref` 等价能力后，单开 PR 移除 |
 
 ## 近期动态
+
+- 2026-12-24（FEAT-231，`codex/feat-231-sheetmetal-c1`）：C1 20 → 23/32，矩形首壁、单直线折弯、单边折边已过 Creo 10 公开 MCP 保存重载与几何检查（`tools/test_feat231_sheetmetal_live.py`）。清理常驻执行器跨任务残留标签，折弯先保存再引用草图。高级选项离线拒绝，展开长不保证等价。待 SW P0 合入后另做跨端验证。
 
 - 2026-12-24（v0.105.0）：交付 `FEAT-229`、`FEAT-230`、`FEAT-237`、`FEAT-238`、`FEAT-239`，移入[完成档案](BACKLOG_COMPLETED.md)；C1 自动编译扩至 20/32 Core 词表节点（新增受限 `loft`/`sweep`），21 件真实 MechDog Core 零件实机 20/21 `geometry_equivalent`（95.24%，余 1 件 AyakXYZ 偏心放样保留 GAP），冻结容差未放宽、源文件 SHA-256 不变。
 

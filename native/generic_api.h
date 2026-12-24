@@ -129,6 +129,7 @@ std::string type_name(int t);
 int active_body_count();
 ProSelection resolve(const J &r);
 void set_refs(ProElement e, const J &refs);
+void clear_created_labels();
 bool created_this_job(const std::string &label);
 void mark_sketch_geometry_stale();
 void body_options(ProElement root, const J &op);

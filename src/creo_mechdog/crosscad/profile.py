@@ -1909,6 +1909,27 @@ def validate_profile(
                         gaps=gaps,
                     )
 
+        elif ntype == "sheet_metal":
+            if not is_positive_number(node.get("thickness")):
+                _issue(
+                    gaps,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    path=f"{npath}.thickness",
+                    node_id=nid_key,
+                    message="Invalid sheet thickness.",
+                    hint="Specify a finite positive thickness in meters.",
+                )
+            k = node.get("k_factor", 0.5)
+            if not is_positive_number(k) or k >= 1:
+                _issue(
+                    gaps,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    path=f"{npath}.k_factor",
+                    node_id=nid_key,
+                    message="Invalid sheet K-factor.",
+                    hint="Use a finite K-factor strictly between zero and one.",
+                )
+
         elif ntype == "sketched_bend":
             _check_anchor(
                 node.get("fixed"),

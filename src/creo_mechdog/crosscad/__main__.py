@@ -34,11 +34,11 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     compile_cmd = sub.add_parser(
         "compile",
-        help="Validate and compile a SW graph JSON or .analysis.json to a Creo operations array.",
+        help="Compile a graph or .analysis.json to Creo operations or staged sheet metal jobs.",
     )
     compile_cmd.add_argument("input_file", help="Path to graph.json or .analysis.json")
     compile_cmd.add_argument(
-        "--out", required=True, type=Path, help="Output path for Creo plan operations JSON array"
+        "--out", required=True, type=Path, help="Output path for the Creo plan JSON"
     )
     compile_cmd.add_argument(
         "--report",
@@ -127,7 +127,18 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report_payload, ensure_ascii=False, indent=2), file=sys.stderr)
         return 1
 
-    _write_json(args.out, compiled.raw_operations)
+    # A bend cannot run in the same job as its driving sketch.
+    if compiled.model_type == "sheetmetal":
+        _write_json(
+            args.out,
+            {
+                "model_type": compiled.model_type,
+                "template_name": compiled.template_name,
+                "stages": compiled.stages,
+            },
+        )
+    else:
+        _write_json(args.out, compiled.raw_operations)
     ok_report = {
         "status": "compiled",
         "source": source_record,
@@ -136,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         "profile_version": compiled.profile_version,
         "units": compiled.units,
         "operation_count": len(compiled.operations),
+        "model_type": compiled.model_type,
+        "stage_count": len(compiled.stages),
         "node_to_labels": compiled.node_to_labels,
         "compatibility": compiled.compatibility,
         "warnings": compiled.warnings,
