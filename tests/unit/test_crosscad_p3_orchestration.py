@@ -53,7 +53,9 @@ def _gb(
 def _synthetic_creo_asm_ir_source() -> dict:
     ident = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 
-    def comp(fid: int, name: str, mtype: str, tx: float, tz: float, sub: dict | None = None) -> dict:
+    def comp(
+        fid: int, name: str, mtype: str, tx: float, tz: float, sub: dict | None = None
+    ) -> dict:
         d = {
             "feature_id": fid,
             "model_name": name,
@@ -132,7 +134,9 @@ class TestPairwiseMetricDiffs(unittest.TestCase):
         self.assertAlmostEqual(res["volume_rel"], 0.002, places=12)
         self.assertAlmostEqual(res["surface_area_rel"], 0.002, places=12)
         self.assertAlmostEqual(res["bbox_abs_m"], 0.000002, places=12)
-        self.assertAlmostEqual(res["cg_dist_m"], math.sqrt(0.001**2 + 0.002**2 + 0.002**2), places=12)
+        self.assertAlmostEqual(
+            res["cg_dist_m"], math.sqrt(0.001**2 + 0.002**2 + 0.002**2), places=12
+        )
         self.assertAlmostEqual(res["principal_inertia_rel"], 0.0005, places=12)
         self.assertAlmostEqual(res["principal_axis_deg"], 0.5, places=6)
         self.assertFalse(res["all_within_tolerances"])
@@ -552,7 +556,9 @@ class TestMockedNetworkAndSubprocessContracts(unittest.TestCase):
             self.assertEqual(kwargs["env"].get("PYTHONDONTWRITEBYTECODE"), "1")
             self.assertIn(str(tmp_path.resolve()), kwargs["env"].get("P3_SW_WORK_DIR", ""))
 
-    def test_sw_batch_infrastructure_failure_synthesizes_all_items_no_dropped_denominator(self) -> None:
+    def test_sw_batch_infrastructure_failure_synthesizes_all_items_no_dropped_denominator(
+        self,
+    ) -> None:
         cmds = [
             {
                 "action": "build_graph_and_mode_b",
@@ -585,11 +591,20 @@ class TestSummarizersAndChainSeriality(unittest.TestCase):
     def test_summarize_sw_to_creo_assembly_orch_flags(self) -> None:
         spec = p3.build_sw_to_creo_assembly_graphs()
         parts = [
-            {"part_key": pk, "status": "succeeded", "model_id": "m" * 32, "saved_file_reloaded_and_verified": True}
+            {
+                "part_key": pk,
+                "status": "succeeded",
+                "model_id": "m" * 32,
+                "saved_file_reloaded_and_verified": True,
+            }
             for pk in ("asm_base", "asm_pin", "asm_cap", "asm_side")
         ]
         asms = [
-            {"asm_key": "asm_pin_sub", "status": "assembly_fixed_pass", "saved_file_reloaded_and_verified": True},
+            {
+                "asm_key": "asm_pin_sub",
+                "status": "assembly_fixed_pass",
+                "saved_file_reloaded_and_verified": True,
+            },
             {
                 "asm_key": "asm_unit_top",
                 "status": "assembly_fixed_pass",
@@ -622,22 +637,45 @@ class TestSummarizersAndChainSeriality(unittest.TestCase):
 
     def test_merge_mode_b_case_results_preserves_denominator(self) -> None:
         prepared = [
-            {"case_name": "c_ok", "fixture": "c_ok.json", "creo_build_ok": True, "export_ir_source_ok": True, "source_sha256_unchanged": True, "_baseline_dict": {"volume_m3": 0.001}, "_approximated": False},
-            {"case_name": "c_bad_creo", "fixture": "c_bad_creo.json", "creo_build_ok": False, "export_ir_source_ok": False},
+            {
+                "case_name": "c_ok",
+                "fixture": "c_ok.json",
+                "creo_build_ok": True,
+                "export_ir_source_ok": True,
+                "source_sha256_unchanged": True,
+                "_baseline_dict": {"volume_m3": 0.001},
+                "_approximated": False,
+            },
+            {
+                "case_name": "c_bad_creo",
+                "fixture": "c_bad_creo.json",
+                "creo_build_ok": False,
+                "export_ir_source_ok": False,
+            },
         ]
         sw_by_case = {
             "c_ok": {
                 "status": "ok",
                 "native_executed": True,
                 "saved_reloaded": True,
-                "mode_b_report": {"verdict": "PASS", "metrics": {}},
+                "reloaded_analysis_doc": {},
+                "mode_b_report": {"verdict": "PASS", "metrics": {"volume": {"status": "PASS"}}},
                 "mode_b_summary": "verdict=PASS | crosscad_verdict=geometry_equivalent",
             }
         }
-        with patch.object(p3, "creo_baseline_to_geometric", return_value=_gb()), patch.object(
-            p3, "_compare_sw_gb_to_creo_gb", return_value={"verdict": "geometry_equivalent", "metrics": {}}
+        prepared[0].update(creo_source_saved_reloaded=True, creo_source_native_executed=True)
+        with (
+            patch.object(p3, "extract_sw_baseline", return_value=_gb()),
+            patch.object(p3, "creo_baseline_to_geometric", return_value=_gb()),
+            patch.object(
+                p3,
+                "_compare_sw_gb_to_creo_gb",
+                return_value={"verdict": "geometry_equivalent", "metrics": {}},
+            ),
         ):
-            cases = p3._merge_mode_b_case_results(prepared, {"c_bad_creo": "creo failed"}, sw_by_case)
+            cases = p3._merge_mode_b_case_results(
+                prepared, {"c_bad_creo": "creo failed"}, sw_by_case
+            )
         self.assertEqual(len(cases), 2)
         by_name = {c["case_name"]: c for c in cases}
         self.assertEqual(by_name["c_ok"]["verdict"], "geometry_equivalent")
@@ -657,7 +695,9 @@ class TestSummarizersAndChainSeriality(unittest.TestCase):
                 events.append("SW")
                 is_hop0 = "hop0" in tag
                 if is_hop0:
-                    p_sldprt = tmp_path / "roundtrip" / fp.stem / "chain_a" / f"{fp.stem}_hop0_sw.SLDPRT"
+                    p_sldprt = (
+                        tmp_path / "roundtrip" / fp.stem / "chain_a" / f"{fp.stem}_hop0_sw.SLDPRT"
+                    )
                     p_sldprt.parent.mkdir(parents=True, exist_ok=True)
                     p_sldprt.write_bytes(b"mock_sw_hop0_sldprt_bytes")
                 item = {
@@ -730,9 +770,7 @@ class TestSummarizersAndChainSeriality(unittest.TestCase):
                 patch.object(p3, "extract_creo_measurement", return_value=_gb()),
             ):
                 rec = asyncio.run(
-                    p3._roundtrip_chain_a(
-                        fake_client, fake_cfg, fp, infra_errors, source_checks
-                    )
+                    p3._roundtrip_chain_a(fake_client, fake_cfg, fp, infra_errors, source_checks)
                 )
             self.assertEqual(infra_errors, [])
             self.assertTrue(source_checks)
@@ -741,9 +779,7 @@ class TestSummarizersAndChainSeriality(unittest.TestCase):
 
     def test_roundtrip_chain_a_strict_serial_and_full_pass(self) -> None:
         rec, events = self._run_chain_a_scenario(hop2_reload=True)
-        self.assertEqual(
-            events, ["SW", "CREO_BUILD", "CREO_MEASURE", "CREO_EXPORT", "SW"]
-        )
+        self.assertEqual(events, ["SW", "CREO_BUILD", "CREO_MEASURE", "CREO_EXPORT", "SW"])
         self.assertTrue(rec["native_executed"])
         self.assertTrue(rec["saved_reloaded"])
         self.assertTrue(rec["full_two_hop_completed"])
@@ -752,9 +788,7 @@ class TestSummarizersAndChainSeriality(unittest.TestCase):
 
     def test_roundtrip_chain_a_flags_never_hardcoded_when_hop2_not_reloaded(self) -> None:
         rec, events = self._run_chain_a_scenario(hop2_reload=False)
-        self.assertEqual(
-            events, ["SW", "CREO_BUILD", "CREO_MEASURE", "CREO_EXPORT", "SW"]
-        )
+        self.assertEqual(events, ["SW", "CREO_BUILD", "CREO_MEASURE", "CREO_EXPORT", "SW"])
         self.assertTrue(rec["native_executed"])
         self.assertFalse(rec["saved_reloaded"])
         self.assertFalse(rec["full_two_hop_completed"])
@@ -774,9 +808,7 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
                         "xdir": [1.0, 0.0, 0.0],
                         "ydir": [0.0, 0.0, 1.0],
                     },
-                    "profile": [
-                        {"kind": "line", "x1": 0.015, "y1": 0.0, "x2": 0.015, "y2": 0.06}
-                    ],
+                    "profile": [{"kind": "line", "x1": 0.015, "y1": 0.0, "x2": 0.015, "y2": 0.06}],
                 }
             ]
         }
@@ -806,6 +838,13 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
         }
         metrics = [
             {"metric": "mass.volume_m3", "status": "PASS"},
+            {"metric": "mass.surface_area_m2", "status": "PASS"},
+            *({"metric": f"mass.cg.{ax}", "status": "PASS"} for ax in "xyz"),
+            *(
+                {"metric": f"bbox.{side}_{ax}", "status": "PASS"}
+                for side in ("min", "max")
+                for ax in "xyz"
+            ),
             {"metric": "topology.bodies", "status": "PASS"},
             {"metric": "topology.faces", "status": "FAIL"},
             {"metric": "topology.edges", "status": "FAIL"},
@@ -818,6 +857,9 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
             "crosscad_extra_checks": dict(extra_ok),
         }
         r = p3.parse_mode_b_result(rep, "verdict=FAIL | crosscad_verdict=failed")
+        for incomplete in ([], metrics[1:], [{"metric": "volume", "status": "SKIPPED"}]):
+            bad = p3.parse_mode_b_result(dict(rep, metrics=incomplete), None)
+            self.assertFalse(bad["geometry_equivalent_or_better"])
         # Raw SW verdict fields untouched.
         self.assertEqual(r["verdict"], "FAIL")
         self.assertEqual(r["crosscad_verdict"], "failed")
@@ -850,8 +892,16 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
                     "model_type": "assembly",
                     "subassembly": {
                         "components": [
-                            {"feat_name": "PIN_LEFT", "model_name": "C_BBBB_0", "model_type": "part"},
-                            {"feat_name": "PIN_RIGHT", "model_name": "C_BBBB_1", "model_type": "part"},
+                            {
+                                "feat_name": "PIN_LEFT",
+                                "model_name": "C_BBBB_0",
+                                "model_type": "part",
+                            },
+                            {
+                                "feat_name": "PIN_RIGHT",
+                                "model_name": "C_BBBB_1",
+                                "model_type": "part",
+                            },
                         ]
                     },
                 },
@@ -866,8 +916,16 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
                     "type": "component",
                     "subassembly_graph": {
                         "nodes": [
-                            {"id": "n1", "type": "component", "source": {"path": "c_bbbb_0.SLDPRT"}},
-                            {"id": "n2", "type": "component", "source": {"path": "c_bbbb_1.SLDPRT"}},
+                            {
+                                "id": "n1",
+                                "type": "component",
+                                "source": {"path": "c_bbbb_0.SLDPRT"},
+                            },
+                            {
+                                "id": "n2",
+                                "type": "component",
+                                "source": {"path": "c_bbbb_1.SLDPRT"},
+                            },
                         ]
                     },
                 },
@@ -888,7 +946,11 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
             "id": "n3",
             "type": "sketch",
             "ref": {"datum": "front", "offset": 0.015},
-            "frame": {"origin": [0.0, 0.0, 0.015], "xdir": [1.0, 0.0, 0.0], "ydir": [0.0, 1.0, 0.0]},
+            "frame": {
+                "origin": [0.0, 0.0, 0.015],
+                "xdir": [1.0, 0.0, 0.0],
+                "ydir": [0.0, 1.0, 0.0],
+            },
             "profile": [{"kind": "circle", "cx": -0.02, "cy": 0.0, "diameter": 0.01}],
         }
         cut = {
@@ -908,7 +970,13 @@ class P3LiveBugfixRegressionTests(unittest.TestCase):
             "sketch": "n3",
         }
         # Use a base sketch + boss then the through_all cut (same topology as 09_hole_plate).
-        sk0 = dict(sk, id="n1", ref={"datum": "front"}, frame={"origin": [0.0, 0.0, 0.0], "xdir": [1.0, 0.0, 0.0], "ydir": [0.0, 1.0, 0.0]}, profile=[{"kind": "rectangle", "cx": 0.0, "cy": 0.0, "width": 0.08, "height": 0.05}])
+        sk0 = dict(
+            sk,
+            id="n1",
+            ref={"datum": "front"},
+            frame={"origin": [0.0, 0.0, 0.0], "xdir": [1.0, 0.0, 0.0], "ydir": [0.0, 1.0, 0.0]},
+            profile=[{"kind": "rectangle", "cx": 0.0, "cy": 0.0, "width": 0.08, "height": 0.05}],
+        )
         boss["sketch"] = "n1"
         g = {
             "schema_version": "crosscad-ir/1.0",

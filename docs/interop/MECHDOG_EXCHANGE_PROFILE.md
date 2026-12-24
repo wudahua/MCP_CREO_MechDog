@@ -117,7 +117,7 @@
 - **D7 `move_copy_body` 欧拉角顺序与 `geometry_transform` 对应关系**：
   - IR `rotate=[rx, ry, rz]` 为**弧度**（`rot_x, rot_y, rot_z`），源端 lowering 转为 `rot_x_deg / rot_y_deg / rot_z_deg`（`deg = degrees(rad)`）；源端 C# 内部把参数按 `(raz, ray, rax)` 传给 `InsertMoveCopyBody2` 的 `(RotZ, RotY, RotX)` 槽位只是 SW API 槽位命名怪癖，不改变用户入参 `(rot_x, rot_y, rot_z)` 语义。
   - Creo `geometry_transform` 的 `rotation` 为**度数** `[rx_deg, ry_deg, rz_deg]`，原生执行顺序为绕固定 `coordinate_system` 轴依次 `XROT → YROT → ZROT` 再 `XMOVE → YMOVE → ZMOVE`（列向量等价矩阵 `R = Rz(z) · Ry(y) · Rx(x)`），平移单位为 mm。`GeometryTransformOp` 还要求每个分量在 `(-180, 180]` 度内。
-  - **C1 守门边界**：Creo `geometry_transform` 旋转支点为坐标系原点，而 SW 有独立 `rot_origin`，且 SW 在 `copy=false` 同时含平移+旋转时分两步执行（先平移后绕 `rot_origin` 旋转）；在缺乏显式 pivot CSYS 与实机 D7 标定前，C1 对非零 `rotate` 继续 fail-closed 报 `GAP_EXT_PRECONDITION_FAILED`（整件拒收、零 Creo 调用），仅直通纯平移（`rotation=[0,0,0]`、`translation` 转 mm、`copy/num_copies` 展开为顺序实例）。
+  - **C1 守门边界（FEAT-237 起单轴放开）**：Creo `geometry_transform` 的旋转支点是坐标系原点，SW 的 `rot_origin` 由 C1 折算进平移（`t_eff = t + (o - R·o)`），因此任意 pivot 都能无损表达。单轴旋转（`rotate` 只有一个非零分量）与欧拉顺序无关，C1 直通并输出度数 `rotation`；若同时 `num_copies>1`，因 Creo 多实例旋转语义与 SW 累积语义未标定，仍 fail-closed。**多轴旋转**（两个及以上非零分量）继续 fail-closed 报 `GAP_EXT_PRECONDITION_FAILED`（整件拒收、零 Creo 调用），待 D7 多轴欧拉顺序实机标定后再放开。
 
 ### 3.3 坐标系与草图 `frame` 必填正交性（D4）
 
@@ -389,7 +389,7 @@
 ### 10.1 实现状态与 Profile 版本治理
 
 - `profile_version` 维持 **`1.0.0`**，P2 起 `ALLOWED_SCHEMA_VERSIONS` 为 **`{"0.8.0-mechdog-draft", "crosscad-ir/1.0"}`**，`src/creo_mechdog/contracts/mapping_matrix.json` 32 节点词表是 SW v0.17.4 `ir_schema.NODE_TYPES`（49 项）的**子集**（M7 时两者为 32==32 精确相等）。扩白名单属向后兼容的入口扩展，未收紧或改变 Profile 线上字段语义，因此按 §2.3 不递增 `profile_version`。
-- **离线编译边界（C1）**：Profile 词表为 32 节点，但 C1 确定性零件编译器 `compile_sw_graph`（`_CORE_COMPILED_NODES`）当前只自动编译 **18 个 Core 零件节点**：`box`, `chamfer`, `circular_pattern`, `combine`, `extrude`, `fillet`, `hole`, `knit_surface`, `linear_pattern`, `mirror`, `move_copy_body`, `revolve`, `rib`, `shell`, `sketch`, `surface_extrude`, `surface_planar`, `thicken`。其余 12 个零件词表节点通过 Profile 校验后仍在 C1 编译阶段以 `CROSSCAD_GAP_REJECTED` 整件拒收，需改用 `creo_execute_plan` 或对应扩展管线。
+- **离线编译边界（C1）**：Profile 词表为 32 节点。0.104.0 正式版的 C1 确定性零件编译器 `compile_sw_graph`（`_CORE_COMPILED_NODES`）自动编译 **18 个 Core 零件节点**；P5-B1 分支（未合入未发版）在此基础上新增满足前置条件的 `loft` 与 `sweep`（合计 **20 个节点**）：`box`, `chamfer`, `circular_pattern`, `combine`, `extrude`, `fillet`, `hole`, `knit_surface`, `linear_pattern`, `loft`, `mirror`, `move_copy_body`, `revolve`, `rib`, `shell`, `sketch`, `surface_extrude`, `surface_planar`, `sweep`, `thicken`。`loft` 要求恰好 2 个互异更早 `sketch` 剖面且轮廓中心同轴（横向偏差 ≤0.05 mm）、平面平行且沿法向严格单调、`interpolation` 省略或为 `straight`、boss 合并默认实体、无引导线/闭合/切薄/切线控制（运行期仍需常驻回调就绪，走原生 `LoftOp`；SW v0.17.4 loft 无 ruled 参数，实测多截面与偏心截面 B 样条放样与 Creo 直纹体积差 3.93%~9.66%，故 fail-closed 拒绝）；`sweep` 要求恒定截面无扭转、无引导线/薄壁、路径为严格更早草图内的平面开放线弧链，剖面为紧邻的 `sketch`（平面过路径起点且垂直起点切向）或 `circular_diameter`。超条件的 `loft`/`sweep` 与其余 10 个零件词表节点通过 Profile 校验后仍在 C1 编译阶段以 `CROSSCAD_GAP_REJECTED`（`native_called=false`）整件拒收，需改用 `creo_execute_plan` 或对应扩展管线。
 - **装配管线**：`compile_assembly_fixed` 仅生成 `placement="fixed"` 固定组件位姿并将 `mate` 放入 `deferred_mates`；配合由 `compile_assembly_mates` 与桥接 `orchestrator/mates_pipeline.py` 按 `concentric → coincident → distance_parallel_perp → ext` 四阶段在 fixed 之后分阶段执行与回读验收。`component.source` 推荐相对 `path`；无 `source` 的内联子装配节点（`subassembly_graph`）不被 C1 固定编译接受，报 `MISSING_PART_SOURCE`。
 
 ### 10.2 双向版本兼容矩阵（P2 对齐 SW v0.17.4）
@@ -428,6 +428,22 @@
 ### 10.5 已知限制与离线门禁（R9 / R12）
 
 1. **历史限制更新（P3 进展）**：M6 实机阶段 SolidWorks 连接失败（根因为本机未装 SW 与未启动执行服务，另有新装 SW 默认模板指向不存在的 `零件.prtdot` 导致 STEP `OpenDoc6` 报 2097152），M6 双向几何通过结论当时来自 Creo 自回环；**P3 已补齐真跨内核噪声底标定**（SW `34.0.0` ↔ Creo `10.0.0.0`，12/12 双侧重载通过并冻结容差），真 SW 2026 ↔ Creo 双向特征重建与双跳实机验收报告归档于 `crosscad_bridge/reports/p3/`（结论以该目录报告逐项 `native_executed`/`saved_reloaded` 记录为准）。C4 归一化中的非精确模式展开/省略特征最高判 `approximated_geometry`。
-2. **已知结构限制**：C1 仅 18 Core 节点；`loft` 走 `creo_new_loft_part` 或常驻回调 plan `loft` 两条路；内联无 `source` 子装配报 `MISSING_PART_SOURCE`；D8 `angle` GAP（`ANGLE_READBACK_UNVERIFIED_IN_CREO10`）、`width` 近似、`gear` GAP（`GEAR_MATE_GAP_V1`）、`perpendicular` 仅保持已正交基线；历史 M3/M4 桥接包 10 个装配 `.ir.json` 采用 `source.part_key` 方言，Creo Profile 与 fixed 编译通过，但当前 SW `ir_schema.validate`（要求 `source.path`）拒收，正式交换图统一用相对 `source.path`。
+2. **已知结构限制**：C1 在 0.104.0 正式版为 18 节点、P5-B1 分支为 20 节点（新增受限 `loft`/`sweep`）；`loft` 原生仍只有 `creo_new_loft_part`（首特征种子路线）与常驻回调 plan `loft` 两条路，C1 自动编译走的是后者并受运行期回调前置门约束；内联无 `source` 子装配报 `MISSING_PART_SOURCE`；D8 `angle` GAP（`ANGLE_READBACK_UNVERIFIED_IN_CREO10`）、`width` 近似、`gear` GAP（`GEAR_MATE_GAP_V1`）、`perpendicular` 仅保持已正交基线；历史 M3/M4 桥接包 10 个装配 `.ir.json` 采用 `source.part_key` 方言，Creo Profile 与 fixed 编译通过，但当前 SW `ir_schema.validate`（要求 `source.path`）拒收，正式交换图统一用相对 `source.path`。
 3. **SW 版本对齐状态**：P2 已将 Creo 白名单、桥接词表断言（32⊆49 + 显式 17 扩展节点）与双包基准格式对齐到 SW 主线 `main` **v0.17.4 @ `eb537e5`**；旧 M7 `0.9.16` 分叉分支（`feat/crosscad-m7-offline-gate`）不再作为对齐目标。SW 后续每次发版仍须重跑 R12 全量双校验。
 4. **离线门禁分工**：Creo 仓 CI（纯 MIT）只跑自身 `test_crosscad_*.py`、`check_doc_links.py`、`check_doc_drift.py` 与 `tools/check_worktree_clean.py`（R9），**严禁拉取或依赖 AGPL 的 SW 仓**；SW v0.17.4 `main` 上**不含** `scripts/crosscad_offline_gate.py`（该脚本仅存在于未合入的旧 M7 分支），因此桥接层在脚本缺失时改调 SW 既有离线单测入口（README 的 adapter unittest discover 与 `test_schema_contract.py`，外加 `test_ir_schema_contract.py`）并做前后 `git status --porcelain` 零变化断言；跨仓双端全量样例校验、Mode B 对比与 SW 发版后 R12 指纹复查统一在独立桥接层 `crosscad_bridge/` 通过 `python -B tests/verify_full_drift.py` 执行。
+
+### FEAT-239 复杂选区与 SW 重导出（分支，未发版）
+
+- 在线段、圆及圆弧的交点处分段，按草图平面内的切线顺序遍历有界区域。用边数、周长、边中点的长度加权平均位置唯一匹配。多个相邻区域消去公共边，保留解析圆弧与单一拉伸标签。纯圆沿用 FEAT-238 规则。
+- 混合草图限 96 条输入曲线，拒绝断开的边界、开放端点、歧义或重复锚点和非流形选区。锚点用于识别区域，不保证位于区域内部。坐标面镜像要求轴向法向与过原点的面位置一致。
+- 原始 IR 仅含区域序号时，离线编译继续拒收。P5 运行器可让 SW 重建并重新导出，核对节点、草图、操作和选区数，再独立编译。报告的 original_input_pass 仅统计原输入，pass 包含通过重导出补齐的件。
+- 联调使用 SW v0.17.4 的导出约定。对重导出的盲拉伸凸台补显式默认方向。对称拉伸仅在活动件路径、特征顺序与参数、单一驱动尺寸一致时读取原生米制值，限六位小数舍入范围。读取异常保留原导出精度并记录原因。原始导出文件及输入数据均保持不变。
+- 对照报告中的 native_depths、explicit_boss_defaults 和 creo_input_ir_choice 可区分尺寸修正、默认方向补全与复用输入。全部按相同冻结容差验收。
+
+### FEAT-238 真实件复测边界（分支，未发版）
+
+- 选区锚点由三维坐标投影到草图坐标，单边圆用边中点到圆心的距离及周长唯一匹配。多个互不相交的圆按原几何共用一次拉伸，保留一个特征标签。仅给区域序号、相切、嵌套、重复或混合线弧均拒收。
+- 仅对末端主基准面镜像一个完整直线阵列及其等深凸台，先镜像种子，再反射阵列方向，种子只计一次。单独镜像阵列仍拒收。
+- 在起始 XY 矩形沿正 Z 盲拉伸且第二草图位于其顶面时，验证原点是否严格在底面内且法向为负 Z。其余零锚点仍需明确验证。单向贯穿仅在已证实的棱柱端面或未指定方向时自动选边。
+- 小件的惯量分解按张量自身量级判断数值收敛。冻结验收容差不变。实机报告分列全样本、可编译子集和 SW 重新导出子集，复用输入不计为重新导出。
+- SW 联调要求空会话、新输出路径。只按完整路径关闭本次使用且没有待保存改动的文档。使用已配置可用模板的 SW 会话，不自动改写默认模板。

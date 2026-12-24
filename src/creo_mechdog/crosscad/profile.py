@@ -877,6 +877,53 @@ def _check_thin(
         )
 
 
+def _base_origin_is_interior(nodes: list[Any], face: Any) -> bool:
+    """Prove the origin lies strictly inside the sole rectangular boss's back face."""
+    if not isinstance(face, dict) or face != {"near": [0, 0, 0], "normal": [0, 0, -1]}:
+        return False
+    if not all(isinstance(n, dict) for n in nodes[:4]):
+        return False
+    sk, boss, second, target = nodes[:4]
+    if (
+        sk.get("type") != "sketch"
+        or second.get("type") != "sketch"
+        or target.get("end") != "up_to_surface"
+        or target.get("sketch") != second.get("id")
+        or boss.get("type") != "extrude"
+        or boss.get("operation") != "boss"
+        or boss.get("end") != "blind"
+        or boss.get("sketch") != sk.get("id")
+        or set(boss) - {"type", "operation", "end", "sketch", "depth", "id", "reversed"}
+        or boss.get("reversed")
+        or not is_positive_number(boss.get("depth"))
+    ):
+        return False
+    for sketch, z in ((sk, 0), (second, boss["depth"])):
+        if sketch.get("frame") != {"origin": [0, 0, z], "xdir": [1, 0, 0], "ydir": [0, 1, 0]}:
+            return False
+    if not isinstance(sk.get("profile"), list):
+        return False
+    edges = set()
+    for e in sk["profile"]:
+        if not isinstance(e, dict):
+            return False
+        if e.get("construction"):
+            continue
+        if e.get("kind") != "line" or not all(
+            is_finite_number(e.get(k)) for k in ("x1", "y1", "x2", "y2")
+        ):
+            return False
+        a, b = (e["x1"], e["y1"]), (e["x2"], e["y2"])
+        if a == b or (a[0] != b[0] and a[1] != b[1]) or frozenset((a, b)) in edges:
+            return False
+        edges.add(frozenset((a, b)))
+    corners = set().union(*edges)
+    return len(edges) == len(corners) == 4 and all(
+        len(values) == 2 and min(values) < -1e-5 and max(values) > 1e-5
+        for values in ({p[0] for p in corners}, {p[1] for p in corners})
+    )
+
+
 def validate_profile(
     graph: Any,
     *,
@@ -1208,8 +1255,11 @@ def validate_profile(
                     message="draft_angle must be in [0, pi/2) radians.",
                 )
             if isinstance(node.get("up_to"), dict) and node["up_to"].get("face") is not None:
+                face = node["up_to"]["face"]
+                if pos == 3 and _base_origin_is_interior(nodes, face):
+                    face = dict(face, origin_anchor_verified=True)
                 _check_anchor(
-                    node["up_to"]["face"],
+                    face,
                     path=f"{npath}.up_to.face",
                     node_id=nid_key,
                     errors=errors,

@@ -167,7 +167,11 @@ def build_sw_mode_b_baseline(
         moments, _ = symmetric_eigen_3x3([[ixx, ixy, ixz], [ixy, iyy, iyz], [ixz, iyz, izz]])
         max_moment = max(abs(m) for m in moments) * rho
 
-    bb = creo_baseline.get("bounding_box") if isinstance(creo_baseline.get("bounding_box"), dict) else {}
+    bb = (
+        creo_baseline.get("bounding_box")
+        if isinstance(creo_baseline.get("bounding_box"), dict)
+        else {}
+    )
     bmin, bmax = bb.get("min"), bb.get("max")
     tight_bbox = None
     if is_vec3(bmin) and is_vec3(bmax):
@@ -273,7 +277,9 @@ def symmetric_eigen_3x3(
         [0.0, 1.0, 0.0],
         [0.0, 0.0, 1.0],
     ]
-    scale = max(1.0, max(abs(a[i][i]) for i in range(3)))
+    # Geometric inertia is in m^5. A 1.0 floor discards meaningful products of
+    # inertia on small parts. Use the full matrix norm, including off-diagonals.
+    scale = max(abs(value) for row in a for value in row)
     abs_tol = tol * scale
 
     for _ in range(max_sweeps):
@@ -493,7 +499,8 @@ def _normalize_sw_bbox_basis(
         or basis_low in ("body_box", "body_box_conservative")
     )
     if is_conservative:
-        return basis_str or method_str or "body_box_conservative"
+        # An explicit conservative flag overrides even a stale "extreme_point".
+        return "body_box_conservative"
 
     is_tight = (
         basis_low in ("extreme_point", "extreme_point_tight")

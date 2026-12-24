@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +23,11 @@ from pathlib import Path
 
 def collect_status(root: Path, *, include_untracked: bool = True) -> list[str]:
     cmd = ["git", "-C", str(root), "status", "--porcelain=v1", "--untracked-files=all"]
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=False)
+    # Windows putenv drops empty Git config values after a patched environment
+    # is restored. Pass Python's full mapping, including intentional empty strings.
+    proc = subprocess.run(
+        cmd, capture_output=True, text=True, encoding="utf-8", check=False, env=dict(os.environ)
+    )
     if proc.returncode != 0:
         raise RuntimeError(f"git status failed: {proc.stderr.strip()}")
     lines = [line for line in proc.stdout.splitlines() if line.strip()]

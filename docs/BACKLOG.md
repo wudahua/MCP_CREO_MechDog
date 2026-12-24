@@ -7,7 +7,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **13**（BUG **1**、FEAT **12**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **24**（BUG **1**、FEAT **23**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 1 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 1 |
-| MCP 协议、IR 与工程治理 | 1 |
+| MCP 协议、IR 与工程治理 | 12 |
 
 ## 草图与约束
 
@@ -78,8 +78,23 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-021 | P1 | 待规划 | 未排期 | 受控长任务安全取消契约与通道中断恢复状态机（如后续确有长操作刚需再实施）。 |
+| FEAT-229 | P1 | 分支验证通过（未合入、未发版） | P5-B1 | `loft` 纳入 C1 自动编译（受限同轴 2 截面直纹）：恰好 2 个互异更早草图剖面且轮廓中心横向偏心 ≤0.05 mm、平行平面沿法向严格单调、`interpolation` 省略/`straight`、boss 合并默认实体 → 原生 `LoftOp`（路线 B，运行期仍需常驻回调就绪）；>2 截面、`smooth`、偏心（>0.05 mm）、引导线/闭合/切薄/切向控制/非合并均报 `GAP_EXT_PRECONDITION_FAILED`（`native_called=false`）。分支实机：同轴 loft 2/2 `geometry_equivalent` 且保存重载通过；含真实 AyakXYZ 偏心 loft（约 0.694 mm 偏心）在内 5/5 负例实机 fail-closed |
+| FEAT-230 | P1 | 分支验证通过（未合入、未发版） | P5-B1 | `sweep` 纳入 C1 自动编译：固定截面无扭转、无引导线/薄壁 + 简单平面线弧开放路径 + 紧邻剖面草图（过路径起点且垂直起点切向）或 `circular_diameter` → 原生 `sweep` op；高级选项 fail-closed GAP。分支实机：4/4 `geometry_equivalent`（圆截面弯管、矩形 L 杆、`circular_diameter` 销、扫掠切槽）且 `native_executed`/`saved_reloaded` 全通过 |
+| FEAT-231 | P1 | 待办 | P5 后续批次 | P5-B2 钣金常规直通：`sheet_metal`、`sketched_bend`、`edge_flange` 纳入 C1，展开长差异显式标注；高级选项保持 fail-closed |
+| FEAT-232 | P2 | 待办 | P5 后续批次 | P5 在 Profile 32 词表内补位（如 `surface_loft`、`trim_surface`）冲刺 C1 ≥25 节点，不扩 Profile 词表 |
+| FEAT-233 | P1 | 待办 | P5 后续批次 | P5 自由曲面双向互通与 Profile 词表扩词评审：对接 SW 49 词表的 `surface_loft`、`surface_offset`、`surface_revolve`、`surface_sweep`、`trim_surface` 与 Creo 原生曲面 op；扩词须按 Minor 版本与映射矩阵/桥接契约同步升级 |
+| FEAT-234 | P2 | 待办 | P5 后续批次 | P5 M3/M4 推进至 20–50 件真实 MechDog 整机装配压测，监控耗时、内存与 checkpoint 回滚 |
+| FEAT-235 | P2 | 待办 | P5 后续批次 | P5 Creo→SW 草图设计意图试点：基于 C3 Spike 4 把草图关键驱动尺寸与约束写入 `sketch.constraints[]`/`sketch.dimensions[]`（坐标系变换与采样护栏）并联动 SW `sketch_mode` |
+| FEAT-236 | P2 | 待办 | P5 跟踪项（D19） | D19 `creo-ir/1.0` 旧路由清理条件跟踪：仅在 `v0.104.0` 完整发版周期已过（不早于 `0.105.0`）且补齐剩余 30 节点/`semantic_ref` 等价能力后，单开 PR 移除 |
+| FEAT-239 | P1 | 分支验证通过（未合入、未发版） | P5 | 复杂选区、SW 默认方向与原生深度回读。原输入编译 17/21，SW 补齐选区后 20/21 实机几何等价，重导出 17 件、复用输入 3 件，偏心放样保留 GAP。证据见 crosscad_bridge/reports/p5/feat239_live。 |
+| FEAT-238 | P1 | 分支验证通过（未合入、未发版） | P5 | SW 会话与重载保护、惯量与判定、独立圆选区、矩形底面及整排镜像。SW 2026 ↔ Creo 10 复测 15/21（原 10/21），16/16 保存重载，SW 重导出 12/13 等价，复用输入 3/3。保留 5 件 GAP、1 件尺寸舍入超差，冻结容差不变。证据见 crosscad_bridge/reports/p5/feat238_live。 |
+| FEAT-237 | P1 | 分支验证通过（未合入、未发版） | P5（选项 B，Core 实机硬化） | 真实 MechDog 21 件 Core 直通硬化：①`revolve` 的 `sketch_points` 轴线由 C1 同轴写入草图 `centerline`，原生命中"复用已有中心线"分支，不再向已求解草图插轴（AyakXYZ `n13` 曾因重解漂移 0.0225 mm 被 `REVOLVE_SKETCH_POINTS_DISTORTED` 拒绝）；②`move_copy_body` 单轴旋转放开（欧拉顺序无关，pivot 折算进平移 `t+(o-Ro)`），多轴仍 fail-closed；③21 件实机复跑运行器（`tools/crosscad_p5_core_realparts_live.py`，ASCII key 修复 SW 打包 `package_error`）。离线 C1 可编译 12→13；实机 13 件全部 `native_executed`/`saved_reloaded`，10 件 `geometry_equivalent`（76.9%，基线 12 件 9 通过）。遗留 3 件已定位精确指标：`3lu_pin` 主轴角 0.01199°>0.01°（体/面/包围盒/重心均 1e-9 级一致）、`cpu1_smt` 最小主惯性矩 0.145%、`ortabacakservotutucu1xyz` 体积 +0.0141%（疑似 ≤10 µm 端点焊接），冻结容差未放宽 |
 
 ## 近期动态
+
+- 2026-12-24（P5 Core 实机硬化分支 `codex/feat-237-core-realparts`，未合 main 未发版）：`FEAT-237` 真实 MechDog 21 件失败/GAP 复跑与清理。离线 C1 可编译 12→13（`move_copy_body` 单轴旋转放开）；SW 2026 ↔ Creo 10 实机 13 件全部 `native_executed`/`saved_reloaded`、10 件 `geometry_equivalent`（76.9%，基线 12 件 9 通过），源文件 SHA256 零变化、冻结容差未改。遗留 3 件精确指标已记录（主轴角 0.01199°、最小主惯性矩 0.145%、体积 +0.0141%），另修复运行器 ASCII key 导致的 SW 打包 `package_error`。证据 `crosscad_bridge/reports/p5/core_realparts_final/p5_core_realparts_live_report.json`。
+
+- 2026-12-23（P5-B1 分支 `codex/feat-229-loft-sweep`，未合 main 未发版）：登记 `FEAT-229`–`FEAT-236`；实现 `loft`/`sweep` 受限 C1 自动编译（`_CORE_COMPILED_NODES` 分支内 18 → 20）。SW 2026 ↔ Creo 10 实机门禁（证据 `crosscad_bridge/reports/p5/b1/p5_b1_live_report.json`）：正例 8/8 `geometry_equivalent`（loft 2/2 同轴 2 截面直纹、sweep 4/4、Core 回归 2/2）且 `native_executed=true`、`saved_reloaded=true`、`saved_file_reloaded_and_verified=true`，负例 5/5 实机 fail-closed（含真实 AyakXYZ 偏心 loft），源文件 SHA256 零变化，冻结容差未改。实测确认 SW `loft` 无 ruled 参数且偏心/多截面 B 样条与 Creo 直纹差 3.93%~9.66%，故 `FEAT-229` 严格收敛同轴 2 截面。
 
 - 2026-12-23（v0.104.0）：交付 `FEAT-228` SolidWorks ↔ Creo 双向特征级互转（M1–M7 + P2 对齐 SW `v0.17.4` + P3 SW 2026 实机跨端标定与双向/双跳验收），移入[完成档案](BACKLOG_COMPLETED.md)；C1 自动编译 18/32 Core 节点、D8 `angle`/`gear` GAP、`width` 近似与 SW `v0.17.4` 上游问题作为已知边界保留在发布说明与能力地图。
 

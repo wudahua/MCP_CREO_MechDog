@@ -782,10 +782,14 @@ async def _run_creo_phase(
             imp_reloaded = _saved_reloaded_flag(imp_term)
             native_reloaded = _saved_reloaded_flag(term)
             if imp_term.get("status") != "succeeded" or not imp_reloaded:
-                msg = imp_term.get("error") or imp_term.get("message") or "reimport_reload_unverified"
+                msg = (
+                    imp_term.get("error") or imp_term.get("message") or "reimport_reload_unverified"
+                )
                 print(f"  [CREO] REIMPORT FAILED: {msg}", flush=True)
                 results[name] = {
-                    "status": "reimport_failed" if imp_term.get("status") != "succeeded" else "reload_unverified",
+                    "status": "reimport_failed"
+                    if imp_term.get("status") != "succeeded"
+                    else "reload_unverified",
                     "native_executed": imp_term.get("status") == "succeeded",
                     "saved_reloaded": imp_reloaded,
                     "native_source_saved_reloaded": native_reloaded,
@@ -863,17 +867,8 @@ if not ready.get("comAttached"):
     print("___JSON_START___")
     print(json.dumps({"sw_version": None, "error": ready.get("launchError") or "com_not_attached", "items": {}}))
     raise SystemExit(0)
-# Fresh SW 2026 install on this host wrote nonexistent localized default templates
-# ('零件.prtdot'); point preferences 8/9/10 to real templates so STEP import can create docs.
-set_t = r"D:\crosscad_p3_runtime\SetT.exe"
-if os.path.isfile(set_t):
-    subprocess.run([set_t], capture_output=True, timeout=20, check=False)
-
-def safe_close():
-    try:
-        server._call_raw("close_document", {"save": False, "close_all": True})
-    except Exception:
-        pass
+sys.path.insert(0, sys.argv[7])
+from crosscad_p3_sw_worker import close_saved_document, require_empty_session, same_document
 
 def must_call(tool, params):
     r = server._call_raw(tool, params)
@@ -934,7 +929,9 @@ for item in payload:
     saved_prt = os.path.join(saved_dir, name + ".SLDPRT")
     density_note = None
     try:
-        safe_close()
+        require_empty_session(must_call)
+        if os.path.exists(saved_prt):
+            raise FileExistsError(f"Use a new SW output directory: {saved_prt}")
         must_call("open_document", {"file_path": step_path})
         try:
             must_call("set_part_material", {
@@ -944,20 +941,19 @@ for item in payload:
         except Exception as d_exc:
             density_note = f"set_part_material fallback to native density: {d_exc}"
         sw_v1, initial_doc = measure(os.path.basename(step_path))
-        if os.path.isfile(saved_prt):
-            os.remove(saved_prt)
         must_call("save_document", {"file_path": saved_prt})
         if not os.path.isfile(saved_prt):
             raise RuntimeError(f"save_document COMPLETED but file missing: {saved_prt}")
-        safe_close()
+        close_saved_document(must_call, saved_prt)
         must_call("open_document", {"file_path": saved_prt})
         vs_re = must_call("verify_state", {})
         active_path = str(((vs_re.get("cadState") or {}).get("activeDocumentPath")) or "")
-        if os.path.basename(active_path).lower() != os.path.basename(saved_prt).lower():
+        if not same_document(active_path, saved_prt):
             raise RuntimeError(f"reopen activeDocumentPath mismatch: {active_path!r} != {saved_prt!r}")
         sw_v2, reloaded_doc = measure(os.path.basename(saved_prt))
         reloaded_doc["identity"]["source_path"] = saved_prt
         reloaded_doc["identity"]["source_hash"] = sha256_of(saved_prt)
+        close_saved_document(must_call, saved_prt)
         sw_version = sw_v2 or sw_v1 or sw_version
         out[name] = {
             "status": "ok",
@@ -977,7 +973,6 @@ for item in payload:
             "saved_reloaded": False,
             "error": f"{type(exc).__name__}: {exc}",
         }
-        safe_close()
 
 print("___JSON_START___")
 print(json.dumps({"sw_version": sw_version, "items": out}))
@@ -996,6 +991,7 @@ print(json.dumps({"sw_version": sw_version, "items": out}))
             str(sw_saved_dir.resolve()),
             str(SW_ANALYZE_PRECISION),
             str(SW_FIXED_DENSITY_KG_M3),
+            str(Path(__file__).resolve().parent),
         ],
         input=json.dumps([{"name": n, "step_path": p} for n, p in step_files]),
         capture_output=True,
@@ -1135,7 +1131,10 @@ def main() -> int:
         for v in creo_results.values()
         if v.get("status") == "ok" and v.get("native_executed") and v.get("saved_reloaded")
     )
-    print(f"\n[CREO SUMMARY] {ok_creo}/{len(creo_results)} STEP round-trips saved+reloaded OK.", flush=True)
+    print(
+        f"\n[CREO SUMMARY] {ok_creo}/{len(creo_results)} STEP round-trips saved+reloaded OK.",
+        flush=True,
+    )
 
     sw_version = None
     sw_items: dict[str, Any] = {}

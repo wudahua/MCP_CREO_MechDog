@@ -218,6 +218,7 @@ class PackageBaselineTests(unittest.TestCase):
             self._package_baseline(
                 basis=None, bbox_method="body_box_conservative", bbox_is_conservative=True
             ),
+            self._package_baseline(basis="extreme_point", bbox_is_conservative=True),
             # Even if tight basis text lingers, explicit conservative flags win.
             self._package_baseline(
                 basis="solidworks_GetExtremePoint_tight (faces<=300)",
@@ -399,7 +400,8 @@ class D6D7SemanticsTests(unittest.TestCase):
         self.assertEqual(gt_ops[1]["translation"], [60.0, -20.0, 10.0])
         self.assertTrue(validate_operations(comp.raw_operations))
 
-        # Rotated move_copy_body stays fail-closed offline (D7 pivot / 2-step SW quirk).
+        # FEAT-237: a single-axis rotation is admitted (Euler order cannot matter) and compiles to
+        # geometry_transform rotation in degrees.
         g_rot = _graph(
             [
                 base_box,
@@ -412,8 +414,27 @@ class D6D7SemanticsTests(unittest.TestCase):
                 },
             ]
         )
+        comp_rot = compile_sw_graph(g_rot)
+        gt_rot = [op for op in comp_rot.raw_operations if op["op"] == "geometry_transform"]
+        self.assertEqual(len(gt_rot), 1)
+        self.assertAlmostEqual(gt_rot[0]["rotation"][0], 5.729577951308232, places=9)
+        self.assertEqual(gt_rot[0]["translation"], [30.0, 0.0, 0.0])
+
+        # Multi-axis rotation still stays fail-closed offline (D7 Euler order uncalibrated).
+        g_rot2 = _graph(
+            [
+                base_box,
+                {
+                    "id": "mv_r2",
+                    "type": "move_copy_body",
+                    "bodies": ["b1"],
+                    "translate": [0.03, 0.0, 0.0],
+                    "rotate": [0.1, 0.05, 0.0],
+                },
+            ]
+        )
         with self.assertRaises(CrossCADCompilationError) as ctx:
-            compile_sw_graph(g_rot)
+            compile_sw_graph(g_rot2)
         self.assertFalse(ctx.exception.payload["native_called"])
         self.assertIn("GAP_EXT_PRECONDITION_FAILED", [g["code"] for g in ctx.exception.gaps])
 

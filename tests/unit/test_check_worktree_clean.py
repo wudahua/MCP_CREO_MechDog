@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ class WorktreeCleanTests(unittest.TestCase):
     def _git(self, root: Path, *args: str) -> None:
         subprocess.run(
             ["git", "-C", str(root), *args],
+            env=dict(os.environ),
             capture_output=True,
             text=True,
             check=True,
