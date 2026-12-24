@@ -87,6 +87,29 @@
 ]
 ```
 
+### 2.1 Legacy `creo-ir/1.0` Reference (Deprecated, Compatibility Only)
+```json
+{
+  "schema_version": "creo-ir/1.0",
+  "units": "mm",
+  "model_name": "quilt_solidify_demo",
+  "nodes": [
+    {"id": "base", "type": "box", "width": 60.0, "depth": 40.0, "height": 20.0},
+    {
+      "id": "cut_sk",
+      "type": "sketch",
+      "plane": "XZ",
+      "offset": 0.0,
+      "entities": [
+        {"type": "arc", "name": "a0", "center": [0, 35], "radius": 25, "start_angle": 210, "end_angle": 330}
+      ]
+    },
+    {"id": "cut_quilt", "type": "extrude", "sketch": "cut_sk", "mode": "surface", "direction": "symmetric", "depth": 50.0},
+    {"id": "trim_top", "type": "solidify", "reference": {"kind": "quilt_feature", "label": "cut_quilt"}, "mode": "cut", "side": "positive"}
+  ]
+}
+```
+
 ## 3. Topological Selector (`semantic_ref`) Pattern
 Select the trimmed top face or boundary edges robustly after `solidify`:
 ```json

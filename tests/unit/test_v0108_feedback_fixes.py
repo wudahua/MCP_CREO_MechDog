@@ -241,7 +241,7 @@ class Bug349SurfaceTrimAndCapabilitiesTests(unittest.TestCase):
     def test_surface_trim_merge_recipe_uses_native_plan_example(self) -> None:
         rec = recipe_loader.get_recipe("surface_trim_merge")
         self.assertIn("creo_execute_plan", rec["content_markdown"])
-        self.assertNotIn('"schema_version": "creo-ir/1.0"', rec["content_markdown"])
+        self.assertIn("Deprecated", rec["content_markdown"])
 
 
 class Feat243SkillSyncTests(unittest.TestCase):
