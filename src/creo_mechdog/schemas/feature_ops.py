@@ -77,6 +77,17 @@ class FeatureStateOp(StrictModel):
             ),
         ),
     ] = True
+    clean_orphan_datums: Annotated[
+        bool,
+        Field(
+            default=True,
+            description=(
+                "FEAT-114: when true with action='delete', automatically delete non-system "
+                "companion datum planes whose only children were the deleted feature(s) "
+                "(preserving any datum still referenced by another remaining feature)."
+            ),
+        ),
+    ] = True
 
     @field_validator("include_dependencies", "purge_label", mode="before")
     @classmethod

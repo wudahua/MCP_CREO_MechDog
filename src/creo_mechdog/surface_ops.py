@@ -349,7 +349,7 @@ LOFT_BOUNDARY_SLOTS = {
 #: bridged by their top edges became an arch (982.5888 mm2) meeting both strips
 #: at G1 0.0 deg with ``tangent`` at both sections; the free bridge is the
 #: 800 mm2 plane at 90 deg. Guide boundaries were not measured.
-LOFT_TANGENT_BOUNDARIES = ("first_section", "last_section")
+LOFT_TANGENT_BOUNDARIES = ("first_section", "last_section", "first_guide", "last_guide")
 
 #: FEAT-065/M4: why a condition the field can spell is still refused. Probbl.h
 #: documents only TAN_COND_FREE, so each reason is the measured result of the
@@ -381,6 +381,7 @@ class LoftBoundaryCondition(StrictModel):
 
     boundary: Literal["first_section", "last_section", "first_guide", "last_guide"]
     condition: Literal["free", "tangent", "curvature", "normal"]
+    stretch: Annotated[float | None, Field(default=None, gt=0.0, le=5.0)] = None
 
 
 class LoftTemplate(StrictModel):

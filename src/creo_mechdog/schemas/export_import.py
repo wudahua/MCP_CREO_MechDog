@@ -188,6 +188,7 @@ class ImportGeometryOp(StrictModel):
     file: Annotated[str, Field(min_length=1, max_length=220)]
     profile: Annotated[str, Field(min_length=1, max_length=220)] | None = None
     format: Literal["step", "iges"]
+    mode: Literal["new_part", "add", "cut", "new_body"] = "new_part"
     file_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     profile_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
 

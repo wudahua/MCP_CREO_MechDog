@@ -1,21 +1,21 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.109.0**（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。完成 Phase 1 待完善能力计划，交付 `BUG-165`、`FEAT-234`、`FEAT-235` 与 Profile 1.1.0 剩余零件节点/反向导出收口：增强多实体复杂 B 样条共享顶点合并、原生端点焊接/刚体收敛恢复与失败前诊断；完成 24 件真实 MechDog 整机装配实机压测（12/12 分阶段配合 100% 通过）并修复热守护进程下 `reconcile` 状态机误锁缺陷；落地 Creo→SW 草图设计意图导出（`sketch.constraints[]`/`sketch.dimensions[]` 与 `sketch_mode` 兼容，带几何漂移护栏）；将 `helix` 与 `curve_pattern` 纳入 C1 自动编译（30/36 → **32/36**）并补齐 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.110.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。完成 Phase 2 核心建模突破，交付 `FEAT-114`、`FEAT-098`、`FEAT-094` 与 `FEAT-101`（部分交付，保留 G2 曲率 SDK 上限边界）：`contour_union` 新增解析线+圆弧 2D 布尔外环合并（精确输出 `line`+`arc(three_points)`），`feature_state(action="delete")` 默认自动清理零下游孤立伴随基准面（保留共享基准面与系统基准）；`mirror(associative=true)` 避开 `PRO_FEATURE` 挂死路径，以原生回放+`ProRelset` 关系式实现源尺寸修改后镜像侧自动对称随动；`import_geometry(mode="add"|"cut"|"new_body")` 接入官方 `ProImportfeatCreate` 并配合 `loft_append.py` 打通已有零件免常驻回调追加 7–8 截面平滑放样（9+ 平滑/7+ 直纹/导线保持 Fail-Closed）；`surface_loft` 扩展 `tangent` `stretch∈(0,5]` 与 `first_guide`/`last_guide` 切矢支持（G2 `curvature` 依 `Probbl.h` 保持 Fail-Closed）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **13**（BUG **0**、FEAT **13**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **10**（BUG **0**、FEAT **10**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 草图与约束 | 1 |
+| 草图与约束 | 0 |
 | 基础实体与特征编辑 | 2 |
 | 圆角与倒角 | 1 |
-| 阵列、镜像与多实体 | 2 |
-| 曲面、放样与种子库 | 2 |
+| 阵列、镜像与多实体 | 1 |
+| 曲面、放样与种子库 | 1 |
 | 钣金 | 1 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 1 |
@@ -23,9 +23,7 @@
 
 ## 草图与约束
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-114 | P2 | 待规划 | 未排期 | 同草图相切/相交轮廓 2D 布尔外环合并进阶用例与 `feature_state delete` 自动处理伴随基准面。 |
+当前无开放待办（`FEAT-114` 已于 `0.110.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 基础实体与特征编辑
 
@@ -45,14 +43,12 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-032 | P2 | 待规划 | 未排期 | 评估 Creo 原生曲线驱动阵列 `PRO_GENPAT_CRV_DRIVEN`（现有 `curve_array_extrude` 与 `linear_pattern` 已可用）。 |
-| FEAT-098 | P1 | 待规划 | 未排期 | 关联式特征镜像（修改阵列/源尺寸后镜像侧随动更新，避开已知 `PRO_FEATURE` 挂死路径）。 |
 
 ## 曲面、放样与种子库
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-094 | P2 | 待规划 | 未排期 | 评估已有零件免常驻回调追加 loft 路线以及 7+ 截面/导线放样边界扩展。 |
-| FEAT-101 | P1 | 待规划 | 未排期 | 评估边界混合原生 `resident_panel` 与曲率连续控制扩展（基础多截面放样与离散 G2 检测已可用）。 |
+| FEAT-101 | P1 | 部分交付（0.110.0） | 未排期 | `0.110.0` 已落地 `surface_loft` `tangent` `stretch∈(0,5]` 与 `first_guide`/`last_guide` 切矢支持；G2 `curvature` 连续受 PTC SDK `Probbl.h`（仅公开 `TAN_COND_FREE` 且 T2b 实测值 3 未产生 G2）限制保持 Fail-Closed，且 `resident_panel` 实机边界混合连续性验证待 Creo 加载常驻回调 DLL 后补跑。 |
 
 ## 钣金
 
@@ -80,6 +76,8 @@
 | FEAT-236 | P2 | 待办 | P5 跟踪项（D19） | D19 `creo-ir/1.0` 旧路由清理条件跟踪：仅在 `v0.104.0` 完整发版周期已过（不早于 `0.105.0`）且补齐剩余 30 节点/`semantic_ref` 等价能力后，单开 PR 移除 |
 
 ## 近期动态
+
+- 2026-12-25（v0.110.0）：完成 Phase 2 核心建模突破，交付 `FEAT-114`、`FEAT-098`、`FEAT-094`（移入[完成档案](BACKLOG_COMPLETED.md)）与 `FEAT-101`（部分交付保留 SDK 边界余项），重编 `creo_worker.exe`：`FEAT-114` 在 `contour_union.py` 新增混合线/圆/圆弧解析 2D 布尔外环合并（精确输出 `line`+`arc(three_points)`，Creo 10 实测圆+矩形耳片 `V=3266.285 mm³` 与双圆 8 字 `V=5388.595 mm³` 相对误差均 `0.0`），并在 `native/feature_state.cpp` 为 `feature_state(action="delete")` 新增 `clean_orphan_datums=true` 自动清理零下游孤立伴随基准面（保留共享基准面与系统基准）；`FEAT-098` 在 `native/mirror_draft_sweep.cpp` 落地 `mirror(associative=true)`（避开 `ProMirror.h` 禁用的 `PRO_FEATURE`，通过回放镜像+逐行校验 `ProRelset` 关系式绑定源/镜像尺寸，Creo 10 实测 `creo_set_dimensions` 修改源凸台深度 `d38: 12→24 mm` 后 `V=18400.0→20800.0 mm³`、质心 `cg_x=0.0000 mm` 严格对称随动）；`FEAT-094` 在 `native/import_geometry.cpp` 接入官方 `ProImportfeatCreate` 支持 `import_geometry(mode="add"|"cut"|"new_body")`，配合 `src/creo_mechdog/loft_append.py` 实现免常驻回调向已有零件追加 7–8 截面平滑放样（Creo 10 实测 7 截面平滑放样叠加到既有方块 `36000.0→70393.51 mm³`，9+ 平滑/7+ 直纹/导线明确 Fail-Closed）；`FEAT-101` 扩展 `surface_loft` `tangent` `stretch∈(0,5]` 与 `first_guide`/`last_guide` 切矢支持（G2 `curvature` 依 `Probbl.h` 保持 Fail-Closed）。Creo 10 实机 `tools/live_tests/test_v0110_phase2_live.py` 4/4 与 `tools/blackbox/` 6/6（`s09`/`s19`/`s20`/`s29`/`s36`/`s42`，`run_id=e62db2`）全项通过（全部 `saved_file_reloaded_and_verified=true`）。
 
 - 2026-12-24（v0.109.0）：完成 Phase 1 待完善能力计划，交付 `BUG-165`、`FEAT-234`、`FEAT-235` 与 Profile 1.1.0 剩余零件节点/反向导出收口（移入[完成档案](BACKLOG_COMPLETED.md)）并重编 `creo_worker.exe`：`BUG-165` 在 Python 预检/焊接与原生 `endpoint_weld.h`/`generic_sketch.cpp` 补齐 B 样条共享顶点合并、自闭合与 post-solve 刚体收敛恢复；`FEAT-234` 完成 24 件 MechDog 整机装配实机压测（12/12 分阶段配合 100% 通过，总耗时 `168.9 s`，`xtop.exe` 内存增量 `+23.4 MB`，详见[压测报告](interop/FEAT-234_ASSEMBLY_STRESS_REPORT.md)）并修复热守护模式下 `reconciliation_parts/state.py` 误锁缺陷；`FEAT-235` 原生 `ir_source_section.cpp` 接入 `ProSecdimReferencesGet`/`ProSecdimLocationGet`，`exporter.py` 导出带漂移护栏的 `sketch.constraints[]`/`sketch.dimensions[]` 与 `sketch_mode`（Creo 10 回环体积相对误差 `1.137e-16`）；Profile 1.1.0 C1 新增 `helix`（含 `sweep(path=helix)`→`helical_sweep`）与 `curve_pattern`（→`curve_array_extrude`）达 **32/36**，并补齐 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出（`mirror_body`/`hem`/D7 多轴旋转保持明确 fail-closed）。Creo 10 实机 `tools/live_tests/test_v0109_phase1_live.py` 全项通过（全部 `saved_file_reloaded_and_verified=true`）。
 

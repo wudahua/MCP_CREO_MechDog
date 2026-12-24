@@ -698,10 +698,10 @@ static ProElement surface_loft_load_template(const J &block, const std::string &
 //   not measured. Curvature, normal and guide boundaries are therefore refused
 //   before any feature is created.
 static const std::map<std::string, int> SURFACE_LOFT_TAN_COND_TYPE_VALUES = {{"tangent", 2}};
-static const std::map<std::string, int> SURFACE_LOFT_TNC_BOUNDARY_INDEX = {{"first_section", 0},
-                                                                           {"last_section", 1}};
-static const std::map<std::string, double> SURFACE_LOFT_TANGENT_STRETCH = {{"first_section", -1.0},
-                                                                           {"last_section", 1.0}};
+static const std::map<std::string, int> SURFACE_LOFT_TNC_BOUNDARY_INDEX = {
+    {"first_section", 0}, {"last_section", 1}, {"first_guide", 2}, {"last_guide", 3}};
+static const std::map<std::string, double> SURFACE_LOFT_TANGENT_STRETCH = {
+    {"first_section", -1.0}, {"last_section", 1.0}, {"first_guide", -1.0}, {"last_guide", 1.0}};
 // The TAN_COND subtree has its own budget: in a large loft the shared
 // 160-element sample runs out before the walk reaches it.
 static constexpr int SURFACE_LOFT_TAN_COND_SAMPLE_LIMIT = 64;
@@ -710,6 +710,7 @@ struct SurfaceLoftCondition {
     size_t index = 0;
     std::string boundary;
     std::string condition;
+    double stretch = 1.0;
     int edge_id = -1;
     int surface_id = -1;
 };
@@ -757,6 +758,17 @@ static std::vector<SurfaceLoftCondition> surface_loft_conditions(
             item.boundary = raw["boundary"].get<std::string>();
         if (raw.is_object() && raw.contains("condition") && raw["condition"].is_string())
             item.condition = raw["condition"].get<std::string>();
+        if (raw.is_object() && raw.contains("stretch") && !raw["stretch"].is_null()) {
+            if (!raw["stretch"].is_number())
+                surface_loft_condition_reject(details, "SURFACE_LOFT_BOUNDARY_CONDITION_REJECTED",
+                                              item, "invalid_stretch", PRO_TK_NO_ERROR,
+                                              "stretch must be a finite number in (0, 5]");
+            item.stretch = raw["stretch"].get<double>();
+            if (!std::isfinite(item.stretch) || item.stretch <= 0.0 || item.stretch > 5.0)
+                surface_loft_condition_reject(details, "SURFACE_LOFT_BOUNDARY_CONDITION_REJECTED",
+                                              item, "invalid_stretch", PRO_TK_NO_ERROR,
+                                              "stretch must be a finite number in (0, 5]");
+        }
         auto refuse = [&details, &item](const char *reason, ProError code, const std::string &why) {
             surface_loft_condition_reject(details, "SURFACE_LOFT_BOUNDARY_CONDITION_REJECTED", item,
                                           reason, code, why);
@@ -774,9 +786,10 @@ static std::vector<SurfaceLoftCondition> surface_loft_conditions(
         if (item.condition != "free" && (!SURFACE_LOFT_TAN_COND_TYPE_VALUES.count(item.condition) ||
                                          !SURFACE_LOFT_TNC_BOUNDARY_INDEX.count(item.boundary)))
             refuse("not_available", PRO_TK_NO_ERROR,
-                   "only 'tangent' on first_section/last_section is measured on Creo 12.4.0.0; "
-                   "curvature (value 3 kept a 90 deg seam), normal (indistinguishable from "
-                   "free on the measured geometry) and guide boundaries are not available");
+                   "only 'tangent' (G1, with optional stretch in (0, 5]) is supported; "
+                   "Probbl.h documents only TAN_COND_FREE and measured value 3 kept a 90 deg "
+                   "seam (not G2 curvature continuity), while normal was indistinguishable from "
+                   "free. Use tangent + stretch tuning and verify with surface_curvature");
         const std::vector<SurfaceLoftInput> &slots = section ? sections : guides;
         if (slots.empty())
             refuse("no_guides", PRO_TK_NO_ERROR, "the loft has no guides");
@@ -875,7 +888,7 @@ static void surface_loft_apply_conditions(ProElement tree,
                     std::to_string(position) + " is not among them. The feature is rolled back");
         ProElement entry = entries[position];
         const int value = SURFACE_LOFT_TAN_COND_TYPE_VALUES.at(item.condition);
-        const double stretch = SURFACE_LOFT_TANGENT_STRETCH.at(item.boundary);
+        const double stretch = SURFACE_LOFT_TANGENT_STRETCH.at(item.boundary) * item.stretch;
 
         ProError type_code = PRO_TK_NO_ERROR;
         ProElement type = get_optional(entry, {PRO_E_BNBLN_TAN_COND_TYPE}, &type_code);

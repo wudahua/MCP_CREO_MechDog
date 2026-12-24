@@ -425,6 +425,14 @@ class MirrorOp(StrictModel):
     )
     references: list[dict[str, Any]] = []
     keep_original: bool = True
+    associative: bool = Field(
+        default=False,
+        description=(
+            "FEAT-098: when true, bind mirrored feature/sketch/pattern driving dimensions "
+            "to the source feature via native Creo parametric relations so editing source "
+            "dimensions and regenerating automatically updates the mirrored side."
+        ),
+    )
 
     @model_validator(mode="after")
     def geometry_references(self):
