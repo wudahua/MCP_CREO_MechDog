@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.112.1**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，无 C++ 原生源码变更）。完成文档残留收口、核心新 op 参考语法补齐、已合入本地旧分支/worktree 清理，并激活 Creo 10 常驻回调 DLL（`readiness=ready`、`live_identity_verified`）实机闭环结项 `FEAT-101`（`tools/live_tests/test_feat101_resident_panel_live.py` 3 场景全绿，`resident_panel` 2/3 截面+弯曲导线面积对比 `+672.29 mm²`、3 截面+2 导线曲率测量与加厚实体化 `V=5710.173 mm³` 均 `saved_file_reloaded_and_verified=true`；G2 `curvature` 连续与 Creo 10 `ProFeatureElemtreeExtract=-18`/ODUI Constraints 边界保持 Fail-Closed，修复独立工具 `creo_surface_loft` 参数注解 `dict[str, Any]`）。开放台账收敛至 **2** 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.112.2**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/门禁/测试变更，无需重编 `creo_worker.exe`）。修复 `2026-12-25` 外部核验指出的两项质量缺口（`BUG-351`、`BUG-352`）：在 `release_integrity.py` 补齐 `docs/development/RELEASING.md`「当前版本为」与 `[版本说明]`/`[发布记录]` 链接硬校验，并在发布前、打包、ZIP 与 `--post-release` 回填门禁全面强制校验 `version.py`/`README.md`/`RELEASING.md`/`seed_manifest.json`/`seed_package.json` 版本入口一致性；为 `tests/unit/test_crosscad_p5_b1_live.py` 补齐缺失外部研究夹具时的 `unittest.SkipTest` 清晰跳过，消除官方 `source.zip` 解压干净树下的 4 项 `FileNotFoundError`。开放台账维持 **2** 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
@@ -62,6 +62,8 @@
 当前无开放待办（`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 近期动态
+
+- 2026-12-25（v0.112.2）：修复两项外部核验缺陷（`BUG-351`、`BUG-352`，均移入[完成档案](BACKLOG_COMPLETED.md)，纯 Python/门禁/测试变更无需重编 `creo_worker.exe`）：`BUG-351` 在 `src/creo_mechdog/release_integrity.py` 新增 `RELEASING_VERSION_ENFORCED_FROM=(0,112,2)`、`docs/development/RELEASING.md`「当前版本为」字面量与 `[版本说明]`/`[发布记录]` 同版链接硬校验、`docs/seed_package.json` 版本/归档名校验，并接入 `validate_post_release_backfill` 使发版前/打包/ZIP/`--post-release` 回填全链受检；`BUG-352` 在 `tests/unit/test_crosscad_p5_b1_live.py` 增加外部研究夹具存在性检查，干净源码树缺失夹具时清晰 `unittest.SkipTest` 而非抛 `FileNotFoundError`，补充模拟无夹具回归单测。
 
 - 2026-12-25（v0.112.1）：完成文档收口、仓库卫生清理与 `FEAT-101` Creo 10 常驻回调 DLL 实机闭环（移入[完成档案](BACKLOG_COMPLETED.md)，开放台账收敛至 `FEAT-123`/`FEAT-032` 两项 PTC SDK 硬边界保留项）：清理 `docs/CAPABILITY_MATRIX.md` 第 9 域过期表述（对齐 C1 `32/36`、`creo_cancel_job` 已交付、`creo-ir/1.0` 已退场）；在 `docs/reference/` 与 `docs/REFERENCE_SYNTAX.md` 补齐 `import_geometry`、`drawing_view`/`drawing_projection`（剖视/局部放大）、`drawing_table(bom_model)`、`round.variable_radii`、`mirror(associative=true)`、`creo_cancel_job(auto_recover)` 与 `boundary_conditions.stretch` 最小合法示例；安全移除旧 worktree `feat232`/`feat233` 并删除 11 个已合入 `main` 的本地旧分支；修复独立工具 `creo_surface_loft` `boundary_conditions` 类型注解（`dict[str, str]`→`dict[str, Any]`）；激活 Creo 10 常驻回调 DLL（`readiness=ready`/`live_identity_verified`）并新增跑通 `tools/live_tests/test_feat101_resident_panel_live.py`（2 截面无导线/带弯曲导线 `2117.919→2790.208 mm²`，3 截面+2 导线 `2854.707 mm²`，`creo_measure_surface_curvature` `max_abs_k=0.033298/mm`/`min_R=30.0322 mm`，`thicken` `V=5710.173 mm³`、`rel_err=0.00013` 全部 `saved_file_reloaded_and_verified=true`；实证 Creo 10 已完成特征 `creo_dump_feature_tree=-18`，G2 `curvature`/非法 `stretch`/导线切矢均在作业创建前精确 Fail-Closed 拒收）。
 

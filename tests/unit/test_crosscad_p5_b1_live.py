@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
+from collections.abc import Iterable
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools"
@@ -18,8 +21,19 @@ from creo_mechdog.crosscad import CrossCADCompilationError, compile_sw_graph  # 
 from creo_mechdog.crosscad.baseline import DEFAULT_CORE_TOLERANCES  # noqa: E402
 
 
+def _require_external_fixtures(paths: Iterable[Path]) -> None:
+    """BUG-352: skip cleanly when external research fixtures are absent (e.g. clean source ZIP)."""
+    missing = [str(Path(path)) for path in paths if not Path(path).is_file()]
+    if missing:
+        raise unittest.SkipTest(
+            f"External CrossCAD P5-B1 fixture(s) unavailable in clean source tree: "
+            f"{', '.join(missing)}"
+        )
+
+
 class P5B1LiveFixtureTests(unittest.TestCase):
     def test_all_positive_target_cases_compile_offline(self) -> None:
+        _require_external_fixtures(live.CORE_REGRESSION_FIXTURES)
         cases = live.build_target_cases()
         keys = [c["key"] for c in cases]
         self.assertEqual(len(keys), len(set(keys)), "case keys must be unique")
@@ -39,6 +53,7 @@ class P5B1LiveFixtureTests(unittest.TestCase):
     def test_real_ayakxyz_eccentric_loft_fails_closed_without_modifying_source(self) -> None:
         import hashlib
 
+        _require_external_fixtures((*live.CORE_REGRESSION_FIXTURES, live.AYAKXYZ_IR_PATH))
         negs = {n["key"]: n for n in live.build_negative_gap_cases()}
         nc = negs["neg_ayakxyz_real_eccentric_loft"]
         src = Path(nc["source_path"])
@@ -60,6 +75,7 @@ class P5B1LiveFixtureTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(src.read_bytes()).hexdigest(), sha_before)
 
     def test_negative_cases_fail_offline_with_native_called_false(self) -> None:
+        _require_external_fixtures((*live.CORE_REGRESSION_FIXTURES, live.AYAKXYZ_IR_PATH))
         negs = live.build_negative_gap_cases()
         self.assertEqual(len(negs), 5)
         for nc in negs:
@@ -77,6 +93,7 @@ class P5B1LiveFixtureTests(unittest.TestCase):
         self.assertEqual(t["bbox_abs_m"], 1e-5)
 
     def test_select_creo_input_ir_falls_back_cleanly(self) -> None:
+        _require_external_fixtures(live.CORE_REGRESSION_FIXTURES)
         good = live.build_target_cases()[0]["graph"]
         ir, kind, reason = live._select_creo_input_ir(
             {"export_ir": good, "ir_source_kind": "save_analysis_artifact_ir"},
@@ -105,6 +122,25 @@ class P5B1LiveFixtureTests(unittest.TestCase):
         self.assertEqual(kind2, "input_profile_graph_fallback")
         self.assertIsNotNone(reason2)
         self.assertEqual(ir2, input_graph)
+
+    def test_missing_external_fixtures_raise_skiptest_not_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            missing_dir = Path(td)
+            fake_core = (missing_dir / "missing_01.json", missing_dir / "missing_02.json")
+            fake_ayak = missing_dir / "missing_ayakxyz.ir.json"
+            with (
+                mock.patch.object(live, "CORE_REGRESSION_FIXTURES", fake_core),
+                mock.patch.object(live, "AYAKXYZ_IR_PATH", fake_ayak),
+            ):
+                for test_name in (
+                    "test_all_positive_target_cases_compile_offline",
+                    "test_real_ayakxyz_eccentric_loft_fails_closed_without_modifying_source",
+                    "test_negative_cases_fail_offline_with_native_called_false",
+                    "test_select_creo_input_ir_falls_back_cleanly",
+                ):
+                    with self.subTest(test=test_name):
+                        with self.assertRaises(unittest.SkipTest):
+                            getattr(self, test_name)()
 
 
 if __name__ == "__main__":

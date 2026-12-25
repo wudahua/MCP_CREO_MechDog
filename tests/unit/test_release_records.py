@@ -700,5 +700,228 @@ class PostReleaseBackfillGateTest(unittest.TestCase):
         self.assertIn("SHA256", joined)
 
 
+class ReleasingVersionEntryGateTest(unittest.TestCase):
+    """BUG-351: RELEASING.md and entry-point versions enforced pre-release, ZIP, and post-release."""
+
+    VER = "0.112.2"
+    PREV = "0.112.1"
+    PREV_COMMIT = "d629651555937c7750e312f57bb51c2deccd038b"
+    SEED_SHA = "c" * 64
+
+    def _assets(self) -> list[str]:
+        return [
+            f"MCP_CREO_MechDog-{self.VER}-source.zip",
+            f"MCP_CREO_MechDog-{self.VER}-source.zip.sha256",
+            f"MCP_CREO_MechDog-{self.VER}-seed-library.zip",
+            f"MCP_CREO_MechDog-{self.VER}-seed-library.zip.sha256",
+        ]
+
+    def _files(self, *, remote_verification: str = "pending") -> dict[str, str]:
+        ver = self.VER
+        prev = self.PREV
+        assets = self._assets()
+        asset_rows = "\n".join(f"| `{name}` | `{'d' * 64}` |" for name in assets)
+        url = f"https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v{ver}"
+        evidence_bytes = b"ok"
+        evidence_sha = hashlib.sha256(evidence_bytes).hexdigest()
+        return {
+            "version.py": f'VERSION = "{ver}"\n',
+            "README.md": f"# MCP_CREO_MechDog {ver}\n\n当前正式版 **{ver}**\n",
+            "docs/seed_manifest.json": f'{{"compatible_server_version": "{ver}"}}\n',
+            "seed_library/seed_manifest.json": f'{{"compatible_server_version": "{ver}"}}\n',
+            "docs/seed_package.json": json.dumps(
+                {
+                    "compatible_server_version": ver,
+                    "seed_archive_name": f"MCP_CREO_MechDog-{ver}-seed-library.zip",
+                    "seed_archive_sha256": self.SEED_SHA,
+                },
+                indent=2,
+            )
+            + "\n",
+            "docs/distribution_evidence.json": json.dumps(
+                {
+                    "schema_version": 1,
+                    "files": [
+                        {
+                            "path": "docs/ev.txt",
+                            "bytes": len(evidence_bytes),
+                            "sha256": evidence_sha,
+                        }
+                    ],
+                }
+            )
+            + "\n",
+            "docs/ev.txt": "ok",
+            "docs/development/RELEASING.md": (
+                "# 分支、版本与源码发布\n\n"
+                "## 版本约定\n\n"
+                f"当前版本为 {ver}（2026-12-25 PATCH）。版本说明与证据见"
+                f"[版本说明](../release-notes/RELEASE_NOTES_{ver}.md)与"
+                f"[发布记录](../validation/RELEASE-{ver}.md)。\n\n"
+                f"此前的 {prev}（2026-12-25 PATCH）。[版本说明](../release-notes/RELEASE_NOTES_{prev}.md)\n"
+            ),
+            f"docs/releases/{ver}.json": json.dumps(
+                {
+                    "schema_version": 1,
+                    "version": ver,
+                    "previous_version": prev,
+                    "previous_release_tag": f"v{prev}",
+                    "previous_release_commit": self.PREV_COMMIT,
+                    "remote_verification": remote_verification,
+                    "delivery_ids": ["BUG-351"],
+                },
+                indent=2,
+            )
+            + "\n",
+            f"docs/release-notes/RELEASE_NOTES_{ver}.md": (
+                f"# {ver} 版本说明\n\n上一版本：{prev}\n\n"
+                f"- [发布记录](../validation/RELEASE-{ver}.md)\n"
+            ),
+            f"docs/validation/RELEASE-{ver}.md": (
+                f"# 发布记录 {ver}\n\n"
+                f"- 上一版本：{prev}（Tag `v{prev}`，Commit `{self.PREV_COMMIT}`）\n"
+                f"- Release URL：{url}\n"
+                "- 远端核对状态：发布后执行，当前未验证。\n"
+                f"- 种子包 SHA256 `{self.SEED_SHA}`\n"
+                "- 源码包摘要见同名 sidecar。\n\n"
+                f"| 附件 | SHA256 |\n| --- | --- |\n{asset_rows}\n\n"
+                "## 逐 ID 状态核对\n\n"
+                "| ID | 交付版本 | 实际 Release |\n"
+                "| --- | --- | --- |\n"
+                f"| BUG-351 | {ver} | v{ver} |\n"
+            ),
+            "docs/development/RELEASE-POSTCHECK-2026-11-07.md": (
+                "# 发布后附件核对记录\n\n"
+                f"## v{ver}\n\n"
+                f"### v{ver} 发布后核对\n\n"
+                f"- Release: {url}\n"
+                f"- Release `496911833`，提交 `{self.PREV_COMMIT}`，退出码 0\n"
+                f"- 种子包 SHA256 `{self.SEED_SHA}`\n\n"
+                f"| 附件 | SHA256 |\n| --- | --- |\n{asset_rows}\n"
+            ),
+            "docs/BACKLOG.md": "# 台账\n",
+            "docs/BACKLOG_COMPLETED.md": (
+                "# 完成档案\n\n"
+                "| ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |\n"
+                "| --- | --- | --- | --- | --- |\n"
+                f"| BUG-351 | P1 | 已完成（{ver} 交付） | {ver} | ok |\n"
+            ),
+        }
+
+    def test_aligned_releasing_and_entries_pass_all_gates(self):
+        from creo_mechdog.release_integrity import validate_post_release_backfill
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_tree(root, self._files(remote_verification="pending"))
+            source_zip = root / self._assets()[0]
+            _write_zip(source_zip, self._files(remote_verification="pending"))
+            self.assertEqual(validate_release_records(self.VER, source_zip, root=root), [])
+
+            _write_tree(root, self._files(remote_verification="verified"))
+            self.assertEqual(validate_post_release_backfill(self.VER, root=root), [])
+
+    def test_stale_releasing_current_version_rejected_everywhere(self):
+        from creo_mechdog.release_integrity import validate_post_release_backfill
+
+        files = self._files(remote_verification="pending")
+        files["docs/development/RELEASING.md"] = files["docs/development/RELEASING.md"].replace(
+            f"当前版本为 {self.VER}", f"当前版本为 {self.PREV}", 1
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_tree(root, files)
+            tree_problems = validate_release_records(self.VER, root=root)
+            self.assertTrue(any("当前版本为" in p and self.PREV in p for p in tree_problems))
+
+            source_zip = root / self._assets()[0]
+            _write_zip(source_zip, files)
+            _write_tree(root, self._files(remote_verification="pending"))
+            zip_problems = validate_release_records(self.VER, source_zip, root=root)
+            self.assertTrue(any(self._assets()[0] in p and "当前版本为" in p for p in zip_problems))
+
+            verified_files = dict(files)
+            verified_files[f"docs/releases/{self.VER}.json"] = self._files(
+                remote_verification="verified"
+            )[f"docs/releases/{self.VER}.json"]
+            _write_tree(root, verified_files)
+            post_problems = validate_post_release_backfill(self.VER, root=root)
+            self.assertTrue(any("当前版本为" in p and self.PREV in p for p in post_problems))
+
+    def test_stale_releasing_notes_or_record_link_rejected_everywhere(self):
+        from creo_mechdog.release_integrity import validate_post_release_backfill
+
+        for target, replacement, token in (
+            (
+                f"../release-notes/RELEASE_NOTES_{self.VER}.md",
+                f"../release-notes/RELEASE_NOTES_{self.PREV}.md",
+                f"RELEASE_NOTES_{self.VER}.md",
+            ),
+            (
+                f"../validation/RELEASE-{self.VER}.md",
+                f"../validation/RELEASE-{self.PREV}.md",
+                f"RELEASE-{self.VER}.md",
+            ),
+        ):
+            with self.subTest(token=token):
+                files = self._files(remote_verification="pending")
+                files["docs/development/RELEASING.md"] = files[
+                    "docs/development/RELEASING.md"
+                ].replace(target, replacement, 1)
+                with tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    _write_tree(root, files)
+                    problems = validate_release_records(self.VER, root=root)
+                    self.assertTrue(any(token in p and "RELEASING.md" in p for p in problems))
+
+                    files[f"docs/releases/{self.VER}.json"] = self._files(
+                        remote_verification="verified"
+                    )[f"docs/releases/{self.VER}.json"]
+                    _write_tree(root, files)
+                    post_problems = validate_post_release_backfill(self.VER, root=root)
+                    self.assertTrue(any(token in p and "RELEASING.md" in p for p in post_problems))
+
+    def test_post_release_rejects_stale_readme_and_seed_metadata(self):
+        from creo_mechdog.release_integrity import validate_post_release_backfill
+
+        mutations = (
+            (
+                "README.md",
+                f"# MCP_CREO_MechDog {self.PREV}\n\n当前正式版 **{self.PREV}**\n",
+                "README",
+            ),
+            (
+                "docs/seed_package.json",
+                json.dumps(
+                    {
+                        "compatible_server_version": self.PREV,
+                        "seed_archive_name": f"MCP_CREO_MechDog-{self.PREV}-seed-library.zip",
+                        "seed_archive_sha256": self.SEED_SHA,
+                    }
+                ),
+                "seed_package.json",
+            ),
+            (
+                "docs/seed_manifest.json",
+                f'{{"compatible_server_version": "{self.PREV}"}}\n',
+                "docs/seed_manifest.json",
+            ),
+            (
+                "seed_library/seed_manifest.json",
+                f'{{"compatible_server_version": "{self.PREV}"}}\n',
+                "seed_library/seed_manifest.json",
+            ),
+        )
+        for path, bad_text, expected in mutations:
+            with self.subTest(path=path):
+                files = self._files(remote_verification="verified")
+                files[path] = bad_text
+                with tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    _write_tree(root, files)
+                    problems = validate_post_release_backfill(self.VER, root=root)
+                    self.assertTrue(any(expected in p for p in problems), problems)
+
+
 if __name__ == "__main__":
     unittest.main()

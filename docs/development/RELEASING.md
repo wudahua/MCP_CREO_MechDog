@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.112.1（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，无 C++ 原生源码变更）。完成文档残留收口、核心新 op 参考语法补齐、已合入旧分支/worktree 清理，以及 Creo 10 常驻回调 DLL 实机闭环验证 `FEAT-101`（`resident_panel` 多边界混合、曲率测量、`thicken` 实体化与 `Probbl.h` G2/Creo 10 `Extract=-18` Fail-Closed 边界）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.112.1.md)与[发布记录](../validation/RELEASE-0.112.1.md)。
+当前版本为 0.112.2（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/门禁/测试变更，无需重编 `creo_worker.exe`）。修复外部核验反馈的 `BUG-351`（补齐 `RELEASING.md`「当前版本为」与 `[版本说明]`/`[发布记录]` 同版链接及 `docs/seed_package.json` 硬校验，覆盖发版前/打包/ZIP/`--post-release` 回填）与 `BUG-352`（`test_crosscad_p5_b1_live.py` 缺失外部研究夹具时清晰 `unittest.SkipTest`）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.112.2.md)与[发布记录](../validation/RELEASE-0.112.2.md)。
+
+此前的 0.112.1（2026-12-25 PATCH，无 C++ 原生源码变更）。完成文档残留收口、核心新 op 参考语法补齐、已合入旧分支/worktree 清理，以及 Creo 10 常驻回调 DLL 实机闭环验证 `FEAT-101`（`resident_panel` 多边界混合、曲率测量、`thicken` 实体化与 `Probbl.h` G2/Creo 10 `Extract=-18` Fail-Closed 边界）。[版本说明](../release-notes/RELEASE_NOTES_0.112.1.md) · [发布记录](../validation/RELEASE-0.112.1.md)
 
 此前的 0.112.0（2026-12-25 MINOR，无 C++ 原生变更）。完成 Phase 4 架构治理与台账收官，交付 `FEAT-021`（受控取消与通道恢复）、`FEAT-236`（D19 `creo-ir/1.0` 退场）并评估结项 `FEAT-181`，Creo 10 全量 56/56 黑盒通过。[版本说明](../release-notes/RELEASE_NOTES_0.112.0.md) · [发布记录](../validation/RELEASE-0.112.0.md)
 

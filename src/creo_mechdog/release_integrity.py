@@ -27,6 +27,7 @@ SEED_LIBRARY = "seed_library"
 SEED_MANIFEST = "seed_manifest.json"
 DOCUMENTATION_MANIFEST = "docs/seed_manifest.json"
 POSTCHECK = "docs/development/RELEASE-POSTCHECK-2026-11-07.md"
+RELEASING_DOC = "docs/development/RELEASING.md"
 TEMPLATE_LIBRARY = "templates/elemtree"
 TEMPLATE_MANIFEST = "templates/elemtree/manifest.json"
 
@@ -45,6 +46,10 @@ BODY_CHECK_ENFORCED_FROM = (0, 34, 0)
 # which just finished. Older releases predate the run state file and keep the
 # success-only check so their published records stay verifiable.
 UNIT_EVIDENCE_ENFORCED_FROM = (0, 35, 5)
+# BUG-351: v0.110.0 shipped with RELEASING.md still declaring 0.109.0 and
+# pointing to the 0.109.0 notes/record. Enforce RELEASING.md version + links
+# and full entry-point version checks on post-release backfill from 0.112.2 on.
+RELEASING_VERSION_ENFORCED_FROM = (0, 112, 2)
 _PLACEHOLDERS = ("待回填", "待发布后回填", "发布后在此段回填", "PENDING", "准备态")
 
 # DEV-083 (0.25.0 feedback): the per-ID gate only checked the rows that were
@@ -79,6 +84,14 @@ _SIDECAR_GUIDANCE_PATTERN = re.compile(r"摘要[^\n]{0,24}sidecar|sidecar[^\n]{0
 _LINK_PATTERN = re.compile(r"!?\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(([^)\s]+)\)")
 _README_TITLE_PATTERN = re.compile(r"^#\s+MCP_CREO_MechDog\s+(\S+)", re.MULTILINE)
 _README_CURRENT_PATTERN = re.compile(r"当前正式版\s*\*\*([^*]+)\*\*")
+_RELEASING_VERSION_HEADING = re.compile(r"^##\s+版本约定\s*$", re.MULTILINE)
+_RELEASING_CURRENT_PATTERN = re.compile(r"当前版本为\s*[*`]?(\d+\.\d+\.\d+)[*`]?")
+_RELEASING_NOTES_LINK_PATTERN = re.compile(
+    r"\[版本说明\]\(\.\./release-notes/RELEASE_NOTES_(\d+\.\d+\.\d+)\.md\)"
+)
+_RELEASING_RECORD_LINK_PATTERN = re.compile(
+    r"\[发布记录\]\(\.\./validation/RELEASE-(\d+\.\d+\.\d+)\.md\)"
+)
 
 
 def _read_json_bytes(data: bytes, origin: str) -> dict:
@@ -1229,9 +1242,62 @@ def _work_item_problems(version: str, record: str, read, origin: str) -> list[st
     return problems
 
 
+def _releasing_section_and_lead_paragraph(text: str) -> tuple[str | None, str | None]:
+    """Return ``(section_body, current_version_paragraph)`` under ``## 版本约定``."""
+    heading = _RELEASING_VERSION_HEADING.search(text)
+    if heading is None:
+        return None, None
+    rest = text[heading.end() :]
+    next_heading = re.search(r"^##\s+", rest, re.MULTILINE)
+    section = rest if next_heading is None else rest[: next_heading.start()]
+    for paragraph in re.split(r"\r?\n\s*\r?\n", section):
+        stripped = paragraph.strip()
+        if "当前版本为" in stripped:
+            return section, stripped
+    return section, None
+
+
+def _releasing_version_problems(version: str, read, origin: str) -> list[str]:
+    """Verify ``docs/development/RELEASING.md`` declares and links ``version``."""
+    text = read(RELEASING_DOC)
+    if text is None:
+        return [f"{origin}: missing {RELEASING_DOC}"]
+    section, lead = _releasing_section_and_lead_paragraph(text)
+    if section is None:
+        return [f"{origin}: {RELEASING_DOC} has no '## 版本约定' section"]
+    if lead is None:
+        return [f"{origin}: {RELEASING_DOC} '## 版本约定' has no '当前版本为 <version>' paragraph"]
+    problems: list[str] = []
+    match = _RELEASING_CURRENT_PATTERN.search(lead)
+    if match is None or match.group(1) != version:
+        actual = match.group(1) if match is not None else "missing"
+        problems.append(
+            f"{origin}: {RELEASING_DOC} '当前版本为' declares {actual}, expected {version}"
+        )
+    expected_notes = f"[版本说明](../release-notes/RELEASE_NOTES_{version}.md)"
+    notes_matches = _RELEASING_NOTES_LINK_PATTERN.findall(lead)
+    if expected_notes not in lead or any(found != version for found in notes_matches):
+        problems.append(
+            f"{origin}: {RELEASING_DOC} current-version paragraph must link {expected_notes} "
+            f"(found versions: {notes_matches or ['none']})"
+        )
+    expected_record = f"[发布记录](../validation/RELEASE-{version}.md)"
+    record_matches = _RELEASING_RECORD_LINK_PATTERN.findall(lead)
+    if expected_record not in lead or any(found != version for found in record_matches):
+        problems.append(
+            f"{origin}: {RELEASING_DOC} current-version paragraph must link {expected_record} "
+            f"(found versions: {record_matches or ['none']})"
+        )
+    return problems
+
+
 def _version_problems(version: str, read, origin: str) -> list[str]:
     """The package's own version declarations must all agree."""
     problems = []
+    try:
+        releasing_enforced = _release_version_tuple(version) >= RELEASING_VERSION_ENFORCED_FROM
+    except ValueError:
+        releasing_enforced = False
     source = read("version.py")
     if source is None:
         problems.append(f"{origin}: missing version.py")
@@ -1262,6 +1328,33 @@ def _version_problems(version: str, read, origin: str) -> list[str]:
         declared = manifest.get("compatible_server_version")
         if declared != version:
             problems.append(f"{origin}: {name} declares {declared}, expected {version}")
+    seed_record_text = read(TRUSTED_RECORD)
+    if seed_record_text is None:
+        if releasing_enforced:
+            problems.append(f"{origin}: missing {TRUSTED_RECORD}")
+    else:
+        try:
+            seed_record = json.loads(seed_record_text)
+        except ValueError:
+            if releasing_enforced:
+                problems.append(f"{origin}: {TRUSTED_RECORD} is not readable JSON")
+        else:
+            if releasing_enforced:
+                declared = seed_record.get("compatible_server_version")
+                if declared != version:
+                    problems.append(
+                        f"{origin}: {TRUSTED_RECORD} declares compatible_server_version "
+                        f"{declared!r}, expected {version!r}"
+                    )
+                expected_archive = f"{RELEASE_ASSET_NAME}-{version}-seed-library.zip"
+                archive_name = seed_record.get("seed_archive_name")
+                if archive_name is not None and archive_name != expected_archive:
+                    problems.append(
+                        f"{origin}: {TRUSTED_RECORD} declares seed_archive_name "
+                        f"{archive_name!r}, expected {expected_archive!r}"
+                    )
+    if releasing_enforced:
+        problems.extend(_releasing_version_problems(version, read, origin))
     return problems
 
 
@@ -1631,11 +1724,21 @@ def _postcheck_verified_subsection(text: str, version: str) -> str | None:
 def validate_post_release_backfill(version: str, root: Path | None = None) -> list[str]:
     """Verify post-release backfill evidence on a source tree after publishing."""
     try:
-        _release_version_tuple(version)
+        version_tuple = _release_version_tuple(version)
     except ValueError as error:
         return [str(error)]
     base = Path(root) if root is not None else Path(__file__).resolve().parents[2]
     problems: list[str] = []
+
+    if version_tuple >= RELEASING_VERSION_ENFORCED_FROM:
+
+        def read_tree(name: str) -> str | None:
+            path = base / name
+            if not path.is_file():
+                return None
+            return path.read_text(encoding="utf-8-sig")
+
+        problems.extend(_version_problems(version, read_tree, "source tree"))
 
     snapshot_file = base / DELIVERY_SNAPSHOT_DIR / f"{version}.json"
     if not snapshot_file.is_file():
