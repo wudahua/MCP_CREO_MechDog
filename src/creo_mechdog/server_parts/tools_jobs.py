@@ -156,9 +156,27 @@ async def creo_cancel_job(
     job_id: str = Field(
         description="The job_id returned by a modeling tool or creo_execute_plan.",
     ),
+    auto_recover: bool = Field(
+        default=False,
+        description=(
+            "FEAT-021: when true, after terminating the worker/daemon and confirming toolkit.lock "
+            "is free, safely retire the model reservation for brand-new unsaved models "
+            "(revision==0 -> abandon_new) or jobs with no native artifacts (ack_no_mutation). "
+            "Existing models with native activity remain fail-closed in unknown_outcome."
+        ),
+    ),
+    reason: str | None = Field(
+        default=None,
+        description="Optional caller cancellation reason recorded in job cancellation metadata.",
+    ),
 ) -> dict[str, Any]:
-    """Cancel a queued or running job and free the channel reservation. Cancellation is not a rollback: a job cancelled after its native worker started returns status=unknown_outcome with geometry_may_have_changed=true and keeps the model reservation, so finish with creo_session_status and creo_reconcile_model. A job cancelled before any worker started returns status=cancelled and leaves the model reusable (ready, or failed for a new model that never saved). A read-only job is the exception: an inspection-only plan can change no geometry, revision or saved file, so it never leaves the model needing recovery - its reservation is retired on this call (readonly_release.released=true, geometry_may_have_changed=false), including when the job already reached a terminal status, which is the state a client that exited mid-query used to leave behind; a recorded runner or worker that is still alive keeps the reservation (readonly_release.reason=runner_or_worker_still_alive) and the call can be retried. An already terminal mutating job is reported unchanged with cancelled=false; a runner that could not be terminated leaves the job running with cancel_requested_at recorded. Poll creo_get_job after cancelling; this tool never retries, never restarts Creo and never deletes user files."""
-    return await _facade.invoke(general.cancel_job, job_id)
+    """Cancel a queued or running job and free the channel reservation (FEAT-021). Cancellation is not a rollback: a job cancelled after its native worker started returns status=unknown_outcome with geometry_may_have_changed=true and keeps the model reservation, so finish with creo_session_status and creo_reconcile_model (or pass auto_recover=true to retire brand-new unsaved models automatically once toolkit.lock is confirmed free). A job cancelled before any worker started returns status=cancelled and leaves the model reusable (ready, or failed for a new model that never saved). A read-only job is the exception: an inspection-only plan can change no geometry, revision or saved file, so it never leaves the model needing recovery - its reservation is retired on this call (readonly_release.released=true, geometry_may_have_changed=false), including when the job already reached a terminal status, which is the state a client that exited mid-query used to leave behind; a recorded runner or worker that is still alive keeps the reservation (readonly_release.reason=runner_or_worker_still_alive) and the call can be retried. An already terminal mutating job is reported unchanged with cancelled=false; a runner that could not be terminated leaves the job running with cancel_requested_at recorded. Poll creo_get_job after cancelling; this tool never retries, never restarts Creo and never deletes user files."""
+    kwargs: dict[str, Any] = {}
+    if auto_recover:
+        kwargs["auto_recover"] = True
+    if reason is not None:
+        kwargs["reason"] = reason
+    return await _facade.invoke(general.cancel_job, job_id, **kwargs)
 
 
 async def creo_reconcile_model(

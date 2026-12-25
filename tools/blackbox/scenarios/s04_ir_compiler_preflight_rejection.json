@@ -3,7 +3,7 @@
   "title": "IR compiler rejects invalid depth offline with structured self-healing receipt",
   "category": "negative",
   "tool_profile": "compact",
-  "covers": ["FEAT-176"],
+  "covers": ["FEAT-176", "FEAT-236"],
   "requires_creo": false,
   "requires_callback": false,
   "steps": [
@@ -12,26 +12,30 @@
       "tool": "creo_execute_ir",
       "args": {
         "ir": {
-          "schema_version": "creo-ir/1.0",
-          "units": "mm",
+          "schema_version": "crosscad-ir/1.0",
+          "units": "meters",
           "model_name": "bb_bad_ir_${run_id}",
           "nodes": [
             {
               "id": "sk1",
               "type": "sketch",
-              "plane": "XY",
-              "entities": [
-                {"type": "rectangle", "name": "r", "min": [0, 0], "max": [10, 10]}
+              "frame": {
+                "origin": [0.0, 0.0, 0.0],
+                "xdir": [1.0, 0.0, 0.0],
+                "ydir": [0.0, 1.0, 0.0]
+              },
+              "profile": [
+                {"kind": "rectangle", "cx": 0.005, "cy": 0.005, "width": 0.01, "height": 0.01}
               ]
             },
-            {"id": "boss", "type": "extrude", "sketch": "sk1", "depth": 0}
+            {"id": "boss", "type": "extrude", "sketch": "sk1", "operation": "boss", "depth": 0.0}
           ]
         }
       },
       "expect_mcp_error": true,
       "assertions": [
         {"path": "native_called", "op": "equals", "value": false},
-        {"path": "error_code", "op": "equals", "value": "IR_SCHEMA_VALIDATION_FAILED"}
+        {"path": "error_code", "op": "equals", "value": "CROSSCAD_PROFILE_INVALID"}
       ]
     }
   ]

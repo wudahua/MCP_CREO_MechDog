@@ -110,25 +110,26 @@ class IRCompilerTests(unittest.TestCase):
             compile_ir(ir)
         self.assertEqual(ctx.exception.code, "IR_UNRESOLVED_NODE_REF")
 
-    def test_tool_rejects_invalid_ir_with_zero_submit_calls(self) -> None:
-        invalid_ir = {
+    def test_tool_rejects_retired_creo_ir_with_zero_submit_calls(self) -> None:
+        retired_ir = {
             "schema_version": "creo-ir/1.0",
+            "units": "mm",
             "nodes": [{"id": "b1", "type": "box", "width_mm": 10, "depth_mm": 10, "height_mm": 10}],
         }
         with patch.object(server.general, "submit") as mock_submit:
-            res = asyncio.run(server.creo_execute_ir(invalid_ir))
+            res = asyncio.run(server.creo_execute_ir(retired_ir))
         mock_submit.assert_not_called()
         self.assertTrue(getattr(res, "is_error", False))
         payload = json.loads(res.content[0].text)
-        self.assertEqual(payload["error_code"], "IR_INVALID_UNITS")
+        self.assertEqual(payload["error_code"], "IR_SCHEMA_VERSION_REMOVED")
         self.assertFalse(payload["native_called"])
 
     def test_tool_passes_model_type_as_keyword_not_readonly(self) -> None:
         valid_ir = {
-            "schema_version": "creo-ir/1.0",
-            "units": "mm",
+            "schema_version": "crosscad-ir/1.0",
+            "units": "meters",
             "model_name": "kw_check",
-            "nodes": [{"id": "b1", "type": "box", "width_mm": 10, "depth_mm": 10, "height_mm": 10}],
+            "nodes": [{"id": "b1", "type": "box", "width": 0.01, "depth": 0.01, "height": 0.01}],
         }
         with (
             patch.object(server.startup, "require_ready", return_value=None),

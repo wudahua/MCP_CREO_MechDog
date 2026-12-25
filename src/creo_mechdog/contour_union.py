@@ -593,7 +593,27 @@ def _union_mixed_shapes(shapes: list[dict[str, Any]]) -> list[dict[str, Any]] | 
                     )
                     ent_idx += 1
 
-    return out_entities if out_entities else None
+    if not out_entities:
+        return None
+    # Reject degenerate no-op (e.g. externally tangent circles touching at a single pinch point)
+    # and any non-manifold pinch vertex (endpoint degree != 2).
+    if all(e.get("type") == "circle" for e in out_entities):
+        return None
+    vertex_deg: dict[tuple[int, int], int] = {}
+    for ent in out_entities:
+        if ent.get("type") == "line":
+            s, e = ent["start"], ent["end"]
+            ks, ke = _snap_key((s[0], s[1])), _snap_key((e[0], e[1]))
+            vertex_deg[ks] = vertex_deg.get(ks, 0) + 1
+            vertex_deg[ke] = vertex_deg.get(ke, 0) + 1
+        elif ent.get("type") == "arc":
+            pts = ent["three_points"]
+            ks, ke = _snap_key((pts[0][0], pts[0][1])), _snap_key((pts[2][0], pts[2][1]))
+            vertex_deg[ks] = vertex_deg.get(ks, 0) + 1
+            vertex_deg[ke] = vertex_deg.get(ke, 0) + 1
+    if vertex_deg and any(deg != 2 for deg in vertex_deg.values()):
+        return None
+    return out_entities
 
 
 def auto_union_touching_contours(

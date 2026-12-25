@@ -112,7 +112,49 @@ def _release_readonly_reservation(
     }
 
 
-def cancel_job(job_id: str) -> dict:
+def _probe_toolkit_lock_free(*, timeout_seconds: float = 2.0) -> dict:
+    """FEAT-021: non-blocking probe confirming toolkit.lock is released after termination."""
+    from creo_mechdog.lock_files import open_lock_file
+
+    deadline = _gb().time.monotonic() + max(0.0, float(timeout_seconds))
+    lock_path = _gb().bridge.ROOT / "toolkit.lock"
+    attempts = 0
+    last_error: str | None = None
+    while True:
+        attempts += 1
+        try:
+            if not lock_path.exists():
+                return {"free": True, "attempts": attempts, "lock_file_present": False}
+            with open_lock_file(lock_path) as handle:
+                if _gb().os.name == "nt":
+                    import msvcrt
+
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    try:
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                    except OSError:
+                        pass
+            return {"free": True, "attempts": attempts, "lock_file_present": True}
+        except Exception as exc:  # noqa: BLE001
+            last_error = f"{type(exc).__name__}: {exc}"
+            if _gb().time.monotonic() >= deadline:
+                return {
+                    "free": False,
+                    "attempts": attempts,
+                    "lock_file_present": lock_path.exists(),
+                    "error": last_error,
+                }
+            _gb().time.sleep(0.05)
+
+
+def cancel_job(
+    job_id: str,
+    *,
+    auto_recover: bool = False,
+    reason: str | None = None,
+) -> dict:
     """Cancel a queued/running job. Cancellation is not a rollback.
 
     The job record is the authority: a terminal job is reported unchanged. A
@@ -189,6 +231,16 @@ def cancel_job(job_id: str) -> dict:
     worker_pid = _gb()._worker_owner_pid(directory)
     if worker_pid is not None and worker_pid != runner_pid and _gb().bridge._pid_alive(worker_pid):
         termination["worker_termination"] = _gb()._terminate_process_tree(worker_pid)
+    daemon_termination = None
+    if started:
+        from creo_mechdog import worker_daemon
+
+        daemon_termination = worker_daemon.terminate_active_daemon(
+            root=_gb().bridge.ROOT,
+            reason=reason or "job_cancelled",
+        )
+        if daemon_termination.get("terminated") or daemon_termination.get("state_cleared"):
+            termination["daemon_termination"] = daemon_termination
     confirmed = termination.get("returncode") == 0 or runner_pid is None
     if not confirmed and _gb().os.name == "nt" and termination.get("returncode") == 128:
         if not _gb()._live_job_owners(job_id, manifest, directory):
@@ -248,6 +300,8 @@ def cancel_job(job_id: str) -> dict:
             "worker_started": started,
             "readonly": readonly,
             "geometry_may_have_changed": geometry_may_have_changed,
+            "auto_recover": bool(auto_recover),
+            **({"reason": reason} if reason else {}),
             "termination": termination,
         },
     )
@@ -270,8 +324,11 @@ def cancel_job(job_id: str) -> dict:
             status="unknown_outcome",
             reason="cancelled_after_worker_started",
         )
+    channel_claim_cleared = False
     if termination.get("returncode") == 0 or confirmed:
         _gb().bridge.clear_channel_claim(job_id)
+        channel_claim_cleared = True
+    lock_probe = _probe_toolkit_lock_free(timeout_seconds=2.0 if confirmed else 0.0)
     if not started:
         # BUG-120/D4.4: a job cancelled before any worker existed cannot have opened a
         # panel, so its reserve is retired on that positive evidence. A job killed
@@ -280,6 +337,8 @@ def cancel_job(job_id: str) -> dict:
     model_id = manifest.get("model_id") or (request.get("model") or {}).get("model_id")
     model_status = None
     release = None
+    auto_reconciled = False
+    auto_reconcile_action: str | None = None
     if isinstance(model_id, str) and _gb().bridge.JOB_ID.fullmatch(model_id):
         if readonly:
             # BUG-149: read-only work cannot leave a model that needs recovery,
@@ -292,6 +351,9 @@ def cancel_job(job_id: str) -> dict:
                 stop_confirmed=termination.get("returncode") == 0,
             )
             model_status = release.get("model_status")
+            auto_reconciled = bool(release.get("released"))
+            if auto_reconciled:
+                auto_reconcile_action = "readonly_release"
         else:
             try:
                 record = _gb().model_info(model_id)
@@ -299,13 +361,47 @@ def cancel_job(job_id: str) -> dict:
                 record = None
             if record is not None and record.get("pending_job") == job_id:
                 if started:
-                    record["status"] = "unknown_outcome"
+                    # FEAT-021: controlled auto_recover retires reservation only when
+                    # provably safe (brand-new unsaved model revision==0, or no native
+                    # artifacts written). Existing models with native activity remain
+                    # fail-closed in unknown_outcome for explicit creo_reconcile_model.
+                    if (
+                        auto_recover
+                        and lock_probe.get("free")
+                        and request.get("new")
+                        and int(record.get("revision") or 0) == 0
+                    ):
+                        record["pending_job"] = None
+                        record["status"] = "failed"
+                        auto_reconciled = True
+                        auto_reconcile_action = "abandon_new"
+                    elif auto_recover and lock_probe.get("free") and not has_native_artifacts:
+                        record["pending_job"] = None
+                        record["status"] = "ready"
+                        auto_reconciled = True
+                        auto_reconcile_action = "ack_no_mutation"
+                    else:
+                        record["status"] = "unknown_outcome"
+                        if auto_recover:
+                            auto_reconcile_action = "reconcile_required"
                 else:
                     record["pending_job"] = None
                     record["status"] = "failed" if request.get("new") else "ready"
+                    auto_reconciled = True
+                    auto_reconcile_action = "cancelled_before_worker"
                 record["updated_at"] = finished
                 _gb().model_registry.write_model(_gb().model_path(model_id), record)
                 model_status = record["status"]
+    channel_recovery = {
+        "channel_claim_cleared": channel_claim_cleared,
+        "toolkit_lock_free": bool(lock_probe.get("free")),
+        "lock_probe": lock_probe,
+        "daemon_terminated": bool(daemon_termination and daemon_termination.get("terminated")),
+        "auto_recover_requested": bool(auto_recover),
+        "auto_reconciled": auto_reconciled,
+        "auto_reconcile_action": auto_reconcile_action,
+        "channel_ready_for_next_job": bool(channel_claim_cleared and lock_probe.get("free")),
+    }
     result = {
         "job_id": job_id,
         "status": outcome,
@@ -316,9 +412,16 @@ def cancel_job(job_id: str) -> dict:
         "readonly": readonly,
         "geometry_may_have_changed": geometry_may_have_changed,
         "termination": termination,
+        "channel_recovery": channel_recovery,
         "next_steps": (
             ["The model is reusable; re-run the read-only query when ready"]
             if readonly
+            else [
+                "New unsaved model reservation was retired (abandon_new); submit a new plan when ready"
+            ]
+            if auto_reconciled and auto_reconcile_action == "abandon_new"
+            else ["Model reservation was retired (ack_no_mutation); submit a new plan when ready"]
+            if auto_reconciled and auto_reconcile_action == "ack_no_mutation"
             else [
                 "creo_session_status: confirm the live model state",
                 "creo_reconcile_model: inspect and resolve the unknown outcome",

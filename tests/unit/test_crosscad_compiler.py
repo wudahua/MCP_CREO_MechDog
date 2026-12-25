@@ -516,24 +516,21 @@ class ExecuteIRDispatchAndCLITests(unittest.TestCase):
             self.assertEqual(res_file["ir_file"]["source_format"], "analysis_json")
             self.assertEqual(res_file["ir_compilation"]["compiler"], "crosscad")
 
-    def test_execute_ir_legacy_creo_ir_emits_deprecation_warning(self) -> None:
+    def test_execute_ir_legacy_creo_ir_retired_d19(self) -> None:
         legacy_ir = {
             "schema_version": "creo-ir/1.0",
             "units": "mm",
             "model_name": "legacy_box",
             "nodes": [{"id": "b1", "type": "box", "width_mm": 10, "depth_mm": 10, "height_mm": 10}],
         }
-        with (
-            patch.object(server.startup, "require_ready", return_value=None),
-            patch.object(
-                server.general, "submit", return_value={"job_id": "j3", "model_id": "m3"}
-            ) as mock_submit,
-        ):
+        with patch.object(server.general, "submit") as mock_submit:
             res = asyncio.run(server.creo_execute_ir(legacy_ir))
-        mock_submit.assert_called_once()
-        dep = res["ir_compilation"]["deprecation"]
-        self.assertTrue(dep["deprecated"])
-        self.assertEqual(dep["replacement_schema"], "0.8.0-mechdog-draft")
+        mock_submit.assert_not_called()
+        self.assertTrue(getattr(res, "is_error", False))
+        payload = json.loads(res.content[0].text)
+        self.assertEqual(payload["error_code"], "IR_SCHEMA_VERSION_REMOVED")
+        self.assertFalse(payload["native_called"])
+        self.assertIn("FEAT-236", payload["message"])
 
     def test_execute_ir_rejects_bad_inputs_and_gaps_offline(self) -> None:
         with patch.object(server.general, "submit") as mock_submit:

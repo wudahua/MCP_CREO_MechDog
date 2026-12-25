@@ -1,9 +1,9 @@
 {
   "id": "s30_creo_execute_ir_with_semantic_ref_live",
-  "title": "Live creo_execute_ir compilation and round via semantic_ref bbox_mm",
+  "title": "Live creo_execute_ir compilation (crosscad-ir/1.0) and fillet via geometric anchor",
   "category": "solid",
   "tool_profile": "compact",
-  "covers": ["FEAT-140", "FEAT-150", "FEAT-151", "DEV-125"],
+  "covers": ["FEAT-140", "FEAT-150", "FEAT-151", "DEV-125", "FEAT-236"],
   "requires_creo": true,
   "requires_callback": false,
   "steps": [
@@ -15,30 +15,32 @@
         "wait_seconds": 25,
         "response_detail": "compact",
         "ir": {
-          "schema_version": "creo-ir/1.0",
-          "units": "mm",
+          "schema_version": "crosscad-ir/1.0",
+          "units": "meters",
           "model_name": "bb_s30_ir_${run_id}",
           "nodes": [
             {
               "id": "sk1",
               "type": "sketch",
-              "plane": "XY",
-              "entities": [{"type": "rectangle", "name": "r", "min": [0, 0], "max": [30, 20]}]
+              "frame": {
+                "origin": [0.0, 0.0, 0.0],
+                "xdir": [1.0, 0.0, 0.0],
+                "ydir": [0.0, 1.0, 0.0]
+              },
+              "profile": [
+                {"kind": "rectangle", "cx": 0.015, "cy": 0.010, "width": 0.030, "height": 0.020}
+              ]
             },
-            {"id": "blk", "type": "extrude", "sketch": "sk1", "depth": 10},
+            {"id": "blk", "type": "extrude", "sketch": "sk1", "operation": "boss", "depth": 0.010},
             {
               "id": "rnd",
-              "type": "round",
-              "size": 2.0,
-              "references": [
+              "type": "fillet",
+              "radius": 0.002,
+              "edges": [
                 {
-                  "edge": {
-                    "kind": "semantic_ref",
-                    "target": "edge",
-                    "bbox_mm": {"min": [-0.5, -0.5, 9.5], "max": [30.5, 0.5, 10.5]},
-                    "length_mm": 30.0,
-                    "length_tolerance_mm": 0.2
-                  }
+                  "kind": "line",
+                  "near": [0.015, 0.0, 0.010],
+                  "length": 0.030
                 }
               ]
             }

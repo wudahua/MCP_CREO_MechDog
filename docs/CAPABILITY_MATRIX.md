@@ -1,6 +1,6 @@
 # MCP_CREO_MechDog 功能能力地图（Capability Matrix）
 
-本文档按**实际建模与工程功能域**汇总当前服务的能力状态、公开 MCP 黑盒回归覆盖（[tools/blackbox/](../tools/blackbox) 共 **56 个自动场景**，`v0.89.0` 集成后 `run_id=c5dd1e` 在 Creo 10.0.0.0 **56/56** 通过，耗时 `338.578s`）、已知适用边界，以及关联的开放待办（[统一台账](BACKLOG.md)）。
+本文档按**实际建模与工程功能域**汇总当前服务的能力状态、公开 MCP 黑盒回归覆盖（[tools/blackbox/](../tools/blackbox) 共 **56 个自动场景**，`v0.112.0` 在 Creo 10.0.0.0 **56/56** 通过，`run_id=2e4bb1` + `66157b`）、已知适用边界，以及关联的开放待办（[统一台账](BACKLOG.md)）。
 
 > **验收原则（DEV-140）**：以“自动化单测 + 公开 MCP 黑盒 / Creo 10 实机 + AI Agent 真实建新模型视觉与几何合理”为准；不再要求 WorkBuddy 人工黑盒或 Creo 9/12.4 跨版本对照，其他环境收到具体问题再新开缺陷。
 
@@ -9,14 +9,14 @@
 | 功能域 | 公开能力摘要 | 黑盒场景数 | 当前开放待办 |
 | --- | --- | ---: | --- |
 | [1. 草图与约束](#1-草图与约束) | 直线、矩形、圆、圆角矩形、槽、`arc_slot` 弧形槽、`polygon` 多边形、圆弧、椭圆、`b_spline` 样条（含多实体共享顶点自动合并与收敛恢复）、构造线、自动焊接闭环、解析线+圆弧 2D 布尔外环合并（`contour_union`）、倾斜解析平面、子区域拉伸 | 9 | [0 项](BACKLOG.md#草图与约束) |
-| [2. 基础实体与特征编辑](#2-基础实体与特征编辑) | 拉伸（盲深/`to_next`/`to_surface`/`start_offset`/拔模/薄壁/双侧）、旋转、标准/螺纹孔、螺旋扫描、`feature_state` 删改与参数改写 | 8 | [2 项](BACKLOG.md#基础实体与特征编辑) |
+| [2. 基础实体与特征编辑](#2-基础实体与特征编辑) | 拉伸（盲深/`to_next`/`to_surface`/`start_offset`/拔模/薄壁/双侧）、旋转、标准/螺纹孔、螺旋扫描、`feature_state` 删改与参数改写 | 8 | [1 项](BACKLOG.md#基础实体与特征编辑) |
 | [3. 圆角与倒角](#3-圆角与倒角) | 恒定半径圆角、变半径圆角（`variable_radii` + `transitions`）、全圆圆角、G2 曲率连续圆角、`d1_d2` per-set 参考面/共面消歧、`distance_angle` `auto_planar_neighbor`/逐边参考面、环形台阶宽度与凹边符号预检、零匹配跳过与失败诊断 | 8 | [0 项](BACKLOG.md#圆角与倒角) |
 | [4. 阵列、镜像与多实体](#4-阵列镜像与多实体) | 轴阵列（含基准轴自动重排与 `full_circle`/`total_angle_deg`）、2D 线性阵列、曲线阵列拉伸、特征镜像（含同计划 `revolve` 镜像与 `associative=true` 关系式关联镜像）、多实体新建/`body_labels` 作用域/布尔运算/抽壳 | 5 | [1 项](BACKLOG.md#阵列镜像与多实体) |
 | [5. 曲面、放样与种子库](#5-曲面放样与种子库) | 12 枚免回调混合种子放样（含旋转截面+追加实体特征，以及 `loft_append`+`import_geometry(mode="add"|"cut"|"new_body")` 向已有零件免回调追加 2–8 截面平滑放样）、空间 3D 曲线、边界混合（含 `tangent` `stretch∈(0,5]` 与导线边界）/填充/修剪/合并/实体化 | 2 | [1 项](BACKLOG.md#曲面放样与种子库) |
 | [6. 钣金](#6-钣金) | 新建钣金、原生平面首壁、附着折边法兰（`bend_outside` / `corner_relief` / `miter_cuts`）、折弯/切口/展平与折回 | 2 | [0 项](BACKLOG.md#钣金) |
 | [7. 装配与干涉](#7-装配与干涉) | 装配创建、`default`/`packaged` 位姿约束（含 `transform_13` 13 元组、正交化与手性诊断）、同源零件冻结快照复用（`reuse_snapshot`）与去重重载零漂移校验、SO(3) 组件阵列、删件与替换、分色、实例包围盒、干涉检查与分页 | 4 | [0 项](BACKLOG.md#装配与干涉) |
 | [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、空间弧长/距离查询、`surface_type_summary`、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、`list_jobs`/`list_models` 增量索引、工程图视图/剖视图/局部放大图/装配自动 BOM 与标注 | 9 | [0 项](BACKLOG.md#工程图检测与视觉预览) |
-| [9. MCP 协议、IR 与工程治理](#9-mcp-协议ir-与工程治理) | compact/full 工具面、能力按需检索（`cursor` 兼容 `offset:limit`）、14 篇零件/曲面/跨软件配方、视觉自检与建模参考 Skill、静态预检、`creo_execute_ir`（含 crosscad `0.8.0-mechdog-draft`/`crosscad-ir/1.0`/`1.1` 离线互转路由与 `ir_file`）、C1 节点编译（0.109.0 **32/36**，含 `helix` 与 `curve_pattern`）、`export_ir_source` 特征/草图设计意图导出（`constraints[]`/`dimensions[]`/`sketch_mode`）与 24 件压测通过的 fixed/分阶段配合装配管线、跨仓双端契约/R9/R12 离线门禁、`ResultProjector`、飞行记录器、静态 C++ 分派表与四道发版硬门禁 | 10 | [2 项](BACKLOG.md#mcp-协议ir-与工程治理) |
+| [9. MCP 协议、IR 与工程治理](#9-mcp-协议ir-与工程治理) | compact/full 工具面、能力按需检索（`cursor` 兼容 `offset:limit`）、14 篇零件/曲面/跨软件配方、视觉自检与建模参考 Skill、静态预检、受控长任务取消与通道恢复状态机（`creo_cancel_job(auto_recover=...)`）、`creo_execute_ir`（统一 crosscad `crosscad-ir/1.1`/`1.0`/`0.8.0-mechdog-draft` 离线互转路由，旧 `creo-ir/1.0` 已于 0.112.0 退场）、C1 节点编译（**32/36**）、`export_ir_source` 特征/草图设计意图导出与 24 件压测通过的装配管线、跨仓双端契约/R9/R12 离线门禁、`ResultProjector`、飞行记录器、静态 C++ 分派表与四道发版硬门禁 | 10 | [0 项](BACKLOG.md#mcp-协议ir-与工程治理) |
 
 ---
 
@@ -42,7 +42,7 @@
 - **已知边界**：`helical_sweep` 采用空间螺旋线 + 原生扫描（精度稳定）；独立修饰螺纹特征尚未接入；多实体拉伸需配合 `new_body` / `body_labels`（见第 4 域）。
 - **黑盒回归（`s05`、`s08`、`s10`、`s11`、`s13`、`s21`、`s30`、`s38`、`s39`、`s42`）**：
   - `s05_plate_hole_summary_and_compact_dedup`、`s08_cut_side_outside_and_into_material`、`s10_hole_feature_face_and_point_on_face`、`s11_revolve_and_shell`、`s13_verify_mode_memory_and_replace_if_exists`、`s21_helical_sweep_constant_axis_thread`、`s30_creo_execute_ir_with_semantic_ref_live`、`s38_extrude_depth2_and_to_next`、`s39_extrude_draft_and_thin_side`、`s42_feature_state_same_plan_and_dependency_delete`。
-- **当前开放项**：[BACKLOG#基础实体与特征编辑](BACKLOG.md#基础实体与特征编辑)（`FEAT-181`、`FEAT-123`）。
+- **当前开放项**：[BACKLOG#基础实体与特征编辑](BACKLOG.md#基础实体与特征编辑)（`FEAT-123`；`FEAT-181` 已于 `0.112.0` 经 SDK 实证评估结项）。
 
 ## 3. 圆角与倒角
 
@@ -105,4 +105,5 @@
 - **黑盒回归（`s01`–`s04`、`s25`–`s28`、`s30`、`s51`）**：
   - `s01_protocol_server_and_compact_surface`、`s02_capabilities_keyword_search_and_boundaries`、`s03_static_preflight_sketch_rejections`、`s04_ir_compiler_preflight_rejection`、`s25_validation_unknown_arg_and_suggestions`、`s26_capabilities_recipes_and_paging_budgets`、`s27_get_job_and_list_models_arg_guards`、`s28_sketch_thin_multi_open_and_arc_preflight`、`s30_creo_execute_ir_with_semantic_ref_live`、`s51_job_paging_poll_and_full_terminal_cursor`。
 - **Phase 1 收口（0.109.0 交付）**：C1 自动编译扩展至 **32/36**（新增 `helix`→`curve_from_points`/`helical_sweep` 与 `curve_pattern`→`curve_array_extrude`）；`exporter.py` 落地 `FEAT-235` 草图设计意图导出（`sketch.constraints[]`/`sketch.dimensions[]` 与 `sketch_mode`）及 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出；`FEAT-234` 完成 24 件 MechDog 整机装配实机压测与热守护 `reconcile` 修复；`mirror_body`/`hem`/偏心 `loft`/D7 多轴旋转保持明确 fail-closed GAP。
-- **当前开放项**：[BACKLOG#MCP 协议IR 与工程治理](BACKLOG.md#mcp-协议ir-与工程治理)（`FEAT-021`、`FEAT-236`，共 2 项）。
+- **Phase 4 收官（0.112.0 交付）**：`FEAT-021` 落地 `creo_cancel_job(auto_recover=..., reason=...)` 受控取消与通道恢复状态机（终止热守护 `creo_worker.exe`、探测 `toolkit.lock` 释放与安全回收未保存模型）；`FEAT-236` 正式退场 `creo_execute_ir` 的旧 `creo-ir/1.0` 路由（离线拒收 `IR_SCHEMA_VERSION_REMOVED`）并迁移黑盒 `s04`/`s30` 至 `crosscad-ir/1.0`；`FEAT-181` 经 Creo 10/13.4 SDK 核查正式结项。
+- **当前开放项**：当前无开放待办（`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付）。

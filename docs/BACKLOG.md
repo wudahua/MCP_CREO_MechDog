@@ -1,25 +1,25 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.111.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。完成 Phase 3 工程域深化，交付 `FEAT-040`、`FEAT-013`、`FEAT-124`、`FEAT-119`，并对 `FEAT-123`/`FEAT-032` 完成 Creo 10 实机探针与 SDK 边界固化：`round` 新增变半径圆角表（`variable_radii` + `transitions`，自动沿边采样基准点并写入 `PRO_ROUND_TYPE_VARIABLE`）；工程图新增剖视图（`ProXSectionPlanarCreate` + `ProDrawingView2DSectionSet`）、局部放大图（`ProDrawingViewDetailCreate`）与装配自动 BOM 表（`drawing_table.bom_model`）；装配新增多实例同源零件冻结快照缓存复用（`reuse_snapshot=true`，10 实例装配耗时 `5.89 s`）与 `reload_components` 去重零漂移校验；钣金折边新增角部让空 `corner_relief`（`PRO_E_SMT_CORNER_RELIEF`）并通过多折边+斜接切口+下游切除+展平/折回闭环；`FEAT-123`（`PRO_FEAT_THREAD`）与 `FEAT-032`（`PRO_GENPAT_CRV_DRIVEN`）经 Creo 10 实机探针确认再生后仍被内核置 `status=6`（`unregenerated`），按 Fail-Closed 原则诚实保留在 `UNAVAILABLE_OPERATIONS` 并记录精确 SDK 边界。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.112.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/协议治理变更，无需重编 `creo_worker.exe`）。完成 Phase 4 架构治理与台账收官，交付 `FEAT-021`、`FEAT-236` 并正式评估结项 `FEAT-181`：`creo_cancel_job` 新增受控取消与通道恢复状态机（`auto_recover`、`reason`、终止热守护 `creo_worker.exe daemon`、`toolkit.lock` 非阻塞释放实测探测与 `channel_recovery` 回执，同时保持已有模型写活动 Fail-Closed）；按 D19 正式退场旧 `creo-ir/1.0` 执行路由（离线拒收 `IR_SCHEMA_VERSION_REMOVED` 并指引 `crosscad-ir/1.1`/`1.0`，迁移 `s04`/`s30` 至 `crosscad-ir/1.0`）；核查 Creo 10/13.4 SDK `ProElemId.h` 确认无原生 `ProHelicalSweep.h`/枚举定义，维持已验证的 `helical_sweep` 路线并结项 `FEAT-181`；顺手修复 `contour_union` 单点外切圆防退化守卫，Creo 10 全量 **56/56** 公开黑盒回归通过。当前开放台账仅余 3 项受 PTC SDK 硬边界约束的保留项。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **6**（BUG **0**、FEAT **6**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 草图与约束 | 0 |
-| 基础实体与特征编辑 | 2 |
+| 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
 | 曲面、放样与种子库 | 1 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 2 |
+| MCP 协议、IR 与工程治理 | 0 |
 
 ## 草图与约束
 
@@ -29,7 +29,6 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-181 | P3 | 待规划 | 未排期 | 评估原生 `PRO_E_HELICAL_SWEEP` 连续解析螺旋特征（对比当前稳定的 `helical_sweep`，按需决策）。 |
 | FEAT-123 | P2 | 受 SDK 边界阻塞（0.111.0 探针固化） | 未排期 | `0.111.0` 已按 `ProThread.h` 补齐 `PRO_E_FEATURE_FORM=PRO_EXTRUDE` 与 `PRO_E_THRD_TYPE_OPT_NEW=PRO_B_FALSE`，但 Creo 10 实机探针（`c18bd18e`/`5d01647f`，`flip=false/true`）创建 `PRO_FEAT_THREAD` 后再生仍报 `status=6`（`unregenerated`）；保持 Fail-Closed（螺纹孔请继续使用 `hole(standard=...)`）。 |
 
 ## 圆角与倒角
@@ -62,12 +61,11 @@
 
 ## MCP 协议、IR 与工程治理
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-021 | P1 | 待规划 | 未排期 | 受控长任务安全取消契约与通道中断恢复状态机（如后续确有长操作刚需再实施）。 |
-| FEAT-236 | P2 | 待办 | P5 跟踪项（D19） | D19 `creo-ir/1.0` 旧路由清理条件跟踪：仅在 `v0.104.0` 完整发版周期已过（不早于 `0.105.0`）且补齐剩余 30 节点/`semantic_ref` 等价能力后，单开 PR 移除 |
+当前无开放待办（`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 近期动态
+
+- 2026-12-25（v0.112.0）：完成 Phase 4 架构治理与台账收官，交付 `FEAT-021`、`FEAT-236` 并正式评估结项 `FEAT-181`（全部移入[完成档案](BACKLOG_COMPLETED.md)，开放台账收敛至 3 项 PTC SDK 硬边界保留项）：`FEAT-021` 在 `worker_daemon.py`、`generic_parts/job_runner.py` 与 `server_parts/tools_jobs.py` 实现受控取消与通道恢复状态机（`creo_cancel_job(auto_recover=..., reason=...)`，终止热守护 `creo_worker.exe daemon` 并清理 `worker_daemon.json`、非阻塞探测 `toolkit.lock` 释放、对全新未保存模型自动执行 `abandon_new`、对已有模型写活动保持 Fail-Closed `unknown_outcome`，Creo 10 实机中途取消 `9a92c6d4` 零僵尸进程且紧接着提交 `d4f4b889` 一次通过 `V=24000.0 mm³`）；`FEAT-236` 按 D19 退场 `creo_execute_ir` 旧 `creo-ir/1.0` 路由（离线拒收 `IR_SCHEMA_VERSION_REMOVED` 并指引 `crosscad-ir/1.1`/`1.0`，迁移黑盒 `s04`/`s30` 至 `crosscad-ir/1.0`，177/177 `test_crosscad_*.py` 与 Creo 10 实机 `158bbb28` 通过）；`FEAT-181` 核查 Creo 10 与 Creo 13.4 SDK `ProElemId.h` 证实仅存 13 个无文档 `PRO_E_HLSWP_*` 整数宏且无 `ProHelicalSweep.h`/特征类型宏/枚举定义，正式结项维持现有稳定 `helical_sweep` 路线；修复 `contour_union.py` 单点外切圆非流形守卫，Creo 10 全量公开黑盒 **56/56**（`run_id=2e4bb1` 54/56 + `run_id=66157b` `s28`/`s36` 2/2）全部通过。
 
 - 2026-12-25（v0.111.0）：完成 Phase 3 工程域深化，交付 `FEAT-040`、`FEAT-013`、`FEAT-124`、`FEAT-119`（移入[完成档案](BACKLOG_COMPLETED.md)）并固化 `FEAT-123`/`FEAT-032` 的 Creo 10 SDK 实机边界，重编 `creo_worker.exe`：`FEAT-040` 在 `schemas/solid.py` 与 `native/generic_round.cpp` 实现变半径圆角（`variable_radii` 多点参数/半径表 + `transitions`，自动通过 `ProEdgeXyzdataEval` 建参考点并以 `PRO_ROUND_TYPE_VARIABLE` 写入 `PRO_E_STD_POINT_COLLECTION_APPL`，Creo 10 实测 R2→R6→R2 变半径圆角 `ΔV=-297.32 mm³`）；`FEAT-013` 在 `schemas/drawing.py` 与 `native/drawing.cpp` 新增工程图剖视图（`ProXSectionPlanarCreate` + `ProDrawingView2DSectionSet`）、局部放大图（`ProDrawingViewDetailCreate`，详图自动继承父视图显示样式）与装配自动 BOM 明细表（`drawing_table.bom_model`，含 PDF 导出实测）；`FEAT-124` 在 `schemas/assembly.py` 与 `native/assembly_constraints.cpp` 新增同源零件冻结快照缓存复用（`reuse_snapshot=true`，10 实例装配耗时 `5.89 s`）与 `reload_components` 去重零漂移校验（`V=10000→15000 mm³`）；`FEAT-119` 在 `schemas/sheetmetal_ops.py` 与 `native/smt_flange.cpp` 新增 `corner_relief`（`PRO_E_SMT_CORNER_RELIEF`）并跑通首壁→双折边+角部让空+斜接切口→下游切除→展平/折回全链路（`V=13265.91 mm³`）；`FEAT-123`（`PRO_FEAT_THREAD`）与 `FEAT-032`（`PRO_GENPAT_CRV_DRIVEN`）经 Creo 10 实机探针确认再生仍置 `status=6`（`unregenerated`），诚实保持 Fail-Closed。Creo 10 实机 `tools/live_tests/test_v0111_phase3_live.py` 4/4 与 `tools/blackbox/` 17/17（`s15`–`s18`/`s22`–`s24`/`s46`–`s50`/`s52`–`s56`，`run_id=578c00` + `93ddea`）全部通过（全部 `saved_file_reloaded_and_verified=true`）。
 

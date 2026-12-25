@@ -125,10 +125,18 @@ class TestBug309ExecuteIRDoubleValidate(unittest.TestCase):
 
 class TestBug309ServerForwarding(unittest.IsolatedAsyncioTestCase):
     async def test_creo_execute_ir_forwards_raw_operations(self) -> None:
+        crosscad_doc = {
+            "schema_version": "crosscad-ir/1.0",
+            "units": "meters",
+            "model_name": "bug309_ir_ext",
+            "nodes": [
+                {"id": "b1", "type": "box", "width": 0.030, "depth": 0.020, "height": 0.010},
+            ],
+        }
         facade = mock.Mock()
         facade.invoke = mock.AsyncMock(return_value={"job_id": "j309", "status": "queued"})
         with mock.patch.object(tools_model, "_facade", facade):
-            receipt = await server.creo_execute_ir(_ir_extrude_and_round())
+            receipt = await server.creo_execute_ir(crosscad_doc)
         self.assertEqual(receipt["job_id"], "j309")
         forwarded_ops = facade.invoke.call_args.args[1]
         self.assertNotIn("defaulted_fields", forwarded_ops[1])

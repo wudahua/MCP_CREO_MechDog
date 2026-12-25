@@ -29,7 +29,42 @@ _LABEL_RE = re.compile(r"^[a-z][a-z0-9_]{0,27}$")
 
 
 def _capture_ir_submit(ir_doc: dict, **kwargs) -> tuple[dict, dict]:
-    """Run ``creo_execute_ir`` with ``submit`` mocked and return (tool_result, submitted_payload)."""
+    """Compile an IR document and return (result, submitted_payload) for golden checks.
+
+    Legacy ``creo-ir/1.0`` was retired from ``creo_execute_ir`` in v0.112.0 (FEAT-236);
+    golden snapshots of ``compile_ir`` invoke the pure compiler directly while
+    ``crosscad-ir/*`` documents route through ``server.creo_execute_ir``.
+    """
+    if ir_doc.get("schema_version") == "creo-ir/1.0":
+        from creo_mechdog.ir_compiler import compile_ir
+
+        compiled = compile_ir(ir_doc, allow_external_refs=kwargs.get("model_id") is not None)
+        normalized_ops = validate_operations(copy.deepcopy(compiled.raw_operations))
+        payload = {
+            "entry": "creo_execute_ir",
+            "model_id": kwargs.get("model_id"),
+            "model_name": compiled.model_name,
+            "expected_revision": kwargs.get("expected_revision"),
+            "assertions": kwargs.get("assertions") or compiled.assertions,
+            "model_type": compiled.model_type,
+            "timeout_seconds": kwargs.get("timeout_seconds"),
+            "response_detail": kwargs.get("response_detail", "full"),
+            "verify_mode": kwargs.get("verify_mode", "final_reload"),
+            "replace_if_exists": kwargs.get("replace_if_exists", False),
+            "skip_preview": kwargs.get("skip_preview", False),
+            "operations": normalized_ops,
+        }
+        result = {
+            "job_id": "golden-job",
+            "model_id": "golden-model",
+            "status": "queued",
+            "ir_compilation": {
+                "operation_count": len(normalized_ops),
+                "node_count": len(ir_doc.get("nodes") or []),
+                "node_to_labels": compiled.node_to_labels,
+            },
+        }
+        return result, payload
     with (
         patch.object(server.startup, "require_ready", return_value=None),
         patch.object(
@@ -485,6 +520,8 @@ class IRContractGoldenTests(unittest.TestCase):
             "model_type": "invalid",
             "nodes": [{"id": "b1", "type": "box", "width_mm": 10, "depth_mm": 10, "height_mm": 10}],
         }
+        from creo_mechdog.ir_compiler import IRValidationError, compile_ir
+
         with patch.object(server.general, "submit") as mock_submit:
             for doc, expected_code in (
                 (bad_weights_ir, "IR_SCHEMA_VALIDATION_FAILED"),
@@ -492,10 +529,13 @@ class IRContractGoldenTests(unittest.TestCase):
                 (bad_model_type_ir, "IR_INVALID_MODEL_TYPE"),
             ):
                 with self.subTest(expected_code=expected_code):
+                    with self.assertRaises(IRValidationError) as ctx:
+                        compile_ir(doc)
+                    self.assertEqual(ctx.exception.code, expected_code)
                     res = asyncio.run(server.creo_execute_ir(doc))
                     self.assertTrue(getattr(res, "is_error", False))
                     body = json.loads(res.content[0].text)
-                    self.assertEqual(body["error_code"], expected_code)
+                    self.assertEqual(body["error_code"], "IR_SCHEMA_VERSION_REMOVED")
                     self.assertFalse(body["native_called"])
         mock_submit.assert_not_called()
 

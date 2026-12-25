@@ -451,10 +451,17 @@ class TestVerifyModeContract(unittest.IsolatedAsyncioTestCase):
     async def test_execute_ir_passes_verify_mode_to_submit(self) -> None:
         from creo_mechdog.server_parts import tools_model
 
+        crosscad_doc = {
+            "schema_version": "crosscad-ir/1.0",
+            "units": "meters",
+            "nodes": [
+                {"id": "b1", "type": "box", "width": 0.01, "depth": 0.01, "height": 0.005},
+            ],
+        }
         facade = mock.Mock()
         facade.invoke = mock.AsyncMock(return_value={"job_id": "j"})
         with mock.patch.object(tools_model, "_facade", facade):
-            await server.creo_execute_ir(_closed_ir(), verify_mode="every_step_reload")
+            await server.creo_execute_ir(crosscad_doc, verify_mode="every_step_reload")
         self.assertTrue(facade.invoke.called)
         kwargs = facade.invoke.call_args.kwargs
         self.assertEqual(kwargs.get("verify_mode"), "every_step_reload")

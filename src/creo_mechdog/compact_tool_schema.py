@@ -132,11 +132,12 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
         "native release/session. No manual paths/feature IDs are needed for auto-selected lofts."
     ),
     "creo_execute_ir": (
-        "Validate and execute a declarative Feature Graph JSON IR batch. Prefers SW Feature Graph "
-        "IR (schema_version='0.8.0-mechdog-draft', units='meters') via the offline crosscad "
-        "compiler (fail-closed on any GAP, zero Creo calls). Pass inline ir or ir_file (absolute "
-        "path to graph JSON or SW .analysis.json reading artifact['ir']). Legacy 'creo-ir/1.0' "
-        "(mm/deg) remains supported with a deprecation warning. Call "
+        "Validate and execute a declarative Feature Graph JSON IR batch using the unified "
+        "MechDog Exchange Profile (schema_version='crosscad-ir/1.1', 'crosscad-ir/1.0', or "
+        "'0.8.0-mechdog-draft', units='meters') via the offline crosscad compiler (fail-closed "
+        "on any GAP, zero Creo calls). Pass inline ir or ir_file (absolute path to graph JSON "
+        "or SW .analysis.json reading artifact['ir']). Legacy 'creo-ir/1.0' was retired in "
+        "v0.112.0 (FEAT-236) and is rejected offline with IR_SCHEMA_VERSION_REMOVED. Call "
         "creo_get_recipe(topic='ir_and_semantic_refs') for grammar and examples."
     ),
     "creo_set_dimensions": (
