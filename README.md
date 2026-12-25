@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.112.1
+# MCP_CREO_MechDog 0.112.2
 
-![version](https://img.shields.io/badge/version-0.112.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.112.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.112.1**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，无 C++ 原生源码变更）。完成文档残留收口、6 项核心新 op 参考语法补齐、已合入本地旧分支/worktree 清理，并在 Creo 10 加载常驻回调 DLL 后实机验证闭环 `FEAT-101`（`resident_panel` 多边界放样、曲率测量、`thicken` 实体化与 G2 `curvature`/Creo 10 `Extract=-18` Fail-Closed 边界核验，修复 `creo_surface_loft` 独立工具 `boundary_conditions` 参数注解）。开放台账仅余 2 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.112.1.md) · [发布记录](docs/validation/RELEASE-0.112.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.112.1) · [上一版 0.112.0](docs/release-notes/RELEASE_NOTES_0.112.0.md)
+当前正式版 **0.112.2**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/门禁/测试变更，无需重编 `creo_worker.exe`）。修复外部核验反馈指出的两项质量问题（`BUG-351`、`BUG-352`）：补齐 `RELEASING.md`「当前版本为」与 `[版本说明]`/`[发布记录]` 链接硬门禁并覆盖打包与 `--post-release` 回填；修复 `test_crosscad_p5_b1_live.py` 在干净源码树缺少外部夹具时的 4 项 `FileNotFoundError`（改为清晰 `unittest.SkipTest`）。开放台账维持 2 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.112.2.md) · [发布记录](docs/validation/RELEASE-0.112.2.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.112.2) · [上一版 0.112.1](docs/release-notes/RELEASE_NOTES_0.112.1.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
