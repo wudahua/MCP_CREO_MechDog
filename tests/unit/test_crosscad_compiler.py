@@ -735,7 +735,9 @@ class CrossCADM2LiveFixTests(unittest.TestCase):
         self.assertEqual(by_lbl["fil_def"]["references"][0]["edge"]["ambiguity"], "nearest")
 
     def test_mirror_non_extrude_feature_emits_offline_gap(self) -> None:
-        g = _graph(
+        # v0.113.0 (FEAT-245): mirror of linear_pattern now compiles cleanly,
+        # while mirror of dress-up features (e.g. fillet) still emits an offline GAP.
+        g_lp = _graph(
             [
                 _rect_sketch("sk_b", 0.08, 0.04, 0.0),
                 {
@@ -771,12 +773,32 @@ class CrossCADM2LiveFixTests(unittest.TestCase):
                 },
             ]
         )
+        compiled = compile_sw_graph(g_lp)
+        self.assertIn("mir_pat", [op.get("label") for op in compiled.raw_operations])
+
+        g_fil = _graph(
+            [
+                {"id": "b1", "type": "box", "width": 0.04, "depth": 0.04, "height": 0.02},
+                {
+                    "id": "fil_p",
+                    "type": "fillet",
+                    "radius": 0.002,
+                    "edges": [{"near": [0.02, 0.0, 0.02]}],
+                },
+                {
+                    "id": "mir_fil",
+                    "type": "mirror",
+                    "plane": {"datum": "right", "offset": 0.0},
+                    "features": ["fil_p"],
+                },
+            ]
+        )
         with self.assertRaises(CrossCADCompilationError) as ctx:
-            compile_sw_graph(g)
+            compile_sw_graph(g_fil)
         self.assertEqual(ctx.exception.payload["error_code"], "CROSSCAD_GAP_REJECTED")
         self.assertTrue(
             any(
-                g_item["node_id"] == "mir_pat" and g_item["code"] == "GAP_UNSUPPORTED_SUBMODE"
+                g_item["node_id"] == "mir_fil" and g_item["code"] == "GAP_UNSUPPORTED_SUBMODE"
                 for g_item in ctx.exception.gaps
             )
         )

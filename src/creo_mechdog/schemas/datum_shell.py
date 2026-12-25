@@ -35,6 +35,23 @@ class PlaneOp(StrictModel):
         ),
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def accept_references_alias(cls, data: Any) -> Any:
+        # FEAT-245: tolerate plural 'references=[{...}]' as alias for 'reference'.
+        if isinstance(data, dict) and "references" in data:
+            if "reference" in data:
+                raise ValueError("datum_plane accepts either 'reference' or 'references', not both")
+            refs = data["references"]
+            if not isinstance(refs, list) or len(refs) != 1 or not isinstance(refs[0], dict):
+                raise ValueError(
+                    "datum_plane 'references' alias must be a single-element list containing a reference dict"
+                )
+            updated = dict(data)
+            updated["reference"] = updated.pop("references")[0]
+            return updated
+        return data
+
     @model_validator(mode="after")
     def datum_plane_contract(self):
         # BUG-094: a kindless reference reached the native executor as a JSON
@@ -86,6 +103,21 @@ class AxisOp(StrictModel):
             ),
         ),
     ]
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_reference_alias(cls, data: Any) -> Any:
+        # FEAT-245: tolerate singular 'reference={...}' as alias for 'references=[{...}]'.
+        if isinstance(data, dict) and "reference" in data:
+            if "references" in data:
+                raise ValueError("datum_axis accepts either 'references' or 'reference', not both")
+            ref = data["reference"]
+            if not isinstance(ref, dict):
+                raise ValueError("datum_axis 'reference' alias must be a reference dict")
+            updated = dict(data)
+            updated["references"] = [updated.pop("reference")]
+            return updated
+        return data
 
     @model_validator(mode="after")
     def normalize_datum_plane_label_refs(self):

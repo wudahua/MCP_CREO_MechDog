@@ -741,6 +741,19 @@ class RoundOp(StrictModel):
             "for it; it stays opt-in until the live probe records acceptance and geometry",
         ),
     ] = None
+    conic_rho: Annotated[
+        float | None,
+        Field(
+            default=None,
+            ge=0.05,
+            le=0.95,
+            description=(
+                "FEAT-244: ProRound.h PRO_E_RNDCH_CONIC_VALUE (range 0.05..0.95). Enables conic "
+                "cross-section round (PRO_ROUND_CONIC_ENABLE + PRO_ROUND_CONIC_INDEPENDENT). "
+                "Mutually exclusive with surface_type='full_round' and curvature_continuous=True."
+            ),
+        ),
+    ] = None
     propagate: Literal["single", "chain"] | None = Field(
         default=None,
         description=(
@@ -804,11 +817,11 @@ class RoundOp(StrictModel):
         Field(
             default=None,
             description=(
-                "FEAT-164: when omitted or true (default), multiple edge references lying on "
-                "the same continuous/seam-split circle are automatically deduplicated to the "
-                "smallest edge id and reported in deduplicated_same_circle_refs; disconnected "
-                "arcs on an interrupted/trimmed circle are preserved. Set false to keep strict "
-                "rejection of duplicate same-circle references."
+                "FEAT-164 / BUG-354: when omitted or true (default), multiple edge references "
+                "lying on the same continuous/seam-split circle are automatically deduplicated to "
+                "the smallest edge id and reported in deduplicated_same_circle_refs; disconnected "
+                "arcs on an interrupted/trimmed circle are preserved. Set false to disable "
+                "deduplication and pass all explicit arc references through to Creo as-is."
             ),
         ),
     ] = None
@@ -862,6 +875,13 @@ class RoundOp(StrictModel):
     def real_flag(cls, value: Any) -> Any:
         if value is not None and type(value) is not bool:
             raise ValueError("curvature_continuous must be true or false")
+        return value
+
+    @field_validator("conic_rho", mode="before")
+    @classmethod
+    def reject_bool_conic_rho(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("conic_rho must be a finite float in [0.05, 0.95], not bool")
         return value
 
     @model_validator(mode="after")
@@ -924,11 +944,15 @@ class RoundOp(StrictModel):
         if self.surface_type == "full_round":
             if self.curvature_continuous is not None:
                 raise ValueError("surface_type='full_round' does not accept curvature_continuous")
+            if self.conic_rho is not None:
+                raise ValueError("surface_type='full_round' does not accept conic_rho")
             if self.expected_round_kind is not None:
                 raise ValueError(
                     "surface_type='full_round' always produces round_kind='full'; "
                     "expected_round_kind ('convex'/'concave') does not apply"
                 )
+        if self.conic_rho is not None and self.curvature_continuous is True:
+            raise ValueError("conic_rho cannot be combined with curvature_continuous=True")
         if self.expected_round_kind is not None and self.expected_material_delta_sign is not None:
             want_sign = "negative" if self.expected_round_kind == "convex" else "positive"
             if self.expected_material_delta_sign != want_sign:
@@ -1168,11 +1192,11 @@ class ChamferOp(StrictModel):
         Field(
             default=None,
             description=(
-                "FEAT-164: when omitted or true (default), multiple edge references lying on "
-                "the same continuous/seam-split circle are automatically deduplicated to the "
-                "smallest edge id and reported in deduplicated_same_circle_refs; disconnected "
-                "arcs on an interrupted/trimmed circle are preserved. Set false to keep strict "
-                "rejection of duplicate same-circle references."
+                "FEAT-164 / BUG-354: when omitted or true (default), multiple edge references "
+                "lying on the same continuous/seam-split circle are automatically deduplicated to "
+                "the smallest edge id and reported in deduplicated_same_circle_refs; disconnected "
+                "arcs on an interrupted/trimmed circle are preserved. Set false to disable "
+                "deduplication and pass all explicit arc references through to Creo as-is."
             ),
         ),
     ] = None

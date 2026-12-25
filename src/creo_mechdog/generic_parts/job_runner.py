@@ -1019,13 +1019,26 @@ def run_generic_job(job_id: str, manifest: dict):
                             if result.get("sha256"):
                                 model["part_sha256"] = result["sha256"]
                         else:
-                            part = Path(result["part_file"])
-                            if (
-                                part.parent.resolve() != (path / "output").resolve()
-                                or not part.is_file()
-                            ):
-                                raise RuntimeError("Unexpected native output file")
-                            result["sha256"] = _gb().hashlib.sha256(part.read_bytes()).hexdigest()
+                            raw_part = result.get("part_file")
+                            is_memory_readonly = (
+                                request["readonly"]
+                                and model.get("verify_mode") == "memory"
+                                and not model.get("part_file")
+                                and not (isinstance(raw_part, str) and raw_part)
+                            )
+                            if is_memory_readonly:
+                                result["part_file"] = None
+                                result.pop("sha256", None)
+                            else:
+                                part = Path(result["part_file"])
+                                if (
+                                    part.parent.resolve() != (path / "output").resolve()
+                                    or not part.is_file()
+                                ):
+                                    raise RuntimeError("Unexpected native output file")
+                                result["sha256"] = (
+                                    _gb().hashlib.sha256(part.read_bytes()).hexdigest()
+                                )
                             if request["readonly"]:
                                 model.update(status="ready", last_query_at=_gb().bridge.now())
                                 # The result was split above; keep whichever live
@@ -1037,49 +1050,62 @@ def run_generic_job(job_id: str, manifest: dict):
                                 if "inspection_ref" in result:
                                     model["last_live_inspection_ref"] = result["inspection_ref"]
                                 if request.get("write_back_snapshot") is True:
-                                    expected_sha = model.get("part_sha256")
-                                    if (
-                                        isinstance(expected_sha, str)
-                                        and expected_sha
-                                        and expected_sha == result.get("sha256")
-                                    ):
-                                        live_payload = (
-                                            result_inspection
-                                            if isinstance(result_inspection, dict)
-                                            and result_inspection
-                                            else None
+                                    if is_memory_readonly:
+                                        result["snapshot_write_back"] = {
+                                            "applied": False,
+                                            "reason": "memory_model_no_saved_baseline",
+                                        }
+                                    else:
+                                        expected_sha = model.get("part_file") and model.get(
+                                            "part_sha256"
                                         )
-                                        if live_payload is not None or "inspection_ref" in result:
-                                            model.pop("inspection", None)
-                                            model.pop("inspection_ref", None)
-                                            model.pop("inspection_summary", None)
-                                            if live_payload is not None:
-                                                model["inspection"] = live_payload
-                                            else:
-                                                model["inspection_ref"] = result["inspection_ref"]
-                                                if "inspection_summary" in result:
-                                                    model["inspection_summary"] = result[
-                                                        "inspection_summary"
+                                        if (
+                                            isinstance(expected_sha, str)
+                                            and expected_sha
+                                            and expected_sha == result.get("sha256")
+                                        ):
+                                            live_payload = (
+                                                result_inspection
+                                                if isinstance(result_inspection, dict)
+                                                and result_inspection
+                                                else None
+                                            )
+                                            if (
+                                                live_payload is not None
+                                                or "inspection_ref" in result
+                                            ):
+                                                model.pop("inspection", None)
+                                                model.pop("inspection_ref", None)
+                                                model.pop("inspection_summary", None)
+                                                if live_payload is not None:
+                                                    model["inspection"] = live_payload
+                                                else:
+                                                    model["inspection_ref"] = result[
+                                                        "inspection_ref"
                                                     ]
-                                            refreshed_at = _gb().bridge.now()
-                                            model["snapshot_source"] = "refresh_verified"
-                                            model["snapshot_refreshed_at"] = refreshed_at
-                                            result["snapshot_write_back"] = {
-                                                "applied": True,
-                                                "revision": model["revision"],
-                                                "part_sha256": model["part_sha256"],
-                                                "refreshed_at": refreshed_at,
-                                            }
+                                                    if "inspection_summary" in result:
+                                                        model["inspection_summary"] = result[
+                                                            "inspection_summary"
+                                                        ]
+                                                refreshed_at = _gb().bridge.now()
+                                                model["snapshot_source"] = "refresh_verified"
+                                                model["snapshot_refreshed_at"] = refreshed_at
+                                                result["snapshot_write_back"] = {
+                                                    "applied": True,
+                                                    "revision": model["revision"],
+                                                    "part_sha256": model["part_sha256"],
+                                                    "refreshed_at": refreshed_at,
+                                                }
+                                            else:
+                                                result["snapshot_write_back"] = {
+                                                    "applied": False,
+                                                    "reason": "live_inspection_unavailable",
+                                                }
                                         else:
                                             result["snapshot_write_back"] = {
                                                 "applied": False,
-                                                "reason": "live_inspection_unavailable",
+                                                "reason": "part_sha256_mismatch_or_missing",
                                             }
-                                    else:
-                                        result["snapshot_write_back"] = {
-                                            "applied": False,
-                                            "reason": "part_sha256_mismatch_or_missing",
-                                        }
                             else:
                                 model["revision"] += 1
                                 model.pop("snapshot_source", None)

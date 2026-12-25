@@ -491,6 +491,9 @@ J generic_round(const J &op, bool chamfer) {
     const double mm_scale = rnd_scale.known ? rnd_scale.scale : 1.0;
     const bool variable_round = !chamfer && !full_round && op.contains("variable_radii") &&
                                 op["variable_radii"].is_array() && op["variable_radii"].size() >= 2;
+    const bool has_conic_rho =
+        !chamfer && !full_round && op.contains("conic_rho") && op["conic_rho"].is_number();
+    const double conic_rho = has_conic_rho ? op["conic_rho"].get<double>() : 0.0;
     // FEAT-040: pre-create datum points along the first resolved edge for any
     // ratio-based variable_radii entries so PRO_E_STD_POINT_COLLECTION_APPL gets
     // real PRO_POINT items on the edge.
@@ -574,14 +577,30 @@ J generic_round(const J &op, bool chamfer) {
                         PRO_ROUND_ROLLING_BALL);
             } else if (variable_round) {
                 integer(set, PRO_E_RNDCH_SHAPE_OPTIONS, PRO_ROUND_TYPE_VARIABLE);
-                integer(node(set, PRO_E_RNDCH_COMPOUND_CONIC), PRO_E_RNDCH_CONIC_TYPE,
-                        curvature_continuous ? PRO_ROUND_CURV_CONTINUOUS : PRO_ROUND_CONIC_DISABLE);
+                ProElement conic = node(set, PRO_E_RNDCH_COMPOUND_CONIC);
+                if (has_conic_rho) {
+                    integer(conic, PRO_E_RNDCH_CONIC_TYPE, PRO_ROUND_CONIC_ENABLE);
+                    real(conic, PRO_E_RNDCH_CONIC_VALUE, conic_rho);
+                    integer(conic, PRO_E_RNDCH_CONIC_DEP_OPT, PRO_ROUND_CONIC_INDEPENDENT);
+                } else {
+                    integer(conic, PRO_E_RNDCH_CONIC_TYPE,
+                            curvature_continuous ? PRO_ROUND_CURV_CONTINUOUS
+                                                 : PRO_ROUND_CONIC_DISABLE);
+                }
                 integer(node(set, PRO_E_RNDCH_COMPOUND_SPINE), PRO_E_RNDCH_BALL_SPINE,
                         PRO_ROUND_ROLLING_BALL);
             } else {
                 integer(set, PRO_E_RNDCH_SHAPE_OPTIONS, PRO_ROUND_TYPE_CONSTANT);
-                integer(node(set, PRO_E_RNDCH_COMPOUND_CONIC), PRO_E_RNDCH_CONIC_TYPE,
-                        curvature_continuous ? PRO_ROUND_CURV_CONTINUOUS : PRO_ROUND_CONIC_DISABLE);
+                ProElement conic = node(set, PRO_E_RNDCH_COMPOUND_CONIC);
+                if (has_conic_rho) {
+                    integer(conic, PRO_E_RNDCH_CONIC_TYPE, PRO_ROUND_CONIC_ENABLE);
+                    real(conic, PRO_E_RNDCH_CONIC_VALUE, conic_rho);
+                    integer(conic, PRO_E_RNDCH_CONIC_DEP_OPT, PRO_ROUND_CONIC_INDEPENDENT);
+                } else {
+                    integer(conic, PRO_E_RNDCH_CONIC_TYPE,
+                            curvature_continuous ? PRO_ROUND_CURV_CONTINUOUS
+                                                 : PRO_ROUND_CONIC_DISABLE);
+                }
                 integer(node(set, PRO_E_RNDCH_COMPOUND_SPINE), PRO_E_RNDCH_BALL_SPINE,
                         PRO_ROUND_ROLLING_BALL);
             }
@@ -1199,12 +1218,22 @@ J generic_round(const J &op, bool chamfer) {
                     diag["missing_tangent_neighbor_ids"] = J(missing_all);
                     if (failure_class == "kernel_rejected" || failure_class == "radius_too_large") {
                         const std::string chain_hint =
-                            "Selected edge(s) stop at a G1-tangent seam/split with unselected "
-                            "tangent neighbor edge(s) " +
-                            J(missing_all).dump() +
-                            "; set edge_filter.propagate_tangent_chain=true, "
-                            "round.propagate='chain', "
-                            "or include the missing tangent neighbor edge(s).";
+                            propagate_chain
+                                ? "round.propagate='chain' was active, yet G1-tangent neighbor "
+                                  "edge(s) " +
+                                      J(missing_all).dump() +
+                                      " remained unselected; pass the explicit neighbor edge IDs "
+                                      "with deduplicate_same_circle=false or use "
+                                      "edge_filter.propagate_tangent_chain=true, or check whether "
+                                      "the requested radius exceeds adjacent surface/torus limits."
+                                : "Selected edge(s) stop at a G1-tangent seam/split with "
+                                  "unselected tangent neighbor edge(s) " +
+                                      J(missing_all).dump() +
+                                      "; set edge_filter.propagate_tangent_chain=true, "
+                                      "round.propagate='chain', "
+                                      "or include the missing tangent neighbor edge(s) (with "
+                                      "deduplicate_same_circle=false when supplying both halves "
+                                      "of a seam-split circle).";
                         guidance = guidance.empty() ? chain_hint : (guidance + " " + chain_hint);
                     }
                 }
@@ -1344,6 +1373,41 @@ J generic_round(const J &op, bool chamfer) {
     }
     if (chamfer && op.contains("propagate"))
         details["propagate"] = op["propagate"];
+    if (!chamfer && has_conic_rho) {
+        details["conic_rho"] = conic_rho;
+        ProElement tree = nullptr;
+        if (ProFeatureElemtreeExtract(&f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &tree) ==
+            PRO_TK_NO_ERROR) {
+            struct ConicRead {
+                bool has_type = false;
+                int type_val = 0;
+                bool has_val = false;
+                double conic_val = 0.0;
+            } cread;
+            ProElemtreeElementVisit(
+                tree, nullptr, nullptr,
+                [](ProElement, ProElement elem, ProElempath, ProAppData data) -> ProError {
+                    auto *c = (ConicRead *)data;
+                    ProElemId id = (ProElemId)0;
+                    if (ProElementIdGet(elem, &id) != PRO_TK_NO_ERROR)
+                        return PRO_TK_NO_ERROR;
+                    if ((int)id == PRO_E_RNDCH_CONIC_TYPE && !c->has_type) {
+                        if (ProElementIntegerGet(elem, nullptr, &c->type_val) == PRO_TK_NO_ERROR)
+                            c->has_type = true;
+                    } else if ((int)id == PRO_E_RNDCH_CONIC_VALUE && !c->has_val) {
+                        if (ProElementDoubleGet(elem, nullptr, &c->conic_val) == PRO_TK_NO_ERROR)
+                            c->has_val = true;
+                    }
+                    return PRO_TK_NO_ERROR;
+                },
+                &cread);
+            ProFeatureElemtreeFree(&f, tree);
+            if (cread.has_type)
+                details["native_conic_type"] = cread.type_val;
+            if (cread.has_val)
+                details["native_conic_value"] = cread.conic_val;
+        }
+    }
     if (!chamfer && curvature_continuous) {
         details["curvature_continuous"] = true;
         details["g2_verification"] = measure_g2_round_verification(f, mm_scale);

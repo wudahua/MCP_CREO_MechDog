@@ -5,7 +5,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 
 # Creo 调用端建模
 
-面向**调用方**：只通过 MCP 工具建模，不读、不改 MCP 源码。基线版本 **0.112.0**（含 `FEAT-021` `creo_cancel_job(auto_recover=..., reason=...)` 受控取消与通道恢复状态机；`FEAT-236` D19 退场旧 `creo-ir/1.0` 路由，统一走 `crosscad-ir/1.1`/`1.0`/`0.8.0-mechdog-draft`；`FEAT-181` 经 SDK 核查结项维持现有 `helical_sweep`；此前 0.111.0 含 `FEAT-040`/`FEAT-013`/`FEAT-124`/`FEAT-119`，0.110.0 含 `FEAT-114`/`FEAT-098`/`FEAT-094`/`FEAT-101`，0.109.0 含 `BUG-165`/`FEAT-234`/`FEAT-235` 与 Profile 1.1.0 32/36 C1 节点，0.108.0 含 `BUG-348`–`BUG-350`/`FEAT-243`，0.107.0 含 `FEAT-231`–`FEAT-233` 30/36 C1 节点与 Profile 1.1.0，0.106.x 含 `BUG-341`–`BUG-347`/`FEAT-240`–`FEAT-242`，0.105.0 含 `FEAT-229`/`FEAT-230`/`FEAT-237`–`FEAT-239`，0.104.0 含 `FEAT-228`，0.103.0 含 `BUG-339`–`BUG-340`/`FEAT-224`–`FEAT-227`，0.102.0 含 `BUG-337`–`BUG-338`/`FEAT-220`–`FEAT-223`，0.101.0 含 `FEAT-217`–`FEAT-219`/`BUG-336`，0.100.0 含 `BUG-333`–`BUG-335`/`FEAT-215`–`FEAT-216`，0.99.0 含 `BUG-332`/`FEAT-212`–`FEAT-214`，0.98.0 含 `BUG-331`/`FEAT-210`–`FEAT-211`，0.97.0 含 `DEV-142`，0.96.1/0.96.0 含 `BUG-330` `constant_normal_follow_axis` 与 `BUG-328`–`BUG-329`/`FEAT-205`–`FEAT-209`，0.95.0 含 `BUG-326`–`BUG-327`/`FEAT-199`–`FEAT-204`，0.93.0 含 `BUG-321`–`BUG-322`/`FEAT-193`–`FEAT-194`）；版本不同时先 `creo_server_info` 核对（并可用 `creo_get_recipe(topic="skill:SKILL.md")` 读取与当前运行服务严格同版本的手册），参数以工具 schema、`creo_capabilities` 与 `creo_get_recipe` 为准，本 skill 只给决策顺序与经验。
+面向**调用方**：只通过 MCP 工具建模，不读、不改 MCP 源码。基线版本 **0.113.0**（含 `BUG-353` 修复 `verify_mode="memory"` 模型上只读 `dry_run` 误报 `unknown_outcome` 与后续改模免误锁；`BUG-354` 修复圆边 `round` `deduplicate_same_circle=false` 死循环并改用 `PRO_CURVCOLL_TAN_INSTR` 传播；`BUG-355` 修正 CrossCAD `FRAME_REF_CONFLICT` 基准法向映射并对含 `fillet`/`chamfer` 的 `circular_pattern` 离线拒收 GAP；`FEAT-244` 新增原生 `round.conic_rho`（0.05..0.95）及 C1 编译 `full_round` 3 面组/`conic_rho`/单主体 `mirror.bodies`；`FEAT-245` 新增 `mirror` 展开/回放 `linear_pattern`、`creo_execute_ir(model_name=...)` 与 `datum_plane`/`datum_axis` `reference`/`references` 别名兼容；此前 0.112.0 含 `FEAT-021`/`FEAT-236`/`FEAT-181`，0.111.0 含 `FEAT-040`/`FEAT-013`/`FEAT-124`/`FEAT-119`，0.110.0 含 `FEAT-114`/`FEAT-098`/`FEAT-094`/`FEAT-101`，0.109.0 含 `BUG-165`/`FEAT-234`/`FEAT-235` 与 Profile 1.1.0 32/36 C1 节点）；版本不同时先 `creo_server_info` 核对（并可用 `creo_get_recipe(topic="skill:SKILL.md")` 读取与当前运行服务严格同版本的手册），参数以工具 schema、`creo_capabilities` 与 `creo_get_recipe` 为准，本 skill 只给决策顺序与经验。
 
 ## 先分模式
 
@@ -38,7 +38,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 - **装配传位姿必须用 `placement="fixed"`（或 `"packaged"`）**：`placement="default"` 固定对齐装配原点，BUG-288 起传入非零 `translation` 或非单位 `rotation`/`rotation_matrix`/`transform_13` 会被准入拒绝（0.76.0 及更早版本曾静默丢弃位姿）。13 元组位姿表直接用 `transform_13`（默认 `"m"`）+ `rotation_input="orthonormalize"`；遇到 `CHIRAL_MIRROR_TRANSFORM`（`det ≈ -1`）必须新建镜像零件 `.prt`，严禁改符号凑 `det=+1`。
 - **同草图内相切/相交闭合环会被拒绝**：共享边或相交的多矩形（如 H 标记）须先并成单一外轮廓，不能拆成多个相切闭环塞进同一草图。
 - 自己的几何和规格书对不上时，先拿 `material_delta_mm3` 逐项相加对账，不要先写独立积分器；积分器属于事后核对。
-- **crosscad 互转红线**：`creo_execute_ir` 的 `ir`/`ir_file` 必须二选一且 `ir_file` 用绝对路径；首选 `0.8.0-mechdog-draft`（米/弧度，`circular_pattern.angle_deg` 例外用度），`creo-ir/1.0` 已弃用仅过渡保留（回执带 `ir_compilation.deprecation`）；遇 GAP/错误整图离线拒收（零 Creo 调用），按 `gaps[].reason_code`/`hint` 写新修订文件修复且 **≤3 轮**；验收只用 `verify_mode="final_reload"`（`memory` 仅探路），严禁并行、严禁把装配 `mate` 塞进零件图直接编译——装配必须先 `fixed` 位姿后分阶段配合。详见 [crosscad_interop](references/crosscad_interop.md)。
+- **crosscad 互转红线**：`creo_execute_ir` 的 `ir`/`ir_file` 必须二选一且 `ir_file` 用绝对路径，支持可选 `model_name`（0.113.0 `FEAT-245`，与 `model_id` 互斥）指定新零件名；统一使用 `crosscad-ir/1.1`/`crosscad-ir/1.0`/`0.8.0-mechdog-draft`（米/弧度，`circular_pattern.angle_deg` 例外用度），旧 `creo-ir/1.0` 已于 0.112.0 正式退场（离线拒收 `IR_SCHEMA_VERSION_REMOVED`）；遇 GAP/错误整图离线拒收（零 Creo 调用），按 `gaps[].reason_code`/`hint` 写新修订文件修复且 **≤3 轮**；验收只用 `verify_mode="final_reload"`（`memory` 仅探路，0.113.0 起已支持只读 `dry_run` 与后续继续建模），严禁并行、严禁把装配 `mate` 塞进零件图直接编译——装配必须先 `fixed` 位姿后分阶段配合。详见 [crosscad_interop](references/crosscad_interop.md)。
 
 ## 按需读取
 
@@ -46,7 +46,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 |---|---|
 | 13 元组位姿、`det=-1` 镜像件、SO(3) 组件阵列、大装配分批验收 | [references/assembly.md](references/assembly.md) |
 | 跨软件规格书（`REBUILD-DATA`/G.1–G.12）、基准面映射、`surface_type_summary` 对账 | [references/spec_parsing.md](references/spec_parsing.md) |
-| SolidWorks ↔ Creo 特征图互转（`0.8.0-mechdog-draft`、`ir_file`、GAP ≤3 轮修复、`final_reload`、C1 20 节点、loft 两条路、装配先 fixed 后配合、`creo-ir/1.0` 30 节点与 D19） | [references/crosscad_interop.md](references/crosscad_interop.md) |
+| SolidWorks ↔ Creo 特征图互转（`crosscad-ir/1.1`/`1.0`/`0.8.0-mechdog-draft`、`ir_file`、`model_name`、C1 32/36 节点、`full_round`/`conic_rho`/`mirror.bodies`、SW 法向符号陷阱、装配先 fixed 后配合） | [references/crosscad_interop.md](references/crosscad_interop.md) |
 | 沉头/螺纹孔、筋、`arc_slot`、`polygon`、`start_offset`、阵列选型、钣金/齿轮 | [references/features.md](references/features.md) |
 | 圆角/倒角、退化、`on_reference_failure="skip_failed"`、`edge_filter` | [references/round.md](references/round.md) |
 | 草图放哪个面、非基准面高度、任意斜面 | [references/planes.md](references/planes.md) |

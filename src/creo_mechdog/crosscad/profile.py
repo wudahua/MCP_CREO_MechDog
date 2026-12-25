@@ -433,7 +433,10 @@ def _check_anchor(
             path=f"{path}.{coord_key}",
             node_id=node_id,
             message="Anchor coordinate [0,0,0] is forbidden unless origin_anchor_verified=true.",
-            hint="Provide a non-origin interior sample point, or set origin_anchor_verified=true if verified.",
+            hint=(
+                "Provide a non-origin interior sample point, or for a verified symmetric/planar "
+                "face centered at the world origin explicitly set origin_anchor_verified=true."
+            ),
         )
 
 
@@ -510,9 +513,11 @@ def _check_frame_ref_consistency(
     if not isinstance(ref, dict):
         return
     datum = ref.get("datum")
+    # BUG-355: match canonical SW/Creo Y-up datum normals in refs_map.DATUM_TO_NORMAL_VEC
+    # (front = XY / +Z, top = XZ / +Y, right = YZ / +X).
     expected_normals = {
-        "top": [0.0, 0.0, 1.0],
-        "front": [0.0, 1.0, 0.0],
+        "front": [0.0, 0.0, 1.0],
+        "top": [0.0, 1.0, 0.0],
         "right": [1.0, 0.0, 0.0],
     }
     if datum not in expected_normals:
@@ -1233,6 +1238,12 @@ def validate_profile(
                     path=f"{npath}.frame",
                     node_id=nid_key,
                     message="sketch.frame {origin, xdir, ydir} is mandatory.",
+                    hint=(
+                        "Provide explicit orthonormal meter-space frame vectors matching the SW "
+                        "datum plane (front: xdir=[1,0,0], ydir=[0,1,0], origin=[0,0,offset]; "
+                        "top: xdir=[1,0,0], ydir=[0,0,-1], origin=[0,offset,0]; "
+                        "right: xdir=[0,0,-1], ydir=[0,1,0], origin=[offset,0,0])."
+                    ),
                 )
             elif _check_frame(frame, path=f"{npath}.frame", node_id=nid_key, errors=errors):
                 _check_frame_ref_consistency(

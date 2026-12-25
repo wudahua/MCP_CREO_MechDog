@@ -466,6 +466,7 @@ async def creo_execute_ir(
     replace_if_exists: bool = False,
     skip_preview: bool = False,
     ir_file: str | None = None,
+    model_name: str | None = None,
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
@@ -475,7 +476,9 @@ async def creo_execute_ir(
     ``ir`` or ``ir_file`` (an absolute local path to a graph JSON, a SW
     ``.analysis.json`` reading ``artifact['ir']``, or a crosscad-package/1
     ``parts/<key>.ir.json`` whose sibling ``<key>.baseline.json`` is located and
-    reported in the ``ir_file`` receipt metadata). Legacy ``schema_version='creo-ir/1.0'``
+    reported in the ``ir_file`` receipt metadata). Optional ``model_name``
+    overrides the generated name for a new part (mutually exclusive with
+    ``model_id``). Legacy ``schema_version='creo-ir/1.0'``
     was retired in v0.112.0 (D19 / FEAT-236) and is rejected offline with
     ``IR_SCHEMA_VERSION_REMOVED``.
     C1 sheet metal creates a new sheet part. A sketched bend waits for the first
@@ -492,6 +495,26 @@ async def creo_execute_ir(
                 {
                     "code": "IR_INVALID_INPUT",
                     "message": "Provide exactly one of 'ir' or 'ir_file'.",
+                }
+            ],
+            "native_called": False,
+        }
+        return CallToolResult(
+            is_error=True,
+            content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
+            structured_content=payload,
+        )
+
+    if model_name is not None and model_id is not None:
+        payload = {
+            "status": "rejected",
+            "error_code": "IR_INVALID_INPUT",
+            "node_id": None,
+            "message": "Provide either model_id (existing model) or model_name (new model), not both.",
+            "errors": [
+                {
+                    "code": "IR_INVALID_INPUT",
+                    "message": "Provide either model_id (existing model) or model_name (new model), not both.",
                 }
             ],
             "native_called": False,
@@ -584,6 +607,7 @@ async def creo_execute_ir(
     if getattr(compiled, "template_name", None):
         options["template_name"] = compiled.template_name
     saved_stage = None
+    effective_model_name = model_name if model_name is not None else compiled.model_name
     if len(stages) == 2:
         from creo_mechdog.server_parts.tools_jobs import creo_get_job
 
@@ -591,7 +615,7 @@ async def creo_execute_ir(
             general.submit,
             stages[0],
             None,
-            compiled.model_name,
+            effective_model_name,
             expected_revision,
             model_type=compiled.model_type,
             timeout_seconds=timeout_seconds,
@@ -633,7 +657,7 @@ async def creo_execute_ir(
         general.submit,
         stages[-1],
         model_id,
-        compiled.model_name if model_id is None else None,
+        effective_model_name if model_id is None else None,
         expected_revision,
         getattr(compiled, "assertions", None),
         model_type=compiled.model_type,
