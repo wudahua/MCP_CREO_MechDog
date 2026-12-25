@@ -274,9 +274,9 @@ class CrossCADSweepCompileTests(unittest.TestCase):
         self.assertEqual(op["mode"], "add")
         self.assertEqual(op["profile"][0]["type"], "circle")
         self.assertAlmostEqual(op["profile"][0]["radius"], 5.0)
-        # Path starts at (0,0,0) along X; profile sketch origin lies on path start.
+        # Path starts at (0,0,0) along X; centered circle profile omits profile_frame (BUG-366).
         self.assertEqual(op["profile"][0]["center"], [0.0, 0.0])
-        self.assertEqual(op["profile_frame"]["u_axis"], [0.0, 0.0, -1.0])
+        self.assertNotIn("profile_frame", op)
 
     def test_in_plane_offset_profile_origin_is_translated_to_path_start(self) -> None:
         g = _sweep_graph()
@@ -287,6 +287,7 @@ class CrossCADSweepCompileTests(unittest.TestCase):
         # Entity (cx,cy) was (0,0); offset from path start (0,0,0) in (xdir, ydir) is (3mm, 4mm).
         self.assertAlmostEqual(op["profile"][0]["center"][0], 3.0, places=6)
         self.assertAlmostEqual(op["profile"][0]["center"][1], 4.0, places=6)
+        self.assertEqual(op["profile_frame"]["u_axis"], [0.0, 0.0, -1.0])
 
     def test_rectangle_profile_expands_to_lines_for_rotation(self) -> None:
         g = _sweep_graph()
@@ -295,6 +296,7 @@ class CrossCADSweepCompileTests(unittest.TestCase):
         op = next(o for o in compiled.operations if o["op"] == "sweep")
         self.assertEqual(len(op["profile"]), 4)
         self.assertTrue(all(e["type"] == "line" for e in op["profile"]))
+        self.assertEqual(op["profile_frame"]["u_axis"], [0.0, 0.0, -1.0])
 
     def test_circular_diameter_and_cut_mode(self) -> None:
         # circular_diameter must not set sketch; build clean graph directly.

@@ -460,13 +460,14 @@ async def creo_execute_ir(
     model_id: str | None = None,
     expected_revision: int | None = None,
     timeout_seconds: int | None = None,
-    response_detail: Literal["full", "compact"] = "full",
+    response_detail: Literal["full", "compact", "poll", "summary"] = "full",
     wait_seconds: float | None = None,
     verify_mode: VerifyMode = "final_reload",
     replace_if_exists: bool = False,
     skip_preview: bool = False,
     ir_file: str | None = None,
     model_name: str | None = None,
+    infer_missing_datum_frames: bool = False,
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
@@ -478,7 +479,11 @@ async def creo_execute_ir(
     ``parts/<key>.ir.json`` whose sibling ``<key>.baseline.json`` is located and
     reported in the ``ir_file`` receipt metadata). Optional ``model_name``
     overrides the generated name for a new part (mutually exclusive with
-    ``model_id``). Legacy ``schema_version='creo-ir/1.0'``
+    ``model_id``). ``response_detail`` supports ``'full'``, ``'compact'``,
+    ``'poll'``, and ``'summary'``. Set ``infer_missing_datum_frames=true`` to
+    infer canonical Y-up frames for datum-only sketches omitting ``frame`` (each
+    inference emits ``CROSSCAD_SKETCH_FRAME_INFERRED``); default ``false`` keeps
+    strict ``MISSING_SKETCH_FRAME`` rejection. Legacy ``schema_version='creo-ir/1.0'``
     was retired in v0.112.0 (D19 / FEAT-236) and is rejected offline with
     ``IR_SCHEMA_VERSION_REMOVED``.
     C1 sheet metal creates a new sheet part. A sketched bend waits for the first
@@ -585,6 +590,7 @@ async def creo_execute_ir(
                 ir_doc,
                 allow_external_refs=allow_external,
                 source_cad=(ir_file_record.get("source_cad") if ir_file_record else None),
+                infer_missing_datum_frames=infer_missing_datum_frames,
             )
             if compiled.model_type == "sheetmetal" and model_id is not None:
                 raise IRValidationError(
@@ -657,6 +663,7 @@ async def creo_execute_ir(
         options.clear()
         replace_if_exists = False
 
+    submit_detail = "full" if response_detail == "full" else "compact"
     result = await _facade.invoke(
         general.submit,
         stages[-1],
@@ -666,17 +673,18 @@ async def creo_execute_ir(
         getattr(compiled, "assertions", None),
         model_type=compiled.model_type,
         timeout_seconds=timeout_seconds,
-        response_detail=response_detail,
+        response_detail=submit_detail,
         verify_mode=verify_mode,
         replace_if_exists=replace_if_exists,
         skip_preview=skip_preview,
         _wait_seconds=wait_seconds,
+        _inline_detail=response_detail,
         **options,
     )
     if saved_stage and isinstance(result, CallToolResult) and result.structured_content:
         result.structured_content["saved_sketch_stage"] = saved_stage
     if isinstance(result, dict):
-        is_compact_view = response_detail in ("compact", "summary")
+        is_compact_view = response_detail in ("compact", "poll", "summary")
         compilation: dict[str, Any] = {
             "compiler": compiler_name,
             "schema_version": compiled.schema_version,
@@ -711,6 +719,21 @@ async def creo_execute_ir(
             compilation["deprecation"] = deprecation_info
         if compiled.warnings:
             compilation["preflight_warnings"] = compiled.warnings
+            # BUG-367: promote IR compilation warnings to top-level result["warnings"]
+            # so callers checking status + warnings never miss flipped-frame or inferred-frame notes.
+            existing_warnings = result.get("warnings")
+            merged_warnings: list[Any] = (
+                list(existing_warnings) if isinstance(existing_warnings, list) else []
+            )
+            seen = {
+                json.dumps(item, ensure_ascii=False, sort_keys=True) for item in merged_warnings
+            }
+            for item in compiled.warnings:
+                sig = json.dumps(item, ensure_ascii=False, sort_keys=True)
+                if sig not in seen:
+                    merged_warnings.append(item)
+                    seen.add(sig)
+            result["warnings"] = merged_warnings
         if ir_file_record is not None:
             compilation["ir_file"] = ir_file_record
             result["ir_file"] = ir_file_record

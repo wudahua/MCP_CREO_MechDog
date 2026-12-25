@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from creo_mechdog.crosscad.profile import (
     NEW_SURFACES,
     SURFACE_PRODUCERS,
+    infer_datum_frame,
     load_mapping_matrix,
     validate_profile,
 )
@@ -1060,7 +1061,8 @@ def _compile_helix_into(
             hint="Provide orthonormal xdir and ydir.",
         )
         return
-    if node.get("reverse_direction") is True:
+    reversed_axis = node.get("reverse_direction") is True or node.get("reverse") is True
+    if reversed_axis:
         axis = [-axis[0], -axis[1], -axis[2]]
 
     f_orig_mm = pt3_m_to_mm(frame["origin"])
@@ -1086,6 +1088,16 @@ def _compile_helix_into(
             ]
         )
 
+    # helical_sweep defines v = axis x start_direction. When the helix axis is
+    # reversed (v = -ydir), negate start_angle_deg and invert handedness so the
+    # helical_sweep curve matches pts_mm identically.
+    if reversed_axis:
+        hs_start_angle_deg = -start_angle_deg
+        hs_handedness = "right" if clockwise else "left"
+    else:
+        hs_start_angle_deg = start_angle_deg
+        hs_handedness = "left" if clockwise else "right"
+
     lbl = make_unique_label(node_id, "", used_labels)
     ops.append(
         {
@@ -1104,9 +1116,10 @@ def _compile_helix_into(
         "radius": radius_mm,
         "pitch": pitch_mm,
         "turns": turns,
-        "start_angle_deg": start_angle_deg,
-        "handedness": "left" if clockwise else "right",
+        "start_angle_deg": hs_start_angle_deg,
+        "handedness": hs_handedness,
         "curve_label": lbl,
+        "start_point_mm": list(pts_mm[0]),
     }
 
 
@@ -1345,19 +1358,11 @@ def _compile_sweep_into(
     used_labels: set[str],
 ) -> None:
     path_id = node.get("path")
-    # Support sweep(path=helix_id, circular_diameter=...) -> native helical_sweep
+    # Support sweep(path=helix_id, circular_diameter=...) and
+    # sweep(path=helix_id, sketch=planar_custom_sketch) -> native helical_sweep
     if isinstance(path_id, str) and helix_specs is not None and path_id in helix_specs:
         circ_d = node.get("circular_diameter")
-        if not is_positive_number(circ_d) or node.get("sketch") is not None:
-            _add_gap(
-                gaps,
-                node_id=node_id,
-                node_type="sweep",
-                code=_SWEEP_GAP_CODE,
-                message="sweep along a helix path currently requires circular_diameter (circular profile) in C1.",
-                hint="Provide circular_diameter (meters) when sweeping along a helix.",
-            )
-            return
+        sk_id = node.get("sketch")
         if node.get("is_surface") is True or node.get("operation", "boss") not in ("boss", "cut"):
             _add_gap(
                 gaps,
@@ -1368,7 +1373,155 @@ def _compile_sweep_into(
                 hint="Use operation='boss' or 'cut'.",
             )
             return
+        if circ_d is not None and sk_id is not None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message="sweep along a helix path accepts either circular_diameter or sketch, not both.",
+                hint="Provide either circular_diameter (meters) or an earlier planar profile sketch id.",
+            )
+            return
         hspec = helix_specs[path_id]
+        mode = "cut" if node.get("operation") == "cut" else "add"
+        new_body = node.get("merge_result") is False
+        if circ_d is not None:
+            if not is_positive_number(circ_d):
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type="sweep",
+                    code=_SWEEP_GAP_CODE,
+                    message="circular_diameter must be a positive number (meters) when sweeping along a helix.",
+                    hint="Provide positive circular_diameter (meters).",
+                )
+                return
+            lbl = make_unique_label(node_id, "", used_labels)
+            ops.append(
+                {
+                    "op": "helical_sweep",
+                    "label": lbl,
+                    "origin": list(hspec["origin"]),
+                    "axis": list(hspec["axis"]),
+                    "start_direction": list(hspec["start_direction"]),
+                    "radius": hspec["radius"],
+                    "pitch": hspec["pitch"],
+                    "turns": hspec["turns"],
+                    "start_angle_deg": hspec["start_angle_deg"],
+                    "handedness": hspec["handedness"],
+                    "frame_mode": "normal_to_trajectory",
+                    "profile": [
+                        {
+                            "type": "circle",
+                            "name": "c1",
+                            "center": [0.0, 0.0],
+                            "radius": m_to_mm(circ_d) / 2.0,
+                        }
+                    ],
+                    "mode": mode,
+                    "new_body": new_body,
+                }
+            )
+            op_nodes.append(node_id)
+            produced.append(lbl)
+            used_labels.add(lbl)
+            return
+        if (
+            not isinstance(sk_id, str)
+            or sk_id not in sketch_nodes
+            or nodes_order.get(sk_id, pos) >= pos
+        ):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=(
+                    f"sweep along a helix path requires positive circular_diameter or an earlier "
+                    f"planar profile sketch (got sketch={sk_id!r})."
+                ),
+                hint="Provide circular_diameter (meters) or an earlier planar sketch node id.",
+            )
+            return
+        prof_sk = sketch_nodes[sk_id]
+        pf = _sketch_local_frame_mm(prof_sk)
+        if pf is None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=f"Helical sweep profile sketch '{sk_id}' has no valid 3D frame.",
+                hint="Provide sketch.frame with origin/xdir/ydir.",
+            )
+            return
+        prof_origin_mm, prof_xdir, prof_ydir = pf
+        prof_normal = normalize_vec3(vec_cross(prof_xdir, prof_ydir))
+        if abs(abs(vec_dot(prof_normal, hspec["axis"])) - 1.0) > 1e-4:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=(
+                    f"Helical sweep profile sketch '{sk_id}' plane normal must be parallel to "
+                    f"helix '{path_id}' axis."
+                ),
+                hint="Place the custom helical sweep profile on a plane perpendicular to the helix axis.",
+            )
+            return
+        start_pt_mm = hspec["start_point_mm"]
+        d_vec = [prof_origin_mm[k] - start_pt_mm[k] for k in range(3)]
+        plane_dist = abs(vec_dot(d_vec, prof_normal))
+        if plane_dist > 0.05:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=(
+                    f"Helical sweep profile sketch '{sk_id}' plane does not pass through helix "
+                    f"'{path_id}' start point (distance {plane_dist:.4f} mm > 0.05 mm)."
+                ),
+                hint="Place the profile sketch plane through the helix start point.",
+            )
+            return
+        non_construction = [
+            p
+            for p in (prof_sk.get("profile") or [])
+            if isinstance(p, dict) and not p.get("construction")
+        ]
+        entities, sk_gaps, _sk_warns = map_sketch_profile(non_construction, node_id=sk_id)
+        if sk_gaps or not entities:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=(
+                    f"Helical sweep profile sketch '{sk_id}' could not be mapped to profile entities "
+                    f"({len(sk_gaps)} sketch gap(s))."
+                ),
+                hint="Use closed line/arc/circle/rectangle/slot/spline primitives in the profile sketch.",
+            )
+            return
+        du_mm = vec_dot(d_vec, prof_xdir)
+        dv_mm = vec_dot(d_vec, prof_ydir)
+        translated = _sweep_profile_entities(entities, du_mm, dv_mm)
+        if translated is None or not translated:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="sweep",
+                code=_SWEEP_GAP_CODE,
+                message=(
+                    f"Helical sweep profile sketch '{sk_id}' contains primitives not safely "
+                    "lowerable to section entities."
+                ),
+                hint="Use line/arc/circle/rectangle/slot/spline primitives in the profile sketch.",
+            )
+            return
         lbl = make_unique_label(node_id, "", used_labels)
         ops.append(
             {
@@ -1382,17 +1535,11 @@ def _compile_sweep_into(
                 "turns": hspec["turns"],
                 "start_angle_deg": hspec["start_angle_deg"],
                 "handedness": hspec["handedness"],
-                "frame_mode": "normal_to_trajectory",
-                "profile": [
-                    {
-                        "type": "circle",
-                        "name": "c1",
-                        "center": [0.0, 0.0],
-                        "radius": m_to_mm(circ_d) / 2.0,
-                    }
-                ],
-                "mode": "cut" if node.get("operation") == "cut" else "add",
-                "new_body": node.get("merge_result") is False,
+                "frame_mode": "constant_normal_follow_axis",
+                "profile_frame": {"u_axis": list(prof_xdir), "v_axis": list(prof_ydir)},
+                "profile": translated,
+                "mode": mode,
+                "new_body": new_body,
             }
         )
         op_nodes.append(node_id)
@@ -1673,7 +1820,20 @@ def _compile_sweep_into(
             )
             return
         profile_ents = translated
-        profile_frame = {"u_axis": list(prof_xdir), "v_axis": list(prof_ydir)}
+        # BUG-366: Centered circular/annular profiles are rotationally invariant
+        # around any trajectory normal; omitting profile_frame prevents Creo's
+        # trajectory_reversed=true from failing with requested_frame_not_in_section_plane.
+        is_centered_circular = all(
+            isinstance(ent, dict)
+            and ent.get("type") == "circle"
+            and isinstance(ent.get("center"), (list, tuple))
+            and len(ent["center"]) == 2
+            and math.hypot(float(ent["center"][0]), float(ent["center"][1])) <= 1e-6
+            for ent in translated
+        )
+        profile_frame = (
+            None if is_centered_circular else {"u_axis": list(prof_xdir), "v_axis": list(prof_ydir)}
+        )
     else:
         profile_frame = None
 
@@ -1980,26 +2140,53 @@ def _compile_node(
             ):
                 f_normal = vec_cross(sk_frame["xdir"], sk_frame["ydir"])
                 d_normal = DATUM_TO_NORMAL_VEC[sk_datum]
-                if vec_dot(f_normal, d_normal) < -0.99:
-                    orig_reversed = reversed_flag
-                    reversed_flag = not reversed_flag
-                    warnings.append(
-                        {
-                            "code": "CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED",
-                            "node_id": node_id,
-                            "sketch": node.get("sketch"),
-                            "datum": sk_datum,
-                            "input_reversed": orig_reversed,
-                            "aligned_direction": "negative" if reversed_flag else "positive",
-                            "message": (
-                                f"Sketch '{node.get('sketch')}' frame normal opposes ref.datum="
-                                f"'{sk_datum}'; explicit reversed={orig_reversed} was flipped to "
-                                f"direction='{'negative' if reversed_flag else 'positive'}' per SW "
-                                "canonical datum convention. Verify boss/cut direction when source "
-                                "IR comes from offset-plane exports (e.g. SW 0.26.6 motor.n6)."
-                            ),
-                        }
-                    )
+                dot_fd = vec_dot(f_normal, d_normal)
+                if dot_fd < -0.99:
+                    raw_offset = sk_ref.get("offset", 0.0)
+                    sk_offset = float(raw_offset) if is_finite_number(raw_offset) else 0.0
+                    # BUG-367: On an outward offset face (e.g. SW 0.26.6 motor.n5/n6:
+                    # datum='front', offset=-0.01, f_normal=-Z), reversed is already
+                    # relative to the outward sketch frame normal. Flipping it sends
+                    # the boss inward with zero added volume.
+                    if abs(sk_offset) > 1e-12 and sk_offset * dot_fd > 0.0:
+                        warnings.append(
+                            {
+                                "code": "CROSSCAD_OFFSET_FACE_FLIPPED_FRAME_KEPT",
+                                "node_id": node_id,
+                                "sketch": node.get("sketch"),
+                                "datum": sk_datum,
+                                "offset_m": sk_offset,
+                                "input_reversed": reversed_flag,
+                                "direction": "negative" if reversed_flag else "positive",
+                                "message": (
+                                    f"Sketch '{node.get('sketch')}' sits on an outward offset plane "
+                                    f"(ref.datum='{sk_datum}', offset={sk_offset} m) whose frame "
+                                    f"normal points outward; kept explicit reversed={reversed_flag} "
+                                    f"relative to sketch frame normal "
+                                    f"(direction='{'negative' if reversed_flag else 'positive'}')."
+                                ),
+                            }
+                        )
+                    else:
+                        orig_reversed = reversed_flag
+                        reversed_flag = not reversed_flag
+                        warnings.append(
+                            {
+                                "code": "CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED",
+                                "node_id": node_id,
+                                "sketch": node.get("sketch"),
+                                "datum": sk_datum,
+                                "input_reversed": orig_reversed,
+                                "aligned_direction": "negative" if reversed_flag else "positive",
+                                "message": (
+                                    f"Sketch '{node.get('sketch')}' frame normal opposes ref.datum="
+                                    f"'{sk_datum}'; explicit reversed={orig_reversed} was flipped to "
+                                    f"direction='{'negative' if reversed_flag else 'positive'}' per SW "
+                                    "canonical datum convention. Verify boss/cut direction when source "
+                                    "IR comes from offset-plane exports (e.g. SW 0.26.6 motor.n6)."
+                                ),
+                            }
+                        )
         direction = "negative" if reversed_flag else "positive"
         # Exported boundary cuts can have either flag. Inside the body both sides may
         # contain material, so never replace an explicit direction with a box heuristic.
@@ -3145,9 +3332,14 @@ def compile_sw_graph(
     *,
     allow_external_refs: bool = False,
     source_cad: str | None = None,
+    infer_missing_datum_frames: bool = False,
 ) -> CompiledCrossCAD:
     """Validate and deterministically compile a SW Feature Graph IR to Creo operations."""
-    profile_report = validate_profile(graph, allow_external_refs=allow_external_refs)
+    profile_report = validate_profile(
+        graph,
+        allow_external_refs=allow_external_refs,
+        infer_missing_datum_frames=infer_missing_datum_frames,
+    )
     matrix = load_mapping_matrix()
     by_type: dict[str, dict[str, Any]] = matrix["by_type"]
 
@@ -3169,6 +3361,22 @@ def compile_sw_graph(
 
     # Index compatibility entries by node_id for merging compile-time GAP verdicts.
     compat_by_idx: list[dict[str, Any]] = [dict(c) for c in profile_report.compatibility]
+
+    if infer_missing_datum_frames and isinstance(graph, dict):
+        graph = copy.deepcopy(graph)
+        raw_nodes = graph.get("nodes")
+        if isinstance(raw_nodes, list):
+            for node in raw_nodes:
+                if not isinstance(node, dict) or node.get("type") != "sketch":
+                    continue
+                ref = node.get("ref")
+                has_frame = node.get("frame") is not None or (
+                    isinstance(ref, dict) and ref.get("frame") is not None
+                )
+                if not has_frame:
+                    inferred = infer_datum_frame(ref)
+                    if inferred is not None:
+                        node["frame"] = inferred
 
     nodes = graph.get("nodes") if isinstance(graph, dict) else None
     # FEAT-250: return one concise actionable GAP for pure assembly IR graphs
