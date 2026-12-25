@@ -5,7 +5,7 @@
 ## 本版亮点（发布门禁版本入口加固与干净源码树单测修复）
 
 1. **补齐 `RELEASING.md` 与发布后全量版本入口一致性硬门禁（`BUG-351`）**：
-   - 在 `src/creo_mechdog/release_integrity.py`（由 `tools/check_release_records.py`、`tools/package.py` 与 `validate_post_release_backfill` 共用）新增 `RELEASING_VERSION_ENFORCED_FROM=(0, 112, 2)`，强校验 `docs/development/RELEASING.md`「## 版本约定」下的「当前版本为 X.Y.Z」字面量与 `[版本说明](../release-notes/RELEASE_NOTES_<ver>.md)`、`[发布记录](../validation/RELEASE-<ver>.md)` 链接均指向目标版本且不残留旧版链接；
+   - 在 `src/creo_mechdog/release_integrity.py`（由 `tools/check_release_records.py`、`tools/package.py` 与 `validate_post_release_backfill` 共用）新增 `RELEASING_VERSION_ENFORCED_FROM=(0, 112, 2)`，强校验 `docs/development/RELEASING.md`「## 版本约定」下的「当前版本为 X.Y.Z」字面量与对应版本的「版本说明」（`RELEASE_NOTES_<ver>.md`）、「发布记录」（`RELEASE-<ver>.md`）链接均指向目标版本且不残留旧版链接；
    - 同步在 `_version_problems` 增补 `docs/seed_package.json` 的 `compatible_server_version` 与 `seed_archive_name` 校验，并令 `--post-release` 回填门禁同步运行完整 `_version_problems`，堵住「回填通过但开发入口文档停在上一版」的盲区；
    - 在 `tests/unit/test_release_records.py`（`ReleasingVersionEntryGateTest`）补充正例与多场景负例回归测试。
 2. **修复 `tests/unit/test_crosscad_p5_b1_live.py` 干净源码树缺失外部夹具的 4 项 Error（`BUG-352`）**：

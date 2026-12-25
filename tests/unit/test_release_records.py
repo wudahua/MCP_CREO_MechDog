@@ -838,9 +838,7 @@ class ReleasingVersionEntryGateTest(unittest.TestCase):
             _write_zip(source_zip, files)
             _write_tree(root, self._files(remote_verification="pending"))
             zip_problems = validate_release_records(self.VER, source_zip, root=root)
-            self.assertTrue(
-                any(self._assets()[0] in p and "当前版本为" in p for p in zip_problems)
-            )
+            self.assertTrue(any(self._assets()[0] in p and "当前版本为" in p for p in zip_problems))
 
             verified_files = dict(files)
             verified_files[f"docs/releases/{self.VER}.json"] = self._files(
@@ -887,7 +885,11 @@ class ReleasingVersionEntryGateTest(unittest.TestCase):
         from creo_mechdog.release_integrity import validate_post_release_backfill
 
         mutations = (
-            ("README.md", f"# MCP_CREO_MechDog {self.PREV}\n\n当前正式版 **{self.PREV}**\n", "README"),
+            (
+                "README.md",
+                f"# MCP_CREO_MechDog {self.PREV}\n\n当前正式版 **{self.PREV}**\n",
+                "README",
+            ),
             (
                 "docs/seed_package.json",
                 json.dumps(

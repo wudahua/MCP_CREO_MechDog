@@ -1266,9 +1266,7 @@ def _releasing_version_problems(version: str, read, origin: str) -> list[str]:
     if section is None:
         return [f"{origin}: {RELEASING_DOC} has no '## 版本约定' section"]
     if lead is None:
-        return [
-            f"{origin}: {RELEASING_DOC} '## 版本约定' has no '当前版本为 <version>' paragraph"
-        ]
+        return [f"{origin}: {RELEASING_DOC} '## 版本约定' has no '当前版本为 <version>' paragraph"]
     problems: list[str] = []
     match = _RELEASING_CURRENT_PATTERN.search(lead)
     if match is None or match.group(1) != version:
