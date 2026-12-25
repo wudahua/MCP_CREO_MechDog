@@ -7,7 +7,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **2**（BUG **0**、FEAT **2**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **5**（BUG **2**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 0 |
+| MCP 协议、IR 与工程治理 | 3 |
 
 ## 草图与约束
 
@@ -59,7 +59,11 @@
 
 ## MCP 协议、IR 与工程治理
 
-当前无开放待办（`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| BUG-369 | P0 | 离线已修（待阶段 1B C++ 与实机） | 未排期 | 逆向导出核心保真与残图硬阻断（`__main__.py` 阻断残图、`exporter.py` 剥离 `e1`/`e2` 系统中心线、对齐 `revolve.axis`、放开 `cut` `std_direction` 兜底、混合双向 GAP、修正 `arc`/`circle` 口径、装配 `source_cad` 及前向兼容 `up_to.face`/`full_round`/`mirror`）；待阶段 1B 补齐 C++ 原生历史采样与 `PRO_E_SEC_USE_SKETCH`。 |
+| BUG-370 | P0 | 离线已修（待 Creo 10 实机） | 未排期 | 钣金与曲面自洽回环：`sheetmetal_map.py` 与 `surface_exchange.py` 兼容合法面内旋转 XY 帧及非几何元数据（`eid`/`ref`/`constraints`/`dimensions`/`sketch_mode`），已通过 4 份 `hop0` 样本离线回放；待实机闭环。 |
+| FEAT-257 | P1 | 离线已实现（待隔离实机） | 未排期 | 新增单文件 `creo-analysis/1` 信封内核 `crosscad/analysis_doc.py`（`detail="standard"/"forensic"`、`payload_sha256`、残图 `ir.graph=null`、确定性摘要、装配闭包、基线校验）、`profile.py`/`tools_model.py` 读取隔离接入及 CLI `export-analysis`/`inspect-analysis`/`preflight`（保持默认 `compact=20`）；待后续隔离环境实机与副本改型联动验收。 |
 
 ## 近期动态
 

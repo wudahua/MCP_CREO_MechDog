@@ -118,6 +118,8 @@ class ExportedCrossCAD:
     feat_id_to_node_ids: dict[int, list[str]] = field(default_factory=dict)
     approximated: bool = False
     source_sha256: str | None = None
+    feature_map: list[dict[str, Any]] = field(default_factory=list)
+    intent_accounting: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -196,11 +198,106 @@ def _match_world_axis(origin_m: list[float], direction: list[float]) -> str | No
 
 def _sketch_ref_from_frame(frame: dict[str, list[float]]) -> dict[str, Any]:
     n = _frame_normal(frame)
-    datum, _sign = _match_canonical_datum(n)
+    datum, sign = _match_canonical_datum(n)
     if datum is not None:
         offset = vec_dot(frame["origin"], _DATUM_NORMALS[datum])
-        return {"datum": datum, "offset": offset}
+        ref: dict[str, Any] = {"datum": datum, "offset": offset}
+        if sign < 0.0:
+            ref["normal_flipped_vs_datum"] = True
+        return ref
     return {"frame": frame}
+
+
+def _detect_system_axis_centerline_ids(entities: list[Any]) -> set[int]:
+    """Identify Creo system coordinate-axis reference centerlines in a copied section.
+
+    Includes explicit ``is_system_axis=True`` markers (future native flag) as well
+    as the symmetric orthogonal ``(-L,0)->(+L,0)`` / ``(0,-L)->(0,+L)`` centerline
+    pair that ``ProFeatureSectionCopy`` emits alongside ``coord_sys`` without
+    ``is_projection=True``.
+    """
+    flagged: set[int] = set()
+    has_coord_sys = False
+    u_cands: list[tuple[int, float]] = []
+    v_cands: list[tuple[int, float]] = []
+    for ent in entities:
+        if not isinstance(ent, dict):
+            continue
+        raw_id = ent.get("id")
+        if ent.get("is_system_axis") is True and isinstance(raw_id, int):
+            flagged.add(raw_id)
+            continue
+        if ent.get("kind") == "coord_sys":
+            has_coord_sys = True
+            continue
+        if ent.get("kind") != "centerline" or ent.get("is_projection") is True:
+            continue
+        if not isinstance(raw_id, int):
+            continue
+        e1 = ent.get("end1_2d_mm")
+        e2 = ent.get("end2_2d_mm")
+        if not (
+            isinstance(e1, list)
+            and len(e1) == 2
+            and isinstance(e2, list)
+            and len(e2) == 2
+            and is_finite_number(e1[0])
+            and is_finite_number(e1[1])
+            and is_finite_number(e2[0])
+            and is_finite_number(e2[1])
+        ):
+            continue
+        x1, y1 = float(e1[0]), float(e1[1])
+        x2, y2 = float(e2[0]), float(e2[1])
+        mx, my = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+        if abs(mx) > 1e-5 or abs(my) > 1e-5:
+            continue
+        half_len = 0.5 * math.hypot(x2 - x1, y2 - y1)
+        if half_len <= 1e-3:
+            continue
+        if abs(y1) <= 1e-5 and abs(y2) <= 1e-5:
+            u_cands.append((raw_id, half_len))
+        elif abs(x1) <= 1e-5 and abs(x2) <= 1e-5:
+            v_cands.append((raw_id, half_len))
+
+    if has_coord_sys and u_cands and v_cands:
+        for uid, lu in u_cands:
+            for vid, lv in v_cands:
+                if abs(lu - lv) <= 1e-4 * max(lu, lv):
+                    flagged.add(uid)
+                    flagged.add(vid)
+                    return flagged
+    return flagged
+
+
+def _match_collinear_centerline(
+    clines: list[dict[str, float]],
+    u1: list[float],
+    u2: list[float],
+    *,
+    tol_m: float = 1e-5,
+) -> dict[str, float] | None:
+    """Return an existing user centerline collinear with 2D line ``u1 -> u2``."""
+    dx = float(u2[0]) - float(u1[0])
+    dy = float(u2[1]) - float(u1[1])
+    dn = math.hypot(dx, dy)
+    if dn <= 1e-9:
+        return None
+    ux, uy = dx / dn, dy / dn
+    for c in clines:
+        cx1, cy1 = float(c["x1"]), float(c["y1"])
+        cx2, cy2 = float(c["x2"]), float(c["y2"])
+        vx, vy = cx2 - cx1, cy2 - cy1
+        if math.hypot(vx, vy) <= tol_m:
+            continue
+        # Signed perpendicular distance from both endpoints to line (u1, u)
+        d1 = abs((cx1 - float(u1[0])) * uy - (cy1 - float(u1[1])) * ux)
+        d2 = abs((cx2 - float(u1[0])) * uy - (cy2 - float(u1[1])) * ux)
+        if d1 <= tol_m and d2 <= tol_m:
+            if vx * ux + vy * uy < 0.0:
+                return {"x1": cx2, "y1": cy2, "x2": cx1, "y2": cy1}
+            return {"x1": cx1, "y1": cy1, "x2": cx2, "y2": cy2}
+    return None
 
 
 def _project_3d_to_2d(pt_m: list[float], frame: dict[str, list[float]]) -> list[float]:
@@ -253,12 +350,23 @@ def _safe_edge_anchor(
     if vec_norm(near_m) <= 1e-12:
         anchor["origin_anchor_verified"] = True
     geom = str(edge.get("geometry") or "")
+    len_mm = float(edge["length_mm"]) if is_finite_number(edge.get("length_mm")) else None
+    rad_mm = float(edge["radius_mm"]) if is_finite_number(edge.get("radius_mm")) else None
     if is_full_circle or geom == "circle":
         anchor["kind"] = "circle"
     elif geom == "line":
         anchor["kind"] = "line"
     elif geom == "arc":
-        anchor["kind"] = "circle"
+        if (
+            len_mm is not None
+            and rad_mm is not None
+            and len_mm > 0.0
+            and rad_mm > 0.0
+            and abs(len_mm - 2.0 * math.pi * rad_mm) <= 1e-2 * 2.0 * math.pi * rad_mm
+        ):
+            anchor["kind"] = "circle"
+        else:
+            anchor["kind"] = "arc"
     if is_finite_number(edge.get("length_mm")) and float(edge["length_mm"]) > 0.0:
         anchor["length"] = _mm_to_m(float(edge["length_mm"]))
     if is_finite_number(edge.get("radius_mm")) and float(edge["radius_mm"]) > 0.0:
@@ -465,19 +573,22 @@ def _extract_sketch_design_intent(
     eid_to_profile_index: dict[str, int] | None = None,
     node_id: str,
     warnings: list[dict[str, Any]],
+    stats_out: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """FEAT-235: Extract meter/radian sketch.constraints[] and sketch.dimensions[] with drift guardrails."""
     constraints_out: list[dict[str, Any]] = []
     dimensions_out: list[dict[str, Any]] = []
+    raw_constrs = [c for c in (section.get("constraints") or []) if isinstance(c, dict)]
+    raw_dims = [d for d in (section.get("secdims") or []) if isinstance(d, dict)]
+    dropped_drift_c = 0
+    dropped_drift_d = 0
     idx_map = (
         eid_to_profile_index
         if eid_to_profile_index is not None
         else {eid: idx for idx, eid in enumerate(profile_by_eid)}
     )
 
-    for c in section.get("constraints") or []:
-        if not isinstance(c, dict):
-            continue
+    for c in raw_constrs:
         if c.get("status_enabled") is False:
             continue
         ctype = _CREO_CONSTRAINT_MAP.get(str(c.get("type_name") or ""))
@@ -560,6 +671,7 @@ def _extract_sketch_design_intent(
                 drifted = True
 
         if drifted:
+            dropped_drift_c += 1
             warnings.append(
                 {
                     "node_id": node_id,
@@ -579,9 +691,7 @@ def _extract_sketch_design_intent(
                 c_obj["entity_index2"] = idx1
         constraints_out.append(c_obj)
 
-    for d in section.get("secdims") or []:
-        if not isinstance(d, dict):
-            continue
+    for d in raw_dims:
         dtype = _CREO_SECDIM_MAP.get(str(d.get("type_name") or ""))
         raw_val = d.get("value")
         if dtype is None or not is_finite_number(raw_val):
@@ -627,6 +737,7 @@ def _extract_sketch_design_intent(
                 drifted = True
 
         if drifted:
+            dropped_drift_d += 1
             warnings.append(
                 {
                     "node_id": node_id,
@@ -658,6 +769,14 @@ def _extract_sketch_design_intent(
             dim_obj["position"] = [_mm_to_m(float(loc_mm[0])), _mm_to_m(float(loc_mm[1]))]
         dimensions_out.append(dim_obj)
 
+    if stats_out is not None:
+        stats_out["source_constraints"] = len(raw_constrs)
+        stats_out["source_dimensions"] = len(raw_dims)
+        stats_out["ir_constraints"] = len(constraints_out)
+        stats_out["ir_dimensions"] = len(dimensions_out)
+        stats_out["dropped_drift_constraints"] = dropped_drift_c
+        stats_out["dropped_drift_dimensions"] = dropped_drift_d
+
     return constraints_out, dimensions_out
 
 
@@ -670,10 +789,13 @@ def _normalize_section_profile(
     entity_id_map: dict[int, str] | None = None,
     profile_by_eid: dict[str, dict[str, Any]] | None = None,
     assign_eid: bool = False,
+    dropped_system_axis_out: list[int] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return ``(profile_primitives, centerline_segments_m)``."""
     profile: list[dict[str, Any]] = []
     centerlines: list[dict[str, Any]] = []
+    raw_entities = list(section.get("entities") or [])
+    system_axis_ids = _detect_system_axis_centerline_ids(raw_entities)
 
     def _emit(prim: dict[str, Any], raw_ent: dict[str, Any]) -> None:
         eid = f"e{len(profile) + 1}"
@@ -686,10 +808,15 @@ def _normalize_section_profile(
             profile_by_eid[eid] = prim
         profile.append(prim)
 
-    for ent in section.get("entities") or []:
+    for ent in raw_entities:
         if not isinstance(ent, dict):
             continue
         if ent.get("is_projection") is True:
+            continue
+        raw_id = ent.get("id")
+        if isinstance(raw_id, int) and raw_id in system_axis_ids:
+            if dropped_system_axis_out is not None:
+                dropped_system_axis_out.append(raw_id)
             continue
         kind = ent.get("kind")
         is_constr = bool(ent.get("is_construction", False))
@@ -1444,6 +1571,7 @@ def normalize_creo_ir_source(
         graph_a: dict[str, Any] = {
             "schema_version": sv,
             "profile_version": default_profile_version(sv),
+            "source_cad": "creo",
             "units": "meters",
             "nodes": nodes_a,
         }
@@ -1469,6 +1597,8 @@ def normalize_creo_ir_source(
     omitted: list[dict[str, Any]] = []
     creo_ext: dict[str, Any] = {}
     feat_to_nodes: dict[int, list[str]] = {}
+    feature_map: list[dict[str, Any]] = []
+    intent_accounting: list[dict[str, Any]] = []
     sheet_metal_emitted = False
     used_approximated = False
     seq = 0
@@ -1477,6 +1607,54 @@ def normalize_creo_ir_source(
         nonlocal seq
         seq += 1
         return f"n{seq}"
+
+    def _record_feature(
+        feat_obj: dict[str, Any],
+        role: str,
+        node_ids: list[str],
+        *,
+        note: str | None = None,
+    ) -> None:
+        raw_fid = feat_obj.get("feat_id", feat_obj.get("id"))
+        raw_fname = feat_obj.get("feat_name", feat_obj.get("name"))
+        raw_ftype = feat_obj.get("feat_type_name", feat_obj.get("type_name"))
+        entry: dict[str, Any] = {
+            "source_id": raw_fid,
+            "name": str(raw_fname or ""),
+            "feat_type_name": str(raw_ftype or ""),
+            "parents": (
+                list(feat_obj["parent_feat_ids"])
+                if isinstance(feat_obj.get("parent_feat_ids"), list)
+                else None
+            ),
+            "role": role,
+            "nodes": list(node_ids),
+        }
+        if feat_obj.get("referenced_sketch_feat_id") is not None:
+            entry["used_sketch_feat_id"] = feat_obj["referenced_sketch_feat_id"]
+        if note:
+            entry["note"] = note
+        feature_map.append(entry)
+
+    def _record_intent(
+        feat_id_val: int | None,
+        sk_node_id: str,
+        stats: dict[str, int],
+        dropped_sys: list[int],
+    ) -> None:
+        intent_accounting.append(
+            {
+                "feature": feat_id_val,
+                "node": sk_node_id,
+                "source_constraints": stats.get("source_constraints", 0),
+                "source_dimensions": stats.get("source_dimensions", 0),
+                "ir_constraints": stats.get("ir_constraints", 0),
+                "ir_dimensions": stats.get("ir_dimensions", 0),
+                "dropped_system_axis_entities": len(dropped_sys),
+                "dropped_drift_constraints": stats.get("dropped_drift_constraints", 0),
+                "dropped_drift_dimensions": stats.get("dropped_drift_dimensions", 0),
+            }
+        )
 
     # Pre-scan reference pattern member feat_ids so D12 expands them explicitly
     ref_pattern_members: set[int] = set()
@@ -1503,10 +1681,12 @@ def normalize_creo_ir_source(
                     "reason": "suppressed_in_source",
                 }
             )
+            _record_feature(feat, "suppressed", [], note="suppressed_in_source")
             continue
 
         # Skip non-leader members of non-reference patterns (represented by pattern node)
         if feat.get("is_pattern_member") is True and fid not in ref_pattern_members:
+            _record_feature(feat, "pattern_member", [])
             continue
         is_ref_expanded = fid in ref_pattern_members
 
@@ -1520,6 +1700,7 @@ def normalize_creo_ir_source(
             "PRO_FEAT_PATTERN_HEAD",
             "PRO_FEAT_FIRST_FEAT",
         ):
+            _record_feature(feat, "inlined_datum", [])
             continue
 
         emitted_for_feat: list[str] = []
@@ -1547,6 +1728,7 @@ def normalize_creo_ir_source(
                     "geometry or add draft support in SW schema before converting."
                 ),
             )
+            _record_feature(feat, "gap", [], note="GAP_UNSUPPORTED_NODE_DRAFT")
             continue
 
         # --- Extrude / Surface Extrude ---
@@ -1577,6 +1759,7 @@ def normalize_creo_ir_source(
             sk_id = next_id()
             eid_map: dict[int, str] = {}
             prof_by_eid: dict[str, dict[str, Any]] = {}
+            dropped_sys_ext: list[int] = []
             profile, _clines = _normalize_section_profile(
                 sec,
                 feat_id=fid,
@@ -1585,6 +1768,7 @@ def normalize_creo_ir_source(
                 entity_id_map=eid_map,
                 profile_by_eid=prof_by_eid,
                 assign_eid=emit_intent,
+                dropped_system_axis_out=dropped_sys_ext,
             )
             if not profile:
                 _add_gap(
@@ -1595,6 +1779,7 @@ def normalize_creo_ir_source(
                     message=f"Extrude feature {fid} produced empty sketch profile.",
                     hint="Check that section contains non-projection 2D entities.",
                 )
+                _record_feature(feat, "gap", [], note="EMPTY_SKETCH_PROFILE")
                 continue
             sk_node: dict[str, Any] = {
                 "id": sk_id,
@@ -1603,6 +1788,7 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
+            intent_stats_ext: dict[str, int] = {}
             if emit_intent:
                 sk_constrs, sk_dims = _extract_sketch_design_intent(
                     sec,
@@ -1615,11 +1801,13 @@ def normalize_creo_ir_source(
                     },
                     node_id=sk_id,
                     warnings=warnings,
+                    stats_out=intent_stats_ext,
                 )
                 if sk_constrs:
                     sk_node["constraints"] = sk_constrs
                 if sk_dims:
                     sk_node["dimensions"] = sk_dims
+            _record_intent(fid, sk_id, intent_stats_ext, dropped_sys_ext)
             if sketch_mode is not None:
                 sk_node["sketch_mode"] = sketch_mode
             if is_ref_expanded:
@@ -1638,6 +1826,22 @@ def normalize_creo_ir_source(
             end = "blind"
             depth_m: float | None = None
             depth2_m: float | None = None
+            if (to_type == _PRO_EXT_DEPTH_TO_ALL and from_type == _PRO_EXT_DEPTH_FROM_BLIND) or (
+                to_type == _PRO_EXT_DEPTH_TO_BLIND and from_type == _PRO_EXT_DEPTH_FROM_ALL
+            ):
+                _add_gap(
+                    gaps,
+                    feat_id=fid,
+                    node_id=ext_id,
+                    code="GAP_MIXED_TWO_SIDED_EXTRUDE",
+                    message=(
+                        f"Extrude feature {fid} mixes through-all and blind depths across sides "
+                        f"(to_type={to_type}, from_type={from_type})."
+                    ),
+                    hint="Split into two single-sided extrudes or supply explicit side-2 end support.",
+                )
+                _record_feature(feat, "gap", [sk_id], note="GAP_MIXED_TWO_SIDED_EXTRUDE")
+                continue
             if to_type == _PRO_EXT_DEPTH_SYMMETRIC:
                 end = "mid_plane"
                 depth_m = _mm_to_m(abs(float(to_val_mm))) if is_finite_number(to_val_mm) else None
@@ -1694,11 +1898,9 @@ def normalize_creo_ir_source(
                     depth_m = _mm_to_m(dmax - dmin)
             if reversed_flag is None and end not in ("mid_plane", "through_all_both"):
                 if feat.get("std_direction") == -1:
-                    if not is_cut or end == "through_all":
-                        reversed_flag = True
+                    reversed_flag = True
                 elif feat.get("std_direction") == 1:
-                    if not is_cut or end == "through_all":
-                        reversed_flag = False
+                    reversed_flag = False
 
             if is_surface:
                 ext_node: dict[str, Any] = {
@@ -1715,6 +1917,10 @@ def normalize_creo_ir_source(
                     "operation": "cut" if is_cut else "boss",
                     "end": end,
                 }
+                if end == "up_to_surface" and isinstance(ext.get("depth_to_ref"), dict):
+                    up_to_anc = _safe_face_anchor(ext["depth_to_ref"])
+                    if up_to_anc is not None:
+                        ext_node["up_to"] = {"face": up_to_anc}
                 if end in ("blind", "mid_plane"):
                     if depth_m is None or depth_m <= 0.0:
                         _add_gap(
@@ -1725,6 +1931,7 @@ def normalize_creo_ir_source(
                             message=f"Extrude feature {fid} has no positive blind/mid_plane depth.",
                             hint="Check PRO_E_EXT_DEPTH_TO_VALUE on source feature.",
                         )
+                        _record_feature(feat, "gap", [sk_id], note="MISSING_REQUIRED_FIELD")
                         continue
                     ext_node["depth"] = depth_m
                     if end == "blind" and depth2_m is not None and depth2_m > 0.0:
@@ -1761,6 +1968,7 @@ def normalize_creo_ir_source(
             sk_id = next_id()
             eid_map_r: dict[int, str] = {}
             prof_by_eid_r: dict[str, dict[str, Any]] = {}
+            dropped_sys_rev: list[int] = []
             profile, clines = _normalize_section_profile(
                 sec,
                 feat_id=fid,
@@ -1769,8 +1977,10 @@ def normalize_creo_ir_source(
                 entity_id_map=eid_map_r,
                 profile_by_eid=prof_by_eid_r,
                 assign_eid=emit_intent,
+                dropped_system_axis_out=dropped_sys_rev,
             )
             if not profile:
+                _record_feature(feat, "gap", [], note="EMPTY_SKETCH_PROFILE")
                 continue
             # Resolve 2D revolve axis in sketch.frame coordinates
             axis_2d: dict[str, float] | None = None
@@ -1792,6 +2002,7 @@ def normalize_creo_ir_source(
                             "direction": cand["direction"],
                         }
                         break
+            has_collinear_cline = False
             if (
                 ax_src is not None
                 and is_vec3(ax_src.get("origin_mm"))
@@ -1804,9 +2015,15 @@ def normalize_creo_ir_source(
                 u1 = _project_3d_to_2d(p1_m, frame)
                 u2 = _project_3d_to_2d(p2_m, frame)
                 if math.hypot(u2[0] - u1[0], u2[1] - u1[1]) > 1e-6:
-                    axis_2d = {"x1": u1[0], "y1": u1[1], "x2": u2[0], "y2": u2[1]}
+                    snapped = _match_collinear_centerline(clines, u1, u2)
+                    if snapped is not None:
+                        axis_2d = snapped
+                        has_collinear_cline = True
+                    else:
+                        axis_2d = {"x1": u1[0], "y1": u1[1], "x2": u2[0], "y2": u2[1]}
             if axis_2d is None and clines:
                 axis_2d = clines[0]
+                has_collinear_cline = True
             if axis_2d is None:
                 _add_gap(
                     gaps,
@@ -1816,11 +2033,15 @@ def normalize_creo_ir_source(
                     message=f"Revolve feature {fid} has no resolvable 2D axis.",
                     hint="Provide a construction centerline or external datum axis.",
                 )
+                _record_feature(feat, "gap", [], note="MISSING_REQUIRED_FIELD")
                 continue
 
-            # Ensure a construction centerline matching axis_2d exists for SW compat
-            if not clines:
-                profile.append({**axis_2d, "kind": "line", "construction": True})
+            # Ensure a construction centerline matching axis_2d exists for compatibility
+            if not has_collinear_cline:
+                synth_cl: dict[str, Any] = {**axis_2d, "kind": "line", "construction": True}
+                if emit_intent:
+                    synth_cl["eid"] = f"e{len(profile) + 1}"
+                profile.append(synth_cl)
 
             rev_sk_node: dict[str, Any] = {
                 "id": sk_id,
@@ -1829,6 +2050,7 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
+            intent_stats_rev: dict[str, int] = {}
             if emit_intent:
                 sk_constrs_r, sk_dims_r = _extract_sketch_design_intent(
                     sec,
@@ -1841,11 +2063,13 @@ def normalize_creo_ir_source(
                     },
                     node_id=sk_id,
                     warnings=warnings,
+                    stats_out=intent_stats_rev,
                 )
                 if sk_constrs_r:
                     rev_sk_node["constraints"] = sk_constrs_r
                 if sk_dims_r:
                     rev_sk_node["dimensions"] = sk_dims_r
+            _record_intent(fid, sk_id, intent_stats_rev, dropped_sys_rev)
             if sketch_mode is not None:
                 rev_sk_node["sketch_mode"] = sketch_mode
             nodes.append(rev_sk_node)
@@ -1876,6 +2100,7 @@ def normalize_creo_ir_source(
                     message=f"Surface revolve feature {fid} requires schema_version='crosscad-ir/1.1'.",
                     hint="Re-export with schema_version='crosscad-ir/1.1' (Profile 1.1.0).",
                 )
+                _record_feature(feat, "gap", [sk_id], note="GAP_EXT_PRECONDITION_FAILED")
                 continue
             else:
                 rev_node = {
@@ -1897,6 +2122,34 @@ def normalize_creo_ir_source(
             rnd = feat["round"]
             grouped_fillets: list[dict[str, Any]] = []
             for s_obj in rnd.get("sets") or []:
+                if s_obj.get("is_full_round") is True:
+                    raw_surfs = s_obj.get("surfaces") or []
+                    if isinstance(raw_surfs, list) and len(raw_surfs) == 3:
+                        s_ancs = [_safe_face_anchor(sf) for sf in raw_surfs]
+                        if all(a is not None and not a.get("anchor_unresolved") for a in s_ancs):
+                            fid_node = next_id()
+                            # Creo order: [surface1, surface2, replace_surface]
+                            # IR order: [[side1], [center_replace], [side2]]
+                            grouped_fillets.append(
+                                {
+                                    "id": fid_node,
+                                    "type": "fillet",
+                                    "mode": "full_round",
+                                    "face_sets": [[s_ancs[0]], [s_ancs[2]], [s_ancs[1]]],
+                                }
+                            )
+                            emitted_for_feat.append(fid_node)
+                            continue
+                    fid_node = next_id()
+                    _add_gap(
+                        gaps,
+                        feat_id=fid,
+                        node_id=fid_node,
+                        code="ANCHOR_UNRESOLVED",
+                        message=f"Full-round feature {fid} set {s_obj.get('set_index')} lacks 3 resolved faces.",
+                        hint="Provide [surface1, surface2, replace_surface] sampled via history Insert Mode.",
+                    )
+                    continue
                 radii = s_obj.get("radii_or_legs_mm") or []
                 r_mm = float(radii[0]) if radii and is_finite_number(radii[0]) else None
                 if s_obj.get("anchor_unresolved") or s_obj.get("anchor_degraded"):
@@ -1945,7 +2198,8 @@ def normalize_creo_ir_source(
                 merged = False
                 for existing in grouped_fillets:
                     if (
-                        existing["propagate_tangent"] is prop_tan
+                        existing.get("mode") != "full_round"
+                        and existing["propagate_tangent"] is prop_tan
                         and abs(existing["radius"] - radius_m) <= 1e-9
                     ):
                         seen = {_anchor_dedup_key(a) for a in existing["edges"]}
@@ -2214,6 +2468,7 @@ def normalize_creo_ir_source(
             sk_id = next_id()
             eid_map_sm: dict[int, str] = {}
             prof_by_eid_sm: dict[str, dict[str, Any]] = {}
+            dropped_sys_sm: list[int] = []
             profile, _ = _normalize_section_profile(
                 sec,
                 feat_id=fid,
@@ -2222,8 +2477,10 @@ def normalize_creo_ir_source(
                 entity_id_map=eid_map_sm,
                 profile_by_eid=prof_by_eid_sm,
                 assign_eid=emit_intent,
+                dropped_system_axis_out=dropped_sys_sm,
             )
             if not profile:
+                _record_feature(feat, "gap", [], note="EMPTY_SKETCH_PROFILE")
                 continue
             sm_sk: dict[str, Any] = {
                 "id": sk_id,
@@ -2232,6 +2489,7 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
+            intent_stats_sm: dict[str, int] = {}
             if emit_intent:
                 c_sm, d_sm = _extract_sketch_design_intent(
                     sec,
@@ -2244,11 +2502,13 @@ def normalize_creo_ir_source(
                     },
                     node_id=sk_id,
                     warnings=warnings,
+                    stats_out=intent_stats_sm,
                 )
                 if c_sm:
                     sm_sk["constraints"] = c_sm
                 if d_sm:
                     sm_sk["dimensions"] = d_sm
+            _record_intent(fid, sk_id, intent_stats_sm, dropped_sys_sm)
             if sketch_mode is not None:
                 sm_sk["sketch_mode"] = sketch_mode
             nodes.append(sm_sk)
@@ -2283,6 +2543,7 @@ def normalize_creo_ir_source(
             sk_id = next_id()
             eid_map_sf: dict[int, str] = {}
             prof_by_eid_sf: dict[str, dict[str, Any]] = {}
+            dropped_sys_sf: list[int] = []
             profile, _ = _normalize_section_profile(
                 sec,
                 feat_id=fid,
@@ -2291,8 +2552,10 @@ def normalize_creo_ir_source(
                 entity_id_map=eid_map_sf,
                 profile_by_eid=prof_by_eid_sf,
                 assign_eid=emit_intent,
+                dropped_system_axis_out=dropped_sys_sf,
             )
             if not profile:
+                _record_feature(feat, "gap", [], note="EMPTY_SKETCH_PROFILE")
                 continue
             sf_sk: dict[str, Any] = {
                 "id": sk_id,
@@ -2301,6 +2564,7 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
+            intent_stats_sf: dict[str, int] = {}
             if emit_intent:
                 c_sf, d_sf = _extract_sketch_design_intent(
                     sec,
@@ -2313,11 +2577,13 @@ def normalize_creo_ir_source(
                     },
                     node_id=sk_id,
                     warnings=warnings,
+                    stats_out=intent_stats_sf,
                 )
                 if c_sf:
                     sf_sk["constraints"] = c_sf
                 if d_sf:
                     sf_sk["dimensions"] = d_sf
+            _record_intent(fid, sk_id, intent_stats_sf, dropped_sys_sf)
             if sketch_mode is not None:
                 sf_sk["sketch_mode"] = sketch_mode
             nodes.append(sf_sk)
@@ -2328,6 +2594,49 @@ def normalize_creo_ir_source(
             else:
                 nodes.append({"id": sf_id, "type": "surface_planar", "sketch": sk_id})
             emitted_for_feat.append(sf_id)
+            feat_to_nodes[fid] = emitted_for_feat
+
+        # --- Mirror (forward-compatible Stage 2 export) ---
+        elif isinstance(feat.get("mirror"), dict):
+            mir = feat["mirror"]
+            mplane = mir.get("plane")
+            mid_node = next_id()
+            plane_ref: dict[str, Any] | None = None
+            if isinstance(mplane, dict):
+                if isinstance(mplane.get("datum"), str):
+                    plane_ref = {"datum": mplane["datum"]}
+                    if is_finite_number(mplane.get("offset")):
+                        plane_ref["offset"] = float(mplane["offset"])
+                elif is_vec3(mplane.get("normal")):
+                    datum, _sgn = _match_canonical_datum([float(c) for c in mplane["normal"]])
+                    if datum is not None:
+                        orig_mm = (
+                            mplane.get("origin_mm") or mplane.get("near_mm") or [0.0, 0.0, 0.0]
+                        )
+                        orig_m = _pt_mm_to_m([float(c) for c in orig_mm])
+                        offset_m = vec_dot(orig_m, _DATUM_NORMALS[datum])
+                        plane_ref = {"datum": datum}
+                        if abs(offset_m) > 1e-9:
+                            plane_ref["offset"] = offset_m
+            if plane_ref is None:
+                _add_gap(
+                    gaps,
+                    feat_id=fid,
+                    node_id=mid_node,
+                    code="MISSING_REQUIRED_FIELD",
+                    message=f"Mirror feature {fid} lacks a canonical mirror datum plane.",
+                    hint="Export mirror.plane with canonical normal/datum.",
+                )
+                _record_feature(feat, "gap", [], note="MISSING_REQUIRED_FIELD")
+                continue
+            mir_node: dict[str, Any] = {
+                "id": mid_node,
+                "type": "mirror",
+                "plane": plane_ref,
+                "bodies": list(mir.get("bodies") or [0]),
+            }
+            nodes.append(mir_node)
+            emitted_for_feat.append(mid_node)
             feat_to_nodes[fid] = emitted_for_feat
 
         # --- Unsupported feature types (fail-closed GAP, never silently dropped) ---
@@ -2343,6 +2652,7 @@ def normalize_creo_ir_source(
                 message=f"Creo feature '{fname}' (id={fid}, type={ftype_name}) is not mapped in C4 v1.",
                 hint="Inspect extensions.creo.unmapped_features and approximate or model manually.",
             )
+            _record_feature(feat, "gap", [], note="GAP_UNSUPPORTED_NODE_V1")
             continue
 
         # Emit pattern node if this feature is a pattern leader
@@ -2363,6 +2673,7 @@ def normalize_creo_ir_source(
                 nodes.append(pn)
                 emitted_for_feat.append(pn["id"])
             feat_to_nodes[fid] = emitted_for_feat
+        _record_feature(feat, "mapped" if emitted_for_feat else "gap", emitted_for_feat)
 
     graph: dict[str, Any] = {
         "schema_version": sv,
@@ -2390,4 +2701,6 @@ def normalize_creo_ir_source(
         feat_id_to_node_ids=feat_to_nodes,
         approximated=used_approximated,
         source_sha256=source_sha256,
+        feature_map=feature_map,
+        intent_accounting=intent_accounting,
     )

@@ -29,53 +29,132 @@ def _only(node: Node, obj: Node, fields: set[str]) -> None:
         )
 
 
-def _profile(sk: Node, z: float) -> list[Node]:
-    _only(sk, sk, {"id", "type", "frame", "profile"})
-    frame = sk.get("frame", {})
-    if (
-        frame.get("xdir") != [1, 0, 0]
-        or frame.get("ydir") != [0, 1, 0]
-        or frame.get("origin") != [0, 0, z]
-    ):
+_SKETCH_META_FIELDS = frozenset(
+    {"id", "type", "frame", "profile", "ref", "constraints", "dimensions", "sketch_mode"}
+)
+
+
+def _xy_frame_2d(sk: Node, z: float) -> tuple[list[float], list[float], list[float]]:
+    frame = sk.get("frame")
+    if not isinstance(frame, dict):
         raise SheetGap(
             sk, "Unsupported sheet sketch frame.", f"Use world XY at [0,0,{z}] m with +X/+Y axes."
         )
     _only(sk, frame, {"origin", "xdir", "ydir"})
+    origin, xdir, ydir = frame.get("origin"), frame.get("xdir"), frame.get("ydir")
+    if not (is_vec3(origin) and is_vec3(xdir) and is_vec3(ydir)):
+        raise SheetGap(
+            sk, "Unsupported sheet sketch frame.", f"Use world XY at [0,0,{z}] m with +X/+Y axes."
+        )
+    ox, oy, oz = (float(v) for v in origin)
+    xx, xy, xz = (float(v) for v in xdir)
+    yx, yy, yz = (float(v) for v in ydir)
+    nx = math.sqrt(xx * xx + xy * xy + xz * xz)
+    ny = math.sqrt(yx * yx + yy * yy + yz * yz)
+    dot_xy = xx * yx + xy * yy + xz * yz
+    cz = xx * yy - xy * yx
+    cx = xy * yz - xz * yy
+    cy = xz * yx - xx * yz
+    if (
+        abs(oz - z) > 1e-9
+        or abs(nx - 1.0) > 1e-6
+        or abs(ny - 1.0) > 1e-6
+        or abs(dot_xy) > 1e-6
+        or abs(cx) > 1e-6
+        or abs(cy) > 1e-6
+        or abs(cz - 1.0) > 1e-6
+    ):
+        raise SheetGap(
+            sk,
+            "Unsupported sheet sketch frame.",
+            f"Use a right-handed orthonormal XY plane at z={z} m.",
+        )
+    return [ox, oy, oz], [xx, xy, xz], [yx, yy, yz]
+
+
+def _local_to_world_xy(
+    u: float, v: float, frame: tuple[list[float], list[float], list[float]]
+) -> tuple[float, float]:
+    origin, xdir, ydir = frame
+    return (
+        origin[0] + u * xdir[0] + v * ydir[0],
+        origin[1] + u * xdir[1] + v * ydir[1],
+    )
+
+
+def _profile(sk: Node, z: float) -> tuple[list[Node], tuple[list[float], list[float], list[float]]]:
+    _only(sk, sk, set(_SKETCH_META_FIELDS))
+    frame = _xy_frame_2d(sk, z)
     for p in sk["profile"]:
         fields = (
             {"cx", "cy", "width", "height"}
             if p["kind"] == "rectangle"
             else {"x1", "y1", "x2", "y2"}
         )
-        _only(sk, p, fields | {"kind", "construction"})
+        _only(sk, p, fields | {"kind", "construction", "eid"})
         if p.get("construction", False) is not False or any(
             not is_finite_number(p.get(k, 0)) for k in fields
         ):
             raise SheetGap(
                 sk, "Invalid or construction geometry.", "Supply finite drawing geometry."
             )
-    return sk["profile"]
+    return sk["profile"], frame
 
 
 def _blank(sk: Node) -> tuple[float, float, float, float]:
-    profile = _profile(sk, 0)
+    profile, frame = _profile(sk, 0)
     if len(profile) == 1 and profile[0]["kind"] == "rectangle":
         p = profile[0]
-        x, y = p.get("cx", 0), p.get("cy", 0)
-        a, b = p["width"] / 2, p["height"] / 2
-        return x - a, y - b, x + a, y + b
+        cx, cy = float(p.get("cx", 0)), float(p.get("cy", 0))
+        a, b = float(p["width"]) / 2.0, float(p["height"]) / 2.0
+        corners = [
+            _local_to_world_xy(cx - a, cy - b, frame),
+            _local_to_world_xy(cx + a, cy - b, frame),
+            _local_to_world_xy(cx + a, cy + b, frame),
+            _local_to_world_xy(cx - a, cy + b, frame),
+        ]
+        xs = [c[0] for c in corners]
+        ys = [c[1] for c in corners]
+        for c1, c2 in zip(corners, corners[1:] + corners[:1]):
+            if abs(c1[0] - c2[0]) > 1e-9 and abs(c1[1] - c2[1]) > 1e-9:
+                raise SheetGap(
+                    sk,
+                    "Unsupported first wall contour.",
+                    "Use an axis-aligned XY rectangle (in-plane 90-deg multiples allowed).",
+                )
+        return min(xs), min(ys), max(xs), max(ys)
     if len(profile) == 4 and all(p["kind"] == "line" for p in profile):
-        starts = [(p["x1"], p["y1"]) for p in profile]
-        xs, ys = zip(*starts)
-        if (
-            len(set(xs)) == len(set(ys)) == 2
-            and len(set(starts)) == 4
-            and all(
-                (p["x2"], p["y2"]) == end and (p["x1"] == end[0] or p["y1"] == end[1])
-                for p, end in zip(profile, starts[1:] + starts[:1])
+        segs = [
+            (
+                _local_to_world_xy(float(p["x1"]), float(p["y1"]), frame),
+                _local_to_world_xy(float(p["x2"]), float(p["y2"]), frame),
             )
-        ):
-            return min(xs), min(ys), max(xs), max(ys)
+            for p in profile
+        ]
+        horiz: list[tuple[float, float, float]] = []
+        vert: list[tuple[float, float, float]] = []
+        for (x1, y1), (x2, y2) in segs:
+            if abs(y1 - y2) <= 1e-9 and abs(x1 - x2) > 1e-6:
+                horiz.append((0.5 * (y1 + y2), min(x1, x2), max(x1, x2)))
+            elif abs(x1 - x2) <= 1e-9 and abs(y1 - y2) > 1e-6:
+                vert.append((0.5 * (x1 + x2), min(y1, y2), max(y1, y2)))
+            else:
+                raise SheetGap(
+                    sk,
+                    "Unsupported first wall contour.",
+                    "Use one XY rectangle or four axis-aligned lines forming a closed rectangle.",
+                )
+        if len(horiz) == 2 and len(vert) == 2:
+            horiz.sort(key=lambda item: item[0])
+            vert.sort(key=lambda item: item[0])
+            (y_lo, hx1, hx2), (y_hi, hx3, hx4) = horiz
+            (x_lo, vy1, vy2), (x_hi, vy3, vy4) = vert
+            if (
+                max(abs(hx1 - x_lo), abs(hx3 - x_lo), abs(hx2 - x_hi), abs(hx4 - x_hi)) <= 1e-9
+                and max(abs(vy1 - y_lo), abs(vy3 - y_lo), abs(vy2 - y_hi), abs(vy4 - y_hi)) <= 1e-9
+                and min(x_hi - x_lo, y_hi - y_lo) > 2e-5
+            ):
+                return x_lo, y_lo, x_hi, y_hi
     raise SheetGap(
         sk,
         "Unsupported first wall contour.",
@@ -205,14 +284,21 @@ def lower_sheet(nodes: list[Node], warnings: list[Node]) -> tuple[list[Node], di
         )
     else:
         line = nodes[2]
-        profile = _profile(line, t)
+        profile, bend_frame = _profile(line, t)
         if n["sketch"] != line["id"] or len(profile) != 1 or profile[0]["kind"] != "line":
             raise SheetGap(
                 n, "Unsupported bend sketch.", "Reference one through-going straight line."
             )
         p = profile[0]
-        u = p["x1"]
-        if p["x2"] != u or p["y1"] != y0 or p["y2"] != y1 or not x0 + r + t < u < x1 - r - t:
+        b1 = _local_to_world_xy(float(p["x1"]), float(p["y1"]), bend_frame)
+        b2 = _local_to_world_xy(float(p["x2"]), float(p["y2"]), bend_frame)
+        u = b1[0]
+        if (
+            abs(b2[0] - u) > 1e-9
+            or abs(min(b1[1], b2[1]) - y0) > 1e-9
+            or abs(max(b1[1], b2[1]) - y1) > 1e-9
+            or not x0 + r + t < u < x1 - r - t
+        ):
             raise SheetGap(
                 n,
                 "Bend line does not span the blank with clearance.",

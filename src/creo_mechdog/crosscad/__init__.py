@@ -1,5 +1,14 @@
 """Offline SW Feature Graph IR -> Creo native plan compiler package (MIT)."""
 
+from creo_mechdog.crosscad.analysis_doc import (
+    CREO_ANALYSIS_SCHEMA_VERSION,
+    build_creo_analysis_doc,
+    canonical_payload_sha256,
+    extract_graph_from_creo_analysis,
+    summarize_analysis_doc,
+    validate_creo_analysis_doc,
+    verify_analysis_baseline,
+)
 from creo_mechdog.crosscad.assembly_map import (
     AssemblyCompilationError,
     AssemblyTransformError,
@@ -59,6 +68,7 @@ __all__ = [
     "ALLOWED_SCHEMA_VERSIONS",
     "APPROX_TOLERANCES",
     "CALIBRATION_METADATA",
+    "CREO_ANALYSIS_SCHEMA_VERSION",
     "DEFAULT_CORE_TOLERANCES",
     "SECTION_8_2_CORE_TOLERANCES",
     "MATRIX_PATH",
@@ -75,8 +85,10 @@ __all__ = [
     "ParsedTransform",
     "ProfileReport",
     "ToleranceProfile",
+    "build_creo_analysis_doc",
     "build_creo_external_baseline",
     "build_sw_mode_b_baseline",
+    "canonical_payload_sha256",
     "compare_against_baseline",
     "compute_frozen_core_tolerances",
     "compare_assembly_poses",
@@ -88,14 +100,18 @@ __all__ = [
     "extract_creo_assembly_bbox",
     "extract_creo_assembly_poses",
     "extract_creo_measurement",
+    "extract_graph_from_creo_analysis",
     "extract_sw_baseline",
     "load_ir_document",
     "load_ir_with_envelope",
     "load_mapping_matrix",
     "normalize_creo_ir_source",
     "parse_component_transform",
+    "summarize_analysis_doc",
     "symmetric_eigen_3x3",
+    "validate_creo_analysis_doc",
     "validate_mate_anchor",
     "validate_part_key",
     "validate_profile",
+    "verify_analysis_baseline",
 ]

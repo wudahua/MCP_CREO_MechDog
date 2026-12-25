@@ -531,6 +531,7 @@ async def creo_execute_ir(
         )
 
     ir_file_record: dict[str, Any] | None = None
+    inline_analysis_meta: dict[str, Any] | None = None
     if ir_file is not None:
         try:
             ir_doc, ir_file_record = crosscad.load_ir_document(ir_file, require_absolute=True)
@@ -541,6 +542,23 @@ async def creo_execute_ir(
                 "node_id": None,
                 "message": str(exc),
                 "errors": [{"code": "IR_INVALID_FILE", "message": str(exc)}],
+                "native_called": False,
+            }
+            return CallToolResult(
+                is_error=True,
+                content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
+                structured_content=payload,
+            )
+    elif isinstance(ir, dict) and ir.get("schema_version") == "creo-analysis/1":
+        try:
+            ir_doc, inline_analysis_meta = crosscad.extract_graph_from_creo_analysis(ir)
+        except ValueError as exc:
+            payload = {
+                "status": "rejected",
+                "error_code": "IR_INVALID_ANALYSIS_ENVELOPE",
+                "node_id": None,
+                "message": str(exc),
+                "errors": [{"code": "IR_INVALID_ANALYSIS_ENVELOPE", "message": str(exc)}],
                 "native_called": False,
             }
             return CallToolResult(
@@ -586,10 +604,15 @@ async def creo_execute_ir(
             )
         elif isinstance(schema_version, str) and schema_version in crosscad.ALLOWED_SCHEMA_VERSIONS:
             compiler_name = "crosscad"
+            effective_source_cad = (
+                ir_file_record.get("source_cad")
+                if ir_file_record
+                else (inline_analysis_meta.get("source_cad") if inline_analysis_meta else None)
+            )
             compiled = crosscad.compile_sw_graph(
                 ir_doc,
                 allow_external_refs=allow_external,
-                source_cad=(ir_file_record.get("source_cad") if ir_file_record else None),
+                source_cad=effective_source_cad,
                 infer_missing_datum_frames=infer_missing_datum_frames,
             )
             if compiled.model_type == "sheetmetal" and model_id is not None:
@@ -737,6 +760,18 @@ async def creo_execute_ir(
         if ir_file_record is not None:
             compilation["ir_file"] = ir_file_record
             result["ir_file"] = ir_file_record
+        analysis_meta = inline_analysis_meta or (
+            ir_file_record
+            if ir_file_record and ir_file_record.get("source_format") == "creo_analysis_v1"
+            else None
+        )
+        if analysis_meta is not None:
+            compilation["creo_analysis"] = {
+                "root": analysis_meta.get("analysis_root"),
+                "detail": analysis_meta.get("analysis_detail"),
+                "payload_sha256": analysis_meta.get("analysis_payload_sha256"),
+                "document_count": analysis_meta.get("analysis_document_count"),
+            }
         result["ir_compilation"] = compilation
     return result
 

@@ -247,6 +247,18 @@ def load_ir_with_envelope(
 
     source_format = "graph_json"
     graph = parsed
+    if parsed.get("schema_version") == "creo-analysis/1":
+        from creo_mechdog.crosscad.analysis_doc import extract_graph_from_creo_analysis
+
+        inner_graph, env_meta = extract_graph_from_creo_analysis(parsed)
+        record = {
+            "path": str(candidate),
+            "resolved_path": str(candidate.resolve()),
+            "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            **env_meta,
+        }
+        return inner_graph, parsed, record
     if "nodes" in parsed:
         source_format = "graph_json"
         graph = parsed
