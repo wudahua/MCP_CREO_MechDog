@@ -165,6 +165,178 @@ def _rectangle(sketches: dict[str, Node], key: Any) -> tuple[list[float], list[f
     )
 
 
+def _coplanar_sketch_3d(node: Node) -> tuple[Node, Node] | None:
+    """FEAT-247: lower a coplanar multi-segment ``sketch_3d`` (lines + 3-pt arcs).
+
+    Returns ``(creo_sketch_op, synthetic_2d_sketch_node)`` when ``profile`` has
+    >= 2 ``line``/``arc_3point`` entities lying on a single plane within 1e-6 m,
+    or ``None`` when the caller should fall back to ``_spatial_line`` (e.g.
+    single-segment line) or raise ``SurfaceGap`` (non-coplanar/unsupported).
+    """
+    _fields(node, "id", "type", "profile")
+    profile = node.get("profile")
+    if not isinstance(profile, list) or len(profile) < 2:
+        return None
+    pts: list[list[float]] = []
+    for ent in profile:
+        if not isinstance(ent, dict):
+            return None
+        kind = ent.get("kind")
+        if kind == "line":
+            _fields(ent, "kind", "x1", "y1", "z1", "x2", "y2", "z2")
+            for i in (1, 2):
+                pts.append(
+                    [
+                        _number(ent.get("x" + str(i))),
+                        _number(ent.get("y" + str(i))),
+                        _number(ent.get("z" + str(i))),
+                    ]
+                )
+        elif kind == "arc_3point":
+            _fields(ent, "kind", "x1", "y1", "z1", "xm", "ym", "zm", "x2", "y2", "z2")
+            for suf in ("1", "m", "2"):
+                pts.append(
+                    [
+                        _number(ent.get("x" + suf)),
+                        _number(ent.get("y" + suf)),
+                        _number(ent.get("z" + suf)),
+                    ]
+                )
+        else:
+            raise SurfaceGap(
+                f"Coplanar sketch_3d lowering supports only line and arc_3point (got {kind!r}).",
+                "Split spline/point curves explicitly or use a 2D sketch node.",
+            )
+
+    if len(pts) < 3:
+        return None
+    p0 = pts[0]
+    normal: list[float] | None = None
+    best_area = 0.0
+    for i in range(1, len(pts)):
+        v1 = [pts[i][k] - p0[k] for k in range(3)]
+        for j in range(i + 1, len(pts)):
+            v2 = [pts[j][k] - p0[k] for k in range(3)]
+            cx = v1[1] * v2[2] - v1[2] * v2[1]
+            cy = v1[2] * v2[0] - v1[0] * v2[2]
+            cz = v1[0] * v2[1] - v1[1] * v2[0]
+            mag = math.sqrt(cx * cx + cy * cy + cz * cz)
+            if mag > best_area:
+                best_area = mag
+                normal = [cx / mag, cy / mag, cz / mag]
+    if normal is None or best_area <= 1e-12:
+        raise SurfaceGap(
+            "Multi-segment sketch_3d points are collinear.",
+            "Provide a non-collinear coplanar path or a single spatial line.",
+        )
+
+    max_plane_err = max(abs(sum((p[k] - p0[k]) * normal[k] for k in range(3))) for p in pts)
+    if max_plane_err > 1e-6:
+        raise SurfaceGap(
+            f"Only one spatial line is supported for non-coplanar sketch_3d (max plane deviation={max_plane_err:.3e} m).",
+            "Keep multi-segment sketch_3d paths coplanar (<=1e-6 m) or split chains explicitly.",
+        )
+
+    # Prefer canonical right-handed world frames when the fitted plane aligns
+    # with global XY (+Z), XZ (+Y), or YZ (+X) so origin stays at the datum intercept.
+    if abs(normal[2]) > 1.0 - 1e-9:
+        normal = [0.0, 0.0, 1.0]
+        xdir = [1.0, 0.0, 0.0]
+        ydir = [0.0, 1.0, 0.0]
+        origin_m = [0.0, 0.0, p0[2]]
+    elif abs(normal[1]) > 1.0 - 1e-9:
+        normal = [0.0, 1.0, 0.0]
+        xdir = [1.0, 0.0, 0.0]
+        ydir = [0.0, 0.0, -1.0]
+        origin_m = [0.0, p0[1], 0.0]
+    elif abs(normal[0]) > 1.0 - 1e-9:
+        normal = [1.0, 0.0, 0.0]
+        xdir = [0.0, 0.0, -1.0]
+        ydir = [0.0, 1.0, 0.0]
+        origin_m = [p0[0], 0.0, 0.0]
+    else:
+        origin_m = list(p0)
+        seed = [1.0, 0.0, 0.0] if abs(normal[0]) < 0.9 else [0.0, 1.0, 0.0]
+        ux = [
+            seed[1] * normal[2] - seed[2] * normal[1],
+            seed[2] * normal[0] - seed[0] * normal[2],
+            seed[0] * normal[1] - seed[1] * normal[0],
+        ]
+        um = math.sqrt(sum(c * c for c in ux))
+        xdir = [c / um for c in ux]
+        ydir = [
+            normal[1] * xdir[2] - normal[2] * xdir[1],
+            normal[2] * xdir[0] - normal[0] * xdir[2],
+            normal[0] * xdir[1] - normal[1] * xdir[0],
+        ]
+
+    def proj2_m(pt: list[float]) -> list[float]:
+        d = [pt[k] - origin_m[k] for k in range(3)]
+        return [sum(d[k] * xdir[k] for k in range(3)), sum(d[k] * ydir[k] for k in range(3))]
+
+    entities_mm: list[Node] = []
+    profile_2d_m: list[Node] = []
+    for idx, ent in enumerate(profile, 1):
+        kind = ent["kind"]
+        if kind == "line":
+            a = proj2_m([float(ent["x1"]), float(ent["y1"]), float(ent["z1"])])
+            b = proj2_m([float(ent["x2"]), float(ent["y2"]), float(ent["z2"])])
+            entities_mm.append(
+                {
+                    "type": "line",
+                    "name": f"e{idx}",
+                    "start": pt2_m_to_mm(a),
+                    "end": pt2_m_to_mm(b),
+                }
+            )
+            profile_2d_m.append({"kind": "line", "x1": a[0], "y1": a[1], "x2": b[0], "y2": b[1]})
+        else:
+            a = proj2_m([float(ent["x1"]), float(ent["y1"]), float(ent["z1"])])
+            m = proj2_m([float(ent["xm"]), float(ent["ym"]), float(ent["zm"])])
+            b = proj2_m([float(ent["x2"]), float(ent["y2"]), float(ent["z2"])])
+            entities_mm.append(
+                {
+                    "type": "arc",
+                    "name": f"e{idx}",
+                    "three_points": [pt2_m_to_mm(a), pt2_m_to_mm(m), pt2_m_to_mm(b)],
+                }
+            )
+            profile_2d_m.append(
+                {
+                    "kind": "arc_3point",
+                    "x1": a[0],
+                    "y1": a[1],
+                    "xm": m[0],
+                    "ym": m[1],
+                    "x2": b[0],
+                    "y2": b[1],
+                }
+            )
+
+    sketch_op: Node = {
+        "op": "sketch",
+        "label": node["id"],
+        "plane": {
+            "origin": pt3_m_to_mm(origin_m),
+            "u_axis": xdir,
+            "v_axis": ydir,
+        },
+        "dimensioning": "coordinates",
+        "entities": entities_mm,
+    }
+    synthetic_2d: Node = {
+        "id": node["id"],
+        "type": "sketch",
+        "frame": {
+            "origin": origin_m,
+            "xdir": xdir,
+            "ydir": ydir,
+        },
+        "profile": profile_2d_m,
+    }
+    return sketch_op, synthetic_2d
+
+
 def _spatial_line(node: Node) -> Node:
     _fields(node, "id", "type", "profile")
     profile = node.get("profile")
@@ -527,6 +699,17 @@ def lower_surface(
 ) -> list[Node]:
     label, kind = node["id"], node["type"]
     if kind == "sketch_3d":
+        coplanar = _coplanar_sketch_3d(node)
+        if coplanar is not None:
+            sketch_op, _synthetic_2d = coplanar
+            warnings.append(
+                dict(
+                    node_id=label,
+                    code="COPLANAR_SKETCH_3D_LOWERED",
+                    message="Coplanar multi-segment sketch_3d lowered to a 2D analytic-plane sketch.",
+                )
+            )
+            return [sketch_op]
         op = _spatial_line(node)
         warnings.append(
             dict(

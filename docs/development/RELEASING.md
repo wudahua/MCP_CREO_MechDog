@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.113.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-356`–`BUG-358`、`FEAT-244`–`FEAT-246`（挖掘机履带底盘反馈修复：`memory` 模型 `dry_run` 与后续改模、`round` `deduplicate_same_circle=false` 与 `PRO_CURVCOLL_TAN_INSTR`、`FRAME_REF_CONFLICT` 与 `circular_pattern` 圆角 GAP、原生 `round.conic_rho` 与 CrossCAD C1 `full_round`/`conic_rho`/单主体 `mirror.bodies`、`mirror(linear_pattern)`、`creo_execute_ir(model_name)`、基准单复数别名与 `creo-modeling` 手册同步）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.113.0.md)与[发布记录](../validation/RELEASE-0.113.0.md)。
+当前版本为 0.114.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）。交付 `BUG-359`–`BUG-361`、`FEAT-247`–`FEAT-249`（火星车结构原型反馈修复：`native_bundle` 递归子装配闭包与 `summary` 告警、跨作业 `helical_sweep` `_c0.._cN`/`_s0.._sN` 逻辑父标签展开、compact 模式 `memory` 基线与回滚特征数不匹配指引、共面多段 `sketch_3d` 降级为 2D 解析平面草图、`CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED` 告警、`creo_capabilities` 精确草图实体紧凑回执与 `creo-modeling` 手册同步）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.114.0.md)与[发布记录](../validation/RELEASE-0.114.0.md)。
+
+此前的 0.113.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-356`–`BUG-358`、`FEAT-244`–`FEAT-246`（挖掘机履带底盘反馈修复：`memory` 模型 `dry_run` 与后续改模、`round` `deduplicate_same_circle=false` 与 `PRO_CURVCOLL_TAN_INSTR`、`FRAME_REF_CONFLICT` 与 `circular_pattern` 圆角 GAP、原生 `round.conic_rho` 与 CrossCAD C1 `full_round`/`conic_rho`/单主体 `mirror.bodies`、`mirror(linear_pattern)`、`creo_execute_ir(model_name)`、基准单复数别名与 `creo-modeling` 手册同步）。[版本说明](../release-notes/RELEASE_NOTES_0.113.0.md) · [发布记录](../validation/RELEASE-0.113.0.md)
 
 此前的 0.112.3（2026-12-25 PATCH，纯 Python 变更，无需重编 `creo_worker.exe`）。基于 SW 2026（`v0.26.11`）↔ Creo 10 双向/双跳总联调，修复 `BUG-353`（`helix.defined_by` 兼容 SW 规范枚举与 `curve_pattern` 读取 `end`）、`BUG-354`（`PRO_FEAT_DATUM_SURF` 反向导出真实 Creo 10 `sheet_metal`/`surface_fill`）与 `BUG-355`（`FEAT-235` 设计意图导出补齐 `entity_index1`/`entity_index2`/`entity_index`）。[版本说明](../release-notes/RELEASE_NOTES_0.112.3.md) · [发布记录](../validation/RELEASE-0.112.3.md)
 

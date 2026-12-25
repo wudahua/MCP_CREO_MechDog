@@ -761,6 +761,69 @@ def _category_capabilities_response(
         and page_limit == 50
     )
 
+    # FEAT-248: when keyword matches an exact sketch entity type (e.g. 'arc',
+    # 'b_spline', 'circle') and verbose=False, return the compact entity schema
+    # immediately so it is never buried under ~20 KB of sketch/update_sketch ops.
+    exact_entity_name = (
+        kw_lower
+        if (kw_lower and kw_lower in matching_entities)
+        else (
+            next(
+                (
+                    et
+                    for et in matching_entities
+                    if et.replace("_", "") == kw_lower.replace("_", "")
+                ),
+                None,
+            )
+            if kw_lower
+            else None
+        )
+    )
+    use_exact_entity_compact = (
+        exact_entity_name is not None
+        and exact_op_name is None
+        and not verbose
+        and cursor is None
+        and offset == 0
+        and page_limit == 50
+    )
+    if use_exact_entity_compact:
+        related_entities = sorted(k for k in matching_entities if k != exact_entity_name)
+        related_ops = [name for name, _ in ordered_op_items]
+        result.update(
+            {
+                "exact_match": True,
+                "match_kind": "sketch_entity",
+                "matching_sketch_entity_count": 1,
+                "matching_sketch_entities": {
+                    exact_entity_name: matching_entities[exact_entity_name]
+                },
+                "related_sketch_entities": related_entities,
+                "related_operations": related_ops,
+                "matching_family_count": 0,
+                "matching_families": {},
+                "matching_operation_count": 0,
+                "matching_operations": {},
+                "matching_tool_count": 0,
+                "matching_tools": [],
+                "recipes": [
+                    {k: item[k] for k in ("topic", "title", "resource_uri") if k in item}
+                    if isinstance(item, dict)
+                    else item
+                    for item in matching_recipes
+                ],
+                "verbose_hint": (
+                    "Exact sketch entity match returned in compact form; pass verbose=true "
+                    "(or detail='full') to expand sketch/update_sketch_geometry ops and families."
+                ),
+            }
+        )
+        if matching_highlights:
+            result["matching_boundary_highlight_count"] = len(matching_highlights)
+            result["matching_boundary_highlights"] = matching_highlights
+        return _enforce_capabilities_query_budget(result)
+
     if use_exact_compact:
         related_ops = [name for name, _ in ordered_op_items[1:]]
         related_families = sorted(matching_families.keys())

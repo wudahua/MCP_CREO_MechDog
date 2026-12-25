@@ -135,6 +135,18 @@ def ensure_native_outcome(manifest: dict) -> None:
                 "model; the model is unchanged and is NOT protected. Adjust the filter or "
                 "parameters and retry directly without calling creo_reconcile_model."
             )
+        elif "Saved feature/body count changed" in str(result.get("rollback_message") or ""):
+            # BUG-361: a prior verify_mode='memory' revision leaves the in-session
+            # feature count ahead of the older saved part_file, so rollback refuses
+            # to confirm baseline equivalence.
+            guidance = (
+                "The native executor reported a definite failure and rollback was refused because "
+                "the in-session feature/body count differs from the last saved part_file (common "
+                "after an earlier verify_mode='memory' edit). On compact profile where "
+                "creo_reconcile_model is hidden, recreate cleanly with replace_if_exists=true "
+                "and use verify_mode='final_reload' for checkpointed edits; on full profile, "
+                f"{RECOVERY_GUIDANCE}"
+            )
         else:
             guidance = (
                 "The native executor reported a definite failure, so this job's outcome is not "
