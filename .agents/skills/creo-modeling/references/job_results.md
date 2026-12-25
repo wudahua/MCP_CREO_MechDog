@@ -1,6 +1,6 @@
 # 读 job 结果
 
-基线 0.115.0（含 `FEAT-251` `detail="summary"` 透出 `native_bundle` 与不完整告警、`FEAT-252` `creo_execute_ir(response_detail="compact")` 截断 >20 节点 `ir_compilation` 映射、`detail="poll"` 默认省略长 `step_verifications` 并建议 `wait_seconds=60..90`；此前 0.89.0 含 `FEAT-113` / `FEAT-137` / `DEV-141`，0.87.0 含 BUG-306 / BUG-307 / FEAT-179 / FEAT-180，0.83.0 含 DEV-127 / FEAT-175，0.82.1 含 BUG-299 / DEV-126）。字段以 `creo_get_job` schema 为准。
+基线 0.116.0（含 `BUG-368` `compact`/`poll` 同步透出 `native_bundle` 不完整告警与嵌套子装配干涉叶级标识；此前 0.115.0 含 `FEAT-251`/`FEAT-252`，0.89.0 含 `FEAT-113` / `FEAT-137` / `DEV-141`，0.87.0 含 BUG-306 / BUG-307 / FEAT-179 / FEAT-180，0.83.0 含 DEV-127 / FEAT-175，0.82.1 含 BUG-299 / DEV-126）。字段以 `creo_get_job` schema 为准。
 
 ## 读法选择
 
@@ -47,7 +47,7 @@
   - `creo_inspect_model(section="features", include_extent=true)` 返回 `extent_basis="current_owned_surfaces"`，反映**当前 revision 合并后**该特征名下拓扑面的包围盒（若后续特征与该特征共面合并，范围会随合并面扩大）；核对单步特征刚建完时的局部包络请读作业回执 `operations_result[].feature_extent_mm`。
 - **`response_detail="summary"|"poll"` 的排队与内联回执（FEAT-171 起对齐）**：若作业在 `wait_seconds` 内完成（`inline_completed=true`），回执直接按 `summary`/`poll` 投影并回显 `response_detail`；若超时转为后台运行（`inline_completed=false`），排队回执采用 `compact` 形态并附 `requested_response_detail` 与 `response_detail_note`，后续轮询请传 `creo_get_job(job_id, detail="summary"|"poll")`。
 - **字段别名与重复块（0.87.0 / BUG-307）**：`inspection_summary` 质心现在同时出 `center_of_gravity`（历史键）与 `center_of_gravity_mm`（与 `detail="summary"` 顶层同名）；`creo_inspect_model(section="surfaces")` 的 `surfaces[]` 同时出 `radius` 与 `radius_mm`（与 `surface_filter.radius_mm` 同名）。默认 compact/poll 对分裂结果不再重复携带两份相同摘要（只留 `inspection_summary`）；要 `inspection` 块名请显式 `sections=["inspection"]`。
-- **`check_interference` 直出业务身份（0.87.0 / FEAT-179）**：干涉对 `part_1`/`part_2` 除 `component_path`/`model_name`（Creo 内部拷贝名）外直接带 `label`、`source_model_id`、`source_revision`、`label_state`（顶层组件；多绑定/未绑定 `label=null`）；嵌套子装配路径只给 `top_component_label`/`top_source_model_id` 且 `label=null`，不会误绑。
+- **`check_interference` 直出业务身份（0.87.0 / FEAT-179；0.116.0 / BUG-368）**：干涉对 `part_1`/`part_2` 除 `component_path`/`model_name`（Creo 内部拷贝名）外直接带 `label`、`source_model_id`、`source_revision`、`label_state`（顶层组件；多绑定/未绑定 `label=null`）；嵌套子装配路径保持 `label=null` 与 `top_component_label`/`top_source_model_id` 不误绑，并额外递归解析 `nested_label_path`（如 `"n39/n1"`）、`leaf_component_label`、`leaf_source_model_id`、`leaf_source_revision`（任一层缺失时为 `null`）。
 - **只读查询不再打断翻页（0.87.0 / BUG-306）**：`check_interference`、`export` 等只读作业改写模型簿记键不再使 `creo_inspect_model` 的 `next_cursor` 报 `Snapshot or query changed`；真正改模（`revision`/`part_sha256`/快照刷新/`feature_state`）仍会使游标失效。注意 `creo_list_models` 按 `mtime` 排序，任何 `model.json` 重写若**重排**了列表顺序，列表游标仍会按设计拒绝续页。
 - **通道恢复 SOP（`recheck_required`）与共享 Creo 并发（`toolkit_busy`）**：
   - 遇到 `recheck_required` 时执行：`creo_startup_status(retry=true)` → 等待完成 → `creo_session_status` 确认 `connected=true` → 原样重提（**BUG-295 起**每次成功作业会自动刷新 `toolkit_health.json` 为 `connected=true`，不再被历史失败残留持续阻断）；若 `creo_server_info` 提示 `source_changed_since_startup=true`，通知用户重启 MCP 服务。

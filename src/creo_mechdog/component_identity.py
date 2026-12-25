@@ -44,6 +44,7 @@ silently losing labels.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 COMPONENT_OP = "assemble_component"
@@ -180,12 +181,77 @@ def _interference_top_id(side: Any) -> int | None:
     return None
 
 
+def _default_model_loader(source_model_id: str) -> dict[str, Any] | None:
+    try:
+        from creo_mechdog import generic_bridge, model_registry
+
+        return model_registry.read_control(generic_bridge.model_path(source_model_id))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _resolve_nested_interference_path(
+    int_path: list[int],
+    top_binding: dict[str, Any],
+    top_raw_entry: dict[str, Any] | None,
+    model_loader: Callable[[str], dict[str, Any] | None],
+) -> tuple[str | None, str | None, str | None, int | None]:
+    """Walk subassembly component aliases along ``int_path[1:]`` (BUG-368).
+
+    Prefers embedded ``component_aliases`` on each parent alias entry (matching
+    ``assembly_bundle``) and falls back to loading ``source_model_id`` via
+    ``model_loader``. Returns ``(nested_label_path, leaf_label, leaf_source_id,
+    leaf_source_revision)``; all four are ``None`` unless every segment resolves
+    unambiguously.
+    """
+    from creo_mechdog.model_registry import aliases_of
+
+    label_segments = [top_binding["label"]]
+    cur_source_model_id = top_binding.get("source_model_id")
+    cur_source_revision = top_binding.get("source_revision")
+    cur_entry = top_raw_entry
+    for fid in int_path[1:]:
+        sub_aliases: Any = None
+        if isinstance(cur_entry, dict) and isinstance(cur_entry.get("component_aliases"), dict):
+            sub_aliases = cur_entry["component_aliases"]
+        elif isinstance(cur_source_model_id, str):
+            sub_model = model_loader(cur_source_model_id)
+            if isinstance(sub_model, dict):
+                try:
+                    sub_aliases = aliases_of(sub_model)
+                except Exception:  # noqa: BLE001
+                    sub_aliases = None
+        if not isinstance(sub_aliases, dict):
+            return None, None, None, None
+        sub_bindings_by_id = _bindings_by_feature_id(sub_aliases, {fid})
+        matches = sorted(sub_bindings_by_id.get(fid, []), key=lambda b: b["label"])
+        if len(matches) != 1:
+            return None, None, None, None
+        sub_single = matches[0]
+        label_segments.append(sub_single["label"])
+        cur_source_model_id = sub_single.get("source_model_id")
+        cur_source_revision = sub_single.get("source_revision")
+        raw_next = sub_aliases.get(sub_single["label"])
+        cur_entry = raw_next if isinstance(raw_next, dict) else None
+    return (
+        "/".join(label_segments),
+        label_segments[-1],
+        cur_source_model_id if isinstance(cur_source_model_id, str) else None,
+        cur_source_revision if type(cur_source_revision) is int else None,
+    )
+
+
 def _decorate_interference_side(
-    side: dict[str, Any], model_id: Any, bindings_by_id: dict[int, list[dict[str, Any]]]
+    side: dict[str, Any],
+    model_id: Any,
+    bindings_by_id: dict[int, list[dict[str, Any]]],
+    aliases: dict[str, Any] | None = None,
+    model_loader: Callable[[str], dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     item = dict(side)
     path = item.get("component_path")
-    depth = sum(1 for entry in path if type(entry) is int) if isinstance(path, list) else 0
+    int_path = [entry for entry in path if type(entry) is int] if isinstance(path, list) else []
+    depth = len(int_path)
     top = _interference_top_id(side)
     bindings = sorted(bindings_by_id.get(top, []), key=lambda binding: binding["label"])
     single = bindings[0] if len(bindings) == 1 else None
@@ -197,6 +263,24 @@ def _decorate_interference_side(
         item["label_state"] = "nested_path"
         item["top_component_label"] = single["label"] if single else None
         item["top_source_model_id"] = single["source_model_id"] if single else None
+        if single is not None:
+            raw_top = (
+                aliases.get(single["label"])
+                if isinstance(aliases, dict) and isinstance(aliases.get(single["label"]), dict)
+                else None
+            )
+            nested_path, leaf_label, leaf_src_id, leaf_src_rev = _resolve_nested_interference_path(
+                int_path,
+                single,
+                raw_top,
+                model_loader or _default_model_loader,
+            )
+        else:
+            nested_path, leaf_label, leaf_src_id, leaf_src_rev = None, None, None, None
+        item["nested_label_path"] = nested_path
+        item["leaf_component_label"] = leaf_label
+        item["leaf_source_model_id"] = leaf_src_id
+        item["leaf_source_revision"] = leaf_src_rev
         return item
     if not bindings:
         label_state = "unlabeled"
@@ -212,9 +296,13 @@ def _decorate_interference_side(
 
 
 def decorate_interference_parts(
-    model: dict[str, Any], interferences: Any, aliases: Any = None
+    model: dict[str, Any],
+    interferences: Any,
+    aliases: Any = None,
+    *,
+    model_loader: Callable[[str], dict[str, Any] | None] | None = None,
 ) -> list[dict[str, Any]]:
-    """Business identity for ``check_interference`` pairs (FEAT-179).
+    """Business identity for ``check_interference`` pairs (FEAT-179, BUG-368).
 
     The native interference report names each side by its physical copy name
     ("c_<token>_<n>") and a ``component_path``; callers must not have to page
@@ -226,7 +314,9 @@ def decorate_interference_parts(
       ``source_model_id`` / ``source_revision`` / ``label_state`` mirror the one
       binding ("single"), stay null for "multi"/"unlabeled";
     * nested side -> ``top_component_label`` / ``top_source_model_id`` from the
-      owning top component and ``label=None`` (``label_state="nested_path"``).
+      owning top component, ``label=None`` (``label_state="nested_path"``), and
+      ``nested_label_path`` / ``leaf_component_label`` / ``leaf_source_model_id``
+      / ``leaf_source_revision`` when every subassembly step resolves uniquely.
 
     The native ``component_path`` and ``model_name`` are preserved verbatim and
     the input list is never mutated.
@@ -254,6 +344,12 @@ def decorate_interference_parts(
         for key in _INTERFERENCE_PART_KEYS:
             side = item.get(key)
             if isinstance(side, dict):
-                item[key] = _decorate_interference_side(side, model_id, bindings_by_id)
+                item[key] = _decorate_interference_side(
+                    side,
+                    model_id,
+                    bindings_by_id,
+                    aliases=aliases if isinstance(aliases, dict) else None,
+                    model_loader=model_loader,
+                )
         decorated.append(item)
     return decorated

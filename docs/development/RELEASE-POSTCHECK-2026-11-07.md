@@ -2,6 +2,12 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.116.0
+
+### v0.116.0 发布后核对
+
+- Release: 发布后回填（当前未发布，待远端创建 Release `v0.116.0` 并通过 `tools/check_release_assets.py --tag v0.116.0` 复核后回填本段）。
+
 ## v0.115.0
 
 ### v0.115.0 发布后核对

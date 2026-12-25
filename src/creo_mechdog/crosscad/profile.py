@@ -1018,10 +1018,44 @@ def _base_origin_is_interior(nodes: list[Any], face: Any) -> bool:
     )
 
 
+_CANONICAL_DATUM_FRAMES: dict[str, tuple[list[float], list[float], int]] = {
+    "front": ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 2),
+    "top": ([1.0, 0.0, 0.0], [0.0, 0.0, -1.0], 1),
+    "right": ([0.0, 0.0, -1.0], [0.0, 1.0, 0.0], 0),
+}
+
+
+def infer_datum_frame(ref: Any) -> dict[str, Any] | None:
+    """Return the canonical Y-up meter-space frame for a datum-only sketch ref.
+
+    Returns ``None`` for face/plane anchors, missing/unknown datum names, or
+    non-finite offsets so non-datum sketches remain fail-closed.
+    """
+    if not isinstance(ref, dict):
+        return None
+    if ref.get("face") is not None or ref.get("plane") is not None:
+        return None
+    datum = ref.get("datum")
+    if datum not in _CANONICAL_DATUM_FRAMES:
+        return None
+    raw_offset = ref.get("offset", 0.0)
+    if raw_offset is None:
+        offset = 0.0
+    elif is_finite_number(raw_offset):
+        offset = float(raw_offset)
+    else:
+        return None
+    xdir, ydir, axis_idx = _CANONICAL_DATUM_FRAMES[datum]
+    origin = [0.0, 0.0, 0.0]
+    origin[axis_idx] = offset
+    return {"origin": origin, "xdir": list(xdir), "ydir": list(ydir)}
+
+
 def validate_profile(
     graph: Any,
     *,
     allow_external_refs: bool = False,
+    infer_missing_datum_frames: bool = False,
 ) -> ProfileReport:
     """Validate a SW Feature Graph IR document against the MechDog Exchange Profile."""
     matrix = load_mapping_matrix()
@@ -1287,6 +1321,26 @@ def validate_profile(
             frame = node.get("frame")
             if frame is None and isinstance(node.get("ref"), dict):
                 frame = node["ref"].get("frame")
+            if frame is None and infer_missing_datum_frames:
+                inferred = infer_datum_frame(node.get("ref"))
+                if inferred is not None:
+                    frame = inferred
+                    ref_dict = node["ref"]
+                    offset_m = float(ref_dict.get("offset") or 0.0)
+                    warnings.append(
+                        {
+                            "code": "CROSSCAD_SKETCH_FRAME_INFERRED",
+                            "node_id": nid_key,
+                            "datum": ref_dict.get("datum"),
+                            "offset_m": offset_m,
+                            "frame": inferred,
+                            "message": (
+                                f"Sketch '{nid_key}' omitted frame; inferred canonical Y-up "
+                                f"datum frame from ref.datum='{ref_dict.get('datum')}' "
+                                f"(offset={offset_m} m)."
+                            ),
+                        }
+                    )
             if frame is None:
                 _issue(
                     errors,
@@ -2343,7 +2397,10 @@ def validate_profile(
                 path=npath,
                 node_id=nid_key,
                 message="Assembly mates are deferred past the v1 fixed-pose milestone.",
-                hint="Use fixed-pose component placement in v1; apply mates in M4.",
+                hint=(
+                    "Use creo_execute_plan with assemble_component "
+                    "(placement='fixed', transform_13=...) and component_constraints."
+                ),
             )
             if node.get("mate_type") not in MATE_TYPES:
                 _issue(

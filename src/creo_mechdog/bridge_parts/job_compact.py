@@ -110,6 +110,16 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
     result = manifest.get("result")
     if result:
         native = {key: result[key] for key in RESULT_KEYS if key in result}
+        bundle = native.get("native_bundle")
+        if (
+            isinstance(bundle, dict)
+            and bundle.get("complete") is False
+            and "warning" not in summary
+        ):
+            summary["warning"] = (
+                f"native_bundle is INCOMPLETE (complete=false, missing={bundle.get('missing')}); "
+                f"inspect {bundle.get('manifest')} for unresolved_references."
+            )
         from creo_mechdog.model_queries import (
             assembly_counts_projection,
             inspection_summary,

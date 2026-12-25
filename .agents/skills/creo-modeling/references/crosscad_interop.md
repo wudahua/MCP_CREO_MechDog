@@ -1,6 +1,6 @@
 # SolidWorks ↔ Creo 双向特征级互转（crosscad）调用端手册
 
-> 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.1.0` 草案，`schema_version` 支持 `"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`；`.analysis.json` 信封另兼容 `"0.8.0-draft"` 自动归一化与 `ir.graph`/`out2_recipe.graph` 解包）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。当前基线 **0.115.0**（C1 自动编译 **32/36** 节点；含 `BUG-362` 实体/曲面 `revolve` 均在 `raw_operations` 注入 `centerline`、`BUG-363` 区分 `source_cad="creo"`/`extrude_direction_basis="sketch_frame"` 不再误翻 Creo IR、`BUG-364` `export_ir_source` 导出 `through_all_both`/非对称 `depth2`/单侧 `through_all` `reversed` 与 `both_sides` 别名、`BUG-365` 按 `instr_types` 导出 `propagate_tangent` 并合批同特征同半径圆角、`FEAT-250` 装配 IR 单条简洁拒收指引；此前 `0.114.0` 含 `FEAT-247`，`0.113.0` 含 `FEAT-244`/`FEAT-245`/`BUG-358`，`0.112.0` 退场旧 `creo-ir/1.0`，`0.109.0` 交付 `FEAT-235` 与 `helix`/`curve_pattern`，`0.108.0` 交付 `BUG-348`，`0.107.0` 交付 `FEAT-231`–`FEAT-233`）；调用前先用 `creo_server_info` 核对服务版本。
+> 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.1.0` 草案，`schema_version` 支持 `"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`；`.analysis.json` 信封另兼容 `"0.8.0-draft"` 自动归一化与 `ir.graph`/`out2_recipe.graph` 解包）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。当前基线 **0.116.0**（C1 自动编译 **32/36** 节点；含 `BUG-366` 居中圆/圆环 `sweep` 省略 `profile_frame`、`BUG-367` SW 外偏移面翻转帧保留与顶层 `warnings` 提升、`FEAT-254` `response_detail="summary"|"poll"` 与 `infer_missing_datum_frames`、`FEAT-255` `helix.reverse` 与自定义截面螺旋扫掠；此前 `0.115.0` 含 `BUG-362`–`BUG-365`/`FEAT-250`–`FEAT-253`，`0.114.0` 含 `FEAT-247`，`0.113.0` 含 `FEAT-244`/`FEAT-245`/`BUG-358`，`0.112.0` 退场旧 `creo-ir/1.0`，`0.109.0` 交付 `FEAT-235` 与 `helix`/`curve_pattern`，`0.108.0` 交付 `BUG-348`，`0.107.0` 交付 `FEAT-231`–`FEAT-233`）；调用前先用 `creo_server_info` 核对服务版本。
 
 ## 1. 入口：`creo_execute_ir` 与格式政策
 
@@ -27,10 +27,10 @@
 
 - **单位**：图内长度一律**米（m）**，编译到 Creo 边界统一 ×1000 转毫米；角度除 `circular_pattern.angle_deg` 为**度 `(0,360]`** 外，其余（`revolve.angle`、`extrude.draft_angle`、`chamfer.angle`、`mate` angle `value`、`move_copy_body.rotate` 等）一律为**弧度（rad）**。
 - **节点与 ID**：零件词表 34 种 + 装配词表 2 种（`component`、`mate`）共 36 种（旧版仍限 32 种），同一图严禁零件/装配词表混用（`MIXED_VOCABULARY`）；节点 `id` 匹配 `^[a-z][a-z0-9_]{0,27}$` 且唯一，严禁静默改名；所有引用只能指向**更靠前行号**的节点（`FORWARD_OR_UNKNOWN_REF`）。
-- **草图 `frame` 必填且为唯一权威（D4）**：`sketch.frame = {"origin":[ox,oy,oz], "xdir":[...], "ydir":[...]}`（米制原点 + 单位正交向量，范数/正交误差 `<=1e-6`），法向由 `xdir × ydir` 右手派生。`ref.datum`（`front`/`top`/`right`）只作提示，不一致以 `frame` 为准（映射到 Creo 解析平面 `plane.origin/u_axis/v_axis`）。
+- **草图 `frame` 必填且为唯一权威（D4）**：`sketch.frame = {"origin":[ox,oy,oz], "xdir":[...], "ydir":[...]}`（米制原点 + 单位正交向量，范数/正交误差 `<=1e-6`），法向由 `xdir × ydir` 右手派生。`ref.datum`（`front`/`top`/`right`）只作提示，不一致以 `frame` 为准（映射到 Creo 解析平面 `plane.origin/u_axis/v_axis`）。对于 SolidWorks `0.26.6` 等只写 `ref.datum`/`ref.offset` 而省略 `frame` 的导出件，默认仍严格拒收 `MISSING_SKETCH_FRAME`；**0.116.0（`FEAT-254`）起**可显式传 `infer_missing_datum_frames=true`，仅对无面锚点的标准 `front`/`top`/`right` 基准草图按确定性 Y-up 公式补齐并逐条发出 `CROSSCAD_SKETCH_FRAME_INFERRED` 告警（提升至顶层 `warnings`）。
 - **活跃草图紧邻消费**：`extrude`、`revolve`、`rib` 等消费当前草图的节点，其 `sketch` 必须是紧邻的前一个节点（`SKETCH_NOT_PRECEDING`）。
 - **禁假锚点与未解析锚点**：`near` 模长 `<=1e-12 m`（即 `[0,0,0]`）且未显式标 `"origin_anchor_verified": true` → `FAKE_ZERO_ANCHOR` 拒收（回转对称零件上经核实确实以原点为面中心的平面锚点，须显式加 `"origin_anchor_verified": true`）；`anchor_unresolved: true` → `ANCHOR_UNRESOLVED` GAP。推荐锚点字段为 `near`（米制 3D 点）、`kind`（`plane`/`cylinder`/`cone`/`line`/`circle` 等）、`dir`（单位法向/轴向）、`radius`（米）、`length`（米）、`adjacent_normals`。
-- **SW 与 Creo `extrude.reversed` 法向约定（关键避坑，`FEAT-247` / `BUG-363`）**：SolidWorks IR 中 `extrude.reversed` 与 `from_offset_reverse` **始终相对于标称 `ref.datum` 正法向**（`front`=+Z、`top`=+Y、`right`=+X），而**不跟随翻转后的 `frame.xdir × ydir`**；而 Creo 导出 IR 的 `reversed` 已相对 `frame.xdir × frame.ydir`。自 **0.115.0（`BUG-363`）** 起，`export_ir_source` 显式输出 `"source_cad": "creo"` 与 `"extrude_direction_basis": "sketch_frame"`，且 `load_ir_document` 会自动从同级 `.baseline.json` 或包 `manifest.json` 探测 `source_cad`——仅在非 Creo（SW/未声明且 `extrude_direction_basis != "sketch_frame"`）来源时才执行 `FEAT-247` 翻转对齐并发出 `CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED` 告警；在 0.114.0 旧版中若跑 Creo 导出 IR 遇该告警导致拉反，需升级至 ≥0.115.0 或先在草图 `frame` 上按 `dot(dir_world, u × v)` 修正 `reversed`。
+- **SW 与 Creo `extrude.reversed` 法向约定（关键避坑，`FEAT-247` / `BUG-363` / `BUG-367`）**：SolidWorks IR 中零偏移标准基准面（`offset=0`，如 `motor.n3`/`n4`）的 `extrude.reversed` **相对于标称 `ref.datum` 正法向**（`front`=+Z、`top`=+Y、`right`=+X），翻转对齐时输出 `CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED`；**0.116.0（`BUG-367`）起**对 SW 外偏移面翻转帧（`offset != 0` 且 `offset * dot(frame_normal, datum_normal) > 0`，如 `motor.n5`/`n6`：`datum="front"`, `offset=-0.01`, `frame.normal=-Z`）保留 `reversed` 原意并输出 `CROSSCAD_OFFSET_FACE_FLIPPED_FRAME_KEPT` 告警（不再静默丢料）；而 Creo 导出 IR 的 `reversed` 已相对 `frame.xdir × frame.ydir`。自 **0.115.0（`BUG-363`）** 起，`export_ir_source` 显式输出 `"source_cad": "creo"` 与 `"extrude_direction_basis": "sketch_frame"`，仅在非 Creo 来源时执行 `FEAT-247` 翻转对齐；自 **0.116.0（`BUG-367`）** 起所有编译期告警均同步提升合并到顶层 `result["warnings"]`（保留 `ir_compilation.preflight_warnings`）。
 - **双侧拉伸导出与 `both_sides` 别名（`BUG-364`）**：0.115.0 起 `export_ir_source` 完整导出双侧 `through_all_both`、非对称双侧盲深 `depth2` 及单侧 `through_all` 的 `reversed`；C1 同时支持 `end="through_all"` + `both_sides=true` 等价映射为对称贯穿切。
 - **圆角 `propagate_tangent` 与多边合批（`BUG-365`）**：0.115.0 起 `export_ir_source` 根据真实 `instr_types`（`101` 单边 vs `102`/`114` 切向链）导出 `propagate_tangent`，并将同一 `PRO_FEAT_ROUND` 内同半径同传播模式的 set 合批为单个 `fillet` 节点；C1 对 `propagate_tangent=false` 显式下传 `propagate="single"`。若使用旧版导出包（大量拆散单边且硬编码 `propagate_tangent=true`），可按同半径合并为 `round(reference_mode="single_feature", propagate="single")`（大幅提速并规避 G1 圆角转角吞边）。
 - **装配变换（D5）**：`component.transform` 为 13 元组 `[r00..r22, tx, ty, tz, scale]`（`rotation_order` 默认 `row_major`，`P_parent = R·P_local + T`，平移米制，`scale>0` 常规为 1）；`R` 正交误差 `<=1e-5` 且 `det(R)≈+1`（`1e-5`）。遇到 `det≈-1`（`CHIRAL_MIRROR_TRANSFORM`）必须新建镜像零件 `.prt`，严禁改符号凑 `+1`。
@@ -56,7 +56,7 @@
   - **路线 B（已有零件内放样）**：`creo_execute_plan` 或 `creo_execute_ir` 计划内的计划 op `{"op":"loft", ...}`（`LoftOp`）。它需要**常驻回调就绪**：先调 `creo_callback_status` 确认 `readiness`/`loft_callable_now`；未就绪时需人工在 Creo Auxiliary Applications 启动回调或配置 `allow_resident_callback_autostart` 后重启 Creo。
   - 互转中 graph 含 `loft` 节点时：满足 C1 条件（恰好 2 个互异更早草图剖面且截面轮廓代表中心同轴（横向偏差 ≤0.05 mm）、平面相互平行且沿首剖面法向严格单调、`interpolation` 省略或为 `straight`、无引导线/闭合/切薄/非合并/非 boss 切除/切线方向控制）时，C1 离线编译为路线 B 的 `loft` 计划 op；不满足时离线报 `GAP_EXT_PRECONDITION_FAILED` 或 `GAP_UNSUPPORTED_SUBMODE`（`native_called=false`）。离线编译通过不等于运行期回调可用：若 `loft` 运行前常驻回调未就绪，Creo 侧预检仍以 `BLEND_CALLBACK_SETUP_REQUIRED` 拒绝（模型零改动），此时先用路线 A 另建放样件装配，或恢复回调后用 `creo_execute_plan` 在现有零件追加 `loft` op。FEAT-232 的受限 `surface_loft` 子集见下节。
 
-## 5. C1 离线确定性自动编译的 32 个节点（基线 0.115.0）
+## 5. C1 离线确定性自动编译的 32 个节点（基线 0.116.0）
 
 Profile 1.1.0 的 36 项词表（兼容 Profile 1.0.0 的 32 项）通过 `validate_profile` **不等于**都能由 C1 零件编译器 `compile_sw_graph` 自动编译。自 `0.109.0` 起 C1 自动编译节点达 **32/36**（`0.105.0` base 20 + `FEAT-231` 钣金 3 + `FEAT-232` 补位 3 + `FEAT-233` 自由曲面 4 + `0.109.0` `helix`/`curve_pattern` 2）：
 
@@ -75,7 +75,12 @@ Profile 1.1.0 的 36 项词表（兼容 Profile 1.0.0 的 32 项）通过 `valid
 - `FRAME_REF_CONFLICT`：修正基准面法向为 SW/Creo 统一的 Y-up（`front=+Z`, `top=+Y`, `right=+X`），消除合法草图误告警。
 
 **0.114.0 增强（`FEAT-247`）**：
-- `sketch_3d`：除单条空间直线外，现已支持**共面多段 `line`/`arc_3point` 链**（拟合平面误差 `<=1e-6 m`）自动降维为 2D 解析平面 `sketch` 并可直接作为 `sweep.path` 消费（如 `elbow 45` 三段 `z=0` 路径）；非共面 3D 链仍离线报 `GAP_EXT_PRECONDITION_FAILED`。
+- `sketch_3d`：除单条空间直线外，现已支持**共面多段 `line`/`arc_3point` 链**（拟合平面误差 `<=1e-6 m`）自动降维为 2D 解析平面 `sketch` 并可直接作为 `sweep.path` 消费；非共面 3D 链仍离线报 `GAP_EXT_PRECONDITION_FAILED`。
+
+**0.116.0 增强（`BUG-366`–`BUG-367`、`FEAT-254`–`FEAT-255`）**：
+- `sweep`（`BUG-366`）：对平移后严格居中的圆形/同心圆环截面（`hypot(cx, cy) <= 1e-6`）省略 `profile_frame`，使 `elbow_box`/`elbow`/`elbow_45` 等 3 段开放路径免疫 Creo 的 `trajectory_reversed=true` / `requested_frame_not_in_section_plane`（偏心圆与非圆截面仍保留 `profile_frame`）；
+- `helix` + `sweep(path=helix)`（`FEAT-255`）：`helix` 同时识别 `reverse_direction` 与 SW `0.26.6` 的 `reverse: true`（同步换算 `helical_sweep` 反向轴 `start_angle_deg`/`handedness`）；`sweep(path=helix, sketch=...)` 支持自定义平面截面草图（法向平行螺旋轴、平面过螺旋起点），编译为 `helical_sweep(frame_mode="constant_normal_follow_axis", profile_frame=...)`；
+- `creo_execute_ir`（`FEAT-254`、`BUG-367`）：支持 `response_detail="summary"|"poll"` 与可选 `infer_missing_datum_frames=true`，编译告警提升至顶层 `warnings`，并清理 `GAP_DEFERRED_ASSEMBLY_MATE` 内部 `"M4"` 代号。
 
 - **FEAT-231 钣金子集**：`sheet_metal`（XY 矩形首壁）、`sketched_bend`（顶面 +Y 贯穿线）与 `edge_flange`（单边总高）。首壁后最多一次 90° 成形。优先用 `creo_execute_ir` 新建，折弯自动分阶段保存重载。多段、释放和定制截面离线拒绝，展开长度须独立校核。
 - **FEAT-232 补位子集**：`sketch_3d`（单条空间直线）、`surface_loft`（两个仅沿 Z 平移的相同 XY 直线截面）、`trim_surface` 基准面路径（紧邻矩形 `surface_planar`、单个正偏距 `right`/`top` 基准面、显式 `keep=true` 与单个保留点，须位于图末尾）。高级选项返回离线 GAP。

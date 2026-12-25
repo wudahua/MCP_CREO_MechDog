@@ -163,7 +163,7 @@
       "schema_sha256": "eca556c8b7893c949bdf8a21e89a602591559c9af3d63739a76ddae516dfbaa5"
     },
     {
-      "description_sha256": "c3430da86987a3ad5e5e1e8e1fdc12d95672dd0c51d3a3570c3901845a679a65",
+      "description_sha256": "a529932a8e5c83b5f574314836d505c9e26000d7f379a153662736bb879715c4",
       "name": "creo_execute_ir",
       "property_names": [
         "ir",
@@ -176,9 +176,10 @@
         "replace_if_exists",
         "skip_preview",
         "ir_file",
-        "model_name"
+        "model_name",
+        "infer_missing_datum_frames"
       ],
-      "schema_sha256": "2ff09f896bb75c9730041484f1b22132a53a84d9fd2d00f995f3a54397af910f"
+      "schema_sha256": "dfdd73b1a7ea597f3c310b308b78a9621bdc9009b6158afa5de5ba3c9be4cb7d"
     },
     {
       "description_sha256": "3a1406b5e2d77280cb1e3c1eed0bde74a11f87626cf7d2285a325cc8618fe7e2",

@@ -133,13 +133,14 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
     ),
     "creo_execute_ir": (
         "Validate and execute a declarative Feature Graph JSON IR batch using the unified "
-        "MechDog Exchange Profile (schema_version='crosscad-ir/1.1', 'crosscad-ir/1.0', or "
+        "MechDog Exchange Profile ('crosscad-ir/1.1', 'crosscad-ir/1.0', or "
         "'0.8.0-mechdog-draft', units='meters') via the offline crosscad compiler (fail-closed "
-        "on any GAP, zero Creo calls). Pass inline ir or ir_file (absolute path to graph JSON "
-        "or SW .analysis.json reading artifact['ir']) and optional model_name for a new part. "
-        "Legacy 'creo-ir/1.0' was retired in v0.112.0 (FEAT-236) and is rejected offline with "
-        "IR_SCHEMA_VERSION_REMOVED. Call creo_get_recipe(topic='ir_and_semantic_refs') for "
-        "grammar and examples."
+        "on any GAP, zero Creo calls). Pass inline ir or ir_file (absolute path) and optional "
+        "model_name for a new part. response_detail supports 'full'|'compact'|'poll'|'summary'; "
+        "infer_missing_datum_frames=true infers canonical Y-up frames for datum-only sketches "
+        "omitting frame (emits CROSSCAD_SKETCH_FRAME_INFERRED; default false). Legacy "
+        "'creo-ir/1.0' was retired in v0.112.0 (IR_SCHEMA_VERSION_REMOVED). "
+        "See creo_get_recipe(topic='ir_and_semantic_refs')."
     ),
     "creo_set_dimensions": (
         "Modify native model dimensions by IDs returned in inspection. values=[{id:int, "
@@ -215,6 +216,12 @@ _COMPACT_PROPERTY_DESCRIPTIONS: dict[str, dict[str, str]] = {
         "stl_options": "STL quality options: {chord_height_mm, angle_control}.",
         "jpeg_options": (
             "JPEG options: {view|view_matrix, width_px, height_px, fit, zoom, target_mm}."
+        ),
+    },
+    "creo_execute_ir": {
+        "response_detail": "Response view: 'full' (default), 'compact', 'poll', or 'summary'.",
+        "infer_missing_datum_frames": (
+            "When true, infer canonical Y-up frame for datum-only sketches omitting frame."
         ),
     },
 }
