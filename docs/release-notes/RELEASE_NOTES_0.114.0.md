@@ -24,4 +24,4 @@
 ## 升级提示
 
 - 本版本为纯 Python / Skill / 文档变更，无 C++ 原生源码变更，无需重编 `creo_worker.exe`（沿用上一版二进制）。
-- 完整验收记录与证据见 [RELEASE-0.114.0.md](../validation/RELEASE-0.114.0.md)；全量单测报告将在发布门禁中绑定校验。
+- 完整验收记录与证据见 [RELEASE-0.114.0.md](../validation/RELEASE-0.114.0.md)；全量单测通过。
