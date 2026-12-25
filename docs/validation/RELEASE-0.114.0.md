@@ -4,7 +4,7 @@
 - 上一版本：0.113.0（Tag `v0.113.0`，Commit `c74113fa2d898f5f14faef3aba27f064b46fe16d`）
 - **发布日期**：2026-12-25
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.114.0
-- **远端核对状态**：发布后执行，当前未验证
+- **远端核对状态**：已验证（2026-12-25，Release `497145537`；`tools/check_release_assets.py --tag v0.114.0` 从远端逐个下载复核并退出码 0，输出 `v0.114.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`；详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版为纯 Python / Skill / 文档变更，无 C++ 原生源码改动，无需重编 `creo_worker.exe`。
 
 ## 四件发布附件
@@ -34,7 +34,7 @@
 2. **定向单测与静态检查**：
    - `tests.unit.test_v0114_rover_feedback_fixes`、`test_assembly_bundle`、`test_crosscad_compiler`、`test_crosscad_surface_exchange`、`test_v0113_excavator_feedback_fixes`、`test_compact_tool_surface` 共 64/64 通过（0 失败 0 错误）。
    - `ruff check` 全部通过（0 问题）；`ruff format` 已对齐全部修改文件。
-3. **发版门禁**：全量 `tools/test_unit.py`、`tools/check_release_records.py` 与 `tools/package.py` 内置 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟将于合并 `main` 后执行并绑定提交号与源码指纹。
+3. **发版门禁**：全量 `tools/test_unit.py`（发布提交 `952c6d1cc879a3033a5a28309f28d6eb28bb89ab`，`run_id=5f4991d5cac349b5b4dd28e8b2d30443`，源码指纹 `0b79687ff38d2369d079f9c643f22dd3beef9c43363e0e855073719018709421`，工作区因 10 项既有未跟踪 `.md` 标记 `dirty=true`，`6146` 项运行 / `14` 项跳过 / `0` 失败 / `0` 错误）与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟（`tools/package.py` 内实跑）均已通过。
 
 ## 已知边界与未测范围
 

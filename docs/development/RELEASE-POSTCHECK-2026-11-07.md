@@ -4,11 +4,24 @@
 
 ## v0.114.0
 
-### v0.114.0 发布前核对
+### v0.114.0 发布后核对
 
 - Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.114.0
 
-本版（MINOR，`BUG-359`–`BUG-361`、`FEAT-247`–`FEAT-249`）基于火星车结构原型（17 零件 + 4 装配）实机建模反馈修复并扩展了 `native_bundle` 递归子装配快照闭包与 `summary` 不完整告警、跨作业 `helical_sweep` `_c0.._cN`/`_s0.._sN` 逻辑父标签展开、compact 模式 `verify_mode="memory"` 基线与 `"Saved feature/body count changed"` 回滚指引、共面多段 `sketch_3d`（直线+3 点圆弧）降级为 2D 解析平面草图、`CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED` 告警、`creo_capabilities` 精确草图实体紧凑回执及 `creo-modeling` 手册同步。四件计划发布附件：`MCP_CREO_MechDog-0.114.0-source.zip`、`MCP_CREO_MechDog-0.114.0-source.zip.sha256`、`MCP_CREO_MechDog-0.114.0-seed-library.zip`、`MCP_CREO_MechDog-0.114.0-seed-library.zip.sha256`（源码包摘要记在同名 `.sha256` sidecar，种子包 SHA256 `9418617a4a055117b7184fb26d385b36eac9b24993952ccb65917100e2226e7f`）。本版为纯 Python / Skill / 文档变更，无 C++ 原生改动，无需重编 `creo_worker.exe`；`BUG-359` 已针对火星车真机总装 `73c9f4b55826439b8294b4a278caa7ce` 离线打包实测通过（`complete=true`、`missing=0`、`4 asm + 17 prt = 21` 文件）。
+2026-12-25（Release 创建于 `2026-12-25T09:15:53Z` / 北京时间 `2026-12-25T17:15:53+08:00`，发布于 `2026-12-25T09:16:10Z`）核对 GitHub Release（Release `497145537`，非草稿、非 Pre-release；附注标签 `v0.114.0` 的对象为 `5378b73624cb4225a45170bf63d0c03ecbdfcaea`，解引用为目标提交 `952c6d1cc879a3033a5a28309f28d6eb28bb89ab`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.114.0` 从远端逐个下载复核并退出码 0，输出 `v0.114.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.114.0-source.zip` | 6,122,699 | `b7fdd6a48676a636bfd3a51ab6005275772c98fdbe819d46eed2db5be7b47c2b` |
+| `MCP_CREO_MechDog-0.114.0-source.zip.sha256` | 102 | `ed873473ec940d617fb68737dbf0a813b9d97603b79b868ab1004e8fa75ab34a` |
+| `MCP_CREO_MechDog-0.114.0-seed-library.zip` | 672,555 | `9418617a4a055117b7184fb26d385b36eac9b24993952ccb65917100e2226e7f` |
+| `MCP_CREO_MechDog-0.114.0-seed-library.zip.sha256` | 108 | `3c5f1257460fed73bf7385c4fab0bf5bc49425a96df9791698d523ef46f4e97b` |
+
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `b7fdd6a4…7c2b`（对应 `MCP_CREO_MechDog-0.114.0-source.zip`），种子包 sidecar 记录 `9418617a…6e7f`（对应 `MCP_CREO_MechDog-0.114.0-seed-library.zip`）。Release 正文只含两个 ZIP 的 64 位 SHA256 并声明摘要记在各自 sidecar，body 自证通过。
+
+发布提交 `952c6d1cc879a3033a5a28309f28d6eb28bb89ab` 上绑定 `tools/test_unit.py` 全量单测报告（`run_id=5f4991d5cac349b5b4dd28e8b2d30443`，源码指纹 `0b79687ff38d2369d079f9c643f22dd3beef9c43363e0e855073719018709421`，工作区因 10 项既有未跟踪 `.md` 文件标记 `dirty=true`）共登记 6146 项，14 项跳过，失败与错误均为 0（Ruff 0 问题、10 文件格式对齐）；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过。本版为纯 Python / Skill / 文档变更，无 C++ 原生变更，无需重编 `creo_worker.exe`；交付 `BUG-359`–`BUG-361`、`FEAT-247`–`FEAT-249`。未测范围：`BUG-360` 跨作业 `helical_sweep` 与 `FEAT-247` 共面 `sketch_3d` `elbow 45` `sweep` 本轮未单独重跑 Creo 10 新建模实机脚本（全量 56 场景黑盒未重跑）。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.113.0
 
