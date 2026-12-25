@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.116.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）。交付 `BUG-366`–`BUG-368`、`FEAT-254`–`FEAT-256`（火星车结构原型 IR 反馈修复：居中圆/同心圆环 `sweep` 省略 `profile_frame`、SW 外偏移面翻转帧保留与顶层 `warnings` 提升、嵌套子装配干涉叶级标识与 `compact`/`poll` `native_bundle` 不完整告警、`creo_execute_ir` `response_detail="summary"|"poll"` 与可选 `infer_missing_datum_frames`、`helix.reverse` 与自定义截面螺旋扫掠、`creo-modeling` 手册同步）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.116.0.md)与[发布记录](../validation/RELEASE-0.116.0.md)。
+当前版本为 0.117.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/文档变更，无需重编 `creo_worker.exe`）。交付 `BUG-369`、`BUG-370`、`FEAT-257` 的离线纯 Python 子项（逆向导出核心保真与残图硬阻断、钣金/曲面合法面内旋转 XY 帧与元数据自洽兼容、`creo-analysis/1` 单文件分析信封与读取隔离及 CLI 子命令，保持默认 `compact=20`）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.117.0.md)与[发布记录](../validation/RELEASE-0.117.0.md)。
+
+此前的 0.116.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）。交付 `BUG-366`–`BUG-368`、`FEAT-254`–`FEAT-256`（火星车结构原型 IR 反馈修复：居中圆/同心圆环 `sweep` 省略 `profile_frame`、SW 外偏移面翻转帧保留与顶层 `warnings` 提升、嵌套子装配干涉叶级标识与 `compact`/`poll` `native_bundle` 不完整告警、`creo_execute_ir` `response_detail="summary"|"poll"` 与可选 `infer_missing_datum_frames`、`helix.reverse` 与自定义截面螺旋扫掠、`creo-modeling` 手册同步）。[版本说明](../release-notes/RELEASE_NOTES_0.116.0.md) · [发布记录](../validation/RELEASE-0.116.0.md)
 
 此前的 0.115.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）。交付 `BUG-362`–`BUG-365`、`FEAT-250`–`FEAT-253`（挖掘机履带底盘 `Out_IR` 反馈修复：实体 `revolve` 中心线注入顺序修复、区分 `source_cad="creo"`/`extrude_direction_basis="sketch_frame"` 不再误翻 Creo 导出 IR 拉伸方向、`export_ir_source` 完整导出双侧 `through_all_both`/非对称 `depth2`/单侧 `through_all` `reversed` 并支持 `both_sides` 别名、基于 `instr_types` 导出真实 `propagate_tangent` 并合批同特征同半径圆角、纯装配 IR 单条简洁拒收指引、`creo_get_job(detail="summary")` 透出 `native_bundle` 与不完整告警、精简 >20 节点 `creo_execute_ir(response_detail="compact")` 排队回执与 `detail="poll"` 默认省略 `step_verifications`，并同步 `creo-modeling` 手册至 `0.115.0`）。[版本说明](../release-notes/RELEASE_NOTES_0.115.0.md) · [发布记录](../validation/RELEASE-0.115.0.md)
 

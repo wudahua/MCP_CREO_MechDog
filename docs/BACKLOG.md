@@ -1,13 +1,13 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.116.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）。在 `v0.115.0` 挖掘机 IR 修复基础上合入火星车结构原型（17 零件 + 4 装配，Creo 12.4.0.0）实机 IR 反馈，交付 `BUG-366`–`BUG-368`、`FEAT-254`–`FEAT-256`（全部移入[完成档案](BACKLOG_COMPLETED.md)）：居中圆/同心圆环 `sweep` 省略 `profile_frame` 免疫 `trajectory_reversed=true`、SW 外偏移面翻转帧（`motor.n6`）保留显式 `reversed` 并将编译告警提升至顶层 `warnings`、`check_interference` 递归解析嵌套子装配叶级标识及 `compact`/`poll` 透出 `native_bundle` 不完整 `warning`、`creo_execute_ir` 支持 `response_detail="summary"|"poll"` 与可选 `infer_missing_datum_frames=true`（清理 `"M4"` 代号）、C1 支持 `helix.reverse` 与自定义平面截面 `sweep(path=helix, sketch=...)`（`constant_normal_follow_axis`），同步更新 `creo-modeling` 手册与能力地图至 `0.116.0`。开放台账维持 **2** 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.117.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/文档变更，无需重编 `creo_worker.exe`）。在 `v0.116.0` 基础上交付 `BUG-369`、`BUG-370`、`FEAT-257` 的离线纯 Python 子项（逆向导出核心保真与残图硬阻断、钣金/曲面合法面内旋转 XY 帧与元数据自洽兼容、`creo-analysis/1` 单文件分析信封内核/隔离加载/CLI 子命令与装配闭包离线校验；保持默认 `compact=20` 与 `creo_execute_ir` 原签名不变）。开放台账为 **5** 项（2 项受 PTC SDK 硬边界阻塞的保留项 `FEAT-123`、`FEAT-032`，以及 3 项已交付 `0.117.0` 离线子项、待阶段 1B C++ 原生与 Creo 10 实机闭环的部分交付项 `BUG-369`、`BUG-370`、`FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **2**（BUG **0**、FEAT **2**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **5**（BUG **2**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 0 |
+| MCP 协议、IR 与工程治理 | 3 |
 
 ## 草图与约束
 
@@ -59,9 +59,15 @@
 
 ## MCP 协议、IR 与工程治理
 
-当前无开放待办（`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| BUG-369 | P0 | 已交付 0.117.0 子项；阶段 1B C++ 原生与实机未排期 | 0.117.0（部分交付） | 逆向导出核心保真与残图硬阻断（`__main__.py` 阻断残图、`exporter.py` 剥离 `e1`/`e2` 系统中心线、对齐 `revolve.axis`、放开 `cut` `std_direction` 兜底、混合双向 GAP、修正 `arc`/`circle` 口径、装配 `source_cad` 及前向兼容 `up_to.face`/`full_round`/`mirror`）；待阶段 1B 补齐 C++ 原生历史采样与 `PRO_E_SEC_USE_SKETCH`。 |
+| BUG-370 | P0 | 已交付 0.117.0 子项；Creo 10 实机闭环未排期 | 0.117.0（部分交付） | 钣金与曲面自洽回环：`sheetmetal_map.py` 与 `surface_exchange.py` 兼容合法面内旋转 XY 帧及非几何元数据（`eid`/`ref`/`constraints`/`dimensions`/`sketch_mode`），已通过 4 份 `hop0` 样本离线回放；待实机闭环。 |
+| FEAT-257 | P1 | 已交付 0.117.0 子项；隔离实机与副本改型未排期 | 0.117.0（部分交付） | 新增单文件 `creo-analysis/1` 信封内核 `crosscad/analysis_doc.py`（`detail="standard"/"forensic"`、`payload_sha256`、残图 `ir.graph=null`、确定性摘要、装配闭包、基线校验）、`profile.py`/`tools_model.py` 读取隔离接入及 CLI `export-analysis`/`inspect-analysis`/`preflight`（保持默认 `compact=20`）；待后续隔离环境实机与副本改型联动验收。 |
 
 ## 近期动态
+
+- 2026-12-25（v0.117.0）：交付 `BUG-369`、`BUG-370`、`FEAT-257` 的离线纯 Python 子项（纯 Python/文档变更，无需重编 `creo_worker.exe`，零 SW 调用）：`BUG-369` 修复 `normalize-creo` 残图落盘、`exporter.py` 自动剥离 `coord_sys` 伴生系统中心线 `e1`/`e2` 并让 `revolve.axis` 对齐复用共线用户中心线、放开全部非对称切除的 `std_direction` 兜底与 `GAP_MIXED_TWO_SIDED_EXTRUDE`、修正 `_safe_edge_anchor` 整圆/圆弧口径、装配图补 `"source_cad": "creo"`、`normal_flipped_vs_datum`、前向兼容 `up_to.face`/`full_round`/`mirror` 与 `feature_map`/`intent_accounting`；`BUG-370` 放宽 `sheetmetal_map.py`/`surface_exchange.py` 合法面内旋转 XY 帧及非几何元数据校验并通过 4 份真实 `hop0` 样本离线回放；`FEAT-257` 新增 `crosscad/analysis_doc.py`（`creo-analysis/1` 单文件分析信封）、`profile.py` 伴生文件隔离、`tools_model.py` `creo_execute_ir` 内联解包与 `IR_INVALID_ANALYSIS_ENVELOPE` 拦截（维持 `compact=20` 与原签名），及 CLI 原子写/严格解析与 `export-analysis`/`inspect-analysis`/`preflight`。三项均保留阶段 1B C++ 原生与 Creo 10 实机余项（部分交付）。
 
 - 2026-12-25（v0.116.0）：在 `v0.115.0` 挖掘机 IR 修复基础上，合入火星车结构原型（17 零件 + 4 装配，Creo 12.4.0.0）实机 IR 反馈交付 `BUG-366`–`BUG-368`、`FEAT-254`–`FEAT-256`（全部移入[完成档案](BACKLOG_COMPLETED.md)，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）：`BUG-366` 对居中圆/同心圆环 `sweep` 省略 `profile_frame`，规避 3 段开放路径（`elbow_box`/`elbow`/`elbow_45`）的 `trajectory_reversed=true` 失败；`BUG-367` 在保留 `v0.115.0` `source_cad="creo"` 不翻转的前提下，对 SW 外偏移面翻转帧（`motor.n5`/`n6`）保留显式 `reversed` 并发出 `CROSSCAD_OFFSET_FACE_FLIPPED_FRAME_KEPT`，同时将 `compiled.warnings` 提升合并至顶层 `result["warnings"]`；`BUG-368` 在 `component_identity.py` 递归解析嵌套子装配 `component_aliases`（及回退 `model_loader`）补齐叶级标识，并在 `bridge_parts/job_compact.py` 的 `compact_job`/`poll_job` 补齐 `native_bundle` 不完整 `warning`；`FEAT-254` 为 `creo_execute_ir` 补齐 `response_detail="summary"|"poll"` 与可选 `infer_missing_datum_frames=true`，并清理 `GAP_DEFERRED_ASSEMBLY_MATE` 内部 `"M4"` 代号；`FEAT-255` 扩展 C1 `helix.reverse: true` 别名并支持 `sweep(path=helix, sketch=...)` 编译为 `helical_sweep(constant_normal_follow_axis)`；`FEAT-256` 同步更新 `creo-modeling` 手册与 `CAPABILITY_MATRIX.md` 至 `0.116.0`。
 
