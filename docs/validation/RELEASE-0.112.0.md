@@ -4,7 +4,7 @@
 - 上一版本：0.111.0（Tag `v0.111.0`，Commit `5a94104bf9c5b1fcc8f2ceff6174504620123dfb`）
 - **发布日期**：2026-12-25
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.112.0
-- **远端核对状态**：发布后执行，当前未验证（将在 Release 上传 4 件附件后运行 `tools/check_release_assets.py --tag v0.112.0` 回填 `verified`）。
+- **远端核对状态**：已于 2026-12-25 通过 `tools/check_release_assets.py --tag v0.112.0` 下载并核对四附件与 Release 正文自证（`remote_verification = "verified"`，详见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版无 C++ 原生变更，复用 `v0.111.0` 已编译 `build/creo_worker.exe`（SHA256 `4b591f6726181449fad8d2b02a2027fc76089819b05033db3702785013c44bb4`）。
 
 ## 四件发布附件

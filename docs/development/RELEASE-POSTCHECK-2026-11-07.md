@@ -8,12 +8,20 @@
 
 - Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.112.0
 
-发布后执行，当前未验证（将在 Release 上传 4 件附件后运行 `tools/check_release_assets.py --tag v0.112.0` 回填远端下载复核摘要与四附件 SHA256）：
+2026-12-25（Release 创建于 `2026-12-25T01:14:58Z` / 北京时间 `2026-12-25T09:14:58+08:00`，发布于 `2026-12-25T01:15:14Z`）核对 GitHub Release（Release `496792438`，非草稿、非 Pre-release；附注标签 `v0.112.0` 的对象为 `d8083bd58a9702c337a80704af112ca2333d65c0`，解引用为目标提交 `06e741dc2e4b42c1f4d664c8420a7e55b89748b9`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.112.0` 从远端逐个下载复核并退出码 0，输出 `v0.112.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
 
-- `MCP_CREO_MechDog-0.112.0-source.zip`
-- `MCP_CREO_MechDog-0.112.0-source.zip.sha256`
-- `MCP_CREO_MechDog-0.112.0-seed-library.zip`（SHA256 `81422978c32d0d6c37442c21a3f6a9a8195e60461235614d736dccd3f49aab1a`）
-- `MCP_CREO_MechDog-0.112.0-seed-library.zip.sha256`
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.112.0-source.zip` | 6,042,617 | `81c0e307320e329716c4bf305a4dfd774aa283c5d30ff64e6a5f382b2553b5f5` |
+| `MCP_CREO_MechDog-0.112.0-source.zip.sha256` | 102 | `a68f82a92fb4d96754906f9cac4e9cef2fecca3232d65eedccc6d27f776bfb21` |
+| `MCP_CREO_MechDog-0.112.0-seed-library.zip` | 672,554 | `81422978c32d0d6c37442c21a3f6a9a8195e60461235614d736dccd3f49aab1a` |
+| `MCP_CREO_MechDog-0.112.0-seed-library.zip.sha256` | 108 | `c64bcf5565cadb14858c1fb4d8402e048e61f97973e13bc9befccd653f548851` |
+
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `81c0e307…b5f5`（对应 `MCP_CREO_MechDog-0.112.0-source.zip`），种子包 sidecar 记录 `81422978…ab1a`（对应 `MCP_CREO_MechDog-0.112.0-seed-library.zip`）。Release 正文只含两个 ZIP 的 64 位 SHA256 并声明源码摘要记在 sidecar，body 自证通过。
+
+发布提交 `06e741dc2e4b42c1f4d664c8420a7e55b89748b9` 上运行 `tools/dev_check.py`（单测报告 `run_id=23cc08a44b60449ab41b7185501bbc50`，源码指纹 `2fd8ab4a9367524bf999776a59d981df7ddb8e534114eb5e686bd91b9890393c`）共登记 6113 项，14 项跳过，失败与错误均为 0；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过；本版无 C++ 原生变更，复用 `v0.111.0` 已编译 `creo_worker.exe`（SHA256 `4b591f6726181449fad8d2b02a2027fc76089819b05033db3702785013c44bb4`）。远端核对后 `tools/check_release_records.py --version 0.112.0 --post-release` 通过。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.111.0
 
