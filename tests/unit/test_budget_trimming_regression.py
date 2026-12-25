@@ -66,6 +66,7 @@ EXPECTED_PROTECTED_RESULT_KEYS = frozenset(
         "sha256",
         "saved_file_reloaded_and_verified",
         "verify_mode",
+        "native_bundle",
         "warnings",
         "zero_material_delta_count",
         "zero_material_delta_labels",
