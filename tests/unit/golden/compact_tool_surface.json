@@ -163,7 +163,7 @@
       "schema_sha256": "eca556c8b7893c949bdf8a21e89a602591559c9af3d63739a76ddae516dfbaa5"
     },
     {
-      "description_sha256": "e64471b20abc79080fcfe98793e842c551435f4f3c34957e934fe0f0174af485",
+      "description_sha256": "b23ce63cc6851ae7ca978cc81467d6645fad21d79259499734d88fb8c2b49e43",
       "name": "creo_execute_ir",
       "property_names": [
         "ir",
