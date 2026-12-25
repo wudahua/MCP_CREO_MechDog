@@ -432,12 +432,18 @@ def _extract_sketch_design_intent(
     *,
     creo_id_to_eid: dict[int, str],
     profile_by_eid: dict[str, dict[str, Any]],
+    eid_to_profile_index: dict[str, int] | None = None,
     node_id: str,
     warnings: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """FEAT-235: Extract meter/radian sketch.constraints[] and sketch.dimensions[] with drift guardrails."""
     constraints_out: list[dict[str, Any]] = []
     dimensions_out: list[dict[str, Any]] = []
+    idx_map = (
+        eid_to_profile_index
+        if eid_to_profile_index is not None
+        else {eid: idx for idx, eid in enumerate(profile_by_eid)}
+    )
 
     for c in section.get("constraints") or []:
         if not isinstance(c, dict):
@@ -533,7 +539,15 @@ def _extract_sketch_design_intent(
             )
             continue
 
-        constraints_out.append({"type": ctype, "refs": refs})
+        c_obj: dict[str, Any] = {"type": ctype, "refs": refs}
+        idx0 = idx_map.get(refs[0]["eid"])
+        if idx0 is not None:
+            c_obj["entity_index1"] = idx0
+        if len(refs) >= 2:
+            idx1 = idx_map.get(refs[1]["eid"])
+            if idx1 is not None:
+                c_obj["entity_index2"] = idx1
+        constraints_out.append(c_obj)
 
     for d in section.get("secdims") or []:
         if not isinstance(d, dict):
@@ -598,6 +612,13 @@ def _extract_sketch_design_intent(
             "unit": "rad" if is_ang else "m",
             "refs": refs,
         }
+        d_idx0 = idx_map.get(refs[0]["eid"])
+        if d_idx0 is not None:
+            dim_obj["entity_index"] = d_idx0
+        if len(refs) >= 2:
+            d_idx1 = idx_map.get(refs[1]["eid"])
+            if d_idx1 is not None:
+                dim_obj["entity_index2"] = d_idx1
         loc_mm = d.get("location_2d_mm")
         if (
             isinstance(loc_mm, list)
@@ -1418,6 +1439,7 @@ def normalize_creo_ir_source(
     omitted: list[dict[str, Any]] = []
     creo_ext: dict[str, Any] = {}
     feat_to_nodes: dict[int, list[str]] = {}
+    sheet_metal_emitted = False
     used_approximated = False
     seq = 0
 
@@ -1556,6 +1578,11 @@ def normalize_creo_ir_source(
                     sec,
                     creo_id_to_eid=eid_map,
                     profile_by_eid=prof_by_eid,
+                    eid_to_profile_index={
+                        p["eid"]: idx
+                        for idx, p in enumerate(profile)
+                        if isinstance(p, dict) and isinstance(p.get("eid"), str)
+                    },
                     node_id=sk_id,
                     warnings=warnings,
                 )
@@ -1759,6 +1786,11 @@ def normalize_creo_ir_source(
                     sec,
                     creo_id_to_eid=eid_map_r,
                     profile_by_eid=prof_by_eid_r,
+                    eid_to_profile_index={
+                        p["eid"]: idx
+                        for idx, p in enumerate(profile)
+                        if isinstance(p, dict) and isinstance(p.get("eid"), str)
+                    },
                     node_id=sk_id,
                     warnings=warnings,
                 )
@@ -2076,9 +2108,17 @@ def normalize_creo_ir_source(
             feat_to_nodes[fid] = emitted_for_feat
 
         # --- Sheetmetal Planar First Wall -> sheet_metal (FEAT-231 reverse export) ---
-        elif ftype_name in ("PRO_FEAT_FIRST_WALL", "PRO_FEAT_WALL") and isinstance(
-            feat.get("section"), dict
-        ):
+        elif (
+            ftype_name in ("PRO_FEAT_FIRST_WALL", "PRO_FEAT_WALL")
+            or (
+                ftype_name == "PRO_FEAT_DATUM_SURF"
+                and not feat.get("revolve")
+                and not feat.get("extrude")
+                and is_finite_number(raw.get("sheetmetal_thickness_mm"))
+                and float(raw["sheetmetal_thickness_mm"]) > 0.0
+                and not sheet_metal_emitted
+            )
+        ) and isinstance(feat.get("section"), dict):
             sec = feat["section"]
             thick_mm = raw.get("sheetmetal_thickness_mm")
             frame = _orthonormalize_frame(sec.get("frame") or {})
@@ -2118,6 +2158,11 @@ def normalize_creo_ir_source(
                     sec,
                     creo_id_to_eid=eid_map_sm,
                     profile_by_eid=prof_by_eid_sm,
+                    eid_to_profile_index={
+                        p["eid"]: idx
+                        for idx, p in enumerate(profile)
+                        if isinstance(p, dict) and isinstance(p.get("eid"), str)
+                    },
                     node_id=sk_id,
                     warnings=warnings,
                 )
@@ -2138,11 +2183,20 @@ def normalize_creo_ir_source(
                     "thickness": _mm_to_m(float(thick_mm)),
                 }
             )
+            sheet_metal_emitted = True
             emitted_for_feat.append(sm_id)
             feat_to_nodes[fid] = emitted_for_feat
 
         # --- Planar Fill Surface -> surface_fill / surface_planar (FEAT-233 reverse export) ---
-        elif ftype_name == "PRO_FEAT_FILL" and isinstance(feat.get("section"), dict):
+        elif (
+            ftype_name == "PRO_FEAT_FILL"
+            or (
+                ftype_name == "PRO_FEAT_DATUM_SURF"
+                and not feat.get("revolve")
+                and not feat.get("extrude")
+                and raw.get("sheetmetal_thickness_mm") is None
+            )
+        ) and isinstance(feat.get("section"), dict):
             sec = feat["section"]
             frame = _orthonormalize_frame(sec.get("frame") or {})
             if frame is None:
@@ -2173,6 +2227,11 @@ def normalize_creo_ir_source(
                     sec,
                     creo_id_to_eid=eid_map_sf,
                     profile_by_eid=prof_by_eid_sf,
+                    eid_to_profile_index={
+                        p["eid"]: idx
+                        for idx, p in enumerate(profile)
+                        if isinstance(p, dict) and isinstance(p.get("eid"), str)
+                    },
                     node_id=sk_id,
                     warnings=warnings,
                 )

@@ -580,6 +580,120 @@ class CrossCADM5ExporterTests(unittest.TestCase):
         self.assertIn(cmp_res["verdict"], ("strict_topology_pass", "geometry_equivalent"))
         self.assertEqual(validate_profile(exp.graph).errors, [])
 
+    def test_datum_surf_reverse_export_sheetmetal_and_surface_fill(self) -> None:
+        base_section = _rect_section([0.0, 0.0, 0.0], 80.0, 50.0)
+        # 1) Creo 10 native planar sheetmetal wall arrives as PRO_FEAT_DATUM_SURF + SMT_THICKNESS
+        raw_sm = {
+            "source_model_name": "sm_wall_creo10",
+            "creo_release_numeric": 42,
+            "sheetmetal_thickness_mm": 2.0,
+            "baseline": _sample_baseline_raw(),
+            "features": [
+                {
+                    "feat_id": 49,
+                    "feat_name": "BASE_WALL",
+                    "feat_type_name": "PRO_FEAT_DATUM_SURF",
+                    "elemtree_feature_form": 1024,
+                    "suppressed": False,
+                    "section": base_section,
+                }
+            ],
+        }
+        exp_sm = normalize_creo_ir_source(raw_sm)
+        self.assertTrue(exp_sm.ok, msg=exp_sm.gaps)
+        self.assertEqual([n["type"] for n in exp_sm.graph["nodes"]], ["sketch", "sheet_metal"])
+        self.assertAlmostEqual(exp_sm.graph["nodes"][1]["thickness"], 0.002, places=9)
+        self.assertEqual(validate_profile(exp_sm.graph).errors, [])
+
+        # 2) Creo 10 planar fill surface arrives as PRO_FEAT_DATUM_SURF without SMT_THICKNESS
+        raw_fill = {
+            "source_model_name": "fill_creo10",
+            "creo_release_numeric": 42,
+            "sheetmetal_thickness_mm": None,
+            "baseline": _sample_baseline_raw(),
+            "features": [
+                {
+                    "feat_id": 49,
+                    "feat_name": "SFILL1",
+                    "feat_type_name": "PRO_FEAT_DATUM_SURF",
+                    "elemtree_feature_form": 1024,
+                    "suppressed": False,
+                    "section": base_section,
+                }
+            ],
+        }
+        exp_fill_11 = normalize_creo_ir_source(raw_fill, schema_version="crosscad-ir/1.1")
+        self.assertTrue(exp_fill_11.ok, msg=exp_fill_11.gaps)
+        self.assertEqual(
+            [n["type"] for n in exp_fill_11.graph["nodes"]], ["sketch", "surface_fill"]
+        )
+        exp_fill_10 = normalize_creo_ir_source(raw_fill, schema_version="crosscad-ir/1.0")
+        self.assertTrue(exp_fill_10.ok, msg=exp_fill_10.gaps)
+        self.assertEqual(
+            [n["type"] for n in exp_fill_10.graph["nodes"]], ["sketch", "surface_planar"]
+        )
+
+    def test_feat235_design_intent_emits_entity_indices_alongside_refs(self) -> None:
+        sec = _circle_section([0.0, 0.0, 20.0], 15.0, 0.0, 8.0)
+        sec["entities"].insert(
+            0,
+            {
+                "id": 0,
+                "kind": "line",
+                "construction": True,
+                "end1_2d_mm": [-10.0, 0.0],
+                "end2_2d_mm": [10.0, 0.0],
+            },
+        )
+        cid = sec["entities"][1]["id"]
+        sec["constraints"] = [
+            {
+                "id": 1,
+                "type_name": "HORIZONTAL_ENT",
+                "status_enabled": True,
+                "entity_ids": [0],
+                "point_types": [0],
+            }
+        ]
+        sec["secdims"] = [
+            {
+                "id": 2,
+                "type_name": "DIM_RAD",
+                "value": 8.0,
+                "is_angle": False,
+                "entity_ids": [cid],
+                "point_types": [0],
+            }
+        ]
+        raw = {
+            "source_model_name": "intent_indices",
+            "creo_release_numeric": 42,
+            "baseline": _sample_baseline_raw(),
+            "features": [
+                {
+                    "feat_id": 10,
+                    "feat_name": "EXT_1",
+                    "feat_type_name": "PRO_FEAT_PROTRUSION",
+                    "suppressed": False,
+                    "section": sec,
+                    "extrude": {
+                        "depth_to_type": 1 << 18,
+                        "depth_to_value_mm": 10.0,
+                        "is_cut": False,
+                    },
+                }
+            ],
+        }
+        exp = normalize_creo_ir_source(raw, include_design_intent=True, sketch_mode="hybrid")
+        self.assertTrue(exp.ok, msg=exp.gaps)
+        sk = exp.graph["nodes"][0]
+        self.assertEqual(sk["sketch_mode"], "hybrid")
+        self.assertEqual(sk["constraints"][0]["refs"][0]["eid"], "e1")
+        self.assertEqual(sk["constraints"][0]["entity_index1"], 0)
+        self.assertEqual(sk["dimensions"][0]["refs"][0]["eid"], "e2")
+        self.assertEqual(sk["dimensions"][0]["entity_index"], 1)
+        self.assertAlmostEqual(sk["dimensions"][0]["value"], 0.008, places=9)
+
 
 if __name__ == "__main__":
     unittest.main()

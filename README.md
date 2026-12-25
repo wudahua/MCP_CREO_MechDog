@@ -1,8 +1,8 @@
-# MCP_CREO_MechDog 0.112.2
+# MCP_CREO_MechDog 0.112.3
 
-![version](https://img.shields.io/badge/version-0.112.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.112.3-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
-当前正式版 **0.112.2**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/门禁/测试变更，无需重编 `creo_worker.exe`）。修复外部核验反馈指出的两项质量问题（`BUG-351`、`BUG-352`）：补齐 `RELEASING.md`「当前版本为」与 `[版本说明]`/`[发布记录]` 链接硬门禁并覆盖打包与 `--post-release` 回填；修复 `test_crosscad_p5_b1_live.py` 在干净源码树缺少外部夹具时的 4 项 `FileNotFoundError`（改为清晰 `unittest.SkipTest`）。开放台账维持 2 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.112.2.md) · [发布记录](docs/validation/RELEASE-0.112.2.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.112.2) · [上一版 0.112.1](docs/release-notes/RELEASE_NOTES_0.112.1.md)
+当前正式版 **0.112.3**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python 变更，无需重编 `creo_worker.exe`）。基于 SW 2026（`v0.26.11`）↔ Creo 10 双向/双跳总联调，修复 3 项 CrossCAD 跨端互转缺陷（`BUG-353`、`BUG-354`、`BUG-355`）：`helix.defined_by` 兼容 SW 规范枚举（`pitch_and_revolution`/`height_and_revolution`/`height_and_pitch`）及 `curve_pattern` 读取 `end`；`PRO_FEAT_DATUM_SURF` 反向导出真实 Creo 10 `sheet_metal`/`surface_fill`；`FEAT-235` 设计意图导出补齐 `entity_index1`/`entity_index2`/`entity_index`。开放台账维持 2 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.112.3.md) · [发布记录](docs/validation/RELEASE-0.112.3.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.112.3) · [上一版 0.112.2](docs/release-notes/RELEASE_NOTES_0.112.2.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
