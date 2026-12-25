@@ -821,6 +821,32 @@ class RoundOp(StrictModel):
             "creating any feature, mutating geometry, bumping revision, or invalidating edge IDs."
         ),
     )
+    variable_radii: Annotated[
+        list[dict[str, Any]] | None,
+        Field(
+            default=None,
+            min_length=2,
+            max_length=32,
+            description=(
+                "FEAT-040: variable-radius round control points (PRO_ROUND_TYPE_VARIABLE). "
+                "Each entry specifies {'radius': float>0} plus either {'ratio': float in [0, 1]} "
+                "along the set edge or {'point': {kind:'point', id:N} | {kind:'datum_point_feature', label:...}}. "
+                "Mutually exclusive with surface_type='full_round'."
+            ),
+        ),
+    ] = None
+    transitions: Annotated[
+        list[dict[str, Any]] | None,
+        Field(
+            default=None,
+            max_length=16,
+            description=(
+                "FEAT-040: optional round transition overrides (PRO_E_RNDCH_TRANSITIONS). "
+                "Each entry: {'type': 'intersect'|'blend'|'stop'|'continue'|'sphere_corner'|'patch'|'rball', "
+                "'cap': bool (default false)}."
+            ),
+        ),
+    ] = None
 
     @field_validator("reference_mode", mode="before")
     @classmethod
@@ -848,6 +874,48 @@ class RoundOp(StrictModel):
             raise ValueError(f"op '{self.op}' does not accept '{other}'; use '{alias}' or 'size'")
         if self.size is not None and getattr(self, alias) is not None:
             raise ValueError(f"Provide either '{alias}' or 'size' for op '{self.op}', not both")
+        if self.variable_radii is not None:
+            if self.surface_type == "full_round":
+                raise ValueError("variable_radii cannot be combined with surface_type='full_round'")
+            max_r = 0.0
+            for idx, item in enumerate(self.variable_radii):
+                if not isinstance(item, dict):
+                    raise ValueError(f"variable_radii[{idx}] must be an object")
+                rad = item.get("radius")
+                if isinstance(rad, bool) or not isinstance(rad, (int, float)) or float(rad) <= 0.0:
+                    raise ValueError(f"variable_radii[{idx}].radius must be > 0")
+                has_ratio = "ratio" in item and item["ratio"] is not None
+                has_point = "point" in item and item["point"] is not None
+                if has_ratio == has_point:
+                    raise ValueError(
+                        f"variable_radii[{idx}] must specify exactly one of 'ratio' or 'point'"
+                    )
+                if has_ratio:
+                    rat = item["ratio"]
+                    if (
+                        isinstance(rat, bool)
+                        or not isinstance(rat, (int, float))
+                        or not (0.0 <= float(rat) <= 1.0)
+                    ):
+                        raise ValueError(f"variable_radii[{idx}].ratio must be in [0.0, 1.0]")
+                max_r = max(max_r, float(rad))
+            if self.size is None:
+                self.size = max_r
+        if self.transitions is not None:
+            valid_trans = {
+                "intersect",
+                "blend",
+                "stop",
+                "continue",
+                "sphere_corner",
+                "patch",
+                "rball",
+            }
+            for idx, tr in enumerate(self.transitions):
+                if not isinstance(tr, dict) or tr.get("type") not in valid_trans:
+                    raise ValueError(
+                        f"transitions[{idx}].type must be one of {sorted(valid_trans)}"
+                    )
         if self.size is None:
             if getattr(self, alias) is not None:
                 self.size = getattr(self, alias)

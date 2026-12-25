@@ -811,6 +811,10 @@ J extrude_depth_report(ProFeature &f, const J &op) {
 J generic_cosmetic_thread(const J &op) {
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_THREAD);
+    integer(root, PRO_E_FEATURE_FORM, PRO_EXTRUDE);
+    if (op.contains("label") && op["label"].is_string())
+        text(root, PRO_E_STD_FEATURE_NAME, wide(op["label"].get<std::string>()).c_str());
+    CK(ProElementBooleanSet(node(root, PRO_E_THRD_TYPE_OPT_NEW), PRO_B_FALSE));
 
     ProSelection surf = resolve(op.at("surface"));
     ref(root, PRO_E_THRD_SURF_NEW, surf);

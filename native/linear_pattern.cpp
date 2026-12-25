@@ -410,43 +410,60 @@ void generic_curve_pattern(const J &op) {
     ProFeature leader = feature(op["leader"]);
     ProFeattype leader_type;
     CK(ProFeatureTypeGet(&leader, &leader_type));
+    if (leader_type == PRO_FEAT_ROUND || leader_type == PRO_FEAT_CHAMFER ||
+        leader_type == PRO_FEAT_DATUM || leader_type == PRO_FEAT_DATUM_AXIS ||
+        leader_type == PRO_FEAT_CURVE) {
+        throw std::runtime_error(
+            "curve_pattern leader must be a solid/hole/extrude/group feature, not a "
+            "round, chamfer, datum, or standalone curve (use curve_array_extrude for "
+            "independent sketched profiles along a curve)");
+    }
     const bool group = leader_type == PRO_FEAT_GROUP_HEAD;
     const std::string leader_kind = linear_pattern_leader_kind(leader_type);
     ProFeature curve_feat = feature(op["curve"]);
-    J curve_ids = J::array();
-    ProFeatureGeomitemVisit(&curve_feat, PRO_CURVE, collect_geom_ids, nullptr, &curve_ids);
-    ProModelitem curve_mi = {};
-    if (!curve_ids.empty()) {
-        CK(ProModelitemInit(board, curve_ids[0]["id"].get<int>(), PRO_CURVE, &curve_mi));
-    } else {
-        CK(ProModelitemInit(board, curve_feat.id, PRO_FEATURE, &curve_mi));
-    }
-    mechdog::raii::ProSelectionHandle curve_sel;
-    CK(ProSelectionAlloc(nullptr, &curve_mi, curve_sel.out()));
-
     const bool by_count = op.contains("count") && op["count"].is_number_integer();
     const bool flip = op.value("flip", false);
     const std::string regen_str = op.value("regen_method", "general");
     const int regen_val = regen_str == "identical" ? PRO_PAT_IDENTICAL
                           : regen_str == "varying" ? PRO_PAT_VARYING
                                                    : PRO_PAT_GENERAL;
-
-    ProElement root = node(nullptr, PRO_E_PATTERN_ROOT);
-    integer(root, PRO_E_GENPAT_TYPE, PRO_GENPAT_CRV_DRIVEN);
-    integer(root, PRO_E_GENPAT_REGEN_METHOD, regen_val);
-    ProElement crv = node(root, PRO_E_GENPAT_CURVE);
-    ref(crv, PRO_E_GENPAT_CRV_PNT_REF, curve_sel.get());
-    integer(crv, PRO_E_GENPAT_CRV_PLC_TYPE, by_count ? 1 : 0);
-    if (by_count) {
-        integer(crv, PRO_E_GENPAT_CRV_NUMBER, op["count"].get<int>());
-    } else {
-        real(crv, PRO_E_GENPAT_CRV_SPACING, op["spacing"].get<double>());
-    }
-    integer(crv, PRO_E_GENPAT_CRV_FLIP, flip ? 1 : 0);
-
     ProPatternClass kind = group ? PRO_GROUP_PATTERN : PRO_FEAT_PATTERN;
-    ProError code = ProPatternCreate(&leader, kind, root);
-    ProElementFree(&root);
+
+    auto try_create_with_ref = [&](const ProModelitem &mi) -> ProError {
+        mechdog::raii::ProSelectionHandle curve_sel;
+        ProError se = ProSelectionAlloc(nullptr, const_cast<ProModelitem *>(&mi), curve_sel.out());
+        if (se != PRO_TK_NO_ERROR)
+            return se;
+        ProElement root = node(nullptr, PRO_E_PATTERN_ROOT);
+        integer(root, PRO_E_GENPAT_TYPE, PRO_GENPAT_CRV_DRIVEN);
+        integer(root, PRO_E_GENPAT_REGEN_METHOD, regen_val);
+        ProElement crv = node(root, PRO_E_GENPAT_CURVE);
+        ref(crv, PRO_E_GENPAT_CRV_PNT_REF, curve_sel.get());
+        integer(crv, PRO_E_GENPAT_CRV_PLC_TYPE, by_count ? 1 : 0);
+        if (by_count) {
+            integer(crv, PRO_E_GENPAT_CRV_NUMBER, op["count"].get<int>());
+        } else {
+            real(crv, PRO_E_GENPAT_CRV_SPACING, op["spacing"].get<double>());
+        }
+        integer(crv, PRO_E_GENPAT_CRV_FLIP, flip ? 1 : 0);
+        ProError code = ProPatternCreate(&leader, kind, root);
+        ProElementFree(&root);
+        return code;
+    };
+
+    // Try PRO_FEATURE (sketch/datum-curve feature) first, then PRO_CURVE geom item.
+    ProModelitem feat_mi = {};
+    CK(ProModelitemInit(board, curve_feat.id, PRO_FEATURE, &feat_mi));
+    ProError code = try_create_with_ref(feat_mi);
+    if (code != PRO_TK_NO_ERROR) {
+        J curve_ids = J::array();
+        ProFeatureGeomitemVisit(&curve_feat, PRO_CURVE, collect_geom_ids, nullptr, &curve_ids);
+        if (!curve_ids.empty()) {
+            ProModelitem crv_mi = {};
+            CK(ProModelitemInit(board, curve_ids[0]["id"].get<int>(), PRO_CURVE, &crv_mi));
+            code = try_create_with_ref(crv_mi);
+        }
+    }
     check(code, "CreateNativeCurvePattern");
 
     ProPattern pattern;

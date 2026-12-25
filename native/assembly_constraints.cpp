@@ -590,61 +590,117 @@ static J assembly_pose_receipt(ProAsmcomp *component, const J &op) {
             {"transform_code", (int)code},
             {"length_unit", length_unit_json(units, scale)}};
 }
+// FEAT-124: per-job frozen snapshot cache keyed by (source_model_id, revision)
+// so multi-instance assemblies load, verify, and ProMdlnameCopy each unique
+// source part/subassembly once instead of repeating full inspection per instance.
+struct AssembledSnapshotEntry {
+    std::wstring snapshot_name;
+    ProMdl child = nullptr;
+    ProMdlType child_type = PRO_MDL_PART;
+    std::string source_model_type = "part";
+    int source_component_count = 0;
+};
+static std::map<std::pair<std::string, int>, AssembledSnapshotEntry> g_assembled_snapshot_cache;
+
+void assembly_snapshot_cache_reset() {
+    g_assembled_snapshot_cache.clear();
+}
+
 void assemble_component(const J &op) {
     ProMatrix position;
     assembly_rigid_transform(op, position);
-    J source = component_sources.at(op["source_model_id"].get<std::string>());
+    const std::string src_model_id = op["source_model_id"].get<std::string>();
+    J source = component_sources.at(src_model_id);
     verify_rebuild_binding(op, source);
-    ProPath file;
-    path(file, wide(source["part_file"]));
-    ProMdl child;
-    CK(ProMdlFiletypeLoad(file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &child));
-    ProMdl owner = board;
-    board = child;
-    try {
-        verify_saved(source["inspection"], inspection());
-    } catch (...) {
-        board = owner;
-        throw;
-    }
-    board = owner;
-    // Assembly backups change component origins. Isolate a revision snapshot so
-    // inserting a component never moves the separately editable source model.
-    // BUG-156: this now applies to a nested assembly too; the copy keeps the
-    // source assembly's own file, name and component edits untouched.
-    ProMdlType child_type;
-    CK(ProMdlTypeGet(child, &child_type));
-    // The receipt names the measured source type and, for an assembly, the
-    // direct component count seen by the saved-inspection verification above.
-    const char *source_model_type = "other";
+    const int src_rev = source.value("revision", -1);
+    const bool allow_reuse = op.value("reuse_snapshot", true);
+    const auto cache_key = std::make_pair(src_model_id, src_rev);
+
+    ProMdl child = nullptr;
+    ProMdlType child_type = PRO_MDL_PART;
+    std::string source_model_type = "other";
     int source_component_count = 0;
-    if (child_type == PRO_MDL_ASSEMBLY) {
-        source_model_type = "assembly";
-        for (const auto &item : gfeatures)
-            if (item["type"].get<int>() == PRO_FEAT_COMPONENT)
-                source_component_count++;
-    } else if (child_type == PRO_MDL_PART) {
-        ProMdlsubtype subtype;
-        source_model_type =
-            (!ProMdlSubtypeGet(child, &subtype) && subtype == PROMDLSTYPE_PART_SHEETMETAL)
-                ? "sheetmetal"
-                : "part";
+    std::wstring snapshot;
+    bool snapshot_reused = false;
+
+    auto cached =
+        allow_reuse ? g_assembled_snapshot_cache.find(cache_key) : g_assembled_snapshot_cache.end();
+    if (cached != g_assembled_snapshot_cache.end() && cached->second.child != nullptr) {
+        child = cached->second.child;
+        child_type = cached->second.child_type;
+        source_model_type = cached->second.source_model_type;
+        source_component_count = cached->second.source_component_count;
+        snapshot = cached->second.snapshot_name;
+        snapshot_reused = true;
+    } else if (allow_reuse && aliases.is_object()) {
+        for (auto it = aliases.begin(); it != aliases.end(); ++it) {
+            const J &a = it.value();
+            if (!a.is_object() || a.value("op", "") != "assemble_component")
+                continue;
+            if (a.value("source_model_id", "") == src_model_id &&
+                a.value("source_revision", -999) == src_rev && a.contains("snapshot_name") &&
+                a["snapshot_name"].is_string()) {
+                std::wstring cand_w = wide(a["snapshot_name"].get<std::string>());
+                ProName cand_name = {};
+                wcscpy_s(cand_name, cand_w.c_str());
+                std::string cand_type_str = a.value("source_model_type", "part");
+                ProMdlType cand_type =
+                    (cand_type_str == "assembly") ? PRO_MDL_ASSEMBLY : PRO_MDL_PART;
+                ProMdl existing = nullptr;
+                if (ProMdlInit(cand_name, cand_type, &existing) == PRO_TK_NO_ERROR && existing) {
+                    child = existing;
+                    child_type = cand_type;
+                    source_model_type = cand_type_str;
+                    source_component_count = a.value("component_count", 0);
+                    snapshot = cand_w;
+                    snapshot_reused = true;
+                    g_assembled_snapshot_cache[cache_key] = {
+                        snapshot, child, child_type, source_model_type, source_component_count};
+                    break;
+                }
+            }
+        }
     }
-    // T13: this exact string is the copy's identity and the stem Creo writes on
-    // Backup (c_<job16>_<n>.prt.N). It is captured before the copy call because
-    // ProMdlnameCopy takes a non-const name buffer, and it is recorded so the
-    // bundle looks the file up from the same source as the file name instead of
-    // a name read back later.
-    std::wstring token = std::filesystem::path(generic_job).filename().wstring();
-    wchar_t copy_text[PRO_MDLNAME_SIZE] = {};
-    swprintf_s(copy_text, L"c_%s_%u", token.substr(0, 16).c_str(),
-               (unsigned)generated_identity_index());
-    const std::wstring snapshot(copy_text);
-    ProMdlName copy_name;
-    wcscpy_s(copy_name, snapshot.c_str());
-    ProMdl copy;
-    CK(ProMdlnameCopy(child, copy_name, &copy));
-    child = copy;
+
+    if (!snapshot_reused) {
+        ProPath file;
+        path(file, wide(source["part_file"]));
+        CK(ProMdlFiletypeLoad(file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &child));
+        ProMdl owner = board;
+        board = child;
+        try {
+            verify_saved(source["inspection"], inspection());
+        } catch (...) {
+            board = owner;
+            throw;
+        }
+        board = owner;
+        CK(ProMdlTypeGet(child, &child_type));
+        if (child_type == PRO_MDL_ASSEMBLY) {
+            source_model_type = "assembly";
+            for (const auto &item : gfeatures)
+                if (item["type"].get<int>() == PRO_FEAT_COMPONENT)
+                    source_component_count++;
+        } else if (child_type == PRO_MDL_PART) {
+            ProMdlsubtype subtype;
+            source_model_type =
+                (!ProMdlSubtypeGet(child, &subtype) && subtype == PROMDLSTYPE_PART_SHEETMETAL)
+                    ? "sheetmetal"
+                    : "part";
+        }
+        std::wstring token = std::filesystem::path(generic_job).filename().wstring();
+        wchar_t copy_text[PRO_MDLNAME_SIZE] = {};
+        swprintf_s(copy_text, L"c_%s_%u", token.substr(0, 16).c_str(),
+                   (unsigned)generated_identity_index());
+        snapshot = copy_text;
+        ProMdlName copy_name;
+        wcscpy_s(copy_name, snapshot.c_str());
+        ProMdl copy;
+        CK(ProMdlnameCopy(child, copy_name, &copy));
+        child = copy;
+        g_assembled_snapshot_cache[cache_key] = {snapshot, child, child_type, source_model_type,
+                                                 source_component_count};
+    }
     ProAsmcomp comp;
     CK(ProAsmcompAssemble((ProAssembly)board, (ProSolid)child, position, &comp));
     component_aliases_in_flight[comp.id] = source["aliases"];
@@ -671,6 +727,7 @@ void assemble_component(const J &op) {
     CK(ProModelitemNameSet(&comp, name));
     J pose_receipt = assembly_pose_receipt(&comp, op);
     pose_receipt["placement"] = placement;
+    pose_receipt["snapshot_reused"] = snapshot_reused;
     if (!constraint_placement.is_null())
         pose_receipt["constraint_placement"] = std::move(constraint_placement);
     {
@@ -1105,6 +1162,33 @@ J reload_assembly_components(const J &op) {
                 {"reloaded_components", J::array()},
                 {"note", "all assembly component snapshots already match latest source revisions"}};
     }
+    // FEAT-124: capture pre-reload component transforms to verify zero pose drift
+    // after snapshot replacement and assembly regeneration.
+    std::map<int, std::array<double, 3>> pre_reload_origins;
+    auto capture_comp_origins = [&](ProAssembly asm_mdl,
+                                    std::map<int, std::array<double, 3>> &out_map) {
+        struct OriginWalk {
+            ProAssembly asm_mdl;
+            std::map<int, std::array<double, 3>> *out;
+        } ow = {asm_mdl, &out_map};
+        ProSolidFeatVisit((ProSolid)asm_mdl,
+                          [](ProFeature *feat, ProError status, ProAppData data) -> ProError {
+                              if (status != PRO_TK_NO_ERROR)
+                                  return PRO_TK_NO_ERROR;
+                              auto *w = static_cast<OriginWalk *>(data);
+                              ProFeattype ft = PRO_FEAT_INVALID;
+                              if (ProFeatureTypeGet(feat, &ft) != PRO_TK_NO_ERROR ||
+                                  ft != PRO_FEAT_COMPONENT)
+                                  return PRO_TK_NO_ERROR;
+                              ProMatrix mat = {};
+                              if (ProAsmcompPositionGet((ProAsmcomp *)feat, mat) == PRO_TK_NO_ERROR)
+                                  (*w->out)[feat->id] = {mat[3][0], mat[3][1], mat[3][2]};
+                              return PRO_TK_NO_ERROR;
+                          },
+                          nullptr, &ow);
+    };
+    capture_comp_origins((ProAssembly)board, pre_reload_origins);
+
     ProPath asm_origin = {};
     CK(ProMdlOriginGet(board, asm_origin));
     ProMdlName asm_name = {};
@@ -1114,6 +1198,9 @@ J reload_assembly_components(const J &op) {
     erase_session_model_and_wait(old_board, asm_name, PRO_MDL_ASSEMBLY,
                                  "ProMdlInit(reload_assembly)");
 
+    // Deduplicate reloads when multiple instances share the same frozen snapshot_name.
+    std::set<std::string> reloaded_snapshots;
+    int unique_snapshots_reloaded = 0;
     J reloaded = J::array();
     for (const auto &target : targets) {
         const std::string comp_label = target.at("label").get<std::string>();
@@ -1122,29 +1209,33 @@ J reload_assembly_components(const J &op) {
         const std::string src_type_str = target.value("source_model_type", std::string("part"));
         const ProMdlType child_type =
             (src_type_str == "assembly") ? PRO_MDL_ASSEMBLY : PRO_MDL_PART;
-        const std::wstring snap_w = wide(snap_str);
-        ProName snap_name = {};
-        wcscpy_s(snap_name, snap_w.c_str());
-        ProMdl old_snap = nullptr;
-        if (ProMdlInit(snap_name, child_type, &old_snap) == PRO_TK_NO_ERROR && old_snap) {
-            erase_session_model_and_wait(old_snap, snap_w.c_str(), child_type,
-                                         "ProMdlInit(reload_snapshot)");
-        }
         const J &source = component_sources.at(src_id);
-        ProPath src_file = {};
-        path(src_file, wide(source.at("part_file").get<std::string>()));
-        ProMdl src_mdl = nullptr;
-        CK(ProMdlFiletypeLoad(src_file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &src_mdl));
-        board = src_mdl;
-        try {
-            verify_saved(source.at("inspection"), inspection());
-        } catch (...) {
+        const bool snap_deduped = !reloaded_snapshots.insert(snap_str).second;
+        if (!snap_deduped) {
+            const std::wstring snap_w = wide(snap_str);
+            ProName snap_name = {};
+            wcscpy_s(snap_name, snap_w.c_str());
+            ProMdl old_snap = nullptr;
+            if (ProMdlInit(snap_name, child_type, &old_snap) == PRO_TK_NO_ERROR && old_snap) {
+                erase_session_model_and_wait(old_snap, snap_w.c_str(), child_type,
+                                             "ProMdlInit(reload_snapshot)");
+            }
+            ProPath src_file = {};
+            path(src_file, wide(source.at("part_file").get<std::string>()));
+            ProMdl src_mdl = nullptr;
+            CK(ProMdlFiletypeLoad(src_file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &src_mdl));
+            board = src_mdl;
+            try {
+                verify_saved(source.at("inspection"), inspection());
+            } catch (...) {
+                board = nullptr;
+                throw;
+            }
             board = nullptr;
-            throw;
+            ProMdl copy_mdl = nullptr;
+            CK(ProMdlnameCopy(src_mdl, snap_name, &copy_mdl));
+            unique_snapshots_reloaded++;
         }
-        board = nullptr;
-        ProMdl copy_mdl = nullptr;
-        CK(ProMdlnameCopy(src_mdl, snap_name, &copy_mdl));
         if (aliases.is_object() && aliases.contains(comp_label) &&
             aliases[comp_label].is_object()) {
             aliases[comp_label]["source_model_id"] = src_id;
@@ -1156,6 +1247,7 @@ J reload_assembly_components(const J &op) {
         reloaded.push_back(
             {{"label", comp_label},
              {"snapshot_name", snap_str},
+             {"snapshot_deduplicated", snap_deduped},
              {"source_model_id", src_id},
              {"old_source_model_id", old_src_id},
              {"rebound", old_src_id != src_id},
@@ -1163,7 +1255,25 @@ J reload_assembly_components(const J &op) {
              {"new_source_revision", source.at("revision")}});
     }
     CK(ProMdlFiletypeLoad(asm_origin, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &board));
+    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+    std::map<int, std::array<double, 3>> post_reload_origins;
+    capture_comp_origins((ProAssembly)board, post_reload_origins);
+    double max_pose_drift = 0.0;
+    for (const auto &kv : pre_reload_origins) {
+        auto found = post_reload_origins.find(kv.first);
+        if (found != post_reload_origins.end()) {
+            double dx = found->second[0] - kv.second[0];
+            double dy = found->second[1] - kv.second[1];
+            double dz = found->second[2] - kv.second[2];
+            double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > max_pose_drift)
+                max_pose_drift = d;
+        }
+    }
     return {{"components_reloaded", true},
             {"reloaded_component_count", (int)reloaded.size()},
+            {"unique_snapshots_reloaded", unique_snapshots_reloaded},
+            {"max_pose_drift_mm", max_pose_drift},
+            {"pose_zero_drift_verified", max_pose_drift < 1e-4},
             {"reloaded_components", reloaded}};
 }

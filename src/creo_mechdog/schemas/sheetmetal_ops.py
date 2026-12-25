@@ -428,6 +428,23 @@ class FlangeRelief(StrictModel):
         return self
 
 
+class FlangeCornerRelief(StrictModel):
+    """FEAT-119: native PRO_E_SMT_CORNER_RELIEF on sheetmetal_flange."""
+
+    type: Literal["none", "v_notch", "circular", "rectangular", "obround", "square", "normal"] = (
+        "circular"
+    )
+    width: Positive | None = None
+    depth: Positive | None = None
+
+    @field_validator("width", "depth", mode="before")
+    @classmethod
+    def no_bool_dims(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("corner_relief width and depth must be positive numbers, not booleans")
+        return value
+
+
 class FlangeMiterCuts(StrictModel):
     # FEAT-014 2026-11-06. The native miter-cut section of the same flange feature
     # (ProSmtFlangeWall.h: PRO_E_SMT_MTR_CUTS), GAP width and offset in model
@@ -517,6 +534,7 @@ class SheetmetalFlangeOp(StrictModel):
     # bends passes the adjacent_bend_ends guard; omitting it keeps the previous
     # refusal exactly. relief and miter_cuts are orthogonal and may be combined.
     miter_cuts: FlangeMiterCuts | None = None
+    corner_relief: FlangeCornerRelief | None = None
     # DEV-051 T05 third-wall contrast: shorten the wall at both chain ends by this
     # absolute model-unit length (both depth sides become blind with this offset).
     # Omitting it keeps the previous full-edge tree. Whether Creo measures the blind
@@ -658,6 +676,7 @@ class SheetmetalFlangeProfileOp(StrictModel):
     y_factor: Annotated[float, Field(gt=0, le=1)] = 0.5
     relief: FlangeRelief | None = None
     miter_cuts: FlangeMiterCuts | None = None
+    corner_relief: FlangeCornerRelief | None = None
     end_trim_mm: Annotated[float, Field(gt=0, le=100000)] | None = None
     auto_relief: StrictBool = True
 
