@@ -2,6 +2,14 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.114.0
+
+### v0.114.0 发布前核对
+
+- Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.114.0
+
+本版（MINOR，`BUG-359`–`BUG-361`、`FEAT-247`–`FEAT-249`）基于火星车结构原型（17 零件 + 4 装配）实机建模反馈修复并扩展了 `native_bundle` 递归子装配快照闭包与 `summary` 不完整告警、跨作业 `helical_sweep` `_c0.._cN`/`_s0.._sN` 逻辑父标签展开、compact 模式 `verify_mode="memory"` 基线与 `"Saved feature/body count changed"` 回滚指引、共面多段 `sketch_3d`（直线+3 点圆弧）降级为 2D 解析平面草图、`CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED` 告警、`creo_capabilities` 精确草图实体紧凑回执及 `creo-modeling` 手册同步。四件计划发布附件：`MCP_CREO_MechDog-0.114.0-source.zip`、`MCP_CREO_MechDog-0.114.0-source.zip.sha256`、`MCP_CREO_MechDog-0.114.0-seed-library.zip`、`MCP_CREO_MechDog-0.114.0-seed-library.zip.sha256`（源码包摘要记在同名 `.sha256` sidecar，种子包 SHA256 `9418617a4a055117b7184fb26d385b36eac9b24993952ccb65917100e2226e7f`）。本版为纯 Python / Skill / 文档变更，无 C++ 原生改动，无需重编 `creo_worker.exe`；`BUG-359` 已针对火星车真机总装 `73c9f4b55826439b8294b4a278caa7ce` 离线打包实测通过（`complete=true`、`missing=0`、`4 asm + 17 prt = 21` 文件）。
+
 ## v0.113.0
 
 ### v0.113.0 发布后核对
