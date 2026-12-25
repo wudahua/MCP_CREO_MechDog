@@ -4,11 +4,24 @@
 
 ## v0.113.0
 
-### v0.113.0 发布前核对
+### v0.113.0 发布后核对
 
 - Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.113.0
 
-本版（MINOR，`BUG-356`–`BUG-358`、`FEAT-244`–`FEAT-246`）基于挖掘机履带底盘实机建模反馈修复并扩展了 `verify_mode="memory"` 只读 `dry_run` 与后续改模、`round` `deduplicate_same_circle=false` 与 `PRO_CURVCOLL_TAN_INSTR`、CrossCAD `FRAME_REF_CONFLICT` 与 `circular_pattern` 圆角 GAP、原生 `round.conic_rho`、C1 `full_round`/圆锥圆角/单主体 `mirror.bodies`、`mirror(linear_pattern)`、`creo_execute_ir(model_name)`、基准单复数别名与 `creo-modeling` 手册同步。四件计划发布附件：`MCP_CREO_MechDog-0.113.0-source.zip`、`MCP_CREO_MechDog-0.113.0-source.zip.sha256`、`MCP_CREO_MechDog-0.113.0-seed-library.zip`、`MCP_CREO_MechDog-0.113.0-seed-library.zip.sha256`（源码包摘要记在同名 `.sha256` sidecar，种子包 SHA256 `03dac692d53672c091c2a99d8460d700f674f8dfd338b5d9a258d326d1c0b4c2`）。本版重编 `build/creo_worker.exe`（SHA256 `01B9A94F23C7B09C36FE60AB0742A7E508AE03530CD1FFB5353B574511444C62`，不随源码包分发），Creo 12.4.0.0 实机 `tools/live_tests/test_v0113_excavator_feedback_live.py` 4/4 通过。
+2026-12-25（Release 创建于 `2026-12-25T07:49:49Z` / 北京时间 `2026-12-25T15:49:49+08:00`，发布于 `2026-12-25T07:50:21Z`）核对 GitHub Release（Release `497076885`，非草稿、非 Pre-release；附注标签 `v0.113.0` 的对象为 `969e49c0f4569b703466850ff5f844ee311fbeed`，解引用为目标提交 `c74113fa2d898f5f14faef3aba27f064b46fe16d`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.113.0` 从远端逐个下载复核并退出码 0，输出 `v0.113.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.113.0-source.zip` | 6,146,700 | `3b1a126f034fc3b2aa8156fe5a668d64f017004d3637954ecc5e7f58f7477fcc` |
+| `MCP_CREO_MechDog-0.113.0-source.zip.sha256` | 102 | `294760218534a6a1f6c4e361436319b194ea66185a90d248b70af50de0498174` |
+| `MCP_CREO_MechDog-0.113.0-seed-library.zip` | 672,555 | `03dac692d53672c091c2a99d8460d700f674f8dfd338b5d9a258d326d1c0b4c2` |
+| `MCP_CREO_MechDog-0.113.0-seed-library.zip.sha256` | 108 | `3251800ad9b4a24ef44af3a4271c3f5e5f3facb2e393b76e77e000dd0cd8e83b` |
+
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `3b1a126f…7fcc`（对应 `MCP_CREO_MechDog-0.113.0-source.zip`），种子包 sidecar 记录 `03dac692…b4c2`（对应 `MCP_CREO_MechDog-0.113.0-seed-library.zip`）。Release 正文只含两个 ZIP 的 64 位 SHA256 并声明摘要记在各自 sidecar，body 自证通过。
+
+发布提交 `c74113fa2d898f5f14faef3aba27f064b46fe16d`（含合并 `origin/main` `v0.112.3` 及顺延 `BUG-356`–`BUG-358`）上绑定 `tools/test_unit.py` 全量单测报告（`run_id=07f3b833671745fa94fda0490e5e7fdd`，源码指纹 `be59d069baf7ab28204dce8e3defe2220df3c8fa59bae893cc435aa8d12b85ec`，工作区因 5 项既有未跟踪文件标记 `dirty=true`）共登记 6132 项，16 项跳过，失败与错误均为 0（Ruff 0 问题）；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过。本版包含 C++ 原生变更，已重编 `build/creo_worker.exe`（SHA256 `01B9A94F23C7B09C36FE60AB0742A7E508AE03530CD1FFB5353B574511444C62`，不随源码包分发）；Creo 12.4.0.0 实机 `tools/live_tests/test_v0113_excavator_feedback_live.py` 4/4 通过，交付 `BUG-356`–`BUG-358` 与 `FEAT-244`–`FEAT-246`。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.112.3
 

@@ -4,7 +4,7 @@
 - 上一版本：0.112.3（Tag `v0.112.3`，Commit `aad695cc63aad51d682ed7aaadfc734adf2ec64e`）
 - **发布日期**：2026-12-25
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.113.0
-- **远端核对状态**：发布后执行，当前未验证（发布后通过 `tools/check_release_assets.py --tag v0.113.0` 复核并回填至 `main` 的 `RELEASE-POSTCHECK-2026-11-07.md`）。
+- **远端核对状态**：已验证（2026-12-25，Release `497076885`；`tools/check_release_assets.py --tag v0.113.0` 从远端逐个下载复核并退出码 0，输出 `v0.113.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`；详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版修改了 `native/generic_round.cpp`、`native/round_preview.h`、`native/generic_hole.cpp`、`native/linear_pattern.cpp`、`native/mirror_draft_sweep.cpp`，已在本机使用 `bridge.py build` 重编 `build/creo_worker.exe`（SHA256 `01B9A94F23C7B09C36FE60AB0742A7E508AE03530CD1FFB5353B574511444C62`，不随源码包分发；常驻回调 DLL 与 `protk.dat` 注册路径未变）。
 
 ## 四件发布附件
@@ -36,7 +36,7 @@
    - `FEAT-245`：跨偏移基准面镜像 3× `linear_pattern` `job_id=191cd889ae8d42c6861989435cf8edfd`（`V=51000.0→54000.0 mm³`，使用 `datum_plane.references` 复数别名）。
 2. **离线门禁与单元测试**：
    - 定向单测 `test_v0113_excavator_feedback_fixes`、`test_crosscad_profile`、`test_crosscad_compiler`、`test_feat164_bug286_drone_round2_fixes`、`test_inspection_only_admission`、`test_compact_tool_surface` 全部通过（0 失败 0 错误）。
-   - 全量 `tools/test_unit.py`（绑定 `main` 发布提交报告）与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟见 `tools/package.py` 与 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`。
+   - 全量 `tools/test_unit.py`（发布提交 `c74113fa2d898f5f14faef3aba27f064b46fe16d`，`run_id=07f3b833671745fa94fda0490e5e7fdd`，源码指纹 `be59d069baf7ab28204dce8e3defe2220df3c8fa59bae893cc435aa8d12b85ec`，`6132` 项运行 / `16` 项跳过 / `0` 失败 / `0` 错误）与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟已通过。
 
 ## 已知边界与未测范围
 
