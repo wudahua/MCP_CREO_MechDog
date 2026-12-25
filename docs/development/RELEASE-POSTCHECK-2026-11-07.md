@@ -4,8 +4,24 @@
 
 ## v0.117.0
 
+### v0.117.0 发布后核对
+
 - Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.117.0
-- 预发布准备（2026-12-25）：本版为纯 Python / 文档变更（`BUG-369`、`BUG-370`、`FEAT-257` 离线子项），无需重编 `creo_worker.exe`。四件附件名为 `MCP_CREO_MechDog-0.117.0-source.zip`、`MCP_CREO_MechDog-0.117.0-source.zip.sha256`、`MCP_CREO_MechDog-0.117.0-seed-library.zip`（SHA256 `8c55245930ac27dbace8ffcfbccd3be3ca110abfd9bb0d4d905c99cf24660dfc`）及 `MCP_CREO_MechDog-0.117.0-seed-library.zip.sha256`。两份 `.sha256` sidecar 各自记录对应 ZIP 的完整 SHA256；远端附件与 Release 元数据核对将在发布后执行，当前未验证。
+
+2026-12-25（Release 创建于 `2026-12-25T14:32:02Z` / 北京时间 `2026-12-25T22:32:02+08:00`，发布于 `2026-12-25T14:32:23Z`）核对 GitHub Release（Release `497406301`，非草稿、非 Pre-release；附注标签 `v0.117.0` 的对象为 `6649b734364f687dc8fe083af67b2a25a30fea83`，解引用为目标提交 `0e645d1feb05e60bab79fae248de777d9de6e3d8`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.117.0` 从远端逐个下载复核并退出码 0，输出 `v0.117.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.117.0-source.zip` | 6,196,795 | `6a5fc55e3ec429cddeebb79402efe94ad3696ca8664914173cf43e11de28209c` |
+| `MCP_CREO_MechDog-0.117.0-source.zip.sha256` | 102 | `92060a9ee33f3d02daa5b9e7990333288e140b42c928ee513d31289f8861e544` |
+| `MCP_CREO_MechDog-0.117.0-seed-library.zip` | 672,555 | `8c55245930ac27dbace8ffcfbccd3be3ca110abfd9bb0d4d905c99cf24660dfc` |
+| `MCP_CREO_MechDog-0.117.0-seed-library.zip.sha256` | 108 | `dc6cee74acad72d4f26430005efb66e9a1b0238d345c0f8a8bc85fa307c90943` |
+
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `6a5fc55e…209c`（对应 `MCP_CREO_MechDog-0.117.0-source.zip`），种子包 sidecar 记录 `8c552459…0dfc`（对应 `MCP_CREO_MechDog-0.117.0-seed-library.zip`）。Release 正文只含两个 ZIP 的 64 位 SHA256 并声明摘要记在各自同名 sidecar 文件中，body 自证通过。
+
+发布提交 `0e645d1feb05e60bab79fae248de777d9de6e3d8` 上绑定 `tools/test_unit.py` 全量单测报告（`run_id=5faa580d92a544c492a2a4e8653153cb`，源码指纹 `4b04b9f54cd365cab08da1b608b5d31d26e8bcb6d7517cc490ab086c0d1f6599`，工作区因 10 项既有未跟踪 `.md` 文件标记 `dirty=true`）共登记 6175 项，14 项跳过，失败与错误均为 0（Ruff 0 问题）；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过；真实 `hop0` 4 样本离线回放通过（`feat235_plate`、`rt_sheet_metal`、`rt_surface_fill`、`rt_surface_revolve`）。本版为纯 Python / 文档变更，无 C++ 原生变更，零 SolidWorks 调用，无需重编 `creo_worker.exe`；交付 `BUG-369`、`BUG-370`、`FEAT-257` 离线纯 Python 子项（阶段 1B C++ 原生与 Creo 10 实机闭环保留为后续工作）。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.116.0
 

@@ -4,7 +4,7 @@
 - 上一版本：0.116.0（Tag `v0.116.0`，Commit `774b87d580b2e380fc45470fa050d1cc4f78078e`）
 - **发布日期**：2026-12-25
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.117.0
-- **远端核对状态**：发布后执行，当前未验证（发布后通过 `tools/check_release_assets.py --tag v0.117.0` 与 `tools/check_release_records.py --version 0.117.0 --post-release` 回填并核对，详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
+- **远端核对状态**：已验证（2026-12-25，Release `497406301`；`tools/check_release_assets.py --tag v0.117.0` 从远端逐个下载复核并退出码 0，输出 `v0.117.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`；详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版为纯 Python / 文档变更，无 C++ 原生源码改动，零 SolidWorks 调用，无需重编 `creo_worker.exe`。
 
 ## 四件发布附件
@@ -33,7 +33,7 @@
    - `rt_surface_revolve` [1.0]：按预期 `EXPORT_GAP: ['GAP_EXT_PRECONDITION_FAILED']`；[1.1]：通过（剔除系统轴 2 条）。
 2. **定向单测与规范检查**：
    - 新增 `tests/unit/test_crosscad_offline_reverse_ir.py` 等 9 个相关测试模块 72/72 通过；`ruff format`/`ruff check` 0 问题；`tools/check_doc_links.py`、`tools/check_doc_drift.py` 与 `tools/check_backlog_counts.py` 均通过。
-3. **发版门禁**：全量 `tools/test_unit.py` 报告与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟在发布提交上实跑核验。
+3. **发版门禁**：全量 `tools/test_unit.py`（发布提交 `0e645d1feb05e60bab79fae248de777d9de6e3d8`，`run_id=5faa580d92a544c492a2a4e8653153cb`，源码指纹 `4b04b9f54cd365cab08da1b608b5d31d26e8bcb6d7517cc490ab086c0d1f6599`，工作区因 10 项既有未跟踪 `.md` 文件标记 `dirty=true`，`6175` 项运行 / `14` 项跳过 / `0` 失败 / `0` 错误）与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟（`tools/package.py` 内实跑）均已通过。
 
 ## 已知边界与未测范围
 
