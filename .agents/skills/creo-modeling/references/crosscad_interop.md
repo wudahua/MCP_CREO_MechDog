@@ -1,6 +1,6 @@
 # SolidWorks ↔ Creo 双向特征级互转（crosscad）调用端手册
 
-> 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.1.0` 草案，`schema_version` 支持 `"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`；`.analysis.json` 信封另兼容 `"0.8.0-draft"` 自动归一化与 `ir.graph`/`out2_recipe.graph` 解包）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。当前基线 **0.114.0**（C1 自动编译 **32/36** 节点；含 `FEAT-247` 共面多段 `sketch_3d` 自动降维扫掠路径与 `CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED` 告警；此前 `0.113.0` 含 `FEAT-244`/`FEAT-245`/`BUG-358`，`0.112.0` 退场旧 `creo-ir/1.0`，`0.109.0` 交付 `FEAT-235` 与 `helix`/`curve_pattern`，`0.108.0` 交付 `BUG-348`，`0.107.0` 交付 `FEAT-231`–`FEAT-233`）；调用前先用 `creo_server_info` 核对服务版本。
+> 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.1.0` 草案，`schema_version` 支持 `"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`；`.analysis.json` 信封另兼容 `"0.8.0-draft"` 自动归一化与 `ir.graph`/`out2_recipe.graph` 解包）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。当前基线 **0.115.0**（C1 自动编译 **32/36** 节点；含 `BUG-362` 实体/曲面 `revolve` 均在 `raw_operations` 注入 `centerline`、`BUG-363` 区分 `source_cad="creo"`/`extrude_direction_basis="sketch_frame"` 不再误翻 Creo IR、`BUG-364` `export_ir_source` 导出 `through_all_both`/非对称 `depth2`/单侧 `through_all` `reversed` 与 `both_sides` 别名、`BUG-365` 按 `instr_types` 导出 `propagate_tangent` 并合批同特征同半径圆角、`FEAT-250` 装配 IR 单条简洁拒收指引；此前 `0.114.0` 含 `FEAT-247`，`0.113.0` 含 `FEAT-244`/`FEAT-245`/`BUG-358`，`0.112.0` 退场旧 `creo-ir/1.0`，`0.109.0` 交付 `FEAT-235` 与 `helix`/`curve_pattern`，`0.108.0` 交付 `BUG-348`，`0.107.0` 交付 `FEAT-231`–`FEAT-233`）；调用前先用 `creo_server_info` 核对服务版本。
 
 ## 1. 入口：`creo_execute_ir` 与格式政策
 
@@ -30,7 +30,9 @@
 - **草图 `frame` 必填且为唯一权威（D4）**：`sketch.frame = {"origin":[ox,oy,oz], "xdir":[...], "ydir":[...]}`（米制原点 + 单位正交向量，范数/正交误差 `<=1e-6`），法向由 `xdir × ydir` 右手派生。`ref.datum`（`front`/`top`/`right`）只作提示，不一致以 `frame` 为准（映射到 Creo 解析平面 `plane.origin/u_axis/v_axis`）。
 - **活跃草图紧邻消费**：`extrude`、`revolve`、`rib` 等消费当前草图的节点，其 `sketch` 必须是紧邻的前一个节点（`SKETCH_NOT_PRECEDING`）。
 - **禁假锚点与未解析锚点**：`near` 模长 `<=1e-12 m`（即 `[0,0,0]`）且未显式标 `"origin_anchor_verified": true` → `FAKE_ZERO_ANCHOR` 拒收（回转对称零件上经核实确实以原点为面中心的平面锚点，须显式加 `"origin_anchor_verified": true`）；`anchor_unresolved: true` → `ANCHOR_UNRESOLVED` GAP。推荐锚点字段为 `near`（米制 3D 点）、`kind`（`plane`/`cylinder`/`cone`/`line`/`circle` 等）、`dir`（单位法向/轴向）、`radius`（米）、`length`（米）、`adjacent_normals`。
-- **SW `extrude.reversed` 与 `from_offset_reverse` 法向约定（关键避坑）**：SolidWorks IR 中 `extrude.reversed` 与 `from_offset_reverse` **始终相对于标称 `ref.datum` 正法向**（`front`=+Z、`top`=+Y、`right`=+X），而**不跟随翻转后的 `frame.xdir × ydir`**（例如部分导出草图 `xdir × ydir` 反向）。C1 编译器已自动对齐并在翻转时输出 `CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED` 告警（**0.114.0 `FEAT-247`**，提示核查类似 SW `0.26.6` `motor.n6` 等偏移面导出的 `reversed` 差异）；若手工通过 `creo_execute_plan` 重建，必须先用 `dot(dir_world, u × v)` 换算拉伸方向与 `start_offset` 符号，避免把特征拉反。
+- **SW 与 Creo `extrude.reversed` 法向约定（关键避坑，`FEAT-247` / `BUG-363`）**：SolidWorks IR 中 `extrude.reversed` 与 `from_offset_reverse` **始终相对于标称 `ref.datum` 正法向**（`front`=+Z、`top`=+Y、`right`=+X），而**不跟随翻转后的 `frame.xdir × ydir`**；而 Creo 导出 IR 的 `reversed` 已相对 `frame.xdir × frame.ydir`。自 **0.115.0（`BUG-363`）** 起，`export_ir_source` 显式输出 `"source_cad": "creo"` 与 `"extrude_direction_basis": "sketch_frame"`，且 `load_ir_document` 会自动从同级 `.baseline.json` 或包 `manifest.json` 探测 `source_cad`——仅在非 Creo（SW/未声明且 `extrude_direction_basis != "sketch_frame"`）来源时才执行 `FEAT-247` 翻转对齐并发出 `CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED` 告警；在 0.114.0 旧版中若跑 Creo 导出 IR 遇该告警导致拉反，需升级至 ≥0.115.0 或先在草图 `frame` 上按 `dot(dir_world, u × v)` 修正 `reversed`。
+- **双侧拉伸导出与 `both_sides` 别名（`BUG-364`）**：0.115.0 起 `export_ir_source` 完整导出双侧 `through_all_both`、非对称双侧盲深 `depth2` 及单侧 `through_all` 的 `reversed`；C1 同时支持 `end="through_all"` + `both_sides=true` 等价映射为对称贯穿切。
+- **圆角 `propagate_tangent` 与多边合批（`BUG-365`）**：0.115.0 起 `export_ir_source` 根据真实 `instr_types`（`101` 单边 vs `102`/`114` 切向链）导出 `propagate_tangent`，并将同一 `PRO_FEAT_ROUND` 内同半径同传播模式的 set 合批为单个 `fillet` 节点；C1 对 `propagate_tangent=false` 显式下传 `propagate="single"`。若使用旧版导出包（大量拆散单边且硬编码 `propagate_tangent=true`），可按同半径合并为 `round(reference_mode="single_feature", propagate="single")`（大幅提速并规避 G1 圆角转角吞边）。
 - **装配变换（D5）**：`component.transform` 为 13 元组 `[r00..r22, tx, ty, tz, scale]`（`rotation_order` 默认 `row_major`，`P_parent = R·P_local + T`，平移米制，`scale>0` 常规为 1）；`R` 正交误差 `<=1e-5` 且 `det(R)≈+1`（`1e-5`）。遇到 `det≈-1`（`CHIRAL_MIRROR_TRANSFORM`）必须新建镜像零件 `.prt`，严禁改符号凑 `+1`。
 - **图元细节**：`rectangle` 为中心+宽高（`cx,cy,width,height`）；`circle` 用 `diameter`（米）；圆弧首选 `arc_3point`（`x1,y1,xm,ym,x2,y2`），`arc` 的 `dir` 只能 `1`(CCW)/`-1`(CW)；`slot`/`slot_arc` 无原生槽口原语时展开为 2 线+2 半圆弧（微缝焊接上限 `0.01 mm = 1e-5 m`）；样条优先 NURBS 三元组 `control_points + knots + degree`，周期闭合样条 v1 为 GAP/近似。
 
@@ -54,7 +56,7 @@
   - **路线 B（已有零件内放样）**：`creo_execute_plan` 或 `creo_execute_ir` 计划内的计划 op `{"op":"loft", ...}`（`LoftOp`）。它需要**常驻回调就绪**：先调 `creo_callback_status` 确认 `readiness`/`loft_callable_now`；未就绪时需人工在 Creo Auxiliary Applications 启动回调或配置 `allow_resident_callback_autostart` 后重启 Creo。
   - 互转中 graph 含 `loft` 节点时：满足 C1 条件（恰好 2 个互异更早草图剖面且截面轮廓代表中心同轴（横向偏差 ≤0.05 mm）、平面相互平行且沿首剖面法向严格单调、`interpolation` 省略或为 `straight`、无引导线/闭合/切薄/非合并/非 boss 切除/切线方向控制）时，C1 离线编译为路线 B 的 `loft` 计划 op；不满足时离线报 `GAP_EXT_PRECONDITION_FAILED` 或 `GAP_UNSUPPORTED_SUBMODE`（`native_called=false`）。离线编译通过不等于运行期回调可用：若 `loft` 运行前常驻回调未就绪，Creo 侧预检仍以 `BLEND_CALLBACK_SETUP_REQUIRED` 拒绝（模型零改动），此时先用路线 A 另建放样件装配，或恢复回调后用 `creo_execute_plan` 在现有零件追加 `loft` op。FEAT-232 的受限 `surface_loft` 子集见下节。
 
-## 5. C1 离线确定性自动编译的 32 个节点（基线 0.114.0）
+## 5. C1 离线确定性自动编译的 32 个节点（基线 0.115.0）
 
 Profile 1.1.0 的 36 项词表（兼容 Profile 1.0.0 的 32 项）通过 `validate_profile` **不等于**都能由 C1 零件编译器 `compile_sw_graph` 自动编译。自 `0.109.0` 起 C1 自动编译节点达 **32/36**（`0.105.0` base 20 + `FEAT-231` 钣金 3 + `FEAT-232` 补位 3 + `FEAT-233` 自由曲面 4 + `0.109.0` `helix`/`curve_pattern` 2）：
 
@@ -95,7 +97,7 @@ Profile 1.1.0 的 36 项词表（兼容 Profile 1.0.0 的 32 项）通过 `valid
 1. **先做固定（fixed）位姿装配，再逐个阶段加配合**，禁止把坐标直接塞进 `"default"` 位姿（`default` 强制对齐装配原点，非零位姿会被拒）：
    - C1 固定编译：`compile_assembly_fixed(graph, part_registry)` 生成 `assemble_component`（`placement="fixed"`，`transform_13` 13 元组、`rotation_convention` 一致、米制平移）。
    - 装配图硬约束：所有 `component` 必须在所有 `mate` 之前（`COMPONENT_AFTER_MATE`）；组件 `source` 必须携带合法 `source.path`（相对路径，禁止绝对路径或 `..`）或包内 `part_key`。
-   - **已知限制（内联子装配）**：源 graph 若把子装配作为无 `source` 的内联 `subassembly_graph` 节点（如 `m6_top_asm.graph.json` 的 `n2`），SW schema 与 Profile 校验都接受，但 C1 `compile_assembly_fixed` 会报 `MISSING_PART_SOURCE`。需先把子装配预建成独立组件并登记 `part_registry` 后再装配父级。
+   - **已知限制（纯装配 IR 与内联子装配）**：`creo_execute_ir` 仅编译单零件图；0.115.0（`FEAT-250`）起传入纯 `component`/`mate` 装配 IR 会离线返回单条简洁 `GAP_UNSUPPORTED_NODE_V1`（含 `component`/`mate` 计数与 `creo_new_assembly` + `assemble_component` 指引，不再铺几十条重复噪音）。另源 graph 若把子装配作为无 `source` 的内联 `subassembly_graph` 节点（如 `m6_top_asm.graph.json` 的 `n2`），SW schema 与 Profile 校验都接受，但 C1 `compile_assembly_fixed` 会报 `MISSING_PART_SOURCE`。需先把子装配预建成独立组件并登记 `part_registry` 后再装配父级。
 2. **再跑分阶段配合管线**（桥接 `orchestrator/mates_pipeline.py` 或 Creo `compile_assembly_mates`）：
    - 阶段顺序：`1 concentric` → `2 coincident` → `3 distance_parallel_perp` → `4 ext`。
    - 首组件默认接地（grounded），单组件约束上限 20；每个阶段单独生成计划、提交、重载回读校验并核对组件位姿/干涉，失败按阶段回滚，而不是一口气叠全部约束。
@@ -185,7 +187,7 @@ C1 列说明：「Core」= C1 自动编译直通；「词表内非 Core」= Prof
 | `box` | `box` | Core（宽深高单位 m） |
 | `sketch` | `sketch`（必填 `frame`） | Core（`profile` 米制，`arc`→`arc_3point` 或带 `dir`） |
 | `extrude` | `extrude` | Core（`operation="boss"/"cut"`，`depth` 米或 `end`） |
-| `revolve` | `revolve` | Core（`angle` 弧度，轴线 `axis`/`axis_ref`；C1 会把 `axis` 的 2D 线段同轴写入草图作为 `centerline` 构造线，原生执行器命中"复用已有中心线"分支、不再向已求解草图插轴，避免 `REVOLVE_SKETCH_POINTS_DISTORTED`） |
+| `revolve` | `revolve` | Core（`angle` 弧度，轴线 `axis`/`axis_ref`；0.115.0 `BUG-362` 修复后**实体与曲面** `revolve` 均在深拷贝 `raw_operations` 之前将 `axis` 的 2D 线段写入或原地提升共线 `construction:true` 为 `centerline` 实体，避免 `REVOLVE_SKETCH_POINTS_DISTORTED`；0.114.0 旧版实体 `revolve` 曾因注入顺序滞后漏写） |
 | `hole` | `hole` | Core（`diameter` 米；`point+axis` 或 `on.datum+center`） |
 | `round` / `fillet` | `fillet`（`round` 名称统一映射为 `fillet`） | Core（`radius` 米，`edges[]` 几何锚点） |
 | `chamfer` | `chamfer` | Core（`distance` 米，`distance_distance` 需 `distance2`） |

@@ -1,6 +1,6 @@
 # 圆角 / 倒角（round、chamfer）
 
-基线 0.113.0（含 `BUG-356` 修复 `verify_mode="memory"` + `dry_run=true`、`BUG-357` 修复 `deduplicate_same_circle=false` Catch-22 并改用 `PRO_CURVCOLL_TAN_INSTR` 传播、`FEAT-244` 新增 `conic_rho` 圆锥截面圆角；此前 0.111.0 含 `FEAT-040` `variable_radii`，0.100.0 含 `BUG-333`/`BUG-335`/`FEAT-215`，0.99.0 含 `BUG-332`，0.98.0 含 `FEAT-210`，0.93.0 含 `BUG-321`/`BUG-322`/`FEAT-193`）。字段名以 `creo_round` schema 为准（plan `round` op 用 `size`，standalone 别名才是 `radius`）。
+基线 0.115.0（含 `BUG-365` 导出真实 `propagate_tangent` 并合批同特征同半径圆角 set；此前 0.113.0 含 `BUG-356`/`BUG-357`/`FEAT-244`，0.111.0 含 `FEAT-040` `variable_radii`，0.100.0 含 `BUG-333`/`BUG-335`/`FEAT-215`，0.99.0 含 `BUG-332`，0.98.0 含 `FEAT-210`，0.93.0 含 `BUG-321`/`BUG-322`/`FEAT-193`）。字段名以 `creo_round` schema 为准（plan `round` op 用 `size`，standalone 别名才是 `radius`）。
 
 ## 标准流程（一次成型）
 
@@ -126,7 +126,8 @@
 - **`sequential` 自动去重对账（`BUG-314`）**：同圆两半弧自动去重后，`per_edge` 会追加 `status:"deduplicated"` 记录（含 `kept_edge_id`），并给出 `requested_reference_count` / `executed_reference_count` / `deduplicated_reference_count`，不再出现 `resolved_count=14` 而 `per_edge` 仅 12 条的困惑。
 - **失败摘要直出上限（`BUG-314`）**：`creo_get_job(detail="compact")` 的 `round_failure_summary` 直接包含 `failure_class`、`limiting_geometry_mm`、`max_feasible_size_mm`、`guidance`（紧邻已有圆角面干扰时也会提示先做大圆角或降半径）。
 - **内凹台阶倒角超宽警告（`BUG-315`）**：`chamfer` 在内凹 90° 台阶上尺寸超过相邻面宽度时，`dry_run` 已按凹凸性正确输出**正 `+ΔV`** 并报 `concave_chamfer_exceeds_step_width`（`severity:"warning", advisory:false`）。Creo 与 SolidWorks 在此类超宽内凹倒角上行为不同（可能静默伸出畸变锥面），遇到该警告时优先改用 `revolve(mode="add")` 精确构造斜锥台。
-- **零匹配 `edge_filter` 与 `skip_failed`（`BUG-315`）**：0.91.0 起 `on_reference_failure="skip_failed"` 会跳过匹配 0 条边的 `edge_filter`（返回 `degraded=true`, `degradation_reason="edge_filter_matched_zero_edges_skipped"`），不再回滚整批计划。
+- **零匹配 `edge_filter` 与 `skip_failed`（`BUG-315`）**：0.91.0 起 `on_reference_failure="skip_failed"` 会跳过匹配 0 条边的 `edge_filter`（返回 `degraded=true`, `degradation_reason="edge_filter_matched_zero_edges_skipped"`），不再回滚整批计划。**注意边界**：`on_reference_failure="skip_failed"` 不兜底单个 `geometry_selector`（如 `point_mm`）0 命中导致的预检错误，须改用 `edge_filter` 或先确认锚点未因前序特征被吞掉。
+- **旧版 IR 拆散圆角与 G1 跨角传播经验（0.115.0 `BUG-365`）**：在邻近已有 G1 圆角转角处，按单边顺序逐个调用 `round(propagate="single")` 仍可能受 Creo 内核影响跨角吞边且耗时极长；遇到密集同半径圆角（如导出的多边圆角被拆散），优先合并为单个 `round(reference_mode="single_feature", propagate="single")` 一次落成（实测可提速 ~15× 并避免跨角吞边）。
 - **大量边列表压缩读取（`FEAT-187`/`FEAT-189`）**：查 60+ 条边时传 `creo_inspect_model(detail="full", section="edges", limit=200, fields=["id","type_name","length_mm","midpoint_mm"])`，原生与 Python 均已统一提供可读 `type_name` 与 `midpoint_mm`。
 
 ## 放样体/大弧边的批量筛选（0.78.0+ / BUG-289 & FEAT-167）

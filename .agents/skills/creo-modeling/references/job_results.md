@@ -1,13 +1,13 @@
 # 读 job 结果
 
-基线 0.89.0（含 `FEAT-113` 列表增量索引 / `FEAT-137` `offset:limit` 分页 / `DEV-141` `flight_timeline` 异常飞行记录器；此前 0.87.0 含 BUG-306 / BUG-307 / FEAT-179 / FEAT-180、0.83.0 含 DEV-127 / FEAT-175、0.82.1 含 BUG-299 / DEV-126）。字段以 `creo_get_job` schema 为准。
+基线 0.115.0（含 `FEAT-251` `detail="summary"` 透出 `native_bundle` 与不完整告警、`FEAT-252` `creo_execute_ir(response_detail="compact")` 截断 >20 节点 `ir_compilation` 映射、`detail="poll"` 默认省略长 `step_verifications` 并建议 `wait_seconds=60..90`；此前 0.89.0 含 `FEAT-113` / `FEAT-137` / `DEV-141`，0.87.0 含 BUG-306 / BUG-307 / FEAT-179 / FEAT-180，0.83.0 含 DEV-127 / FEAT-175，0.82.1 含 BUG-299 / DEV-126）。字段以 `creo_get_job` schema 为准。
 
 ## 读法选择
 
 | 目的 | 调用 |
 |---|---|
-| 等结果 | `detail="poll"`，`sections=["inspection_summary"]`，`wait_seconds=60`（长轮询，不占通道） |
-| 只要体积/包络/保存校验 | `detail="summary"` |
+| 等结果 | `detail="poll"`，`sections=["inspection_summary"]`，`wait_seconds=60`（长轮询不占通道；常见 MCP 客户端超时 ~180 s，建议 `60..90` 循环轮询勿传 `180..300`；不传 `sections` 时 `detail="poll"` 默认省略 `step_verifications`，需查看时显式传 `sections=["step_verifications"]`） |
+| 只要体积/包络/保存校验（或 `native_bundle` 完整性） | `detail="summary"`（0.115.0 `FEAT-251` 起 `native_bundle` 导出任务亦直出 `result.native_bundle` 及不完整 `warning`） |
 | 看各 op 的结果（ΔV、方向、圆角落地数） | `detail="compact"`，`sections=["operations"]`；也可点名单个块，如 `"extrude_depth"`、`"profile"`、`"parameters"` |
 | 逐条完整记录 | `detail="full"`，`section="operations_result"`，配 `limit`/`cursor` 翻页 |
 | 装配逐组件包围盒/圆柱轴 | `creo_inspect_model(detail="full", section="component_bounds"\|"component_cylindrical_axes")` 读顶层 `data.<section>`（带 `label`/`source_model_id`/`feature_id`/`bounding_box_mm`），或 `creo_get_job(detail="compact", sections=["component_bounds"])` |
@@ -37,7 +37,8 @@
 
 ## 其他
 
-- **`step_verifications`（0.72.0 起已修复）**：包含 `0..N-1` 全部算子的逐步核查记录（早期 0.70/0.71 版本曾少最后一条，0.72.0 起已补齐）。
+- **`step_verifications`（0.72.0 起已修复，0.115.0 `FEAT-252` 优化 poll 体积）**：包含 `0..N-1` 全部算子的逐步核查记录（早期 0.70/0.71 版本曾少最后一条，0.72.0 起已补齐）；0.115.0 起 `detail="poll"` 未传 `sections` 时默认省略该长数组（留 `step_verifications_count`/`step_verifications_omitted`），需要时传 `sections=["step_verifications"]` 或 `detail="compact"` 读取。
+- **排障回放 `request.json` 与 `creo_execute_ir` 排队体积（0.115.0 `FEAT-252`）**：`creo_execute_ir(response_detail="compact"|"summary")` 在 >20 节点时自动截断 `ir_compilation.node_to_labels` 与 `compatibility` 明细（改出计数摘要）；从 `jobs/<id>/request.json` 复用操作喂给 `creo_execute_plan` 时，须先剥离 `extrude` 等 op 上的内部 `defaulted_fields` 键（否则报 `Extra inputs are not permitted`）。
 - **`counts.surfaces`**：反映圆角/切口落盘后的真实拓扑面数（例如 1.0 mm 薄板上下两侧做 R0.5+R0.5 满板厚圆角时，中间 9 个竖直侧壁会被完全吃掉，29 − 9 = 20 即为正确面数，并非缓存未刷新）。拓扑 id 在特征改动后仍可能重编号，**不要跨作业复用旧 id**（或改用 `edge_filter.on_face: {kind:"plane", normal, offset}` 几何定位）。
 - 失败或残留的会话模型：同名重建直接传 `replace_if_exists=true`（`creo_execute_plan` 与 `creo_new_loft_part` 均支持）；需要手动清理 Creo 会话残留时，`compact` 工具集已暴露 `creo_erase_session_models`（FEAT-166 起，20 工具）；模型台账隐藏可用 `creo_set_model_archived(model_id, archived=True)`。
 - **compact 20 工具集与计划 op 能力**：`compact` 模式下不暴露 `creo_round`/`creo_chamfer`/`creo_shell`/`creo_draft` 等独立工具，但 **`round`、`chamfer`、`shell`、`draft`（及 `extrude.draft_angle`）、`hole`、`mirror`、`linear_pattern`/`pattern`、`sweep`、`extrude(thin=...)` 全部可直接在 `creo_execute_plan` 的 `operations[]` 中调用**（已实测 `draft_angle`、`thin`、`sweep`、`linear_pattern`），并非能力缺失。

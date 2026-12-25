@@ -122,10 +122,12 @@ async def creo_get_job(
             strict=True,
             description=(
                 "FEAT-007 long poll: 0 returns immediately; 1-300 waits at most that many seconds "
-                "for a terminal status. The wait reads only the job record, holds no Toolkit channel "
-                "lock, creates no job, changes no timeout and resubmits nothing. On expiry the current "
-                "status returns with wait_expired=true; large rebuilds (>=200 features) can exceed "
-                "300 s, so simply poll the same job_id again; an interruption ends only the wait."
+                "for a terminal status (MCP clients commonly enforce a ~180 s tool-call timeout, so "
+                "prefer wait_seconds=60..90 in a polling loop). The wait reads only the job record, "
+                "holds no Toolkit channel lock, creates no job, changes no timeout and resubmits "
+                "nothing. On expiry the current status returns with wait_expired=true; large rebuilds "
+                "(>=200 features) can exceed 300 s, so simply poll the same job_id again; an "
+                "interruption ends only the wait."
             ),
         ),
     ] = 0,

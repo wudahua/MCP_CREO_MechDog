@@ -330,6 +330,37 @@ def _inject_revolve_centerlines(operations: list[dict[str, Any]]) -> None:
             continue
         if any(isinstance(e, dict) and e.get("type") == "centerline" for e in entities):
             continue
+
+        # BUG-362: if the sketch already has a collinear construction line with
+        # matching endpoints (either orientation), promote it to centerline in-place
+        # instead of leaving an overlapping construction line underneath.
+        def _pt_close(p1: Any, p2: Any, tol: float = 1e-4) -> bool:
+            return (
+                isinstance(p1, list)
+                and len(p1) == 2
+                and isinstance(p2, list)
+                and len(p2) == 2
+                and abs(float(p1[0]) - float(p2[0])) <= tol
+                and abs(float(p1[1]) - float(p2[1])) <= tol
+            )
+
+        promoted = False
+        for ent in entities:
+            if (
+                isinstance(ent, dict)
+                and ent.get("type") == "line"
+                and ent.get("construction") is True
+            ):
+                es, ee = ent.get("start"), ent.get("end")
+                if (_pt_close(es, start) and _pt_close(ee, end)) or (
+                    _pt_close(es, end) and _pt_close(ee, start)
+                ):
+                    ent["type"] = "centerline"
+                    ent.pop("construction", None)
+                    promoted = True
+                    break
+        if promoted:
+            continue
         names = {e.get("name") for e in entities if isinstance(e, dict)}
         name = "rev_centerline"
         suffix = 1
@@ -1769,6 +1800,7 @@ def _compile_node(
     used_labels: set[str],
     gaps: list[dict[str, Any]],
     warnings: list[dict[str, Any]],
+    skip_sw_datum_flip: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     """Compile one validated SW graph node to Creo operation dicts."""
     node_id = str(node["id"])
@@ -1920,10 +1952,18 @@ def _compile_node(
 
         mode = "add" if node["operation"] == "boss" else "cut"
         end = node.get("end")
+        if node.get("both_sides") is True and (
+            end == "through_all"
+            or node.get("through") is True
+            or node.get("depth") in ("through_all", "through")
+        ):
+            end = "through_all_both"
         has_explicit_reversed = "reversed" in node and node.get("reversed") is not None
         reversed_flag = bool(node.get("reversed", False))
-        # Align explicit reversed against SW canonical datum normal when sketch frame is flipped.
-        if has_explicit_reversed and node.get("sketch") in sketch_nodes:
+        # FEAT-247 / BUG-363: align explicit reversed against SW canonical datum normal
+        # only when the IR follows SW canonical datum convention (never flip Creo-exported
+        # IRs whose reversed flag is already relative to sketch frame.xdir x frame.ydir).
+        if has_explicit_reversed and not skip_sw_datum_flip and node.get("sketch") in sketch_nodes:
             sk_node = sketch_nodes[node["sketch"]]
             sk_ref = sk_node.get("ref") if isinstance(sk_node.get("ref"), dict) else {}
             sk_datum = sk_ref.get("datum")
@@ -2254,8 +2294,9 @@ def _compile_node(
         }
         if conic_rho_val is not None:
             op_dict["conic_rho"] = conic_rho_val
-        if node.get("propagate_tangent", True) is not False:
-            op_dict["propagate"] = "chain"
+        op_dict["propagate"] = (
+            "chain" if node.get("propagate_tangent", True) is not False else "single"
+        )
         if len(refs) > 10:
             op_dict["reference_mode"] = "sequential"
             op_dict["on_reference_failure"] = "skip_failed"
@@ -2303,8 +2344,9 @@ def _compile_node(
             op_dict["chamfer_type"] = "distance_angle"
             op_dict["angle_deg"] = angle_deg
             op_dict["angle_reference"] = "auto_planar_neighbor"
-        if node.get("propagate_tangent", True) is not False:
-            op_dict["propagate"] = "chain"
+        op_dict["propagate"] = (
+            "chain" if node.get("propagate_tangent", True) is not False else "single"
+        )
         ops.append(op_dict)
         op_nodes.append(node_id)
         produced.append(node_id)
@@ -3102,11 +3144,24 @@ def compile_sw_graph(
     graph: dict[str, Any],
     *,
     allow_external_refs: bool = False,
+    source_cad: str | None = None,
 ) -> CompiledCrossCAD:
     """Validate and deterministically compile a SW Feature Graph IR to Creo operations."""
     profile_report = validate_profile(graph, allow_external_refs=allow_external_refs)
     matrix = load_mapping_matrix()
     by_type: dict[str, dict[str, Any]] = matrix["by_type"]
+
+    effective_source_cad = (
+        str((graph.get("source_cad") if isinstance(graph, dict) else None) or source_cad or "")
+        .strip()
+        .lower()
+    )
+    direction_basis = (
+        str((graph.get("extrude_direction_basis") if isinstance(graph, dict) else None) or "")
+        .strip()
+        .lower()
+    )
+    skip_sw_datum_flip = (effective_source_cad == "creo") or (direction_basis == "sketch_frame")
 
     errors = list(profile_report.errors)
     gaps = list(profile_report.gaps)
@@ -3116,6 +3171,42 @@ def compile_sw_graph(
     compat_by_idx: list[dict[str, Any]] = [dict(c) for c in profile_report.compatibility]
 
     nodes = graph.get("nodes") if isinstance(graph, dict) else None
+    # FEAT-250: return one concise actionable GAP for pure assembly IR graphs
+    # instead of emitting N identical GAP_UNSUPPORTED_NODE_V1 records.
+    if (
+        isinstance(nodes, list)
+        and nodes
+        and all(isinstance(n, dict) and n.get("type") in ("component", "mate") for n in nodes)
+    ):
+        comp_count = sum(1 for n in nodes if n.get("type") == "component")
+        mate_count = sum(1 for n in nodes if n.get("type") == "mate")
+        first_id = str(nodes[0].get("id") or "assembly")
+        assembly_gap = {
+            "node_id": first_id,
+            "node_type": "assembly",
+            "code": "GAP_UNSUPPORTED_NODE_V1",
+            "reason_code": "GAP_UNSUPPORTED_NODE_V1",
+            "assembly_node_counts": {"component": comp_count, "mate": mate_count},
+            "message": (
+                f"Assembly IR ({comp_count} component(s), {mate_count} mate(s)) cannot be "
+                "compiled directly by single-part creo_execute_ir."
+            ),
+            "hint": (
+                "Build each part first, then create an assembly with creo_new_assembly and "
+                "place parts via creo_execute_plan(assemble_component, placement='fixed', "
+                "transform_13=..., rotation_convention='column') or crosscad.compile_assembly_fixed."
+            ),
+        }
+        raise CrossCADCompilationError(
+            "Assembly IR rejected offline (use creo_new_assembly + assemble_component); "
+            "zero Creo calls made.",
+            code="CROSSCAD_GAP_REJECTED",
+            node_id=first_id,
+            errors=errors,
+            gaps=[assembly_gap],
+            compatibility=compat_by_idx,
+            warnings=warnings,
+        )
     operations: list[dict[str, Any]] = []
     operation_nodes: list[str] = []
     node_to_labels: dict[str, list[str]] = {}
@@ -3185,6 +3276,7 @@ def compile_sw_graph(
                 used_labels=used_labels,
                 gaps=gaps,
                 warnings=warnings,
+                skip_sw_datum_flip=skip_sw_datum_flip,
             )
             node_gaps = gaps[gap_before:]
             if node_gaps:
@@ -3268,12 +3360,11 @@ def compile_sw_graph(
             warnings=warnings,
         )
 
-    # The MCP route submits raw_operations. Include the surface axis before
-    # either path validates the sketch to avoid inserting it after solving.
-    if any(op["op"] == "revolve" and op.get("mode") == "surface" for op in operations):
-        _inject_revolve_centerlines(operations)
-    raw_ops = copy.deepcopy(operations)
+    # BUG-362: The MCP route submits raw_operations. Inject revolve centerlines
+    # for BOTH solid and surface revolves before deepcopy so raw_operations always
+    # carries the centerline entity and avoids REVOLVE_SKETCH_POINTS_DISTORTED.
     _inject_revolve_centerlines(operations)
+    raw_ops = copy.deepcopy(operations)
     try:
         validated_ops = validate_operations(operations)
     except PreflightError as exc:
