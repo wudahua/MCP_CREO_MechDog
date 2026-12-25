@@ -15,6 +15,7 @@ import threading  # noqa: F401
 import time  # noqa: F401
 import uuid
 from pathlib import Path
+from typing import Any
 
 from creo_mechdog import (
     bridge,
@@ -319,12 +320,19 @@ def submit(
     operations, _start_offset_adaptation = adapt_start_offset_extrudes(operations)
     operations, bspline_cut_adaptation = adapt_bspline_cut_extrudes(operations)
     operations, surface_trim_sketch_adaptation = adapt_surface_trim_sketch_tools(operations)
-    # BUG-328 / FEAT-205: expand helical_sweep ops before adapt_feature_mirrors so
-    # same-plan mirror ops referencing a helical_sweep (or an axis_pattern whose
-    # leader is a helical_sweep) see concrete curve_from_points + sweep ops.
+    # BUG-328 / FEAT-205 / BUG-360: expand helical_sweep ops before
+    # adapt_feature_mirrors so same-plan and cross-job axis_pattern/mirror ops
+    # targeting a logical helical_sweep parent label see concrete _c0.._cN ops.
     from creo_mechdog.sketch_primitives import expand_helical_sweep_ops
 
-    operations = expand_helical_sweep_ops(operations)
+    prior_aliases_for_expand: dict[str, Any] | None = None
+    if model_id is not None:
+        try:
+            _pm = model_info(model_id)
+            prior_aliases_for_expand = model_registry.aliases_of(_pm)
+        except Exception:  # noqa: BLE001 - defer missing/invalid model_id to normal admission
+            prior_aliases_for_expand = None
+    operations = expand_helical_sweep_ops(operations, prior_aliases=prior_aliases_for_expand)
     operations, mirror_adaptation = adapt_mirrored_extrudes(operations)
     operations, feature_mirror_adaptation = adapt_feature_mirrors(operations)
     if feature_mirror_adaptation:

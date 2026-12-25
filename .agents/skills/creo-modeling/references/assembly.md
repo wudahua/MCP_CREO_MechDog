@@ -37,6 +37,7 @@
   1. **位姿层**：用各零件实测质心 × 回读 `transform` 计算装配质心，与总装质心对比残差 `< 0.01 mm` 即证明位姿零误差。
   2. **干涉与体积层**：`creo_check_interference` 直接返回组件业务 `label`/`source_model_id`；总装体积应精确等于各零件体积之和（11 位有效数字闭合）。
 - **子装配与零件缓存（0.102.0 `FEAT-220`）**：修改子零件 `.prt` 后，对装配调用 `creo_regenerate(reload_components=true)` 刷新同 `source_model_id` 的新 revision 快照；若子零件是用 **`replace_if_exists=true`** 重建（产生了新 `model_id`），直接调 `creo_regenerate(reload_components=true, rebind_by_name=true)`（或传 `component_source_overrides={"finger_1": new_id, ...}` / `{old_source_id: new_id}`）即可原地重绑并刷新所有实例，保留全部位姿与约束；需要覆盖重建同名装配时 `creo_new_assembly(model_name=..., replace_if_exists=true)` 同样生效。
+- **嵌套子装配原生打包与 `memory` 回滚边界（0.114.0 `BUG-359`/`BUG-361`）**：`creo_export_model(format="native_bundle", response_detail="summary")` 现已递归通过 `component_aliases` 打包全部嵌套子装配及其 `.prt` 闭包，并在回执直接透出 `native_bundle`（若仍 `complete=false` 会附 `warning` 明确缺失数）；在 `<=0.113.0` 上 `native_bundle` 会漏拷子装配且摘要隐藏 `complete=false`。另外，已有保存基线的模型经 `verify_mode="memory"` 修订后若切回 `final_reload` 失败，会因内存特征数超前于旧 `part_file` 而拒绝回滚（`Saved feature/body count changed`），`compact` 模式下建议分批装配也全程用 `verify_mode="final_reload"` 或合并单批提交。
 - **重名组件无需 ALIAS 复制**：MCP 按 `source_model_id` 引用组件，不存在按文件名解析的歧义；跨软件 TXT 附录里的同名零件 ALIAS（如火星车总装 A04 的顶层 `tyre`/`motor`）直接复用同一 `source_model_id` 即可，无需复制零件。
 
 ## 跨 CAD 装配包络对账口径（`obb_corners_bounding_box_mm`，FEAT-212 / 0.99.0）

@@ -182,6 +182,15 @@ async def creo_export_model(
         summary["preview"] = res["preview"]
     elif isinstance(payload.get("preview"), dict):
         summary["preview"] = payload["preview"]
+    if isinstance(res.get("native_bundle"), dict):
+        bundle = res["native_bundle"]
+        summary["native_bundle"] = bundle
+        if format == "native_bundle" and bundle.get("complete") is False:
+            missing_n = bundle.get("missing")
+            summary["warning"] = (
+                f"native_bundle is INCOMPLETE (complete=false, missing={missing_n}); "
+                f"inspect {bundle.get('manifest')} for unresolved_references."
+            )
     ops = res.get("operations") if isinstance(res.get("operations"), list) else []
     if ops and isinstance(ops[0], dict):
         op0 = ops[0]

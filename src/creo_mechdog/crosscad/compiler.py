@@ -37,7 +37,12 @@ from creo_mechdog.crosscad.refs_map import (
 )
 from creo_mechdog.crosscad.sheetmetal_map import SHEET_NODES, TEMPLATE, SheetGap, lower_sheet
 from creo_mechdog.crosscad.sketch_map import map_sketch_profile
-from creo_mechdog.crosscad.surface_exchange import SURFACE_NODES, SurfaceGap, lower_surface
+from creo_mechdog.crosscad.surface_exchange import (
+    SURFACE_NODES,
+    SurfaceGap,
+    _coplanar_sketch_3d,
+    lower_surface,
+)
 from creo_mechdog.crosscad.units import (
     is_finite_number,
     is_positive_number,
@@ -1366,7 +1371,7 @@ def _compile_sweep_into(
 
     if (
         not isinstance(path_id, str)
-        or node_types.get(path_id) != "sketch"
+        or node_types.get(path_id) not in ("sketch", "sketch_3d")
         or path_id not in sketch_nodes
     ):
         _add_gap(
@@ -1936,7 +1941,25 @@ def _compile_node(
                 f_normal = vec_cross(sk_frame["xdir"], sk_frame["ydir"])
                 d_normal = DATUM_TO_NORMAL_VEC[sk_datum]
                 if vec_dot(f_normal, d_normal) < -0.99:
+                    orig_reversed = reversed_flag
                     reversed_flag = not reversed_flag
+                    warnings.append(
+                        {
+                            "code": "CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED",
+                            "node_id": node_id,
+                            "sketch": node.get("sketch"),
+                            "datum": sk_datum,
+                            "input_reversed": orig_reversed,
+                            "aligned_direction": "negative" if reversed_flag else "positive",
+                            "message": (
+                                f"Sketch '{node.get('sketch')}' frame normal opposes ref.datum="
+                                f"'{sk_datum}'; explicit reversed={orig_reversed} was flipped to "
+                                f"direction='{'negative' if reversed_flag else 'positive'}' per SW "
+                                "canonical datum convention. Verify boss/cut direction when source "
+                                "IR comes from offset-plane exports (e.g. SW 0.26.6 motor.n6)."
+                            ),
+                        }
+                    )
         direction = "negative" if reversed_flag else "positive"
         # Exported boundary cuts can have either flag. Inside the body both sides may
         # contain material, so never replace an explicit direction with a box heuristic.
@@ -2700,13 +2723,26 @@ def _compile_node(
                     "Fresh trim cannot drive another operation (BUG-115).",
                     "End this graph at trim_surface. Use the saved quilt in a later plan.",
                 )
-            ops = lower_surface(
-                node,
-                [n for n in graph_nodes[:pos] if isinstance(n, dict)],
-                sketch_nodes,
-                used_labels.union(nodes_order),
-                warnings,
-            )
+            coplanar_3d = _coplanar_sketch_3d(node) if ntype == "sketch_3d" else None
+            if coplanar_3d is not None:
+                sketch_op, synthetic_2d = coplanar_3d
+                ops = [sketch_op]
+                sketch_nodes[node_id] = synthetic_2d
+                warnings.append(
+                    {
+                        "node_id": node_id,
+                        "code": "COPLANAR_SKETCH_3D_LOWERED",
+                        "message": "Coplanar multi-segment sketch_3d lowered to a 2D analytic-plane sketch.",
+                    }
+                )
+            else:
+                ops = lower_surface(
+                    node,
+                    [n for n in graph_nodes[:pos] if isinstance(n, dict)],
+                    sketch_nodes,
+                    used_labels.union(nodes_order),
+                    warnings,
+                )
         except SurfaceGap as exc:
             _add_gap(
                 gaps,

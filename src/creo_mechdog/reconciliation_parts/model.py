@@ -307,7 +307,8 @@ def _baseline_hash(model: dict) -> str | None:
 def validate_baseline(model: dict) -> None:
     if not model.get("part_file"):
         raise ValueError(
-            "model_reconciliation_required: no verified saved baseline; inspect creo_reconcile_model"
+            "model_reconciliation_required: no verified saved baseline; inspect creo_reconcile_model "
+            "(or save with verify_mode='final_reload' / recreate with replace_if_exists=true when using compact profile)"
         )
     expected = _baseline_hash(model)
     if not expected or identity(owned_file(model, model["part_file"]))["sha256"] != expected:

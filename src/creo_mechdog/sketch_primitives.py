@@ -1771,7 +1771,49 @@ def expand_assembly_pattern(op: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def expand_helical_sweep_ops(operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _derive_prior_helical_multi_labels(
+    prior_aliases: dict[str, Any] | None,
+) -> dict[str, list[str]]:
+    """BUG-360: recover logical parent labels from persisted chunked aliases.
+
+    Auto-chunked ``helical_sweep`` writes ``<label>_c0.._cN`` (``op='sweep'``),
+    and patterned multi-segment sweeps write ``<pat>_s0.._sN``
+    (``op='axis_pattern'``). Only contiguous 0..k-1 groups with k >= 2 whose
+    bare parent label does not exist independently are registered.
+    """
+    if not isinstance(prior_aliases, dict) or not prior_aliases:
+        return {}
+    import re
+
+    groups: dict[tuple[str, str], dict[int, str]] = {}
+    rx_chunk = re.compile(r"^(.+)_(c|s)(\d+)$")
+    for lbl, entry in prior_aliases.items():
+        if not isinstance(lbl, str) or not isinstance(entry, dict):
+            continue
+        m = rx_chunk.match(lbl)
+        if not m:
+            continue
+        base, kind_tag, idx_str = m.group(1), m.group(2), m.group(3)
+        expected_op = "sweep" if kind_tag == "c" else "axis_pattern"
+        if entry.get("op") != expected_op:
+            continue
+        if base in prior_aliases:
+            continue
+        groups.setdefault((base, kind_tag), {})[int(idx_str)] = lbl
+
+    resolved: dict[str, list[str]] = {}
+    for (base, _kind_tag), mapping in groups.items():
+        count = len(mapping)
+        if count >= 2 and sorted(mapping.keys()) == list(range(count)):
+            resolved[base] = [mapping[i] for i in range(count)]
+    return resolved
+
+
+def expand_helical_sweep_ops(
+    operations: list[dict[str, Any]],
+    *,
+    prior_aliases: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """Expand ``helical_sweep`` ops and rewrite dependent ``axis_pattern``/``mirror`` refs.
 
     BUG-328 / FEAT-205: running this pass before ``adapt_feature_mirrors`` ensures
@@ -1779,14 +1821,19 @@ def expand_helical_sweep_ops(operations: list[dict[str, Any]]) -> list[dict[str,
     ``axis_pattern`` whose leader is a ``helical_sweep``, including multi-segment
     ``constant_normal_follow_axis`` or auto-chunked sweeps) see concrete
     ``curve_from_points`` + ``sweep`` operations.
+
+    BUG-360: when ``prior_aliases`` is supplied for an existing model, logical
+    parent labels for previously saved chunked sweeps (``_c0.._cN``) or
+    chunked patterns (``_s0.._sN``) are also expanded across jobs.
     """
-    if not any(isinstance(op, dict) and op.get("op") == "helical_sweep" for op in operations):
+    multi_labels = _derive_prior_helical_multi_labels(prior_aliases)
+    has_helical = any(isinstance(op, dict) and op.get("op") == "helical_sweep" for op in operations)
+    if not has_helical and not multi_labels:
         return list(operations)
 
     from creo_mechdog.schemas.solid import HelicalSweepOp
 
     out: list[dict[str, Any]] = []
-    multi_labels: dict[str, list[str]] = {}
     for op in operations:
         if not isinstance(op, dict):
             out.append(op)
