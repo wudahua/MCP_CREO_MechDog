@@ -127,9 +127,11 @@ class CoreChecks(unittest.TestCase):
         ops = compile_sw_graph(g).raw_operations
         self.assertEqual(ops[-1]["leader"], ops[-2]["label"])
         self.assertEqual(ops[-1]["direction"], [-1, 0, 0])
+        # v0.113.0 (FEAT-245): mirroring a linear_pattern alone now compiles cleanly
+        # because plan_mirror and native mirror replay recursively mirror its leader.
         g["nodes"][-1]["features"] = ["row"]
-        with self.assertRaises(CrossCADCompilationError):
-            compile_sw_graph(g)
+        ops_solo = compile_sw_graph(g).raw_operations
+        self.assertIn("mir", [op.get("label") for op in ops_solo])
 
     def test_session_refuses_dirty_or_foreign(self):
         target = str(Path("out/a.SLDPRT").resolve())

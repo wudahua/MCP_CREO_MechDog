@@ -4,7 +4,7 @@
 - 上一版本：0.112.2（Tag `v0.112.2`，Commit `bb266449d856a912c9dc77b8a47be1b7ab8e1ad0`）
 - **发布日期**：2026-12-25
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.113.0
-- **远端核对状态**：发布前检查已完成（远端下载复核在发布后回填至 `main` 的 `RELEASE-POSTCHECK-2026-11-07.md`）。
+- **远端核对状态**：发布后执行，当前未验证（发布后通过 `tools/check_release_assets.py --tag v0.113.0` 复核并回填至 `main` 的 `RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版修改了 `native/generic_round.cpp`、`native/round_preview.h`、`native/generic_hole.cpp`、`native/linear_pattern.cpp`、`native/mirror_draft_sweep.cpp`，已在本机使用 `bridge.py build` 重编 `build/creo_worker.exe`（SHA256 `01B9A94F23C7B09C36FE60AB0742A7E508AE03530CD1FFB5353B574511444C62`，不随源码包分发；常驻回调 DLL 与 `protk.dat` 注册路径未变）。
 
 ## 四件发布附件
@@ -13,7 +13,7 @@
 | --- | --- |
 | `MCP_CREO_MechDog-0.113.0-source.zip` | 源码包（摘要记在同名 `.sha256` sidecar 文件，不写入冻结源码包内） |
 | `MCP_CREO_MechDog-0.113.0-source.zip.sha256` | 源码包 SHA256 sidecar |
-| `MCP_CREO_MechDog-0.113.0-seed-library.zip` | 12 枚内置混合种子库（摘要见 `docs/seed_package.json` 与同名 `.sha256` sidecar） |
+| `MCP_CREO_MechDog-0.113.0-seed-library.zip` | 12 枚内置混合种子库（SHA256 `03dac692d53672c091c2a99d8460d700f674f8dfd338b5d9a258d326d1c0b4c2`） |
 | `MCP_CREO_MechDog-0.113.0-seed-library.zip.sha256` | 种子库 SHA256 sidecar |
 
 ## 逐 ID 状态核对

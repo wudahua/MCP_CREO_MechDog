@@ -26,4 +26,4 @@
 ## 升级提示
 
 - 本版本包含 C++ 原生变更，升级后需执行 `setup.ps1` 或 `bridge.py build` 重编 `creo_worker.exe`（常驻回调 DLL 与 `protk.dat` 注册路径未变）。
-- 完整验收记录与 Creo 12.4 实机证据见 [RELEASE-0.113.0.md](../validation/RELEASE-0.113.0.md)。
+- 完整验收记录与 Creo 12.4 实机证据见 [RELEASE-0.113.0.md](../validation/RELEASE-0.113.0.md)；全量单测通过。

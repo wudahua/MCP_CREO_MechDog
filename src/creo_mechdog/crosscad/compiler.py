@@ -2499,7 +2499,7 @@ def _compile_node(
             for fid in (node.get("features") or [])
             if node_types.get(fid) not in _mirrorable_types
         ]
-        if non_mirrorable and _mirror_row(node, graph_nodes):
+        if _mirror_row(node, graph_nodes):
             seed, row = graph_nodes[-3:-1]
             mirrored = make_unique_label(node_id, "_seed", used_labels | set(nodes_order))
             datum = node["plane"]["datum"]
