@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.112.2**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/门禁/测试变更，无需重编 `creo_worker.exe`）。修复 `2026-12-25` 外部核验指出的两项质量缺口（`BUG-351`、`BUG-352`）：在 `release_integrity.py` 补齐 `docs/development/RELEASING.md`「当前版本为」与 `[版本说明]`/`[发布记录]` 链接硬校验，并在发布前、打包、ZIP 与 `--post-release` 回填门禁全面强制校验 `version.py`/`README.md`/`RELEASING.md`/`seed_manifest.json`/`seed_package.json` 版本入口一致性；为 `tests/unit/test_crosscad_p5_b1_live.py` 补齐缺失外部研究夹具时的 `unittest.SkipTest` 清晰跳过，消除官方 `source.zip` 解压干净树下的 4 项 `FileNotFoundError`。开放台账维持 **2** 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.112.3**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python 变更，无需重编 `creo_worker.exe`）。基于 SW 2026（`v0.26.11`）↔ Creo 10 双向/双跳总联调，修复 3 项 CrossCAD 跨端互转缺陷（`BUG-353`、`BUG-354`、`BUG-355`，移入[完成档案](BACKLOG_COMPLETED.md)）：`helix.defined_by` 兼容 SW 规范枚举且 `curve_pattern` 读取 `end`；`PRO_FEAT_DATUM_SURF` 反向导出真实 Creo 10 `sheet_metal`/`surface_fill`；`FEAT-235` 设计意图导出补齐 `entity_index1`/`entity_index2`/`entity_index`。开放台账维持 **2** 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
@@ -62,6 +62,8 @@
 当前无开放待办（`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 近期动态
+
+- 2026-12-25（v0.112.3）：基于 SW 2026（`v0.26.11` / `253dccd`）↔ Creo 10 双向/双跳总联调，修复 3 项 Creo 侧纯 MIT CrossCAD 缺陷（`BUG-353`、`BUG-354`、`BUG-355`，移入[完成档案](BACKLOG_COMPLETED.md)，纯 Python 变更无需重编 `creo_worker.exe`）：`BUG-353` 在 `compiler.py` 使 `helix.defined_by` 兼容 SW 规范枚举（`pitch_and_revolution`/`height_and_revolution`/`height_and_pitch`）及历史短别名，并使 `curve_pattern` 优先读取 `end` 字段；`BUG-354` 在 `exporter.py` 识别真实 Creo 10 的 `PRO_FEAT_DATUM_SURF` 首壁（带 `SMT_THICKNESS`）与平面填充面，反向导出 `sheet_metal` / `surface_fill`；`BUG-355` 在 `exporter.py` 的 `FEAT-235` 设计意图导出中保留 `refs` 并补齐 `entity_index1`/`entity_index2`/`entity_index`。实机联调通过：`ortabacakservotutucu0xyz`、`surf_fill_thick`、`surf_offset_thick`、`feat235_profile_only` 双跳回环（Hop 0→1→2 均 `geometry_equivalent`），`c1_helix_sw_enum` 体积误差 `5.28e-05`、`feat235_hybrid` 通过 `n1` 全部 8 条约束；SW 上游残余缺陷已单独输出至 `20261225+SW34.0.0+MCP0.26.11+跨端联调选区锚点残余、草图框架与设计意图接收缺口.md`。
 
 - 2026-12-25（v0.112.2）：修复两项外部核验缺陷（`BUG-351`、`BUG-352`，均移入[完成档案](BACKLOG_COMPLETED.md)，纯 Python/门禁/测试变更无需重编 `creo_worker.exe`）：`BUG-351` 在 `src/creo_mechdog/release_integrity.py` 新增 `RELEASING_VERSION_ENFORCED_FROM=(0,112,2)`、`docs/development/RELEASING.md`「当前版本为」字面量与 `[版本说明]`/`[发布记录]` 同版链接硬校验、`docs/seed_package.json` 版本/归档名校验，并接入 `validate_post_release_backfill` 使发版前/打包/ZIP/`--post-release` 回填全链受检；`BUG-352` 在 `tests/unit/test_crosscad_p5_b1_live.py` 增加外部研究夹具存在性检查，干净源码树缺失夹具时清晰 `unittest.SkipTest` 而非抛 `FileNotFoundError`，补充模拟无夹具回归单测。
 

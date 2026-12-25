@@ -781,6 +781,126 @@ class CrossCADM2LiveFixTests(unittest.TestCase):
             )
         )
 
+    def test_helix_accepts_canonical_sw_defined_by_and_legacy_aliases(self) -> None:
+        cases = [
+            (
+                "pitch_and_revolution",
+                {"pitch": 0.008, "revolutions": 3.0},
+                8.0,
+                3.0,
+            ),
+            (
+                "height_and_revolution",
+                {"height": 0.024, "revolutions": 3.0},
+                8.0,
+                3.0,
+            ),
+            (
+                "height_and_pitch",
+                {"height": 0.024, "pitch": 0.008},
+                8.0,
+                3.0,
+            ),
+            (
+                "pitch_revolutions",
+                {"pitch": 0.008, "revolutions": 2.0},
+                8.0,
+                2.0,
+            ),
+            (
+                None,
+                {"pitch": 0.008, "revolutions": 2.5},
+                8.0,
+                2.5,
+            ),
+        ]
+        for defined_by, dims, exp_pitch, exp_turns in cases:
+            with self.subTest(defined_by=defined_by):
+                h_node = {"id": "hx1", "type": "helix", "sketch": "sk_h", **dims}
+                if defined_by is not None:
+                    h_node["defined_by"] = defined_by
+                g = _graph(
+                    [
+                        {
+                            "id": "sk_h",
+                            "type": "sketch",
+                            "frame": _FRAME_XY,
+                            "profile": [{"kind": "circle", "cx": 0.0, "cy": 0.0, "diameter": 0.02}],
+                        },
+                        h_node,
+                        {
+                            "id": "sp1",
+                            "type": "sweep",
+                            "path": "hx1",
+                            "circular_diameter": 0.003,
+                            "operation": "boss",
+                        },
+                    ]
+                )
+                compiled = compile_sw_graph(g)
+                hs = next(op for op in compiled.raw_operations if op["op"] == "helical_sweep")
+                self.assertAlmostEqual(hs["pitch"], exp_pitch, places=6)
+                self.assertAlmostEqual(hs["turns"], exp_turns, places=6)
+                self.assertAlmostEqual(hs["radius"], 10.0, places=6)
+
+    def test_curve_pattern_reads_canonical_end_through_all_without_depth(self) -> None:
+        g = _graph(
+            [
+                _rect_sketch("sk_b", 0.12, 0.08, 0.0),
+                {
+                    "id": "ext_b",
+                    "type": "extrude",
+                    "sketch": "sk_b",
+                    "operation": "boss",
+                    "end": "blind",
+                    "depth": 0.01,
+                },
+                {
+                    "id": "sk_path",
+                    "type": "sketch",
+                    "frame": {
+                        "origin": [0.0, 0.0, 0.01],
+                        "xdir": [1.0, 0.0, 0.0],
+                        "ydir": [0.0, 1.0, 0.0],
+                    },
+                    "profile": [
+                        {"kind": "line", "x1": -0.04, "y1": 0.0, "x2": 0.04, "y2": 0.0},
+                    ],
+                },
+                {
+                    "id": "sk_hole",
+                    "type": "sketch",
+                    "frame": {
+                        "origin": [0.0, 0.0, 0.01],
+                        "xdir": [1.0, 0.0, 0.0],
+                        "ydir": [0.0, 1.0, 0.0],
+                    },
+                    "profile": [{"kind": "circle", "cx": -0.04, "cy": 0.0, "diameter": 0.008}],
+                },
+                {
+                    "id": "cut_hole",
+                    "type": "extrude",
+                    "sketch": "sk_hole",
+                    "operation": "cut",
+                    "end": "through_all",
+                },
+                {
+                    "id": "cpat",
+                    "type": "curve_pattern",
+                    "feature": "cut_hole",
+                    "curve": "sk_path",
+                    "count": 4,
+                    "equal_spacing": True,
+                },
+            ]
+        )
+        compiled = compile_sw_graph(g)
+        cae = next(op for op in compiled.raw_operations if op["op"] == "curve_array_extrude")
+        self.assertEqual(cae["mode"], "cut")
+        self.assertEqual(cae["depth_type"], "through_all")
+        self.assertEqual(cae["count"], 4)
+        self.assertEqual(cae["skip_instances"], [1])
+
 
 if __name__ == "__main__":
     unittest.main()
