@@ -142,7 +142,8 @@ python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed
 - 相切方向固定为「顺着相邻面延伸」，没有翻转或权重参数。方向由边界决定，与边的走向、面的法向无关：把其中一张曲面带的草图线反画（边方向和面法向都翻转），结果完全相同。
 - `condition="free"` 可用于任何边界，不写入任何元素，等同于省略。
 - 提交前拒绝：`curvature`（候选值实测把形状改成 915.99 mm²，但接缝仍是 90°，不是曲率连续）、`normal`（候选值在实测几何上与 `free` 一样仍是平面，无法区分）、`first_guide`/`last_guide` 上的非 `free` 条件（导线边界未测）、来源不是边的截面上的 `tangent`。原生在建特征之前再检查一次，手写计划绕过校验时以 `SURFACE_LOFT_BOUNDARY_CONDITION_REJECTED`（`reason="not_available"`）拒绝；边有两个相邻面时以同一前缀、`reason="adjacent_face_count"` 失败，均不产生特征。
-- 回执 `boundary_conditions[]` 逐项回显 `boundary`、`condition`、`edge_id`、`surface_id`；写入的项另有 `status="written"`、`tnc_index`、`tan_cond_type`、`stretch`、`connect_chain="kernel_default"`。
+- 回执 `boundary_conditions[]` 逐项回显 `boundary`、`condition`、`edge_id`、`surface_id`；写入的项另有 `status="written"`、`tnc_index`、`tan_cond_type`、`stretch`、`connect_chain="kernel_default"`。`LoftBoundaryCondition` 可选 `stretch∈(0,5]`（缺省 `1.0`），用于调节 `first_section`/`last_section` 的 `tangent` 拉伸权重；`0`、`<=0` 或 `>5` 在提交前拒绝。
+- 已有零件免常驻回调追加放样（`v0.110.0+`，`FEAT-094`）：可通过 `loft_append.append_loft_callback_free` 配合 `import_geometry(mode="add"|"cut"|"new_body")`（见 [工具外层形状、预检与导出参考](tools_and_preflight.md#几何导入import_geometrybug-124--feat-094)）向已有零件原地追加 2–8 截面平滑或 2–6 截面直纹放样。
 - 实测：两张 40×10 mm 竖直曲面带相距 20 mm，用两条顶边作截面、不加导线。自由时补面为 800 mm² 平面，与曲面带成 90°；两端 `tangent` 时补面成拱形，982.5888 mm²，包围盒 z 最高 15.12 mm，与两张曲面带分别 JOIN 后用 `creo_measure_surface_curvature` 测得接缝法向夹角均为 0.0°（`within_g1=true`）。
 
 **建面前网格预检（FEAT-101 3A/3B，`precheck`；两条路线共用，原生核心 `native/loft_precheck.h` 离线验证，实机证据见 FEAT-101）**：请求带导线时，原生在特征尚未存在（面板路线：对话框尚未打开）时，按各路线已解析的真实几何采样截面与导线（曲线 `ProCurveXyzdataEval`、边 `ProEdgeXyzdataEval`；点截面保留位置不采样），检查每条导线是否与每个开放截面**恰好相交一次**、各导线穿过截面的**顺序是否一致**。

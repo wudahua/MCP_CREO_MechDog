@@ -150,3 +150,94 @@ executable 仅表示静态能力/schema 准入；native/saved_reload 恒为 not_
 `creo_export_model` 可选 `timeout_seconds`（整数 60–7200 秒）。作业预算与独立停滞预算见 `creo_get_job.budgets`。STL 执行阶段见 `native_progress.sub_stage`。网格通过校验后才发布，超时留下的未校验暂存文件不可作交付件。
 
 零件和装配可用 `creo_export_model(format="jpeg", jpeg_options={"view":"top","width_px":1600,"height_px":900})` 单独导出预览。视图支持 `isometric`、`front` 和 `top`，每边可选 200–2400 像素。一次作业输出一张图，沿用当前模型 revision。
+
+## 几何导入（`import_geometry`，BUG-124 / FEAT-094）
+
+`import_geometry` 支持导入单个 STEP（`.stp`/`.step`）或 IGES（`.igs`/`.iges`）文件；`v0.110.0+` 基于 PTC 官方 `ProImportfeatCreate` 新增 `add`/`cut`/`new_body` 模式，支持向已有零件原地追加几何（亦为 `loft_append.append_loft_callback_free` 免回调向已有零件追加 2–8 截面平滑 / 2–6 截面直纹放样的底层能力）。
+
+| 字段 | 规则 |
+| --- | --- |
+| `file` | 必填，本地存在文件的绝对路径，扩展名必须匹配 `format` |
+| `format` | 必填，`"step"` 或 `"iges"` |
+| `mode` | 默认 `"new_part"`；可选 `"add"`、`"cut"`、`"new_body"` |
+| `file_sha256` | 可选，64 位小写 hex；省略时提交前按磁盘文件自动计算，原生导入前复核防篡改 |
+| `profile` / `profile_sha256` | 可选，导入配置文件绝对路径及其 SHA256；省略时沿用 Creo 默认导入设置 |
+
+最小合法示例：
+
+```json
+{"op": "import_geometry", "file": "D:/work/part.step", "format": "step", "mode": "new_part"}
+```
+
+```json
+{"op": "import_geometry", "file": "D:/work/loft_patch.step", "format": "step", "mode": "add"}
+```
+
+## 工程图剖视图、局部放大图与装配自动 BOM（`drawing_view` / `drawing_projection` / `drawing_table`，FEAT-013）
+
+`v0.111.0+` 扩展工程图计划操作，支持平面 2D 剖视图、局部放大图及装配自动 BOM 明细表（`drawing_model` 现同时支持 `.asm` 装配体）：
+
+- **`drawing_view.section`**：可选 `{"name": str, "plane": "FRONT"|"TOP"|"RIGHT"|<datum_name>, "arrow_view"?: <view_label_or_id>}`，通过 `ProXSectionPlanarCreate` + `ProDrawingView2DSectionSet` 创建剖视图。
+- **`drawing_projection.section` / `detail`**：`section` 同上；`detail` 为 `{"center_mm": [x, y, z], "radius_mm": >0, "scale"?: >0}`，调用 `ProDrawingViewDetailCreate` 创建局部放大图（详图自动继承父视图显示样式）。
+- **`drawing_table.bom_model`**：指向已注册的 `drawing_model` 标签（装配或零件），自动递归汇总 `ITEM` / `PART NAME` / `QTY`；与 `cells` 二选一，且要求 `columns` 恰为 3 列。
+
+最小合法示例：
+
+```json
+{
+  "op": "drawing_view",
+  "label": "v_sec",
+  "model": "m_prt",
+  "sheet": 1,
+  "position": [160.0, 130.0],
+  "orientation": "right",
+  "scale": 1.5,
+  "display": "no_hidden",
+  "section": {"name": "SEC_A", "plane": "RIGHT"}
+}
+```
+
+```json
+{
+  "op": "drawing_projection",
+  "label": "v_det",
+  "parent": "v_front",
+  "position": [230.0, 130.0],
+  "display": "no_hidden",
+  "detail": {"center_mm": [0.0, 0.0, 5.0], "radius_mm": 6.0, "scale": 3.0}
+}
+```
+
+```json
+{
+  "op": "drawing_table",
+  "label": "tbl_bom",
+  "sheet": 1,
+  "position": [20.0, 70.0],
+  "columns": [18.0, 62.0, 18.0],
+  "row_height": 8.0,
+  "bom_model": "m_asm"
+}
+```
+
+## 受控长任务取消与通道恢复（`creo_cancel_job`，FEAT-021）
+
+`v0.112.0+` 为独立 MCP 工具 `creo_cancel_job` 新增 `auto_recover` 与 `reason` 参数。取消运行中作业时会同步终止活跃热守护 `creo_worker.exe daemon` 并清理 `build/worker_daemon.json`，通过非阻塞 `toolkit.lock` 探测返回 `channel_recovery` 结构化回执。
+
+| 参数 | 类型 / 默认值 | 说明 |
+| --- | --- | --- |
+| `job_id` | `str`（必填） | 待取消的任务 ID |
+| `auto_recover` | `bool`（默认 `false`） | 为 `true` 时，确认 worker/daemon 已终止且 `toolkit.lock` 空闲后，仅对全新未保存模型（`revision==0` → `abandon_new`）或无原生落盘任务（`ack_no_mutation`）自动释放模型保护；**已有模型写活动保持 Fail-Closed `unknown_outcome`** |
+| `reason` | `str \| null`（默认 `null`） | 可选取消原因，写入任务取消元数据 |
+
+调用参数示例（独立 MCP 工具，非 plan op）：
+
+```json
+{
+  "job_id": "9a92c6d4ec3c4624ab32a40db47f795e",
+  "auto_recover": true,
+  "reason": "user_aborted_long_rebuild"
+}
+```
+
+取消不是自动回滚：已启动原生 worker 的写作业若未触发安全自动回收，仍保持 `unknown_outcome` 与模型保留，需通过 `creo_session_status` 与 `creo_reconcile_model` 收尾。

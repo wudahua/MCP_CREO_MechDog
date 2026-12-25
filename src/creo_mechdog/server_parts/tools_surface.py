@@ -213,7 +213,7 @@ async def creo_surface_loft(
     sections: Annotated[list[str | int | dict[str, Any]], Field(min_length=2, max_length=32)],
     interpolation: Literal["straight", "smooth"] = "straight",
     guides: Annotated[list[str | int | dict[str, Any]], Field(max_length=8)] | None = None,
-    boundary_conditions: Annotated[list[dict[str, str]], Field(max_length=4)] | None = None,
+    boundary_conditions: Annotated[list[dict[str, Any]], Field(max_length=4)] | None = None,
     creation_route: Literal["element_tree", "resident_panel"] | None = None,
     accept_unverified_completion: Annotated[
         bool,

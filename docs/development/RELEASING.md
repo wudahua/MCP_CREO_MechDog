@@ -33,7 +33,15 @@
 
 ## 版本约定
 
-当前版本为 0.109.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。完成 Phase 1 待完善能力计划，交付 `BUG-165`、`FEAT-234`、`FEAT-235` 与 Profile 1.1.0 收口：多实体 B 样条共享顶点合并与刚体收敛恢复；24 件 MechDog 整机装配实机压测与热守护 `reconcile` 状态机修复；Creo→SW 草图设计意图导出（`sketch.constraints[]`/`sketch.dimensions[]`/`sketch_mode`）；C1 新增 `helix` 与 `curve_pattern` 达 32/36 并补齐 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.109.0.md)与[发布记录](../validation/RELEASE-0.109.0.md)。
+当前版本为 0.112.1（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，无 C++ 原生源码变更）。完成文档残留收口、核心新 op 参考语法补齐、已合入旧分支/worktree 清理，以及 Creo 10 常驻回调 DLL 实机闭环验证 `FEAT-101`（`resident_panel` 多边界混合、曲率测量、`thicken` 实体化与 `Probbl.h` G2/Creo 10 `Extract=-18` Fail-Closed 边界）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.112.1.md)与[发布记录](../validation/RELEASE-0.112.1.md)。
+
+此前的 0.112.0（2026-12-25 MINOR，无 C++ 原生变更）。完成 Phase 4 架构治理与台账收官，交付 `FEAT-021`（受控取消与通道恢复）、`FEAT-236`（D19 `creo-ir/1.0` 退场）并评估结项 `FEAT-181`，Creo 10 全量 56/56 黑盒通过。[版本说明](../release-notes/RELEASE_NOTES_0.112.0.md) · [发布记录](../validation/RELEASE-0.112.0.md)
+
+此前的 0.111.0（2026-12-25 MINOR，重编 `creo_worker.exe`）。完成 Phase 3 工程域深化，交付 `FEAT-040`（变半径圆角）、`FEAT-013`（工程图剖视/局部放大/自动 BOM）、`FEAT-124`（大装配同源快照复用）、`FEAT-119`（钣金角部让空）并固化 `FEAT-123`/`FEAT-032` SDK 边界。[版本说明](../release-notes/RELEASE_NOTES_0.111.0.md) · [发布记录](../validation/RELEASE-0.111.0.md)
+
+此前的 0.110.0（2026-12-25 MINOR，重编 `creo_worker.exe`）。完成 Phase 2 核心建模突破，交付 `FEAT-114`、`FEAT-098`、`FEAT-094` 与 `FEAT-101` 首期 `tangent` `stretch∈(0,5]`。[版本说明](../release-notes/RELEASE_NOTES_0.110.0.md) · [发布记录](../validation/RELEASE-0.110.0.md)
+
+此前的 0.109.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。完成 Phase 1 待完善能力计划，交付 `BUG-165`、`FEAT-234`、`FEAT-235` 与 Profile 1.1.0 收口：多实体 B 样条共享顶点合并与刚体收敛恢复；24 件 MechDog 整机装配实机压测与热守护 `reconcile` 状态机修复；Creo→SW 草图设计意图导出（`sketch.constraints[]`/`sketch.dimensions[]`/`sketch_mode`）；C1 新增 `helix` 与 `curve_pattern` 达 32/36 并补齐 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.109.0.md)与[发布记录](../validation/RELEASE-0.109.0.md)。
 
 此前的 0.108.0（2026-12-24 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。基于差速器齿轮箱与运动太阳镜两份 `0.107.0` 实机建模反馈，交付 `BUG-348`、`BUG-349`、`BUG-350`、`FEAT-243`：修复 CrossCAD C1 多体映射、`.analysis.json` 信封/`0.8.0-draft`/`spline.order`/周期样条兼容及大批量圆角顺序容错；统一 `surface_trim` 草图预展开与 `creo_capabilities` 精确跨类回退；修复原生 `datum_plane.name`、`geometry_selector` 样条兜底、`sweep.trajectory_start` 冲突诊断与 JPEG 递归隐藏草图曲线；新增同源 Skill 分发与安全启动自动同步器，同步升级 `creo-modeling` 手册至 `0.108.0`。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.108.0.md)与[发布记录](../validation/RELEASE-0.108.0.md)。
 

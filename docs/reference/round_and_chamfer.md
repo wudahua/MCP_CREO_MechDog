@@ -94,3 +94,35 @@ set 内 `reference_surface` 与操作级同契约：显式面引用（`{"kind":"
 3. 实测一条最小请求：任一入口提交成功后，提交返回与终态均出现 `operations[].size` 且数值等于输入；给 round 同时传 `size` 与 `radius`（或给 round 传 `distance`）应被明确拒绝。
 
 早期反馈中的参数名差异来自别名引入前的部署；在核对真实请求与受测部署身份之前，不把这些旧反馈计为当前实现的回归。
+
+## 变半径圆角与过渡控制（`round.variable_radii`，FEAT-040）
+
+`round`（`v0.111.0+`）通过 `variable_radii` 创建原生 `PRO_ROUND_TYPE_VARIABLE` 变半径圆角，无需预先手工建参考点（原生自动用 `ProEdgeXyzdataEval` 在边上生成内部参考点并写入 `PRO_E_STD_POINT_COLLECTION_APPL`）；可选 `transitions` 覆写 `PRO_E_RNDCH_TRANSITIONS` 过渡类型：
+
+- `variable_radii`：2–32 个控制点对象，每项必填 `radius`（`>0`，mm），并二选一提供 `ratio`（`[0.0, 1.0]` 边参数比）或 `point`（`{"kind":"point","id":N}` / `{"kind":"datum_point_feature","label":"..."}`）。与 `surface_type="full_round"` 互斥；省略 `size` 时默认取控制点最大半径。
+- `transitions`（可选，最多 16 项）：每项 `{"type": "intersect"|"blend"|"stop"|"continue"|"sphere_corner"|"patch"|"rball", "cap": false}`。
+
+最小合法示例（R2 → R6 → R2 变半径圆角）：
+
+```json
+{
+  "op": "round",
+  "label": "vr_top",
+  "references": [
+    {
+      "edge": {
+        "kind": "geometry_selector",
+        "target": "edge",
+        "point_mm": [30.0, 0.0, 30.0],
+        "tolerance_mm": 0.5
+      }
+    }
+  ],
+  "variable_radii": [
+    {"ratio": 0.0, "radius": 2.0},
+    {"ratio": 0.5, "radius": 6.0},
+    {"ratio": 1.0, "radius": 2.0}
+  ],
+  "transitions": [{"type": "blend", "cap": false}]
+}
+```
