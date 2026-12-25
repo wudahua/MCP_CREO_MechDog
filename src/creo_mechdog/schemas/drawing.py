@@ -6,7 +6,7 @@ table, dimension and delete entries."""
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
@@ -40,6 +40,13 @@ class DrawingViewOp(StrictModel):
     orientation: Literal["front", "back", "top", "bottom", "left", "right", "isometric"] = "front"
     scale: Annotated[float, Field(gt=0, le=1000)] = 1
     display: ViewStyle = "no_hidden"
+    section: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "FEAT-013: optional planar 2D cross-section {'name': str, 'plane': 'FRONT'|'TOP'|'RIGHT'|<datum_name>, "
+            "'arrow_view': <view_label_or_id> (optional)}."
+        ),
+    )
 
 
 class DrawingProjectionOp(StrictModel):
@@ -48,6 +55,17 @@ class DrawingProjectionOp(StrictModel):
     parent: str | int
     position: Point2
     display: ViewStyle = "no_hidden"
+    section: dict[str, Any] | None = Field(
+        default=None,
+        description="FEAT-013: optional planar 2D cross-section on this projected view.",
+    )
+    detail: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "FEAT-013: optional detail view creation (ProDrawingViewDetailCreate) from parent view: "
+            "{'center_mm': [x, y, z], 'radius_mm': float>0, 'scale': float>0 (optional)}."
+        ),
+    )
 
 
 class DrawingViewUpdateOp(StrictModel):
@@ -97,15 +115,31 @@ class DrawingTableOp(StrictModel):
     label: Label
     sheet: Annotated[int, Field(ge=1, le=100)] = 1
     position: Point2
-    columns: Annotated[list[Positive], Field(min_length=1, max_length=50)]
+    columns: Annotated[list[Positive], Field(min_length=1, max_length=50)] = Field(
+        default_factory=lambda: [16.0, 56.0, 18.0]
+    )
     row_height: Positive = 8
-    cells: Annotated[
-        list[list[Annotated[str, Field(max_length=79)]]], Field(min_length=1, max_length=100)
-    ]
+    cells: (
+        Annotated[
+            list[list[Annotated[str, Field(max_length=79)]]], Field(min_length=1, max_length=100)
+        ]
+        | None
+    ) = None
+    bom_model: Label | None = Field(
+        default=None,
+        description=(
+            "FEAT-013: optional drawing_model label of an assembly (or part) to auto-generate "
+            "a BOM table (ITEM / PART NAME / QTY) from live model components."
+        ),
+    )
 
     @model_validator(mode="after")
     def rectangular(self):
-        if any(len(row) != len(self.columns) for row in self.cells):
+        if self.bom_model is None and self.cells is None:
+            raise ValueError("Provide either 'cells' or 'bom_model' for drawing_table")
+        if self.bom_model is not None and len(self.columns) != 3:
+            raise ValueError("bom_model auto BOM requires exactly 3 columns (ITEM, PART NAME, QTY)")
+        if self.cells is not None and any(len(row) != len(self.columns) for row in self.cells):
             raise ValueError("Each table row must match the column widths")
         return self
 

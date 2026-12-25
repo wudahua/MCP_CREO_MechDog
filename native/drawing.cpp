@@ -14,6 +14,8 @@
 #include <ProPDF.h>
 #include <ProAnnotation.h>
 #include <ProLayer.h>
+#include <ProXsec.h>
+#include <ProGeomitemdata.h>
 
 static ProDrawing drawing() {
     return (ProDrawing)board;
@@ -413,21 +415,103 @@ static void drawing_model_add(const J &op) {
     board = owner;
     ProMdlType type;
     CK(ProMdlTypeGet(original, &type));
-    if (type != PRO_MDL_PART)
+    if (type != PRO_MDL_PART && type != PRO_MDL_ASSEMBLY)
         throw std::runtime_error(
-            "Drawing source snapshots currently require part or sheetmetal models");
-    ProMdlName name;
-    std::wstring token = std::filesystem::path(generic_job).filename().wstring();
-    swprintf_s(name, L"d_%s_%u", token.substr(0, 16).c_str(), (unsigned)generated_identity_index());
-    ProMdl copy;
-    CK(ProMdlnameCopy(original, name, &copy));
-    CK(ProSolidFeatVisit((ProSolid)copy, drawing_hide_datum, nullptr, nullptr));
-    CK(ProDrawingSolidAdd(drawing(), (ProSolid)copy));
-    aliases[op["label"].get<std::string>()] = {{"kind", "model"},
-                                               {"name", utf8(name)},
-                                               {"source_model_id", source["model_id"]},
-                                               {"source_revision", source["revision"]},
-                                               {"source_snapshot", true}};
+            "Drawing source snapshots require part, sheetmetal, or assembly models");
+    ProMdl target_mdl = original;
+    ProMdlName name = {};
+    if (type == PRO_MDL_PART) {
+        std::wstring token = std::filesystem::path(generic_job).filename().wstring();
+        swprintf_s(name, L"d_%s_%u", token.substr(0, 16).c_str(),
+                   (unsigned)generated_identity_index());
+        CK(ProMdlnameCopy(original, name, &target_mdl));
+        CK(ProSolidFeatVisit((ProSolid)target_mdl, drawing_hide_datum, nullptr, nullptr));
+    } else {
+        CK(ProMdlMdlnameGet(original, name));
+    }
+    CK(ProDrawingSolidAdd(drawing(), (ProSolid)target_mdl));
+    aliases[op["label"].get<std::string>()] = {
+        {"kind", "model"},
+        {"name", utf8(name)},
+        {"model_type", type == PRO_MDL_ASSEMBLY ? "assembly" : "part"},
+        {"source_model_id", source["model_id"]},
+        {"source_revision", source["revision"]},
+        {"source_snapshot", true}};
+}
+
+// FEAT-013: find a datum plane feature id on a solid by name (e.g. FRONT/TOP/RIGHT).
+static int find_datum_plane_id_on_solid(ProSolid solid, const std::string &plane_name) {
+    struct DatumSearch {
+        std::string target_upper;
+        int found_id = -1;
+    } search;
+    for (char c : plane_name)
+        search.target_upper.push_back((char)std::toupper((unsigned char)c));
+    ProSolidFeatVisit(
+        solid,
+        [](ProFeature *feat, ProError status, ProAppData data) -> ProError {
+            if (status != PRO_TK_NO_ERROR)
+                return PRO_TK_NO_ERROR;
+            auto *s = static_cast<DatumSearch *>(data);
+            ProFeattype ftype = PRO_FEAT_INVALID;
+            if (ProFeatureTypeGet(feat, &ftype) != PRO_TK_NO_ERROR || ftype != PRO_FEAT_DATUM)
+                return PRO_TK_NO_ERROR;
+            ProName fname = {};
+            if (ProModelitemNameGet(feat, fname) == PRO_TK_NO_ERROR) {
+                std::string u = utf8(fname);
+                for (char &c : u)
+                    c = (char)std::toupper((unsigned char)c);
+                if (u == s->target_upper) {
+                    J surfs = J::array();
+                    if (ProFeatureGeomitemVisit(feat, PRO_SURFACE, collect_geom_ids, nullptr,
+                                                &surfs) == PRO_TK_NO_ERROR &&
+                        !surfs.empty() && surfs[0].contains("id") &&
+                        surfs[0]["id"].is_number_integer()) {
+                        s->found_id = surfs[0]["id"].get<int>();
+                    } else {
+                        s->found_id = feat->id;
+                    }
+                    return PRO_TK_E_FOUND;
+                }
+            }
+            return PRO_TK_NO_ERROR;
+        },
+        nullptr, &search);
+    return search.found_id;
+}
+
+// FEAT-013: apply a planar 2D cross section to a drawing view.
+static J apply_drawing_view_section(ProView view, const J &sec_spec) {
+    ProSolid solid = nullptr;
+    CK(ProDrawingViewSolidGet(drawing(), view, &solid));
+    std::string sec_name_str = sec_spec.value("name", "SEC_A");
+    std::string plane_name = sec_spec.value("plane", "FRONT");
+    int plane_id = find_datum_plane_id_on_solid(solid, plane_name);
+    if (plane_id <= 0)
+        throw std::runtime_error("Section datum plane '" + plane_name + "' not found on model");
+    ProModelitem plane_mi = {};
+    CK(ProModelitemInit((ProMdl)solid, plane_id, PRO_SURFACE, &plane_mi));
+    mechdog::raii::ProSelectionHandle plane_sel;
+    CK(ProSelectionAlloc(nullptr, &plane_mi, plane_sel.out()));
+    ProMdlName xsec_mdl_name = {};
+    wcscpy_s(xsec_mdl_name, wide(sec_name_str).c_str());
+    ProSelection *empty_excl = nullptr;
+    CK(ProArrayAlloc(0, sizeof(ProSelection), 1, (ProArray *)&empty_excl));
+    ProXsecMdlname xsec_hdl = nullptr;
+    ProError xerr =
+        ProXSectionPlanarCreate(solid, xsec_mdl_name, plane_sel.get(), PRO_XSECTYPE_MODEL, nullptr,
+                                0, PRO_XSEC_MODEL_EXCLUDE, empty_excl, nullptr, &xsec_hdl);
+    ProArrayFree((ProArray *)&empty_excl);
+    if (xerr != PRO_TK_NO_ERROR && xerr != PRO_TK_E_FOUND)
+        check(xerr, "ProXSectionPlanarCreate");
+    ProName xsec_name = {};
+    wcscpy_s(xsec_name, wide(sec_name_str).c_str());
+    ProView arrow_view = nullptr;
+    if (sec_spec.contains("arrow_view") && !sec_spec["arrow_view"].is_null())
+        arrow_view = drawing_view(sec_spec["arrow_view"]);
+    CK(ProDrawingView2DSectionSet(drawing(), view, xsec_name, PRO_VIEW_SECTION_AREA_FULL, nullptr,
+                                  nullptr, arrow_view));
+    return {{"section_name", sec_name_str}, {"plane", plane_name}, {"plane_id", plane_id}};
 }
 static void drawing_style(ProView view, const std::string &style) {
     std::map<std::string, ProDisplayStyle> values = {
@@ -526,7 +610,130 @@ static void execute_drawing_operation_body(const J &op) {
             ProView parent = drawing_view(op["parent"]);
             CK(ProDrawingViewSheetGet(drawing(), parent, &sheet));
             sheet_point(sheet, op["position"], p);
-            CK(ProDrawingProjectedviewCreate(drawing(), parent, PRO_B_FALSE, p, &view));
+            if (op.contains("detail") && op["detail"].is_object()) {
+                // FEAT-013: Detail View via ProDrawingViewDetailCreate
+                const J &det = op["detail"];
+                ProSolid solid = nullptr;
+                CK(ProDrawingViewSolidGet(drawing(), parent, &solid));
+                ProVector center = {0.0, 0.0, 0.0};
+                if (det.contains("center_mm") && det["center_mm"].is_array() &&
+                    det["center_mm"].size() == 3) {
+                    center[0] = det["center_mm"][0].get<double>();
+                    center[1] = det["center_mm"][1].get<double>();
+                    center[2] = det["center_mm"][2].get<double>();
+                }
+                double radius_mm = det.value("radius_mm", 15.0);
+                // Pick a real solid PRO_EDGE on the model as ref_point anchor
+                // (ProDrawingViewDetailCreate requires a geometric entity on the parent view, not a
+                // PRO_FEATURE).
+                ProModelitem anchor_mi = {};
+                ProVector anchor_pt = {center[0], center[1], center[2]};
+                struct EdgePick {
+                    ProSolid solid;
+                    ProVector target;
+                    double best_d2 = 1e30;
+                    int best_edge_id = -1;
+                    ProVector best_pt = {0.0, 0.0, 0.0};
+                } ep = {solid, {center[0], center[1], center[2]}};
+                ProSolidFeatVisit(
+                    solid,
+                    [](ProFeature *feat, ProError status, ProAppData data) -> ProError {
+                        if (status != PRO_TK_NO_ERROR)
+                            return PRO_TK_NO_ERROR;
+                        auto *p = static_cast<EdgePick *>(data);
+                        J eids = J::array();
+                        if (ProFeatureGeomitemVisit(feat, PRO_EDGE, collect_geom_ids, nullptr,
+                                                    &eids) == PRO_TK_NO_ERROR) {
+                            for (const auto &item : eids) {
+                                int eid = item.value("id", -1);
+                                if (eid <= 0)
+                                    continue;
+                                ProEdge edge = nullptr;
+                                if (ProEdgeInit(p->solid, eid, &edge) != PRO_TK_NO_ERROR)
+                                    continue;
+                                ProVector mid = {0.0, 0.0, 0.0};
+                                if (ProEdgeXyzdataEval(edge, 0.5, mid, nullptr, nullptr, nullptr) !=
+                                    PRO_TK_NO_ERROR)
+                                    continue;
+                                double dx = mid[0] - p->target[0], dy = mid[1] - p->target[1],
+                                       dz = mid[2] - p->target[2];
+                                double d2 = dx * dx + dy * dy + dz * dz;
+                                if (d2 < p->best_d2) {
+                                    p->best_d2 = d2;
+                                    p->best_edge_id = eid;
+                                    p->best_pt[0] = mid[0];
+                                    p->best_pt[1] = mid[1];
+                                    p->best_pt[2] = mid[2];
+                                }
+                            }
+                        }
+                        return PRO_TK_NO_ERROR;
+                    },
+                    nullptr, &ep);
+                if (ep.best_edge_id > 0) {
+                    CK(ProModelitemInit((ProMdl)solid, ep.best_edge_id, PRO_EDGE, &anchor_mi));
+                    anchor_pt[0] = ep.best_pt[0];
+                    anchor_pt[1] = ep.best_pt[1];
+                    anchor_pt[2] = ep.best_pt[2];
+                } else {
+                    CK(ProMdlToModelitem((ProMdl)solid, &anchor_mi));
+                }
+                mechdog::raii::ProSelectionHandle ref_sel;
+                CK(ProSelectionAlloc(nullptr, &anchor_mi, ref_sel.out()));
+                CK(ProSelectionViewSet(parent, &ref_sel.value));
+                CK(ProSelectionPoint3dSet(anchor_pt, &ref_sel.value));
+
+                // Construct closed circular spline curve_data in world (drawing) space around
+                // anchor_pt transformed by the parent view's model-to-drawing transform.
+                ProMatrix view_trf = {};
+                ProPoint3d world_center = {anchor_pt[0], anchor_pt[1], anchor_pt[2]};
+                double view_scale = 1.0;
+                if (ProDrawingViewTransformGet(drawing(), parent, PRO_B_TRUE, view_trf) ==
+                    PRO_TK_NO_ERROR) {
+                    ProPntTrfEval(anchor_pt, view_trf, world_center);
+                    double sx = std::sqrt(view_trf[0][0] * view_trf[0][0] +
+                                          view_trf[0][1] * view_trf[0][1] +
+                                          view_trf[0][2] * view_trf[0][2]);
+                    if (sx > 1e-9)
+                        view_scale = sx;
+                }
+                double world_r = radius_mm * view_scale;
+                const int n_pts = 9;
+                double *par_arr = nullptr;
+                ProPoint3d *pnt_arr = nullptr;
+                ProPoint3d *tan_arr = nullptr;
+                CK(ProArrayAlloc(n_pts, sizeof(double), 1, (ProArray *)&par_arr));
+                CK(ProArrayAlloc(n_pts, sizeof(ProPoint3d), 1, (ProArray *)&pnt_arr));
+                CK(ProArrayAlloc(n_pts, sizeof(ProPoint3d), 1, (ProArray *)&tan_arr));
+                const double pi2 = 6.28318530717958647692;
+                for (int i = 0; i < n_pts; ++i) {
+                    double frac = (double)i / (double)(n_pts - 1);
+                    double ang = frac * pi2;
+                    par_arr[i] = frac;
+                    pnt_arr[i][0] = world_center[0] + world_r * std::cos(ang);
+                    pnt_arr[i][1] = world_center[1] + world_r * std::sin(ang);
+                    pnt_arr[i][2] = world_center[2];
+                    tan_arr[i][0] = -world_r * pi2 * std::sin(ang);
+                    tan_arr[i][1] = world_r * pi2 * std::cos(ang);
+                    tan_arr[i][2] = 0.0;
+                }
+                ProCurvedata *cdata = nullptr;
+                CK(ProCurvedataAlloc(&cdata));
+                CK(ProSplinedataInit(par_arr, pnt_arr, tan_arr, n_pts, cdata));
+                ProError derr =
+                    ProDrawingViewDetailCreate(drawing(), parent, ref_sel.get(), cdata, p, &view);
+                ProCurvedataFree(cdata);
+                ProArrayFree((ProArray *)&par_arr);
+                ProArrayFree((ProArray *)&pnt_arr);
+                ProArrayFree((ProArray *)&tan_arr);
+                check(derr, "ProDrawingViewDetailCreate");
+                if (det.contains("scale") && det["scale"].is_number())
+                    CK(ProDrawingViewScaleSet(drawing(), view, det["scale"].get<double>()));
+                extra["detail"] = {{"radius_mm", radius_mm},
+                                   {"center_mm", J::array({center[0], center[1], center[2]})}};
+            } else {
+                CK(ProDrawingProjectedviewCreate(drawing(), parent, PRO_B_FALSE, p, &view));
+            }
             extra["parent_id"] = drawing_id(op["parent"], "view");
         } else {
             std::string label = op["model"];
@@ -534,8 +741,11 @@ static void execute_drawing_operation_body(const J &op) {
                 throw std::runtime_error("Unknown drawing source model label");
             ProName name;
             wcscpy_s(name, wide(aliases[label]["name"]).c_str());
+            ProMdlType src_type = aliases[label].value("model_type", "part") == "assembly"
+                                      ? PRO_MDL_ASSEMBLY
+                                      : PRO_MDL_PART;
             ProMdl source;
-            CK(ProMdlInit(name, PRO_MDL_PART, &source));
+            CK(ProMdlInit(name, src_type, &source));
             sheet_point(sheet, op["position"], p);
             std::string orient = op["orientation"];
             V right = {1, 0, 0}, up = {0, 0, 1};
@@ -570,7 +780,10 @@ static void execute_drawing_operation_body(const J &op) {
         ProName name;
         wcscpy_s(name, wide(op["label"]).c_str());
         CK(ProDrawingViewNameSet(drawing(), view, name));
-        drawing_style(view, op["display"]);
+        if (!(kind == "drawing_projection" && op.contains("detail") && op["detail"].is_object()))
+            drawing_style(view, op["display"]);
+        if (op.contains("section") && op["section"].is_object())
+            extra["section"] = apply_drawing_view_section(view, op["section"]);
         extra["sheet"] = sheet;
         remember_drawing(op, "view", id, extra);
     } else if (kind == "drawing_view_update") {
@@ -617,6 +830,73 @@ static void execute_drawing_operation_body(const J &op) {
         CK(ProDrawingCurrentSheetSet(drawing(), sheet));
         ProPoint3d p;
         sheet_point(sheet, op["position"], p);
+        J effective_cells =
+            op.contains("cells") && op["cells"].is_array() ? op["cells"] : J::array();
+        J bom_summary = J::object();
+        if (op.contains("bom_model") && op["bom_model"].is_string()) {
+            // FEAT-013: auto-generate BOM table rows from assembly/part model
+            std::string mlabel = op["bom_model"].get<std::string>();
+            if (!aliases.contains(mlabel) || aliases[mlabel].value("kind", "") != "model")
+                throw std::runtime_error("Unknown drawing bom_model label: " + mlabel);
+            ProName mname = {};
+            wcscpy_s(mname, wide(aliases[mlabel]["name"]).c_str());
+            ProMdlType mtype = aliases[mlabel].value("model_type", "part") == "assembly"
+                                   ? PRO_MDL_ASSEMBLY
+                                   : PRO_MDL_PART;
+            ProMdl src_mdl = nullptr;
+            CK(ProMdlInit(mname, mtype, &src_mdl));
+            std::vector<std::string> order;
+            std::map<std::string, int> counts;
+            if (mtype == PRO_MDL_ASSEMBLY) {
+                struct BomWalk {
+                    std::vector<std::string> *order;
+                    std::map<std::string, int> *counts;
+                } bw = {&order, &counts};
+                ProSolidFeatVisit(
+                    (ProSolid)src_mdl,
+                    [](ProFeature *feat, ProError status, ProAppData data) -> ProError {
+                        if (status != PRO_TK_NO_ERROR)
+                            return PRO_TK_NO_ERROR;
+                        auto *w = static_cast<BomWalk *>(data);
+                        ProFeattype ft = PRO_FEAT_INVALID;
+                        if (ProFeatureTypeGet(feat, &ft) != PRO_TK_NO_ERROR ||
+                            ft != PRO_FEAT_COMPONENT)
+                            return PRO_TK_NO_ERROR;
+                        ProFeatStatus st = PRO_FEAT_INVALID;
+                        if (ProFeatureStatusGet(feat, &st) == PRO_TK_NO_ERROR &&
+                            st != PRO_FEAT_ACTIVE)
+                            return PRO_TK_NO_ERROR;
+                        ProMdl cm = nullptr;
+                        if (ProAsmcompMdlGet((ProAsmcomp *)feat, &cm) == PRO_TK_NO_ERROR && cm) {
+                            ProMdlName cname = {};
+                            if (ProMdlMdlnameGet(cm, cname) == PRO_TK_NO_ERROR) {
+                                std::string s = utf8(cname);
+                                if (!w->counts->count(s))
+                                    w->order->push_back(s);
+                                (*w->counts)[s]++;
+                            }
+                        }
+                        return PRO_TK_NO_ERROR;
+                    },
+                    nullptr, &bw);
+            } else {
+                std::string s = utf8(mname);
+                order.push_back(s);
+                counts[s] = 1;
+            }
+            effective_cells = J::array({J::array({"ITEM", "PART NAME", "QTY"})});
+            int total_qty = 0;
+            for (size_t i = 0; i < order.size(); ++i) {
+                int q = counts[order[i]];
+                total_qty += q;
+                effective_cells.push_back(
+                    J::array({std::to_string(i + 1), order[i].substr(0, 79), std::to_string(q)}));
+            }
+            bom_summary = {{"bom_model", mlabel},
+                           {"item_count", (int)order.size()},
+                           {"total_qty", total_qty},
+                           {"rows", effective_cells}};
+        }
         ProDwgtabledata data;
         CK(ProDwgtabledataAlloc(&data));
         CK(ProDwgtabledataOriginSet(data, p));
@@ -627,7 +907,7 @@ static void execute_drawing_operation_body(const J &op) {
         for (auto w : op["columns"])
             widths.push_back(w.get<double>() / scale);
         std::vector<ProHorzJust> just(widths.size(), PROHORZJUST_LEFT);
-        std::vector<double> heights(op["cells"].size(), op["row_height"].get<double>() / scale);
+        std::vector<double> heights(effective_cells.size(), op["row_height"].get<double>() / scale);
         CK(ProDwgtabledataColumnsSet(data, (int)widths.size(), widths.data(), just.data()));
         CK(ProDwgtabledataRowsSet(data, (int)heights.size(), heights.data()));
         ProDwgtable table;
@@ -644,10 +924,13 @@ static void execute_drawing_operation_body(const J &op) {
             if (fabs(actual * mm * tr[1][1] - op["row_height"].get<double>()) > 1e-6)
                 throw std::runtime_error("Table row height differs from requested mm");
         }
-        for (size_t r = 0; r < op["cells"].size(); r++)
+        for (size_t r = 0; r < effective_cells.size(); r++)
             for (size_t c = 0; c < widths.size(); c++)
-                table_cell(&table, (int)r + 1, (int)c + 1, op["cells"][r][c]);
-        remember_drawing(op, "table", table.id, {{"sheet", sheet}});
+                table_cell(&table, (int)r + 1, (int)c + 1, effective_cells[r][c]);
+        J tbl_extra = {{"sheet", sheet}};
+        if (!bom_summary.empty())
+            tbl_extra["bom"] = bom_summary;
+        remember_drawing(op, "table", table.id, tbl_extra);
     } else if (kind == "drawing_table_cell") {
         ProDwgtable table = drawing_table(op["table"]);
         table_cell(&table, op["row"], op["column"], op["text"]);

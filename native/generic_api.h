@@ -254,6 +254,7 @@ double planar_wall_measured_volume(const J &state);
 
 // --- import_geometry.cpp ----------------------------------------------------
 void import_geometry_reset();
+void assembly_snapshot_cache_reset();
 const J *import_geometry_choice(const J &request);
 ProMdl import_geometry_create(const J &op, const std::wstring &model_name, J &report);
 void generic_import_geometry(const J &op);

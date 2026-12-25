@@ -489,6 +489,67 @@ J generic_round(const J &op, bool chamfer) {
     const MillimeterScale rnd_scale =
         length_scale_to_mm((ProMdl)board, inspect_length_units(board));
     const double mm_scale = rnd_scale.known ? rnd_scale.scale : 1.0;
+    const bool variable_round = !chamfer && !full_round && op.contains("variable_radii") &&
+                                op["variable_radii"].is_array() && op["variable_radii"].size() >= 2;
+    // FEAT-040: pre-create datum points along the first resolved edge for any
+    // ratio-based variable_radii entries so PRO_E_STD_POINT_COLLECTION_APPL gets
+    // real PRO_POINT items on the edge.
+    std::vector<int> vr_point_ids;
+    if (variable_round && !op.value("dry_run", false)) {
+        const auto &vr_list = op.at("variable_radii");
+        vr_point_ids.assign(vr_list.size(), -1);
+        J ratio_points = J::array();
+        std::vector<size_t> ratio_slots;
+        int first_edge_id = -1;
+        for (const auto &rset : resolved_refs) {
+            if (rset.contains("edge") && rset["edge"].is_object() && rset["edge"].contains("id") &&
+                rset["edge"]["id"].is_number_integer()) {
+                first_edge_id = rset["edge"]["id"].get<int>();
+                break;
+            }
+        }
+        ProEdge vr_edge = nullptr;
+        if (first_edge_id > 0)
+            CK(ProEdgeInit((ProSolid)board, first_edge_id, &vr_edge));
+        for (size_t vi = 0; vi < vr_list.size(); ++vi) {
+            const auto &entry = vr_list[vi];
+            if (entry.contains("point") && entry["point"].is_object()) {
+                ProSelection ps = resolve(entry.at("point"));
+                ProModelitem pmi = {};
+                CK(ProSelectionModelitemGet(ps, &pmi));
+                ProSelectionFree(&ps);
+                vr_point_ids[vi] = pmi.id;
+            } else if (entry.contains("ratio") && entry["ratio"].is_number()) {
+                if (!vr_edge)
+                    throw std::runtime_error(
+                        "variable_radii ratio requires a resolved edge reference");
+                double t = entry["ratio"].get<double>();
+                ProVector xyz_pt = {0.0, 0.0, 0.0};
+                CK(ProEdgeXyzdataEval(vr_edge, t, xyz_pt, nullptr, nullptr, nullptr));
+                std::string pname =
+                    op.at("label").get<std::string>().substr(0, 18) + "_vr" + std::to_string(vi);
+                ratio_points.push_back(
+                    {{"name", pname},
+                     {"position", J::array({xyz_pt[0] * mm_scale, xyz_pt[1] * mm_scale,
+                                            xyz_pt[2] * mm_scale})}});
+                ratio_slots.push_back(vi);
+            }
+        }
+        if (!ratio_points.empty()) {
+            std::string pts_lbl = op.at("label").get<std::string>().substr(0, 22) + "_vrpts";
+            generic_points({{"op", "datum_points"}, {"label", pts_lbl}, {"points", ratio_points}});
+            int pfid = aliases.contains(pts_lbl) ? aliases[pts_lbl].value("feature_id", -1) : -1;
+            if (pfid > 0) {
+                ProFeature pfeat = {};
+                CK(ProFeatureInit((ProSolid)board, pfid, &pfeat));
+                J pids = J::array();
+                CK(ProFeatureGeomitemVisit(&pfeat, PRO_POINT, collect_geom_ids, nullptr, &pids));
+                for (size_t k = 0; k < ratio_slots.size() && k < pids.size(); ++k)
+                    vr_point_ids[ratio_slots[k]] = pids[k]["id"].get<int>();
+            }
+        }
+    }
+
     auto build_round_tree = [&](const std::string &feat_name, const J &refs_array) -> ProElement {
         ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
         integer(root, PRO_E_FEATURE_TYPE, chamfer ? PRO_FEAT_CHAMFER : PRO_FEAT_ROUND);
@@ -509,6 +570,12 @@ J generic_round(const J &op, bool chamfer) {
                 integer(set, PRO_E_RNDCH_SHAPE_OPTIONS, PRO_ROUND_TYPE_FULL);
                 integer(node(set, PRO_E_RNDCH_COMPOUND_CONIC), PRO_E_RNDCH_CONIC_TYPE,
                         PRO_ROUND_CONIC_DISABLE);
+                integer(node(set, PRO_E_RNDCH_COMPOUND_SPINE), PRO_E_RNDCH_BALL_SPINE,
+                        PRO_ROUND_ROLLING_BALL);
+            } else if (variable_round) {
+                integer(set, PRO_E_RNDCH_SHAPE_OPTIONS, PRO_ROUND_TYPE_VARIABLE);
+                integer(node(set, PRO_E_RNDCH_COMPOUND_CONIC), PRO_E_RNDCH_CONIC_TYPE,
+                        curvature_continuous ? PRO_ROUND_CURV_CONTINUOUS : PRO_ROUND_CONIC_DISABLE);
                 integer(node(set, PRO_E_RNDCH_COMPOUND_SPINE), PRO_E_RNDCH_BALL_SPINE,
                         PRO_ROUND_ROLLING_BALL);
             } else {
@@ -568,23 +635,64 @@ J generic_round(const J &op, bool chamfer) {
                 ProSelectionFree(&face);
             }
             if (!full_round) {
-                ProElement radius = node(node(set, PRO_E_RNDCH_RADII), PRO_E_RNDCH_RADIUS),
-                           leg = node(radius, PRO_E_RNDCH_LEG1);
-                integer(leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
-                if (two_distance_chamfer)
-                    real(leg, PRO_E_RNDCH_LEG_VALUE, op.at("distance_1"));
-                else
-                    real(leg, PRO_E_RNDCH_LEG_VALUE, op.at("size"));
-                if (angle_chamfer || two_distance_chamfer) {
-                    ProElement second_leg = node(radius, PRO_E_RNDCH_LEG2);
-                    integer(second_leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
-                    real(second_leg, PRO_E_RNDCH_LEG_VALUE,
-                         op.at(angle_chamfer ? "angle_deg" : "distance_2"));
+                ProElement radii_arr = node(set, PRO_E_RNDCH_RADII);
+                if (variable_round) {
+                    const auto &vr_list = op.at("variable_radii");
+                    for (size_t vi = 0; vi < vr_list.size(); ++vi) {
+                        ProElement radius = node(radii_arr, PRO_E_RNDCH_RADIUS);
+                        if (vi < vr_point_ids.size() && vr_point_ids[vi] > 0) {
+                            ProModelitem pmi = {};
+                            mechdog::raii::ProSelectionHandle psel;
+                            CK(ProModelitemInit(board, vr_point_ids[vi], PRO_POINT, &pmi));
+                            CK(ProSelectionAlloc(nullptr, &pmi, psel.out()));
+                            ref(radius, PRO_E_STD_POINT_COLLECTION_APPL, psel.get());
+                        }
+                        ProElement leg = node(radius, PRO_E_RNDCH_LEG1);
+                        integer(leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
+                        real(leg, PRO_E_RNDCH_LEG_VALUE, vr_list[vi].at("radius").get<double>());
+                    }
+                } else {
+                    ProElement radius = node(radii_arr, PRO_E_RNDCH_RADIUS),
+                               leg = node(radius, PRO_E_RNDCH_LEG1);
+                    integer(leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
+                    if (two_distance_chamfer)
+                        real(leg, PRO_E_RNDCH_LEG_VALUE, op.at("distance_1"));
+                    else
+                        real(leg, PRO_E_RNDCH_LEG_VALUE, op.at("size"));
+                    if (angle_chamfer || two_distance_chamfer) {
+                        ProElement second_leg = node(radius, PRO_E_RNDCH_LEG2);
+                        integer(second_leg, PRO_E_RNDCH_LEG_TYPE, PRO_ROUND_RADIUS_TYPE_VALUE);
+                        real(second_leg, PRO_E_RNDCH_LEG_VALUE,
+                             op.at(angle_chamfer ? "angle_deg" : "distance_2"));
+                    }
                 }
             }
         }
         integer(root, PRO_E_RNDCH_ATTACH_TYPE, PRO_ROUND_ATTACHED);
-        node(root, PRO_E_RNDCH_TRANSITIONS);
+        ProElement trans_arr = node(root, PRO_E_RNDCH_TRANSITIONS);
+        if (op.contains("transitions") && op["transitions"].is_array()) {
+            for (const auto &tr : op["transitions"]) {
+                std::string ttype = tr.value("type", "blend");
+                int tval = PRO_ROUND_TRANS_BLEND;
+                if (ttype == "intersect")
+                    tval = PRO_ROUND_TRANS_INTERSECT;
+                else if (ttype == "stop")
+                    tval = PRO_ROUND_TRANS_STOP;
+                else if (ttype == "continue")
+                    tval = PRO_ROUND_TRANS_CONTINUE;
+                else if (ttype == "sphere_corner")
+                    tval = PRO_ROUND_TRANS_SPHERE_CORNER;
+                else if (ttype == "patch")
+                    tval = PRO_ROUND_TRANS_PATCH;
+                else if (ttype == "rball")
+                    tval = PRO_ROUND_TRANS_RBALL;
+                ProElement tr_el = node(trans_arr, PRO_E_RNDCH_TRANSITION);
+                integer(tr_el, PRO_E_RNDCH_TRANS_TYPE, tval);
+                integer(tr_el, PRO_E_RNDCH_TRANS_CAP,
+                        tr.value("cap", false) ? PRO_ROUND_CAPPING_SURF_ENABLE
+                                               : PRO_ROUND_CAPPING_SURF_DISABLE);
+            }
+        }
         return root;
     };
     if (reference_mode == "sequential" && multi_ref) {

@@ -59,6 +59,7 @@ void reset_generic_job_state() {
     last_toolkit_error.clear();
     recolor_reset();
     import_geometry_reset();
+    assembly_snapshot_cache_reset();
     g_recolor_readonly = false;
 }
 
@@ -152,6 +153,7 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
         recolor_reset();
         // BUG-124: the import receipt comes from the model-setup step of this job.
         import_geometry_reset();
+        assembly_snapshot_cache_reset();
         g_recolor_readonly = request.value("readonly", false);
         template_file = wide(request.at("template_file"));
         if (!model["part_file"].is_null())

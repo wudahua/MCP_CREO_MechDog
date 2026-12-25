@@ -10,12 +10,12 @@
 | --- | --- | ---: | --- |
 | [1. 草图与约束](#1-草图与约束) | 直线、矩形、圆、圆角矩形、槽、`arc_slot` 弧形槽、`polygon` 多边形、圆弧、椭圆、`b_spline` 样条（含多实体共享顶点自动合并与收敛恢复）、构造线、自动焊接闭环、解析线+圆弧 2D 布尔外环合并（`contour_union`）、倾斜解析平面、子区域拉伸 | 9 | [0 项](BACKLOG.md#草图与约束) |
 | [2. 基础实体与特征编辑](#2-基础实体与特征编辑) | 拉伸（盲深/`to_next`/`to_surface`/`start_offset`/拔模/薄壁/双侧）、旋转、标准/螺纹孔、螺旋扫描、`feature_state` 删改与参数改写 | 8 | [2 项](BACKLOG.md#基础实体与特征编辑) |
-| [3. 圆角与倒角](#3-圆角与倒角) | 恒定半径圆角、全圆圆角、G2 曲率连续圆角、`d1_d2` per-set 参考面/共面消歧、`distance_angle` `auto_planar_neighbor`/逐边参考面、环形台阶宽度与凹边符号预检、零匹配跳过与失败诊断 | 8 | [1 项](BACKLOG.md#圆角与倒角) |
+| [3. 圆角与倒角](#3-圆角与倒角) | 恒定半径圆角、变半径圆角（`variable_radii` + `transitions`）、全圆圆角、G2 曲率连续圆角、`d1_d2` per-set 参考面/共面消歧、`distance_angle` `auto_planar_neighbor`/逐边参考面、环形台阶宽度与凹边符号预检、零匹配跳过与失败诊断 | 8 | [0 项](BACKLOG.md#圆角与倒角) |
 | [4. 阵列、镜像与多实体](#4-阵列镜像与多实体) | 轴阵列（含基准轴自动重排与 `full_circle`/`total_angle_deg`）、2D 线性阵列、曲线阵列拉伸、特征镜像（含同计划 `revolve` 镜像与 `associative=true` 关系式关联镜像）、多实体新建/`body_labels` 作用域/布尔运算/抽壳 | 5 | [1 项](BACKLOG.md#阵列镜像与多实体) |
 | [5. 曲面、放样与种子库](#5-曲面放样与种子库) | 12 枚免回调混合种子放样（含旋转截面+追加实体特征，以及 `loft_append`+`import_geometry(mode="add"|"cut"|"new_body")` 向已有零件免回调追加 2–8 截面平滑放样）、空间 3D 曲线、边界混合（含 `tangent` `stretch∈(0,5]` 与导线边界）/填充/修剪/合并/实体化 | 2 | [1 项](BACKLOG.md#曲面放样与种子库) |
-| [6. 钣金](#6-钣金) | 新建钣金、原生平面首壁、附着折边法兰（`bend_outside`）、折弯/切口/展平与折回 | 2 | [1 项](BACKLOG.md#钣金) |
-| [7. 装配与干涉](#7-装配与干涉) | 装配创建、`default`/`packaged` 位姿约束（含 `transform_13` 13 元组、正交化与手性诊断）、SO(3) 组件阵列、删件与替换、分色、实例包围盒、干涉检查与分页 | 4 | [1 项](BACKLOG.md#装配与干涉) |
-| [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、空间弧长/距离查询、`surface_type_summary`、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、`list_jobs`/`list_models` 增量索引、工程图视图与标注 | 9 | [1 项](BACKLOG.md#工程图检测与视觉预览) |
+| [6. 钣金](#6-钣金) | 新建钣金、原生平面首壁、附着折边法兰（`bend_outside` / `corner_relief` / `miter_cuts`）、折弯/切口/展平与折回 | 2 | [0 项](BACKLOG.md#钣金) |
+| [7. 装配与干涉](#7-装配与干涉) | 装配创建、`default`/`packaged` 位姿约束（含 `transform_13` 13 元组、正交化与手性诊断）、同源零件冻结快照复用（`reuse_snapshot`）与去重重载零漂移校验、SO(3) 组件阵列、删件与替换、分色、实例包围盒、干涉检查与分页 | 4 | [0 项](BACKLOG.md#装配与干涉) |
+| [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、空间弧长/距离查询、`surface_type_summary`、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、`list_jobs`/`list_models` 增量索引、工程图视图/剖视图/局部放大图/装配自动 BOM 与标注 | 9 | [0 项](BACKLOG.md#工程图检测与视觉预览) |
 | [9. MCP 协议、IR 与工程治理](#9-mcp-协议ir-与工程治理) | compact/full 工具面、能力按需检索（`cursor` 兼容 `offset:limit`）、14 篇零件/曲面/跨软件配方、视觉自检与建模参考 Skill、静态预检、`creo_execute_ir`（含 crosscad `0.8.0-mechdog-draft`/`crosscad-ir/1.0`/`1.1` 离线互转路由与 `ir_file`）、C1 节点编译（0.109.0 **32/36**，含 `helix` 与 `curve_pattern`）、`export_ir_source` 特征/草图设计意图导出（`constraints[]`/`dimensions[]`/`sketch_mode`）与 24 件压测通过的 fixed/分阶段配合装配管线、跨仓双端契约/R9/R12 离线门禁、`ResultProjector`、飞行记录器、静态 C++ 分派表与四道发版硬门禁 | 10 | [2 项](BACKLOG.md#mcp-协议ir-与工程治理) |
 
 ---
@@ -47,10 +47,10 @@
 ## 3. 圆角与倒角
 
 - **核心能力与代表工具**：`creo_round`、`creo_chamfer` 与计划内 `round`/`chamfer`；支持 `geometry_selector`（端点/近点自动 closest）、`edge_filter`（`on_face` 解析平面、`merge_same_circle`、`full_circle`）、`full_round` 边对、`curvature_continuous` G2 圆角、`d1_d2` per-set `reference_surface`（共面分离面按边邻接消歧）、`dry_run` 预检、`sequential` / `skip_failed` 与结构化失败诊断（`radius_too_large` / `degenerate_full_round` / `adjacent_surface_ids`）。
-- **已知边界**：变半径圆角表格尚未开放；非轴对齐斜面的 `d1_d2` D1/D2 落面方向需结合 `resolved_references` 预览确认。
+- **已知边界**：变半径圆角已于 `0.111.0` 通过 `variable_radii` + `transitions` 交付；非轴对齐斜面的 `d1_d2` D1/D2 落面方向需结合 `resolved_references` 预览确认。
 - **黑盒回归（`s15`–`s18`、`s46`–`s49`）**：
   - `s15_round_dry_run_and_derived_closest`、`s16_chamfer_per_set_reference_surface`、`s17_chamfer_coplanar_split_face_and_zero_hit`、`s18_edge_filter_on_face_plane`、`s46_round_batch_alias_skip_failed_and_inventory`、`s47_round_full_round_and_g2_verification`、`s48_round_failure_diagnostics_degenerate_and_radius_too_large`、`s49_chamfer_propagate_and_on_faces_selector`。
-- **当前开放项**：[BACKLOG#圆角与倒角](BACKLOG.md#圆角与倒角)（`FEAT-040`）。
+- **当前开放项**：当前无开放待办（`FEAT-040` 已于 `0.111.0` 交付）。
 
 ## 4. 阵列、镜像与多实体
 
@@ -76,23 +76,23 @@
 - **已知边界**：冲压成形类（百叶窗/凸包/铰链）无 Toolkit 原生创建 API，已作为能力边界显式门控与说明。
 - **黑盒回归（`s24`、`s55`）**：
   - `s24_sheetmetal_wall`、`s55_sheetmetal_planar_wall_and_flange`。
-- **当前开放项**：[BACKLOG#钣金](BACKLOG.md#钣金)（`FEAT-119`）。
+- **当前开放项**：当前无开放待办（`FEAT-119` 已于 `0.111.0` 交付）。
 
 ## 7. 装配与干涉
 
-- **核心能力与代表工具**：`creo_new_assembly`、`creo_assemble_component`（`default` 禁止非零平移准入，以及 `packaged` 零约束位姿与旋转矩阵正交化 `orthonormalize`）、`creo_remove_component`、`creo_replace_component`、`creo_list_components`、`creo_recolor_assembly`、`creo_check_interference`（直接返回组件业务身份）、`creo_set_model_archived`。
-- **已知边界**：多级深嵌套子装配约束克隆与同源零件缓存复用仍待进一步扩展；组件列表大数据自动走分页。
+- **核心能力与代表工具**：`creo_new_assembly`、`creo_assemble_component`（`default` 禁止非零平移准入，`packaged` 零约束位姿与旋转矩阵正交化 `orthonormalize`，`reuse_snapshot=true` 多实例同源零件冻结快照缓存复用与去重 `reload_components` 零漂移校验）、`creo_remove_component`、`creo_replace_component`、`creo_list_components`、`creo_recolor_assembly`、`creo_check_interference`（直接返回组件业务身份）、`creo_set_model_archived`。
+- **已知边界**：组件列表大数据自动走分页；跨会话复用以 `(source_model_id, revision)` 强绑定，修改源零件后通过 `reload_components` 去重重载同步。
 - **黑盒回归（`s22`、`s23`、`s52`、`s53`）**：
   - `s22_assembly_interference_identity_and_paging_cursor`、`s23_assembly_default_placement_rejects_pose`、`s52_assembly_packaged_orthonormalize_and_bounds_audit`、`s53_assembly_remove_component_and_model_archive_restore`。
-- **当前开放项**：[BACKLOG#装配与干涉](BACKLOG.md#装配与干涉)（`FEAT-124`）。
+- **当前开放项**：当前无开放待办（`FEAT-124` 已于 `0.111.0` 交付）。
 
 ## 8. 工程图、检测与视觉预览
 
-- **核心能力与代表工具**：`creo_inspect_model`（含紧凑单块包络与圆柱 `radius_mm`、`recommended_envelope_key`、全负坐标六向极值）、`creo_get_mass_properties`（含 `set_material` 快速材质与惯量张量、what-if 密度计算）、`creo_probe_points`（内外点与射线材料区间）、`creo_export_model`（STEP/IGES/STL/JPEG 预览：`fit=tight`、正交视角与自定义 3×3 视图矩阵、隐匿基准显示并恢复；0.106.0 起栅格化期间额外 `ProModelitemHide` 可见基准轴并在出图后恢复）、工程图创建视图/投影/注解/几何公差/粗糙度（`s56`）。
-- **已知边界**：工程图剖视图、局部放大与自动 BOM 尚未开放。
+- **核心能力与代表工具**：`creo_inspect_model`（含紧凑单块包络与圆柱 `radius_mm`、`recommended_envelope_key`、全负坐标六向极值）、`creo_get_mass_properties`（含 `set_material` 快速材质与惯量张量、what-if 密度计算）、`creo_probe_points`（内外点与射线材料区间）、`creo_export_model`（STEP/IGES/STL/JPEG/PDF 预览：`fit=tight`、正交视角与自定义 3×3 视图矩阵、隐匿基准显示并恢复；0.106.0 起栅格化期间额外 `ProModelitemHide` 可见基准轴并在出图后恢复）、工程图创建视图/投影/剖视图（`section`）/局部放大图（`detail`）/装配自动 BOM 表（`drawing_table.bom_model`）/注解/几何公差/粗糙度（`s56`）。
+- **已知边界**：局部放大图自动继承父视图显示样式；复杂自定义 BOM 模板与多级展开明细按需通过自定义表行构建。
 - **黑盒回归（`s12`、`s14`、`s37`、`s43`、`s44`、`s54`、`s56`）**：
   - `s12_cylinder_envelope_and_mass_properties`、`s14_export_preview_tight_fit`、`s37_negative_coord_bbox_and_datum_plane_fallback`、`s43_set_material_fast_path_and_inertia_tensor`、`s44_probe_points_and_ray_intervals`、`s54_preview_ortho_views_datum_hide_and_view_matrix`、`s56_drawing_new_view_and_annotations`。
-- **当前开放项**：[BACKLOG#工程图检测与视觉预览](BACKLOG.md#工程图检测与视觉预览)（`FEAT-013`）。
+- **当前开放项**：当前无开放待办（`FEAT-013` 已于 `0.111.0` 交付）。
 
 ## 9. MCP 协议、IR 与工程治理
 

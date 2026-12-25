@@ -1214,6 +1214,36 @@ void generic_sheetmetal_flange(const J &input_op) {
     // FEAT-014: the miter section is written only when requested, so a call
     // without miter_cuts keeps the pre-FEAT-014 element tree byte-for-byte.
     // KEEP_DEF_AREAS is intentionally omitted (SDK: optional).
+    if (op.contains("corner_relief") && op["corner_relief"].is_object()) {
+        // FEAT-119: explicit PRO_E_SMT_CORNER_RELIEF compound on sheetmetal_flange
+        const J &cr = op.at("corner_relief");
+        const std::string cr_type_str = cr.value("type", "circular");
+        int cr_type_val = PRO_CORNER_RELIEF_CIRCULAR;
+        if (cr_type_str == "none")
+            cr_type_val = PRO_CORNER_RELIEF_NO;
+        else if (cr_type_str == "v_notch")
+            cr_type_val = PRO_CORNER_RELIEF_V_NOTCH;
+        else if (cr_type_str == "rectangular")
+            cr_type_val = PRO_CORNER_RELIEF_RECTANGULAR;
+        else if (cr_type_str == "obround")
+            cr_type_val = PRO_CORNER_RELIEF_OBROUND;
+        else if (cr_type_str == "square")
+            cr_type_val = PRO_CORNER_RELIEF_SQUARE;
+        else if (cr_type_str == "normal")
+            cr_type_val = PRO_CORNER_RELIEF_NORMAL;
+        ProElement cr_el = node(root, PRO_E_SMT_CORNER_RELIEF);
+        integer(cr_el, PRO_E_SMT_CORNER_RELIEF_TYPE, cr_type_val);
+        if (cr.contains("width") && cr["width"].is_number()) {
+            ProElement cr_w = node(cr_el, PRO_E_SMT_CORNER_RELIEF_WIDTH);
+            integer(cr_w, PRO_E_SMT_CORNER_RELIEF_WIDTH_TYPE, PRO_DIM_ENTER);
+            real(cr_w, PRO_E_SMT_CORNER_RELIEF_WIDTH_VAL, cr["width"].get<double>());
+        }
+        if (cr.contains("depth") && cr["depth"].is_number()) {
+            ProElement cr_d = node(cr_el, PRO_E_SMT_CORNER_RELIEF_DEPTH);
+            integer(cr_d, PRO_E_SMT_CORNER_RELIEF_DEPTH_TYPE, PRO_CRN_RLF_DEPTH_BLIND);
+            real(cr_d, PRO_E_SMT_CORNER_RELIEF_DEPTH_VAL, cr["depth"].get<double>());
+        }
+    }
     if (miter_request.requested) {
         ProElement miter = node(root, PRO_E_SMT_MTR_CUTS);
         integer(miter, PRO_E_SMT_MTR_CUTS_ADD, PRO_B_TRUE);
