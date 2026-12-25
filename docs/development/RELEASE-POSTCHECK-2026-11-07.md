@@ -4,9 +4,8 @@
 
 ## v0.116.0
 
-### v0.116.0 发布后核对
-
-- Release: 发布后回填（当前未发布，待远端创建 Release `v0.116.0` 并通过 `tools/check_release_assets.py --tag v0.116.0` 复核后回填本段）。
+- Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.116.0
+- 预发布准备（2026-12-25）：本版为纯 Python / Skill / 文档变更（`BUG-366`–`BUG-368`、`FEAT-254`–`FEAT-256`），无需重编 `creo_worker.exe`。四件附件名为 `MCP_CREO_MechDog-0.116.0-source.zip`、`MCP_CREO_MechDog-0.116.0-source.zip.sha256`、`MCP_CREO_MechDog-0.116.0-seed-library.zip`（SHA256 `8f8a4a2010de32352f34dbb6cd1b78e8880862a36b672b9d4c590d867132015d`）及 `MCP_CREO_MechDog-0.116.0-seed-library.zip.sha256`。两份 `.sha256` sidecar 各自记录对应 ZIP 的完整 SHA256；远端附件与 Release 元数据核对将在发布后执行，当前未验证。
 
 ## v0.115.0
 

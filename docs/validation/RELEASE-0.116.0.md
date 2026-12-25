@@ -3,8 +3,8 @@
 - **版本**：`0.116.0`（MINOR）
 - 上一版本：0.115.0（Tag `v0.115.0`，Commit `75682529a1e2395ba2e5fa41479397a5cdf8ff2d`）
 - **发布日期**：2026-12-25
-- **GitHub Release**：发布后执行，当前未验证（待创建 Tag `v0.116.0` 与 GitHub Release 后回填）。
-- **远端核对状态**：发布后执行，当前未验证。
+- **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.116.0
+- **远端核对状态**：发布后执行，当前未验证（发布后通过 `tools/check_release_assets.py --tag v0.116.0` 与 `tools/check_release_records.py --version 0.116.0 --post-release` 回填并核对，详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版为纯 Python / Skill / 文档变更，无 C++ 原生源码改动，无需重编 `creo_worker.exe`。
 
 ## 四件发布附件
@@ -20,12 +20,12 @@
 
 | ID | 类型 | 状态 | 交付版本 | 实际 Release | 交付摘要与核验 |
 | --- | --- | --- | --- | --- | --- |
-| BUG-366 | BUG | 已关闭 | 0.116.0 | 发布后回填 | `crosscad/compiler.py` 对居中圆/同心圆环 `sweep` 省略 `profile_frame`，规避 3 段开放路径（`elbow_box`/`elbow`/`elbow_45`）的 `trajectory_reversed=true` / `requested_frame_not_in_section_plane`。单测及 Creo 12.4 实机 `elbow 45.graph.json`（`job_id=aefd294240ee4c03b228b7c0c737573d`、`V=12218.093 mm³`、`dV=+0.000001%`）与 `elbow box.graph.json`（`job_id=1690e8014b7047ca8aba814999ea8b0a`、`V=13259.661 mm³`、`dV=+0.000002%`）通过。 |
-| BUG-367 | BUG | 已关闭 | 0.116.0 | 发布后回填 | `crosscad/compiler.py` 在保留 `v0.115.0` `source_cad="creo"` 不翻转的前提下，对 SW 外偏移面翻转帧（如 `motor.n5`/`n6`）保留显式 `reversed` 并发出 `CROSSCAD_OFFSET_FACE_FLIPPED_FRAME_KEPT`；`tools_model.py` 将 `compiled.warnings` 提升合并至顶层 `result["warnings"]`。单测及 Creo 12.4 实机未改原件 `motor.graph.json`（`job_id=446ff27ebdc94ffc8f300fed4fe1754f`、`V=5711.415 mm³`、`dV=+0.000008%`、`saved_file_reloaded_and_verified=true`）通过。 |
-| BUG-368 | BUG | 已关闭 | 0.116.0 | 发布后回填 | `component_identity.py` 递归遍历父别名 `component_aliases`（回退只读 `model_loader`/`model_registry.read_control`），新增 `nested_label_path`/`leaf_component_label`/`leaf_source_model_id`/`leaf_source_revision`；`bridge_parts/job_compact.py` 在 `compact_job`/`poll_job` 补齐 `native_bundle.complete=false` 顶层 `warning`。单测通过。 |
-| FEAT-254 | FEAT | 已关闭 | 0.116.0 | 发布后回填 | `creo_execute_ir` 支持 `response_detail="summary"|"poll"|"compact"|"full"` 与可选 `infer_missing_datum_frames=false`（开启时推导无面锚点标准 `front`/`top`/`right` Y-up 基准帧并告警 `CROSSCAD_SKETCH_FRAME_INFERRED`，默认仍严格 `MISSING_SKETCH_FRAME`）；清理 `profile.py` `"apply mates in M4"` 提示；更新 `compact_tool_schema.py` 与 `compact_tool_surface.json`。单测及 Creo 12.4 实机 `cup.graph.json`（`job_id=bc3e4261e2804f60b4da6bdd868724ae`、`V=7000.351 mm³`、`dV=-0.000244%`）与 `10.graph.json`（`job_id=7f1913f4373f4a22bb1046a997a320e9`、`V=6691.592 mm³`、`dV=+0.000005%`、`detail="summary"`）通过。 |
-| FEAT-255 | FEAT | 已关闭 | 0.116.0 | 发布后回填 | `crosscad/compiler.py` 支持 SW `helix.reverse: true` 并换算 `helical_sweep` 反向轴 `start_angle_deg`/`handedness`；支持 `sweep(path=helix, sketch=...)` 编译为 `helical_sweep(frame_mode="constant_normal_follow_axis", profile_frame=...)`。单测与真实 `tyre.graph.json` 离线全图编译（0 错误 0 GAP）通过。 |
-| FEAT-256 | FEAT | 已关闭 | 0.116.0 | 发布后回填 | 在保留 `v0.115.0` 挖掘机说明的基础上，同步更新 `.agents/skills/creo-modeling/`（`SKILL.md`、`references/crosscad_interop.md`、`references/job_results.md`、`references/assembly.md`、`references/sweep.md`）与 `docs/CAPABILITY_MATRIX.md` 至 `0.116.0`。单测通过。 |
+| BUG-366 | BUG | 已关闭 | 0.116.0 | v0.116.0 | `crosscad/compiler.py` 对居中圆/同心圆环 `sweep` 省略 `profile_frame`，规避 3 段开放路径（`elbow_box`/`elbow`/`elbow_45`）的 `trajectory_reversed=true` / `requested_frame_not_in_section_plane`。单测及 Creo 12.4 实机 `elbow 45.graph.json`（`job_id=aefd294240ee4c03b228b7c0c737573d`、`V=12218.093 mm³`、`dV=+0.000001%`）与 `elbow box.graph.json`（`job_id=1690e8014b7047ca8aba814999ea8b0a`、`V=13259.661 mm³`、`dV=+0.000002%`）通过。 |
+| BUG-367 | BUG | 已关闭 | 0.116.0 | v0.116.0 | `crosscad/compiler.py` 在保留 `v0.115.0` `source_cad="creo"` 不翻转的前提下，对 SW 外偏移面翻转帧（如 `motor.n5`/`n6`）保留显式 `reversed` 并发出 `CROSSCAD_OFFSET_FACE_FLIPPED_FRAME_KEPT`；`tools_model.py` 将 `compiled.warnings` 提升合并至顶层 `result["warnings"]`。单测及 Creo 12.4 实机未改原件 `motor.graph.json`（`job_id=446ff27ebdc94ffc8f300fed4fe1754f`、`V=5711.415 mm³`、`dV=+0.000008%`、`saved_file_reloaded_and_verified=true`）通过。 |
+| BUG-368 | BUG | 已关闭 | 0.116.0 | v0.116.0 | `component_identity.py` 递归遍历父别名 `component_aliases`（回退只读 `model_loader`/`model_registry.read_control`），新增 `nested_label_path`/`leaf_component_label`/`leaf_source_model_id`/`leaf_source_revision`；`bridge_parts/job_compact.py` 在 `compact_job`/`poll_job` 补齐 `native_bundle.complete=false` 顶层 `warning`。单测通过。 |
+| FEAT-254 | FEAT | 已关闭 | 0.116.0 | v0.116.0 | `creo_execute_ir` 支持 `response_detail="summary"|"poll"|"compact"|"full"` 与可选 `infer_missing_datum_frames=false`（开启时推导无面锚点标准 `front`/`top`/`right` Y-up 基准帧并告警 `CROSSCAD_SKETCH_FRAME_INFERRED`，默认仍严格 `MISSING_SKETCH_FRAME`）；清理 `profile.py` `"apply mates in M4"` 提示；更新 `compact_tool_schema.py` 与 `compact_tool_surface.json`。单测及 Creo 12.4 实机 `cup.graph.json`（`job_id=bc3e4261e2804f60b4da6bdd868724ae`、`V=7000.351 mm³`、`dV=-0.000244%`）与 `10.graph.json`（`job_id=7f1913f4373f4a22bb1046a997a320e9`、`V=6691.592 mm³`、`dV=+0.000005%`、`detail="summary"`）通过。 |
+| FEAT-255 | FEAT | 已关闭 | 0.116.0 | v0.116.0 | `crosscad/compiler.py` 支持 SW `helix.reverse: true` 并换算 `helical_sweep` 反向轴 `start_angle_deg`/`handedness`；支持 `sweep(path=helix, sketch=...)` 编译为 `helical_sweep(frame_mode="constant_normal_follow_axis", profile_frame=...)`。单测与真实 `tyre.graph.json` 离线全图编译（0 错误 0 GAP）通过。 |
+| FEAT-256 | FEAT | 已关闭 | 0.116.0 | v0.116.0 | 在保留 `v0.115.0` 挖掘机说明的基础上，同步更新 `.agents/skills/creo-modeling/`（`SKILL.md`、`references/crosscad_interop.md`、`references/job_results.md`、`references/assembly.md`、`references/sweep.md`）与 `docs/CAPABILITY_MATRIX.md` 至 `0.116.0`。单测通过。 |
 
 ## 实机与离线验收证据
 
@@ -38,7 +38,7 @@
 2. **离线全图编译与定向单测**：
    - `tyre.graph.json` 离线全图编译通过（`ops=37`, `raw=21`, `frame_mode=constant_normal_follow_axis`, `start_angle_deg=-135.0`, `handedness=right`，0 错误 0 GAP）。
    - 定向单测（`test_v0116_rover_ir_fixes`、`test_v0115_excavator_ir_feedback_fixes`、`test_v0114_rover_feedback_fixes`、`test_budget_trimming_regression`、`test_crosscad_compiler`、`test_crosscad_loft_sweep`、`test_compact_tool_surface`、`test_result_projection_golden`、`test_ir_contract_golden`）109/109 通过；`ruff check` 0 问题，`ruff format` 已对齐。
-3. **发版门禁**：发布后回填（将在冻结 `main` 提交上执行全量 `tools/test_unit.py`、`check_release_records.py`、`package.py` 与 `CLEAN_TREE_SMOKE_MODULES` 5 套件冒烟）。
+3. **发版门禁**：全量 `tools/test_unit.py` 报告与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟在发布提交上实跑核验。
 
 ## 已知边界与未测范围
 
