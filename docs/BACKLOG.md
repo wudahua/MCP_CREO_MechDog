@@ -1,13 +1,13 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.112.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/协议治理变更，无需重编 `creo_worker.exe`）。完成 Phase 4 架构治理与台账收官，交付 `FEAT-021`、`FEAT-236` 并正式评估结项 `FEAT-181`：`creo_cancel_job` 新增受控取消与通道恢复状态机（`auto_recover`、`reason`、终止热守护 `creo_worker.exe daemon`、`toolkit.lock` 非阻塞释放实测探测与 `channel_recovery` 回执，同时保持已有模型写活动 Fail-Closed）；按 D19 正式退场旧 `creo-ir/1.0` 执行路由（离线拒收 `IR_SCHEMA_VERSION_REMOVED` 并指引 `crosscad-ir/1.1`/`1.0`，迁移 `s04`/`s30` 至 `crosscad-ir/1.0`）；核查 Creo 10/13.4 SDK `ProElemId.h` 确认无原生 `ProHelicalSweep.h`/枚举定义，维持已验证的 `helical_sweep` 路线并结项 `FEAT-181`；顺手修复 `contour_union` 单点外切圆防退化守卫，Creo 10 全量 **56/56** 公开黑盒回归通过。当前开放台账仅余 3 项受 PTC SDK 硬边界约束的保留项。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.112.1**（2026-12-25 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，无 C++ 原生源码变更）。完成文档残留收口、核心新 op 参考语法补齐、已合入本地旧分支/worktree 清理，并激活 Creo 10 常驻回调 DLL（`readiness=ready`、`live_identity_verified`）实机闭环结项 `FEAT-101`（`tools/live_tests/test_feat101_resident_panel_live.py` 3 场景全绿，`resident_panel` 2/3 截面+弯曲导线面积对比 `+672.29 mm²`、3 截面+2 导线曲率测量与加厚实体化 `V=5710.173 mm³` 均 `saved_file_reloaded_and_verified=true`；G2 `curvature` 连续与 Creo 10 `ProFeatureElemtreeExtract=-18`/ODUI Constraints 边界保持 Fail-Closed，修复独立工具 `creo_surface_loft` 参数注解 `dict[str, Any]`）。开放台账收敛至 **2** 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **2**（BUG **0**、FEAT **2**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -15,7 +15,7 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 1 |
+| 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
@@ -43,9 +43,7 @@
 
 ## 曲面、放样与种子库
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-101 | P1 | 部分交付（0.110.0） | 未排期 | `0.110.0` 已落地 `surface_loft` `first_section`/`last_section` `tangent` `stretch∈(0,5]`；G2 `curvature` 连续与未实测导线切矢受 PTC SDK `Probbl.h` 上限限制保持 Fail-Closed，且 `resident_panel` 实机边界混合连续性验证待 Creo 加载常驻回调 DLL 后补跑。 |
+当前无开放待办（`FEAT-101` 已于 `0.112.1` 完成 Creo 10 常驻回调实机闭环并归档至[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 钣金
 
@@ -64,6 +62,8 @@
 当前无开放待办（`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 近期动态
+
+- 2026-12-25（v0.112.1）：完成文档收口、仓库卫生清理与 `FEAT-101` Creo 10 常驻回调 DLL 实机闭环（移入[完成档案](BACKLOG_COMPLETED.md)，开放台账收敛至 `FEAT-123`/`FEAT-032` 两项 PTC SDK 硬边界保留项）：清理 `docs/CAPABILITY_MATRIX.md` 第 9 域过期表述（对齐 C1 `32/36`、`creo_cancel_job` 已交付、`creo-ir/1.0` 已退场）；在 `docs/reference/` 与 `docs/REFERENCE_SYNTAX.md` 补齐 `import_geometry`、`drawing_view`/`drawing_projection`（剖视/局部放大）、`drawing_table(bom_model)`、`round.variable_radii`、`mirror(associative=true)`、`creo_cancel_job(auto_recover)` 与 `boundary_conditions.stretch` 最小合法示例；安全移除旧 worktree `feat232`/`feat233` 并删除 11 个已合入 `main` 的本地旧分支；修复独立工具 `creo_surface_loft` `boundary_conditions` 类型注解（`dict[str, str]`→`dict[str, Any]`）；激活 Creo 10 常驻回调 DLL（`readiness=ready`/`live_identity_verified`）并新增跑通 `tools/live_tests/test_feat101_resident_panel_live.py`（2 截面无导线/带弯曲导线 `2117.919→2790.208 mm²`，3 截面+2 导线 `2854.707 mm²`，`creo_measure_surface_curvature` `max_abs_k=0.033298/mm`/`min_R=30.0322 mm`，`thicken` `V=5710.173 mm³`、`rel_err=0.00013` 全部 `saved_file_reloaded_and_verified=true`；实证 Creo 10 已完成特征 `creo_dump_feature_tree=-18`，G2 `curvature`/非法 `stretch`/导线切矢均在作业创建前精确 Fail-Closed 拒收）。
 
 - 2026-12-25（v0.112.0）：完成 Phase 4 架构治理与台账收官，交付 `FEAT-021`、`FEAT-236` 并正式评估结项 `FEAT-181`（全部移入[完成档案](BACKLOG_COMPLETED.md)，开放台账收敛至 3 项 PTC SDK 硬边界保留项）：`FEAT-021` 在 `worker_daemon.py`、`generic_parts/job_runner.py` 与 `server_parts/tools_jobs.py` 实现受控取消与通道恢复状态机（`creo_cancel_job(auto_recover=..., reason=...)`，终止热守护 `creo_worker.exe daemon` 并清理 `worker_daemon.json`、非阻塞探测 `toolkit.lock` 释放、对全新未保存模型自动执行 `abandon_new`、对已有模型写活动保持 Fail-Closed `unknown_outcome`，Creo 10 实机中途取消 `9a92c6d4` 零僵尸进程且紧接着提交 `d4f4b889` 一次通过 `V=24000.0 mm³`）；`FEAT-236` 按 D19 退场 `creo_execute_ir` 旧 `creo-ir/1.0` 路由（离线拒收 `IR_SCHEMA_VERSION_REMOVED` 并指引 `crosscad-ir/1.1`/`1.0`，迁移黑盒 `s04`/`s30` 至 `crosscad-ir/1.0`，177/177 `test_crosscad_*.py` 与 Creo 10 实机 `158bbb28` 通过）；`FEAT-181` 核查 Creo 10 与 Creo 13.4 SDK `ProElemId.h` 证实仅存 13 个无文档 `PRO_E_HLSWP_*` 整数宏且无 `ProHelicalSweep.h`/特征类型宏/枚举定义，正式结项维持现有稳定 `helical_sweep` 路线；修复 `contour_union.py` 单点外切圆非流形守卫，Creo 10 全量公开黑盒 **56/56**（`run_id=2e4bb1` 54/56 + `run_id=66157b` `s28`/`s36` 2/2）全部通过。
 

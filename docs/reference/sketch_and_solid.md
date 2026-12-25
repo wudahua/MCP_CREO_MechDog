@@ -141,3 +141,22 @@ Creo 10 的部分闭合 B 样条轮廓会生成切除特征但量测去料为零
   需要变更时重建草图。
 - 可用性不依赖 `Probbl.h`；草图实体写入只需要 `Pro2dEntdef.h` 的
   `PRO_2D_B_SPLINE` 定义。
+
+## 关联式特征镜像（`mirror.associative`，FEAT-098）
+
+`mirror`（`v0.110.0+`）支持可选 `associative: true`。它严格避开 `ProMirror.h` 禁用的 `PRO_FEATURE` 挂死路径，在原生回放镜像特征后遍历源/镜像特征及草图活跃尺寸（`ProFeatureDimensionVisit`），并通过 `ProRelset` 逐行校验写入 `<mir_sym> = <src_sym>` 参数关系式，使后续 `creo_set_dimensions` 修改源特征尺寸并再生时镜像侧自动对称随动。
+
+最小合法示例：
+
+```json
+{
+  "op": "mirror",
+  "label": "mir_boss",
+  "plane": {"kind": "datum_plane", "axis": "x"},
+  "references": [{"kind": "feature", "label": "ext_boss"}],
+  "associative": true
+}
+```
+
+- `associative=false`（默认）保持原有静态计划展开回放语义。
+- 不支持 `kind="body"`；请引用特征标签（`{"kind":"feature","label":"..."}`）、曲面特征（`{"kind":"quilt_feature","label":"..."}`）或几何引用。
