@@ -7,9 +7,21 @@
 ### v0.112.1 发布后核对
 
 - Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.112.1
-- 远端核对状态：发布后执行，当前未验证。
 
-四件发布附件为 `MCP_CREO_MechDog-0.112.1-source.zip`、`MCP_CREO_MechDog-0.112.1-source.zip.sha256`、`MCP_CREO_MechDog-0.112.1-seed-library.zip`、`MCP_CREO_MechDog-0.112.1-seed-library.zip.sha256`。种子包实测 SHA256 为 `5ef1bbebb598bc74b4060d4735641ab08a2572c7171266b3957b9bb1651afd4e`；源码包摘要记在同名 `.sha256` sidecar 中（打包阶段快照不含源码包自身摘要）。本版无 C++ 原生源码变更，交付 `FEAT-101`（Creo 10 常驻回调 DLL 实机闭环及 `creo_surface_loft` 注解修复），并完成文档收口、6 项核心新 op 参考语法补齐与旧分支/worktree 清理。
+2026-12-25（Release 创建于 `2026-12-25T04:02:19Z` / 北京时间 `2026-12-25T12:02:19+08:00`，发布于 `2026-12-25T04:02:46Z`）核对 GitHub Release（Release `496911833`，非草稿、非 Pre-release；附注标签 `v0.112.1` 的对象为 `8612a955532994f868817d35d960ed5480c972b1`，解引用为目标提交 `d629651555937c7750e312f57bb51c2deccd038b`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.112.1` 从远端逐个下载复核并退出码 0，输出 `v0.112.1: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
+
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.112.1-source.zip` | 6,060,226 | `7e25a7f059e7f48c272002eb70219e44bb01a96d4c9822d0c31f68dfd105deb3` |
+| `MCP_CREO_MechDog-0.112.1-source.zip.sha256` | 102 | `8ed7c27819f11233b5e8d8a1e0d0377e3806926db936da0ef679aba3ff31d493` |
+| `MCP_CREO_MechDog-0.112.1-seed-library.zip` | 672,554 | `5ef1bbebb598bc74b4060d4735641ab08a2572c7171266b3957b9bb1651afd4e` |
+| `MCP_CREO_MechDog-0.112.1-seed-library.zip.sha256` | 108 | `90ddd3f41340849f65b292b7beafad74ec72e376e76236bb8cf068281991f3bc` |
+
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `7e25a7f0…deb3`（对应 `MCP_CREO_MechDog-0.112.1-source.zip`），种子包 sidecar 记录 `5ef1bbeb…fd4e`（对应 `MCP_CREO_MechDog-0.112.1-seed-library.zip`）。Release 正文只含两个 ZIP 的 64 位 SHA256 并声明源码摘要记在 sidecar，body 自证通过。
+
+发布提交 `d629651555937c7750e312f57bb51c2deccd038b`（树与合入前 `fdefeeb01e930e89385940e5ccd07e45962ca54c` 一致）上绑定 `tools/dev_check.py` 全量单测报告（`run_id=e1a06782aeb7442c80e987c84e265141`，源码指纹 `1179f03262172262d65c978cb88884be3f15cec92be66136ce69210ce2347f7e`）共登记 6113 项，14 项跳过，失败与错误均为 0（Ruff 0 问题、clang-format 0 未格式化）；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过；本版无 C++ 原生源码变更（实机验证期间按归一化指纹本地重编了 `creo_worker.exe` / `loader.dll` / `callback.dll`，均不随源码包分发）。远端核对后 `tools/check_release_records.py --version 0.112.1 --post-release` 通过。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.112.0
 
