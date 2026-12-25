@@ -74,6 +74,8 @@ Profile 1.1.0 的 36 项词表（兼容 Profile 1.0.0 的 32 项）通过 `valid
 - **D6 `thicken(side="both")` 厚度**：源端 `both` 是两侧各 `T`（总厚 `2T`）；Creo 原生 `thicken` 的 `side="symmetric"` 参数是**总壁厚**，因此 C1 编译自动把 `both` 的原生 `thickness` 置为 `2T`（mm）；`side1`/`side2` 仍传 `T` 对应 `positive`/`negative`。
 - **D7 `move_copy_body` 欧拉角对应**：IR `rotate=[rx,ry,rz]`（rad）对应 Creo `geometry_transform.rotation=[degrees(rx),degrees(ry),degrees(rz)]`（deg），Creo 绕固定 `coordinate_system` 轴按 `XROT→YROT→ZROT` 顺序执行（列向量矩阵 `R = Rz·Ry·Rx`），且 `rotation` 分量须在 `(-180,180]` 度内。因 SW 还有 `rot_origin` 支点及 `copy=false` 时先平移后旋转的两步行为，自 `FEAT-237`（0.105.0）起放开单轴旋转（欧拉顺序无关，pivot 折算进平移 `t+(o-Ro)`），多轴同时非零 `rotate` 仍离线报 `GAP_EXT_PRECONDITION_FAILED`（fail-closed）。
 - **FEAT-233** 新增四项须使用 `crosscad-ir/1.1` 或显式 `profile_version="1.1.0"`。旧输入默认 1.0.0。只接收直线整周旋转、圆沿直线扫描、单矩形平面填充和沿法向偏移。已有 `trim_surface` 限直线分割矩形并保留指定点一侧。偏移重建独立面，扫描截面与裁剪工具部分参数冻结，须查看警告。C4 默认沿用旧版，未验证跨端往返。
+- **C1 多体 `merge_result:false` 与原生重建引用**：`0.108.0`（`BUG-348`）已在 C1 编译器自动将 `extrude`/`revolve`/`thicken` 的 `merge_result:false` 映射为 `new_body:true` 并增加 `CROSSCAD_BODY_LABEL_NOT_INDEPENDENT` 静态告警。在 `<=0.107.0` 或切到原生 `creo_execute_plan` 手工重建多体时，仍须给每个独立体显式写 `new_body:true`（`0.106.0` `BUG-341` 已修），并用 `creo_inspect_model(section="bodies")` 核实 body `id`/`label` 后再供 `boolean_bodies` 引用（如 `{"kind":"body","label":"temple_slab"}`）。
+- **SW 首尾点重合的普通 `spline` 会被按 C0 夹紧样条插值（0.107.0 实测偏差来源）**：源 JSON `sketch` 的 `spline` 若只是首末点坐标相同（未标 `periodic`），crosscad 会编成“首末控制点重合”的普通夹紧 `b_spline`（起点带 C0 尖角；`0.108.0` `BUG-348` 起发出 `SPLINE_CLOSED_POINTS_CLAMPED` 提示），不等于 SolidWorks 的光滑周期闭合圈。例如 `sk_lens_cut`（8 点首尾重合）被编成 8 控制点夹紧曲线，截面积 `1568.90 mm²`，相对 SW 基线导致镜片体积小 `1.08%/1.11%`、镜框体积大 `1.39%`、`Ixx/Izz` 差 `-1.47%/+1.63%`（超 1% 门槛）。若几何意图是光滑闭合圈且允许调整曲线表达，改用显式 `periodic:true`（`FEAT-240` / `BUG-348`）或重新采样周期拟合点集；若要求严格 100% 复用源曲线，则如实披露该截面差。
 
 ## 6. 装配：先 fixed 后配合，分阶段验收
 
@@ -211,7 +213,7 @@ C1 列说明：「Core」= C1 自动编译直通；「词表内非 Core」= Prof
 
 ## 10. 契约与规范索引
 
-- **外部自由曲面 IR 混合桥接法（0.108.0 实战）**：若源 IR 含多段轨迹 `surface_sweep`、`trim_surface` 同图下游或 `mirror_body` 等超出当前 C1 30/36 范围的节点，先只抽出源 `sketch` 节点走一次 `creo_execute_ir`（或离线 `compile_sw_graph`）获取精确原生 `b_spline` 控制点与 knots，再按依赖用原生 `creo_execute_plan` 分阶段重建曲面、帘面裁剪、加厚（`new_body=true`）与 `boolean_bodies`；不要在同一整图 IR 上反复重试。
+- **外部自由曲面 IR 混合桥接法（0.108.0 实战）**：若源 IR 含多段轨迹 `surface_sweep`、`trim_surface` 同图下游或 `mirror_body` 等超出当前 C1 30/36 范围的节点，先只抽出源 `sketch` 节点走一次 `creo_execute_ir`（或离线 `compile_sw_graph`，`native_called` 仅建草图探针件），从该 job 的 `request.json` / `operations_input` 提取服务端已插值好的原生 `b_spline` 控制点与 knots（避免手工重抄误差），再按依赖用原生 `creo_execute_plan`（`verify_mode="final_reload"`）分阶段重建曲面、帘面裁剪、加厚（`new_body=true`）、`boolean_bodies` 与镜像坐标重建；不要在同一整图 IR 上反复重试。（0.107.0 太阳镜实测证据：草图编译 job `46a91e097743477fa73c5f24a8ab681d`，三阶段 job `a62d951a75a646ca838312f022e56e92` / `f0af6501b9be4b829882c9bbdf15f162` / `f8f617bdf6044cdd922408ce6d44fbb9`，成品 `bodies=3`、保存重载全通过。）
 - 规范单一事实源：[MECHDOG_EXCHANGE_PROFILE.md](../../../../docs/interop/MECHDOG_EXCHANGE_PROFILE.md)
 - D8 配合真值表：[MATE_ALIGNMENT_CALIBRATION.md](../../../../docs/interop/MATE_ALIGNMENT_CALIBRATION.md)
 - 36 节点映射矩阵：`src/creo_mechdog/contracts/mapping_matrix.json`
