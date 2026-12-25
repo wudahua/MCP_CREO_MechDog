@@ -1,10 +1,10 @@
 """Live Creo 12.4 verification for v0.113.0 excavator undercarriage feedback fixes.
 
 Verifies:
-1. BUG-353: verify_mode="memory" model + readonly round(dry_run=true) succeeds
+1. BUG-356: verify_mode="memory" model + readonly round(dry_run=true) succeeds
    (no "Unexpected native output file", no unknown_outcome, no recheck_required)
    and allows follow-up modeling edits with final_reload.
-2. BUG-354: circular edge round with deduplicate_same_circle=False (passing both
+2. BUG-357: circular edge round with deduplicate_same_circle=False (passing both
    semicircle arc IDs) no longer throws Catch-22, and propagate="chain" on a single
    semicircle arc rounds the full circular rim.
 3. FEAT-244: native round(conic_rho=0.25) verifies native_conic_type=1,

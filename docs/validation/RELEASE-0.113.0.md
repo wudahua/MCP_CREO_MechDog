@@ -1,7 +1,7 @@
 # 发布记录：MCP_CREO_MechDog 0.113.0
 
 - **版本**：`0.113.0`（MINOR）
-- 上一版本：0.112.2（Tag `v0.112.2`，Commit `bb266449d856a912c9dc77b8a47be1b7ab8e1ad0`）
+- 上一版本：0.112.3（Tag `v0.112.3`，Commit `aad695cc63aad51d682ed7aaadfc734adf2ec64e`）
 - **发布日期**：2026-12-25
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.113.0
 - **远端核对状态**：发布后执行，当前未验证（发布后通过 `tools/check_release_assets.py --tag v0.113.0` 复核并回填至 `main` 的 `RELEASE-POSTCHECK-2026-11-07.md`）。
@@ -20,9 +20,9 @@
 
 | ID | 类型 | 状态 | 交付版本 | 实际 Release | 交付摘要与核验 |
 | --- | --- | --- | --- | --- | --- |
-| BUG-353 | BUG | 已关闭 | 0.113.0 | v0.113.0 | `job_runner.py` 放行未落盘 `memory` 模型的只读查询（避免 `"Unexpected native output file"` 与 `unknown_outcome`），`generic_bridge.py` 为干净 `memory` 模型豁免 `validate_baseline`；单测与 Creo 12.4 实机（`dry_job_id=cd4731b7fb9e48ab987ccf39b44ac166`、`job_id=3e0f54b5b000490fa39c6866b7bc0662`、`V=28000.0 mm³`）通过。 |
-| BUG-354 | BUG | 已关闭 | 0.113.0 | v0.113.0 | `native/round_preview.h` 在 `deduplicate_same_circle=false` 时跳过同圆去重不再抛 Catch-22；`native/generic_hole.cpp` 改用绑定种子的 `PRO_CURVCOLL_TAN_INSTR`；`native/generic_round.cpp` 更新开放切向链提示；Creo 12.4 实机（`job_both_no_catch22=00055eb7853640abbea91644f6444f97`、`job_dedup=4c198b55f5db428e976af02dc73ac130`、`job_chain=d2fd17999d634e2dbc92b3c5ae16e61e`，`ΔV=-105.461 mm³` 一致）通过。 |
-| BUG-355 | BUG | 已关闭 | 0.113.0 | v0.113.0 | `crosscad/profile.py` 统一基准法向为 SW/Creo Y-up（消除 `FRAME_REF_CONFLICT` 误告警）并增强 `FAKE_ZERO_ANCHOR`/`MISSING_SKETCH_FRAME` 提示；`crosscad/compiler.py` 对含 `fillet`/`chamfer` 的 `circular_pattern` 离线报 `GAP_UNSUPPORTED_SUBMODE`；单测通过。 |
+| BUG-356 | BUG | 已关闭 | 0.113.0 | v0.113.0 | `job_runner.py` 放行未落盘 `memory` 模型的只读查询（避免 `"Unexpected native output file"` 与 `unknown_outcome`），`generic_bridge.py` 为干净 `memory` 模型豁免 `validate_baseline`；单测与 Creo 12.4 实机（`dry_job_id=cd4731b7fb9e48ab987ccf39b44ac166`、`job_id=3e0f54b5b000490fa39c6866b7bc0662`、`V=28000.0 mm³`）通过。 |
+| BUG-357 | BUG | 已关闭 | 0.113.0 | v0.113.0 | `native/round_preview.h` 在 `deduplicate_same_circle=false` 时跳过同圆去重不再抛 Catch-22；`native/generic_hole.cpp` 改用绑定种子的 `PRO_CURVCOLL_TAN_INSTR`；`native/generic_round.cpp` 更新开放切向链提示；Creo 12.4 实机（`job_both_no_catch22=00055eb7853640abbea91644f6444f97`、`job_dedup=4c198b55f5db428e976af02dc73ac130`、`job_chain=d2fd17999d634e2dbc92b3c5ae16e61e`，`ΔV=-105.461 mm³` 一致）通过。 |
+| BUG-358 | BUG | 已关闭 | 0.113.0 | v0.113.0 | `crosscad/profile.py` 统一基准法向为 SW/Creo Y-up（消除 `FRAME_REF_CONFLICT` 误告警）并增强 `FAKE_ZERO_ANCHOR`/`MISSING_SKETCH_FRAME` 提示；`crosscad/compiler.py` 对含 `fillet`/`chamfer` 的 `circular_pattern` 离线报 `GAP_UNSUPPORTED_SUBMODE`；单测通过。 |
 | FEAT-244 | FEAT | 已关闭 | 0.113.0 | v0.113.0 | 新增原生 `round.conic_rho ∈ [0.05, 0.95]`（`PRO_ROUND_CONIC_ENABLE`/`PRO_E_RNDCH_CONIC_VALUE`/`PRO_ROUND_CONIC_INDEPENDENT` 及树回读）；CrossCAD C1 编译器支持 `fillet(conic_type=1, conic_rho)`、3 单面组 `full_round`、单主体 `mirror.bodies` 与更多可镜像特征；Creo 12.4 实机（圆锥圆角 `096fa653172742d1af499e86060e9b0c` `native_conic_type=1`/`native_conic_value=0.25`/`ΔV=-457.483 mm³`；`creo_execute_ir` `4eb775aa13b741fd9c24d7564900d300` `full_round`+`mirror.bodies`）通过。 |
 | FEAT-245 | FEAT | 已关闭 | 0.113.0 | v0.113.0 | `plan_mirror.py`、`native/linear_pattern.cpp`、`native/mirror_draft_sweep.cpp` 新增同计划与跨计划/任意偏移平面镜像 1D/2D `linear_pattern`；`creo_execute_ir` 新增可选 `model_name`（更新 `compact_tool_surface.json`）；`datum_plane`/`datum_axis` 支持互容单复数别名；Creo 12.4 实机（`mirror_job_id=191cd889ae8d42c6861989435cf8edfd`，`V=51000.0→54000.0 mm³`；`ir_model_name="v0113_ir_named"`）通过。 |
 | FEAT-246 | FEAT | 已关闭 | 0.113.0 | v0.113.0 | 更新 `.agents/skills/creo-modeling/`（`SKILL.md`、`crosscad_interop.md`、`round.md`、`features.md`、`planes.md`）与 `docs/CAPABILITY_MATRIX.md` 至 `0.113.0`，消除 `creo-ir/1.0` 文档矛盾并补齐 SW 法向约定与新能力说明；单测通过。 |
@@ -30,8 +30,8 @@
 ## 实机与离线验收证据
 
 1. **Creo 12.4.0.0（`release_numeric=44`）实机验证**（`tools/live_tests/test_v0113_excavator_feedback_live.py`，退出码 0，4/4 全通过，全部写操作 `saved_file_reloaded_and_verified=true`）：
-   - `BUG-353`：`dry_job_id=cd4731b7fb9e48ab987ccf39b44ac166` → 后续 `final_reload` `job_id=3e0f54b5b000490fa39c6866b7bc0662`（`volume_mm3=28000.0`）。
-   - `BUG-354`：`deduplicate_same_circle=false` `job_id=00055eb7853640abbea91644f6444f97`（不再抛 `"lie on one circle"` Catch-22）；默认去重 `job_id=4c198b55f5db428e976af02dc73ac130`（`ΔV=-105.461167 mm³`）；`propagate="chain"` `job_id=d2fd17999d634e2dbc92b3c5ae16e61e`（`ΔV=-105.461167 mm³`）。
+   - `BUG-356`：`dry_job_id=cd4731b7fb9e48ab987ccf39b44ac166` → 后续 `final_reload` `job_id=3e0f54b5b000490fa39c6866b7bc0662`（`volume_mm3=28000.0`）。
+   - `BUG-357`：`deduplicate_same_circle=false` `job_id=00055eb7853640abbea91644f6444f97`（不再抛 `"lie on one circle"` Catch-22）；默认去重 `job_id=4c198b55f5db428e976af02dc73ac130`（`ΔV=-105.461167 mm³`）；`propagate="chain"` `job_id=d2fd17999d634e2dbc92b3c5ae16e61e`（`ΔV=-105.461167 mm³`）。
    - `FEAT-244`：圆锥圆角 `conic_rho=0.25` `job_id=096fa653172742d1af499e86060e9b0c`（`native_conic_type=1`、`native_conic_value=0.25`、`ΔV=-457.482948 mm³`，严格介于 R6 圆弧 `-309.03` 与 45° 倒角 `-720.0` 之间）；`creo_execute_ir` `job_id=4eb775aa13b741fd9c24d7564900d300`（`full_round` 3 面组 `ΔV=-214.602 mm³` + `mirror.bodies=[0]` → `part_mirror`，`model_name="v0113_ir_named"`）。
    - `FEAT-245`：跨偏移基准面镜像 3× `linear_pattern` `job_id=191cd889ae8d42c6861989435cf8edfd`（`V=51000.0→54000.0 mm³`，使用 `datum_plane.references` 复数别名）。
 2. **离线门禁与单元测试**：

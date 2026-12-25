@@ -122,7 +122,7 @@ class ProfileValidatorTests(unittest.TestCase):
         self.assertTrue(rep_warn.ok)
         self.assertIn("FRAME_REF_CONFLICT", [w["code"] for w in rep_warn.warnings])
 
-        # BUG-355: SW canonical front (+Z) and top (+Y) frames must not trigger FRAME_REF_CONFLICT.
+        # BUG-358: SW canonical front (+Z) and top (+Y) frames must not trigger FRAME_REF_CONFLICT.
         sk_front_ok = {
             "id": "sk_f",
             "type": "sketch",

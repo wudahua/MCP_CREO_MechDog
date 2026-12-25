@@ -539,7 +539,7 @@ async def creo_round(
         Field(
             default=None,
             description=(
-                "FEAT-164 / BUG-354: when omitted or true (default), multiple edge references on "
+                "FEAT-164 / BUG-357: when omitted or true (default), multiple edge references on "
                 "the same continuous circle are auto-deduplicated to the smallest edge id and "
                 "reported in deduplicated_same_circle_refs; set false to disable deduplication "
                 "and pass all explicit arc references through to Creo as-is."
@@ -695,7 +695,7 @@ async def creo_chamfer(
         Field(
             default=None,
             description=(
-                "FEAT-164 / BUG-354: when omitted or true (default), multiple edge references on "
+                "FEAT-164 / BUG-357: when omitted or true (default), multiple edge references on "
                 "the same continuous circle are auto-deduplicated to the smallest edge id and "
                 "reported in deduplicated_same_circle_refs; set false to disable deduplication "
                 "and pass all explicit arc references through to Creo as-is."

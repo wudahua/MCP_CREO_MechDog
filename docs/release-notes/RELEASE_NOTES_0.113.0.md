@@ -1,16 +1,16 @@
 # MCP_CREO_MechDog 0.113.0 版本说明
 
-发布日期：2026-12-25 · 版本类型：MINOR · 上一版本：0.112.2
+发布日期：2026-12-25 · 版本类型：MINOR · 上一版本：0.112.3
 
 ## 本版亮点（挖掘机履带底盘实机反馈修复：圆锥圆角、镜像线性阵列、CrossCAD 互转扩展与 dry_run 修复）
 
-1. **修复 `verify_mode="memory"` 模型上只读 `dry_run` 误报 `unknown_outcome` 与误锁（`BUG-353`）**：
+1. **修复 `verify_mode="memory"` 模型上只读 `dry_run` 误报 `unknown_outcome` 与误锁（`BUG-356`）**：
    - 在 `src/creo_mechdog/generic_parts/job_runner.py` 放行未落盘 `memory` 模型的只读查询（原生 `part_file=""` 不再触发 `"Unexpected native output file"` 与通道 `recheck_required`），并将 `part_file` 规范化为 `None`、跳过 `sha256`；
    - 在 `src/creo_mechdog/generic_bridge.py` 为干净 `memory` 模型（`status="ready"` 且无 `part_file`）豁免 `validate_baseline`，允许继续提交后续建模修改；异常非 `memory` 模型仍严格保持 Fail-Closed。
-2. **修复圆边 `round` 的 `deduplicate_same_circle` 死循环并改进切向链传播（`BUG-354`）**：
+2. **修复圆边 `round` 的 `deduplicate_same_circle` 死循环并改进切向链传播（`BUG-357`）**：
    - `native/round_preview.h` 在显式传 `deduplicate_same_circle=false` 时直接跳过同圆去重并原样提交双半弧至 Creo，不再抛出 Catch-22 拒收；
    - `native/generic_hole.cpp` 的 `curve_collection_with_propagation(propagate_chain=true)` 改用直接绑定到种子引用的 `PRO_CURVCOLL_TAN_INSTR`（替换原先空 `PRO_CURVCOLL_ADD_TANGENT_INSTR`），并改进 `native/generic_round.cpp` 开放切向链失败诊断文案。
-3. **修复 CrossCAD `FRAME_REF_CONFLICT` 误告警与 `circular_pattern` 假阳性（`BUG-355`）**：
+3. **修复 CrossCAD `FRAME_REF_CONFLICT` 误告警与 `circular_pattern` 假阳性（`BUG-358`）**：
    - `src/creo_mechdog/crosscad/profile.py` 统一基准面法向为 SW/Creo Y-up（`front=+Z`、`top=+Y`、`right=+X`），消除合法草图的大量误告警，并增强 `FAKE_ZERO_ANCHOR` 与 `MISSING_SKETCH_FRAME` 修复提示；
    - `src/creo_mechdog/crosscad/compiler.py` 对 `feature`/`features[]` 含 `fillet` 或 `chamfer` 的 `circular_pattern` 在离线阶段精准报 `GAP_UNSUPPORTED_SUBMODE`（不再假阳性标为 `compiled`）。
 4. **新增原生圆锥曲线圆角 `round.conic_rho` 与 CrossCAD C1 降级扩展（`FEAT-244`）**：

@@ -1,6 +1,6 @@
 # SolidWorks ↔ Creo 双向特征级互转（crosscad）调用端手册
 
-> 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.1.0` 草案，`schema_version` 支持 `"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`；`.analysis.json` 信封另兼容 `"0.8.0-draft"` 自动归一化与 `ir.graph`/`out2_recipe.graph` 解包）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。当前基线 **0.113.0**（C1 自动编译 **32/36** 节点；含 `FEAT-244` `fillet` `full_round` 3 面组与 `conic_rho`、`mirror.bodies` 单主体整件镜像；`FEAT-245` `creo_execute_ir(model_name=...)` 与 `mirror(linear_pattern)`；`BUG-355` 修复 `FRAME_REF_CONFLICT` 基准法向映射并对含 `fillet`/`chamfer` 的 `circular_pattern` 离线拒收 GAP；`FEAT-236` 已于 `0.112.0` 退场旧 `creo-ir/1.0`；此前 `0.109.0` 交付 `FEAT-235` 草图约束导出与 `helix`/`curve_pattern`、`0.108.0` 交付 `BUG-348`、`0.107.0` 交付 `FEAT-231`–`FEAT-233`）；调用前先用 `creo_server_info` 核对服务版本。
+> 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.1.0` 草案，`schema_version` 支持 `"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`；`.analysis.json` 信封另兼容 `"0.8.0-draft"` 自动归一化与 `ir.graph`/`out2_recipe.graph` 解包）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。当前基线 **0.113.0**（C1 自动编译 **32/36** 节点；含 `FEAT-244` `fillet` `full_round` 3 面组与 `conic_rho`、`mirror.bodies` 单主体整件镜像；`FEAT-245` `creo_execute_ir(model_name=...)` 与 `mirror(linear_pattern)`；`BUG-358` 修复 `FRAME_REF_CONFLICT` 基准法向映射并对含 `fillet`/`chamfer` 的 `circular_pattern` 离线拒收 GAP；`FEAT-236` 已于 `0.112.0` 退场旧 `creo-ir/1.0`；此前 `0.109.0` 交付 `FEAT-235` 草图约束导出与 `helix`/`curve_pattern`、`0.108.0` 交付 `BUG-348`、`0.107.0` 交付 `FEAT-231`–`FEAT-233`）；调用前先用 `creo_server_info` 核对服务版本。
 
 ## 1. 入口：`creo_execute_ir` 与格式政策
 
@@ -64,7 +64,7 @@ Profile 1.1.0 的 36 项词表（兼容 Profile 1.0.0 的 32 项）通过 `valid
 `FEAT-233` 4 项：`surface_revolve`, `surface_sweep`, `surface_offset`, `surface_fill`（另扩展 `trim_surface` 直线草图修剪路径）；
 `0.109.0` 2 项：`helix`（含 `sweep(path=helix)`→`helical_sweep`）, `curve_pattern`（→`curve_array_extrude`）。
 
-**0.113.0 增强（`FEAT-244`、`FEAT-245`、`BUG-355`）**：
+**0.113.0 增强（`FEAT-244`、`FEAT-245`、`BUG-358`）**：
 - `fillet(mode="full_round")`：当 `face_sets` 为 3 组单面且均有 `near` 坐标时，自动映射 `[side1, center, side2]` → Creo `[side1, side2, center]` 满圆角；
 - `fillet(conic_type=1, conic_rho=...)`：`conic_rho ∈ [0.05, 0.95]` 直接下传原生 `round.conic_rho`（`PRO_ROUND_CONIC_ENABLE`）；
 - `mirror(bodies=[0])`：单元素 `bodies` 自动映射整件镜像 `{kind:"part"}` 并附 `CROSSCAD_MIRROR_BODIES_AS_PART` 告警（多体选择性镜像仍 fail-closed）；

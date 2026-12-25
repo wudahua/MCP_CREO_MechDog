@@ -817,7 +817,7 @@ class RoundOp(StrictModel):
         Field(
             default=None,
             description=(
-                "FEAT-164 / BUG-354: when omitted or true (default), multiple edge references "
+                "FEAT-164 / BUG-357: when omitted or true (default), multiple edge references "
                 "lying on the same continuous/seam-split circle are automatically deduplicated to "
                 "the smallest edge id and reported in deduplicated_same_circle_refs; disconnected "
                 "arcs on an interrupted/trimmed circle are preserved. Set false to disable "
@@ -1192,7 +1192,7 @@ class ChamferOp(StrictModel):
         Field(
             default=None,
             description=(
-                "FEAT-164 / BUG-354: when omitted or true (default), multiple edge references "
+                "FEAT-164 / BUG-357: when omitted or true (default), multiple edge references "
                 "lying on the same continuous/seam-split circle are automatically deduplicated to "
                 "the smallest edge id and reported in deduplicated_same_circle_refs; disconnected "
                 "arcs on an interrupted/trimmed circle are preserved. Set false to disable "

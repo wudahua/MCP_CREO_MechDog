@@ -513,7 +513,7 @@ void curve_collection_with_propagation(ProElement element, const J &refs, bool p
         ProReference reference;
         CK(ProSelectionToReference(s, &reference));
         ProCrvcollinstr instr;
-        // BUG-354: use PRO_CURVCOLL_TAN_INSTR attached directly to each seed reference
+        // BUG-357: use PRO_CURVCOLL_TAN_INSTR attached directly to each seed reference
         // so G1 tangent chains (including seam-split semicircle arcs) actually propagate.
         CK(ProCrvcollinstrAlloc(
             propagate_chain ? PRO_CURVCOLL_TAN_INSTR : PRO_CURVCOLL_ADD_ONE_INSTR, &instr));

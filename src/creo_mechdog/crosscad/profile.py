@@ -513,7 +513,7 @@ def _check_frame_ref_consistency(
     if not isinstance(ref, dict):
         return
     datum = ref.get("datum")
-    # BUG-355: match canonical SW/Creo Y-up datum normals in refs_map.DATUM_TO_NORMAL_VEC
+    # BUG-358: match canonical SW/Creo Y-up datum normals in refs_map.DATUM_TO_NORMAL_VEC
     # (front = XY / +Z, top = XZ / +Y, right = YZ / +X).
     expected_normals = {
         "front": [0.0, 0.0, 1.0],

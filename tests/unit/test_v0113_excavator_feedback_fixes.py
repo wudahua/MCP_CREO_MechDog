@@ -1,9 +1,9 @@
 """Unit tests for v0.113.0 excavator undercarriage feedback fixes.
 
 Covers:
-- BUG-353: verify_mode="memory" readonly dry_run & follow-up edits
-- BUG-354: round deduplicate_same_circle=False description & schema forwarding
-- BUG-355: CrossCAD FRAME_REF_CONFLICT Y-up normals & circular_pattern fillet GAP
+- BUG-356: verify_mode="memory" readonly dry_run & follow-up edits
+- BUG-357: round deduplicate_same_circle=False description & schema forwarding
+- BUG-358: CrossCAD FRAME_REF_CONFLICT Y-up normals & circular_pattern fillet GAP
 - FEAT-244: RoundOp.conic_rho validation & CrossCAD full_round/conic_rho/mirror.bodies lowering
 - FEAT-245: plan_mirror linear_pattern expansion, creo_execute_ir(model_name), datum aliases
 - FEAT-246: creo-modeling skill crosscad_interop.md consistency with v0.113.0

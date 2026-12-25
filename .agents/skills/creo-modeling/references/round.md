@@ -1,6 +1,6 @@
 # 圆角 / 倒角（round、chamfer）
 
-基线 0.113.0（含 `BUG-353` 修复 `verify_mode="memory"` + `dry_run=true`、`BUG-354` 修复 `deduplicate_same_circle=false` Catch-22 并改用 `PRO_CURVCOLL_TAN_INSTR` 传播、`FEAT-244` 新增 `conic_rho` 圆锥截面圆角；此前 0.111.0 含 `FEAT-040` `variable_radii`，0.100.0 含 `BUG-333`/`BUG-335`/`FEAT-215`，0.99.0 含 `BUG-332`，0.98.0 含 `FEAT-210`，0.93.0 含 `BUG-321`/`BUG-322`/`FEAT-193`）。字段名以 `creo_round` schema 为准（plan `round` op 用 `size`，standalone 别名才是 `radius`）。
+基线 0.113.0（含 `BUG-356` 修复 `verify_mode="memory"` + `dry_run=true`、`BUG-357` 修复 `deduplicate_same_circle=false` Catch-22 并改用 `PRO_CURVCOLL_TAN_INSTR` 传播、`FEAT-244` 新增 `conic_rho` 圆锥截面圆角；此前 0.111.0 含 `FEAT-040` `variable_radii`，0.100.0 含 `BUG-333`/`BUG-335`/`FEAT-215`，0.99.0 含 `BUG-332`，0.98.0 含 `FEAT-210`，0.93.0 含 `BUG-321`/`BUG-322`/`FEAT-193`）。字段名以 `creo_round` schema 为准（plan `round` op 用 `size`，standalone 别名才是 `radius`）。
 
 ## 标准流程（一次成型）
 
@@ -114,9 +114,9 @@
 
 - **`axis_pattern` 不能以独立圆角/倒角为种子**：Creo TOOLKIT 对 `PRO_FEAT_ROUND`/`PRO_FEAT_CHAMFER` 作轴阵列 leader 恒报 `-25`（已明确返回 `AXIS_PATTERN_UNSUPPORTED_LEADER`）。对称圆角组不要先做一条再阵列，直接用一个 `round` + `edge_filter`（配合 `on_face` / `min_dihedral_deg` / `expected_count`）一次选中全部对称边。
 - **被打断的圆边不要裸传 `full_circle:true`**：当圆缘被相邻凸台/锥段切成多段弧（如 331.93° + 28.07°），默认 `circle_policy:"strict"` 会拒收；改为显式传 `circle_policy:"all_arcs"`（展开同圆全部断开弧段，≥0.75.0）或 `circle_policy:"largest_arc"`（仅取最长弧）。
-- **同一连续圆的重复弧引用（0.113.0 `BUG-354` 修复）**：默认 `deduplicate_same_circle=true` 自动去重同圆连续弧（保留最小边 ID 并在回执报 `deduplicated_same_circle_refs`），断开弧段全部保留。若遇到接缝半圆弧需成对提交，显式传 **`deduplicate_same_circle=false`** 即可关闭去重并将双半弧原样送入 Creo（不再被拒绝）；同时 `round.propagate="chain"` 已改用 `PRO_CURVCOLL_TAN_INSTR` 绑定到种子边引用。
+- **同一连续圆的重复弧引用（0.113.0 `BUG-357` 修复）**：默认 `deduplicate_same_circle=true` 自动去重同圆连续弧（保留最小边 ID 并在回执报 `deduplicated_same_circle_refs`），断开弧段全部保留。若遇到接缝半圆弧需成对提交，显式传 **`deduplicate_same_circle=false`** 即可关闭去重并将双半弧原样送入 Creo（不再被拒绝）；同时 `round.propagate="chain"` 已改用 `PRO_CURVCOLL_TAN_INSTR` 绑定到种子边引用。
 - **圆锥曲线圆角 `conic_rho`（0.113.0 `FEAT-244`）**：`round` 新增可选 `conic_rho ∈ [0.05, 0.95]`（写入 `ProRound.h` `PRO_ROUND_CONIC_ENABLE` + `PRO_E_RNDCH_CONIC_VALUE` + `PRO_ROUND_CONIC_INDEPENDENT`，与 `surface_type="full_round"` 及 `curvature_continuous=true` 互斥）；回执透出 `native_conic_type` 与 `native_conic_value`。
-- **`verify_mode="memory"` 预演（0.113.0 `BUG-353`）**：未落盘的 `memory` 模型已支持直接执行只读 `round(dry_run=true)` 与后续编辑，不再触发 `unknown_outcome` 或 `model_reconciliation_required`。
+- **`verify_mode="memory"` 预演（0.113.0 `BUG-356`）**：未落盘的 `memory` 模型已支持直接执行只读 `round(dry_run=true)` 与后续编辑，不再触发 `unknown_outcome` 或 `model_reconciliation_required`。
 - **凸圆弧等径圆角退化（`BUG-322` / 0.93.0）**：当目标边为凸圆弧且 `size >= arc_radius_mm`（如在 `R3` 外角弧上做 `R3` 圆角），Creo 滚球会命中零半径球极而失败；0.93.0 起 `dry_run` 的 `radius_feasibility_warnings` 会报 `round_size_reaches_arc_radius` 并给出 `max_feasible_size_mm`，可将半径微调至略小于 `arc_radius_mm`（如 `2.95`）。
 - **`radius_too_large` 与 `dry_run` 可行上限**：FEAT-164 起当半径超相邻边长或相邻面有效宽度时，失败诊断与 `dry_run.radius_feasibility_warnings` 直接返回 `limiting_geometry_mm` 与保守可用上限 `max_feasible_size_mm`，无需手工试错二分。
 - **`chamfer` 对齐 `reference_mode`**：FEAT-164 起 `chamfer` 与 `round` 同样支持 `reference_mode:"single_feature"|"sequential"`（及 `"batch"` 别名）。

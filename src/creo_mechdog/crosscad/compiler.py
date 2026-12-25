@@ -935,46 +935,55 @@ def _compile_helix_into(
     )
     radius_mm = m_to_mm(radius_m)
 
-    defined_by = str(node.get("defined_by") or "pitch_revolutions")
+    _defined_by_aliases = {
+        "pitch_and_revolution": "pitch_and_revolution",
+        "pitch_revolutions": "pitch_and_revolution",
+        "height_and_revolution": "height_and_revolution",
+        "height_revolutions": "height_and_revolution",
+        "height_and_pitch": "height_and_pitch",
+        "height_pitch": "height_and_pitch",
+    }
+    raw_defined_by = str(node.get("defined_by") or "pitch_and_revolution")
+    defined_by = _defined_by_aliases.get(raw_defined_by, raw_defined_by)
     pitch_m = node.get("pitch")
     revs = node.get("revolutions")
     height_m = node.get("height")
-    if defined_by == "pitch_revolutions":
+    if defined_by == "pitch_and_revolution":
         if not (is_positive_number(pitch_m) and is_positive_number(revs)):
             _add_gap(
                 gaps,
                 node_id=node_id,
                 node_type="helix",
                 code="GAP_EXT_PRECONDITION_FAILED",
-                message="helix(defined_by='pitch_revolutions') requires positive pitch and revolutions.",
+                message="helix(defined_by='pitch_and_revolution') requires positive pitch and revolutions.",
                 hint="Provide positive pitch (m) and revolutions.",
             )
             return
         pitch_mm = m_to_mm(float(pitch_m))
         turns = float(revs)
         height_mm = pitch_mm * turns
-    elif defined_by == "height_revolutions":
+    elif defined_by == "height_and_revolution":
         if not (is_positive_number(height_m) and is_positive_number(revs)):
             _add_gap(
                 gaps,
                 node_id=node_id,
                 node_type="helix",
                 code="GAP_EXT_PRECONDITION_FAILED",
-                message="helix(defined_by='height_revolutions') requires positive height and revolutions.",
+                message="helix(defined_by='height_and_revolution') requires positive height and revolutions.",
                 hint="Provide positive height (m) and revolutions.",
             )
             return
         height_mm = m_to_mm(float(height_m))
         turns = float(revs)
         pitch_mm = height_mm / turns
-    elif defined_by == "height_pitch":
+    elif defined_by == "height_and_pitch":
         if not (is_positive_number(height_m) and is_positive_number(pitch_m)):
             _add_gap(
                 gaps,
                 node_id=node_id,
                 node_type="helix",
                 code="GAP_EXT_PRECONDITION_FAILED",
-                message="helix(defined_by='height_pitch') requires positive height and pitch.",
+                message="helix(defined_by='height_and_pitch') requires positive height and pitch.",
                 hint="Provide positive height (m) and pitch (m).",
             )
             return
@@ -987,8 +996,8 @@ def _compile_helix_into(
             node_id=node_id,
             node_type="helix",
             code="GAP_EXT_PRECONDITION_FAILED",
-            message=f"Unsupported helix.defined_by={defined_by!r}.",
-            hint="Use 'pitch_revolutions', 'height_revolutions', or 'height_pitch'.",
+            message=f"Unsupported helix.defined_by={raw_defined_by!r}.",
+            hint="Use 'pitch_and_revolution', 'height_and_revolution', or 'height_and_pitch'.",
         )
         return
 
@@ -1168,7 +1177,7 @@ def _compile_curve_pattern_into(
             hint="Ensure leader extrude references a valid 2D sketch.",
         )
         return
-    end_cond = str(feat_node.get("end_condition") or "blind")
+    end_cond = str(feat_node.get("end") or feat_node.get("end_condition") or "blind")
     if end_cond not in ("blind", "through_all", "mid_plane"):
         _add_gap(
             gaps,
