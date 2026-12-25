@@ -134,6 +134,52 @@ def _read_state(path: Path) -> dict[str, Any]:
     return {}
 
 
+def terminate_active_daemon(
+    root: Path | None = None, *, reason: str = "job_cancelled"
+) -> dict[str, Any]:
+    """FEAT-021: terminate any live warm worker daemon and clear its stale state file."""
+    state_path = daemon_state_file(root)
+    state = _read_state(state_path)
+    pid = state.get("pid")
+    valid_pid = isinstance(pid, int) and not isinstance(pid, bool) and pid > 0
+    terminated = False
+    returncode: int | None = None
+    if valid_pid and bridge._pid_alive(pid):
+        try:
+            if os.name == "nt":
+                proc = subprocess.run(
+                    ["taskkill", "/PID", str(pid), "/T", "/F"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    creationflags=bridge.HIDDEN,
+                    check=False,
+                )
+                returncode = proc.returncode
+                terminated = proc.returncode == 0 or not bridge._pid_alive(pid)
+            else:
+                os.kill(pid, 9)
+                terminated = True
+                returncode = 0
+        except (OSError, subprocess.SubprocessError):
+            terminated = not bridge._pid_alive(pid)
+    state_cleared = False
+    try:
+        if state_path.exists():
+            state_path.unlink()
+            state_cleared = True
+    except OSError:
+        state_cleared = False
+    return {
+        "found": bool(state),
+        "pid": pid if valid_pid else None,
+        "terminated": terminated,
+        "returncode": returncode,
+        "state_cleared": state_cleared,
+        "reason": reason,
+    }
+
+
 def _pipe_exchange(
     pipe_name: str, payload: dict[str, Any], *, timeout_ms: int = PIPE_CONNECT_TIMEOUT_MS
 ) -> dict[str, Any] | None:

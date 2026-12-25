@@ -17,7 +17,7 @@ from pydantic import Field
 import creo_mechdog.server as _facade
 from creo_mechdog import crosscad, model_replay, plan_files, seeds
 from creo_mechdog import generic_bridge as general
-from creo_mechdog.ir_compiler import IRValidationError, compile_ir
+from creo_mechdog.ir_compiler import IRValidationError
 from creo_mechdog.schema import (
     AirfoilProfile,
     AirfoilSketchOp,
@@ -469,14 +469,15 @@ async def creo_execute_ir(
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
-    Preferred format: Feature Graph IR with schema_version='crosscad-ir/1.1', 'crosscad-ir/1.0' or
+    Format: Feature Graph IR with schema_version='crosscad-ir/1.1', 'crosscad-ir/1.0' or
     '0.8.0-mechdog-draft' and units='meters' (compiled via the offline crosscad
     compiler; fail-closed on any GAP with zero Creo calls). Pass either inline
     ``ir`` or ``ir_file`` (an absolute local path to a graph JSON, a SW
     ``.analysis.json`` reading ``artifact['ir']``, or a crosscad-package/1
     ``parts/<key>.ir.json`` whose sibling ``<key>.baseline.json`` is located and
     reported in the ``ir_file`` receipt metadata). Legacy ``schema_version='creo-ir/1.0'``
-    (mm/deg) remains supported during its deprecation window and returns a deprecation warning.
+    was retired in v0.112.0 (D19 / FEAT-236) and is rejected offline with
+    ``IR_SCHEMA_VERSION_REMOVED``.
     C1 sheet metal creates a new sheet part. A sketched bend waits for the first
     job to save and reload before submitting the bend. wait_seconds applies to
     the final job. A failed second stage leaves the saved blank available.
@@ -541,24 +542,20 @@ async def creo_execute_ir(
 
     schema_version = ir_doc.get("schema_version")
     allow_external = model_id is not None
-    compiler_name = "legacy_creo_ir"
+    compiler_name = "crosscad"
     deprecation_info: dict[str, Any] | None = None
     compatibility: list[dict[str, Any]] | None = None
     profile_version: str | None = None
 
     try:
         if schema_version == "creo-ir/1.0":
-            compiled = compile_ir(ir_doc, allow_external_refs=allow_external)
-            deprecation_info = {
-                "deprecated": True,
-                "deprecated_schema": "creo-ir/1.0",
-                "replacement_schema": "0.8.0-mechdog-draft",
-                "message": (
-                    "schema_version='creo-ir/1.0' is deprecated. Migrate to the unified "
-                    "MechDog Exchange Profile ('0.8.0-mechdog-draft', units='meters'); see "
-                    "docs/interop/MECHDOG_EXCHANGE_PROFILE.md."
-                ),
-            }
+            raise IRValidationError(
+                "schema_version='creo-ir/1.0' was retired in v0.112.0 (D19 / FEAT-236). "
+                "Migrate to the unified MechDog Exchange Profile ('crosscad-ir/1.1', "
+                "'crosscad-ir/1.0', or '0.8.0-mechdog-draft', units='meters'); see "
+                "docs/interop/MECHDOG_EXCHANGE_PROFILE.md.",
+                code="IR_SCHEMA_VERSION_REMOVED",
+            )
         elif isinstance(schema_version, str) and schema_version in crosscad.ALLOWED_SCHEMA_VERSIONS:
             compiler_name = "crosscad"
             compiled = crosscad.compile_sw_graph(ir_doc, allow_external_refs=allow_external)
@@ -569,7 +566,7 @@ async def creo_execute_ir(
             compatibility = compiled.compatibility
             profile_version = compiled.profile_version
         else:
-            allowed_list = sorted({"creo-ir/1.0", *crosscad.ALLOWED_SCHEMA_VERSIONS})
+            allowed_list = sorted(crosscad.ALLOWED_SCHEMA_VERSIONS)
             raise IRValidationError(
                 f"Unsupported or missing schema_version: {schema_version!r}; "
                 f"expected one of {allowed_list}",
