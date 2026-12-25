@@ -598,7 +598,12 @@ def submit(
                     f"expected_revision={expected_revision}; "
                     "no job was created"
                 )
-            if not readonly:
+            is_clean_memory_model = (
+                model.get("verify_mode") == "memory"
+                and not model.get("part_file")
+                and model.get("status") == "ready"
+            )
+            if not readonly and not is_clean_memory_model:
                 from creo_mechdog.reconciliation import validate_baseline
 
                 validate_baseline(model)

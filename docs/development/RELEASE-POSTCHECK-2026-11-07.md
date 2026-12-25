@@ -2,6 +2,14 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.113.0
+
+### v0.113.0 发布前核对
+
+- Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.113.0
+
+本版（MINOR，`BUG-353`–`BUG-355`、`FEAT-244`–`FEAT-246`）基于挖掘机履带底盘实机建模反馈修复并扩展了 `verify_mode="memory"` 只读 `dry_run` 与后续改模、`round` `deduplicate_same_circle=false` 与 `PRO_CURVCOLL_TAN_INSTR`、CrossCAD `FRAME_REF_CONFLICT` 与 `circular_pattern` 圆角 GAP、原生 `round.conic_rho`、C1 `full_round`/圆锥圆角/单主体 `mirror.bodies`、`mirror(linear_pattern)`、`creo_execute_ir(model_name)`、基准单复数别名与 `creo-modeling` 手册同步。四件计划发布附件：`MCP_CREO_MechDog-0.113.0-source.zip`、`MCP_CREO_MechDog-0.113.0-source.zip.sha256`、`MCP_CREO_MechDog-0.113.0-seed-library.zip`、`MCP_CREO_MechDog-0.113.0-seed-library.zip.sha256`（源码包摘要记在同名 `.sha256` sidecar，种子包摘要见 `docs/seed_package.json`）。本版重编 `build/creo_worker.exe`（SHA256 `01B9A94F23C7B09C36FE60AB0742A7E508AE03530CD1FFB5353B574511444C62`，不随源码包分发），Creo 12.4.0.0 实机 `tools/live_tests/test_v0113_excavator_feedback_live.py` 4/4 通过。
+
 ## v0.112.2
 
 ### v0.112.2 发布后核对

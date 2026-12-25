@@ -734,6 +734,7 @@ def adapt_feature_mirrors(
     curves_by_label: dict[str, dict[str, Any]] = {}
     sweeps_by_label: dict[str, dict[str, Any]] = {}
     axis_patterns_by_label: dict[str, dict[str, Any]] = {}
+    linear_patterns_by_label: dict[str, dict[str, Any]] = {}
     edge_ops_by_label: dict[str, dict[str, Any]] = {}
     same_plan_ops_by_label: dict[str, str] = {}
     mirror_groups: dict[str, list[str]] = {}
@@ -784,6 +785,22 @@ def adapt_feature_mirrors(
             return True
         return False
 
+    def _can_same_plan_mirror_linear_pattern(pat: dict[str, Any]) -> bool:
+        d = pat.get("direction")
+        if not isinstance(d, list) or len(d) != 3:
+            return False
+        d2 = pat.get("direction2")
+        if d2 is not None and (not isinstance(d2, list) or len(d2) != 3):
+            return False
+        ldr = pat.get("leader")
+        if not isinstance(ldr, str):
+            return False
+        if ldr in extrudes_by_label or ldr in revolves_by_label:
+            return True
+        if ldr in sweeps_by_label and _can_same_plan_mirror_sweep(sweeps_by_label[ldr]):
+            return True
+        return False
+
     for op in operations:
         if not isinstance(op, dict):
             out.append(op)
@@ -814,6 +831,10 @@ def adapt_feature_mirrors(
             continue
         if kind == "axis_pattern" and isinstance(label, str):
             axis_patterns_by_label[label] = op
+            out.append(op)
+            continue
+        if kind == "linear_pattern" and isinstance(label, str):
+            linear_patterns_by_label[label] = op
             out.append(op)
             continue
         if kind in ("round", "chamfer") and isinstance(label, str):
@@ -879,6 +900,12 @@ def adapt_feature_mirrors(
                             r["label"] in axis_patterns_by_label
                             and _can_same_plan_mirror_axis_pattern(
                                 axis_patterns_by_label[r["label"]]
+                            )
+                        )
+                        or (
+                            r["label"] in linear_patterns_by_label
+                            and _can_same_plan_mirror_linear_pattern(
+                                linear_patterns_by_label[r["label"]]
                             )
                         )
                         or r["label"] in edge_ops_by_label
@@ -1234,6 +1261,68 @@ def adapt_feature_mirrors(
                                     "leader_adaptations": sub_ad,
                                 }
                             )
+                        elif (
+                            ref_label in linear_patterns_by_label
+                            and _can_same_plan_mirror_linear_pattern(
+                                linear_patterns_by_label[ref_label]
+                            )
+                        ):
+                            src_pat = linear_patterns_by_label[ref_label]
+                            src_ldr = str(src_pat["leader"])
+                            mir_ldr_label = _unique_label(src_ldr, "_mir", used_labels)
+                            sub_ops = []
+                            if src_ldr in extrudes_by_label:
+                                src_ext = extrudes_by_label[src_ldr]
+                                sub_ops = [sketches_by_label[src_ext["sketch"]], src_ext]
+                            elif src_ldr in revolves_by_label:
+                                src_rev = revolves_by_label[src_ldr]
+                                sub_ops = [sketches_by_label[src_rev["sketch"]], src_rev]
+                            elif src_ldr in sweeps_by_label:
+                                src_swp = sweeps_by_label[src_ldr]
+                                tr = str(src_swp["trajectory"])
+                                tr_op = (
+                                    curves_by_label[tr]
+                                    if tr in curves_by_label
+                                    else sketches_by_label[tr]
+                                )
+                                sub_ops = [tr_op, src_swp]
+                            sub_mirror = {
+                                "op": "mirror",
+                                "label": mir_ldr_label,
+                                "plane": copy.deepcopy(op.get("plane")),
+                                "references": [{"kind": "feature", "label": src_ldr}],
+                            }
+                            sub_expanded, sub_ad = adapt_feature_mirrors([*sub_ops, sub_mirror])
+                            for gen_op in sub_expanded[len(sub_ops) :]:
+                                gen_lbl = gen_op.get("label")
+                                if isinstance(gen_lbl, str):
+                                    used_labels.add(gen_lbl)
+                                    same_plan_ops_by_label[gen_lbl] = str(gen_op.get("op", ""))
+                                expanded_extrudes.append(gen_op)
+                            mir_pat = copy.deepcopy(src_pat)
+                            mir_pat["label"] = target_label
+                            mir_pat["leader"] = mir_ldr_label
+                            mir_pat["direction"] = _reflect_vec3(src_pat["direction"], mirror_plane)
+                            if src_pat.get("direction2") is not None:
+                                mir_pat["direction2"] = _reflect_vec3(
+                                    src_pat["direction2"], mirror_plane
+                                )
+                            linear_patterns_by_label[target_label] = mir_pat
+                            same_plan_ops_by_label[target_label] = "linear_pattern"
+                            expanded_extrudes.append(mir_pat)
+                            generated_labels.append(target_label)
+                            new_adaptations.append(
+                                {
+                                    "mirror_expanded": True,
+                                    "mirror_label": op.get("label"),
+                                    "mirror_plane": mirror_plane,
+                                    "source_feature": ref_label,
+                                    "source_op": "linear_pattern",
+                                    "mirrored_leader": mir_ldr_label,
+                                    "mirrored_pattern": target_label,
+                                    "leader_adaptations": sub_ad,
+                                }
+                            )
                         elif ref_label in edge_ops_by_label:
                             src_edge_op = edge_ops_by_label[ref_label]
                             mir_edge_op = _mirror_round_or_chamfer_op(
@@ -1267,7 +1356,8 @@ def adapt_feature_mirrors(
                                 f"(op='{ref_op_kind}') across {mirror_plane}: Creo ProMirror "
                                 "forbids raw solid PRO_FEATURE references; mirror_adaptation "
                                 "supports same-plan coordinate extrudes, revolves, sweeps, "
-                                "helical_sweeps, axis_patterns (over supported leaders), and "
+                                "helical_sweeps, axis_patterns, linear_patterns (over supported "
+                                "leaders), and "
                                 "geometry_selector round/chamfer features. Split unsupported "
                                 "features into explicit mirrored operations or use whole-part "
                                 "mirror ({kind:'part'})"

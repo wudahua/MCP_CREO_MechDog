@@ -481,6 +481,11 @@ inline J build_single_ref_staged_failure(J &diag, const J &resolved_refs,
 }
 
 inline J deduplicate_same_circle_references(J &resolved_refs, bool chamfer, bool auto_dedup) {
+    // BUG-354: when callers explicitly opt out with deduplicate_same_circle=false,
+    // pass all explicit edge references straight to Creo instead of throwing a
+    // Catch-22 rejection that blocks supplying both seam-split semicircle arcs.
+    if (!auto_dedup)
+        return J::array();
     struct CircleRef {
         size_t ref_index;
         int id;

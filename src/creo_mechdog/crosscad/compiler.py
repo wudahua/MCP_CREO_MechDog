@@ -2147,25 +2147,70 @@ def _compile_node(
 
     elif ntype == "fillet":
         if node.get("mode") == "full_round":
-            _add_gap(
-                gaps,
-                node_id=node_id,
-                node_type=ntype,
-                code="GAP_UNSUPPORTED_SUBMODE",
-                message="full_round fillet is not auto-lowered in M1 Core compiler.",
-                hint="Use constant-radius fillet with geometric edge anchors.",
+            fsets = node.get("face_sets")
+            can_lower_full_round = (
+                isinstance(fsets, list)
+                and len(fsets) == 3
+                and all(
+                    isinstance(fs, list)
+                    and len(fs) == 1
+                    and isinstance(fs[0], dict)
+                    and is_vec3(fs[0].get("near"))
+                    for fs in fsets
+                )
             )
-            return ops, op_nodes, produced
-        if node.get("conic_type") not in (None, 0):
-            _add_gap(
-                gaps,
-                node_id=node_id,
-                node_type=ntype,
-                code="GAP_UNSUPPORTED_SUBMODE",
-                message="Non-circular conic fillet is not auto-lowered in M1 Core compiler.",
-                hint="Use circular constant-radius fillet.",
+            if not can_lower_full_round:
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_UNSUPPORTED_SUBMODE",
+                    message=(
+                        "full_round fillet requires 3 single-face sets with geometric 'near' "
+                        "anchors [side1, center_replace, side2]."
+                    ),
+                    hint=(
+                        "Supply 3 single-face anchors with near [x,y,z] coordinates or use "
+                        "constant-radius fillet with geometric edge anchors."
+                    ),
+                )
+                return ops, op_nodes, produced
+            # SW face_sets order is [side1, center_replace, side2];
+            # Creo PRO_ROUND_REF_SURF_SURF expects [surface1, surface2, replace_surface].
+            s_side1 = surface_anchor_to_ref(fsets[0][0])
+            s_center = surface_anchor_to_ref(fsets[1][0])
+            s_side2 = surface_anchor_to_ref(fsets[2][0])
+            ops.append(
+                {
+                    "op": "round",
+                    "label": node_id,
+                    "surface_type": "full_round",
+                    "references": [{"surfaces": [s_side1, s_side2, s_center]}],
+                }
             )
+            op_nodes.append(node_id)
+            produced.append(node_id)
+            used_labels.add(node_id)
             return ops, op_nodes, produced
+        conic_type = node.get("conic_type")
+        conic_rho_val: float | None = None
+        if conic_type not in (None, 0):
+            raw_rho = node.get("conic_rho")
+            if conic_type == 1 and is_finite_number(raw_rho) and 0.05 <= float(raw_rho) <= 0.95:
+                conic_rho_val = float(raw_rho)
+            else:
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_UNSUPPORTED_SUBMODE",
+                    message=(
+                        "Unsupported conic fillet parameters; Creo requires conic_type=1 "
+                        "with conic_rho in [0.05, 0.95]."
+                    ),
+                    hint="Use circular constant-radius fillet or conic_type=1 with conic_rho in [0.05, 0.95].",
+                )
+                return ops, op_nodes, produced
         refs = _compile_edge_refs(node, node_id=node_id, node_type=ntype, gaps=gaps)
         if not refs:
             return ops, op_nodes, produced
@@ -2175,6 +2220,8 @@ def _compile_node(
             "size": m_to_mm(node["radius"]),
             "references": refs,
         }
+        if conic_rho_val is not None:
+            op_dict["conic_rho"] = conic_rho_val
         if node.get("propagate_tangent", True) is not False:
             op_dict["propagate"] = "chain"
         if len(refs) > 10:
@@ -2377,65 +2424,6 @@ def _compile_node(
         used_labels.add(node_id)
 
     elif ntype == "mirror":
-        if node.get("bodies") is not None:
-            _add_gap(
-                gaps,
-                node_id=node_id,
-                node_type=ntype,
-                code="GAP_UNSUPPORTED_SUBMODE",
-                message="mirror with bodies[] is not lowered in M1 Core compiler.",
-                hint="Use mirror.features[] referencing earlier feature nodes.",
-            )
-            return ops, op_nodes, produced
-        non_extrude = [
-            (fid, node_types.get(fid))
-            for fid in (node.get("features") or [])
-            if node_types.get(fid) != "extrude"
-        ]
-        if non_extrude and _mirror_row(node, graph_nodes):
-            seed, row = graph_nodes[-3:-1]
-            mirrored = make_unique_label(node_id, "_seed", used_labels | set(nodes_order))
-            datum = node["plane"]["datum"]
-            normal = DATUM_TO_NORMAL_VEC[datum]
-            direction = CANONICAL_AXIS_VEC[row["direction"]]
-            # Reflect the row vector and seed, with a single copy of instance 0.
-            reflected = [d - 2 * vec_dot(direction, normal) * n for d, n in zip(direction, normal)]
-            ops.extend(
-                [
-                    {
-                        "op": "mirror",
-                        "label": mirrored,
-                        "plane": {"kind": "datum_plane", "axis": DATUM_TO_NORMAL_AXIS[datum]},
-                        "references": [{"kind": "feature", "label": seed["id"]}],
-                        "keep_original": True,
-                    },
-                    {
-                        "op": "linear_pattern",
-                        "label": node_id,
-                        "leader": mirrored,
-                        "direction": reflected,
-                        "count": row["count"],
-                        "spacing": m_to_mm(row["spacing"]),
-                        "flip": bool(row.get("flip", False)),
-                    },
-                ]
-            )
-            used_labels.update((mirrored, node_id))
-            return ops, [node_id, node_id], [mirrored, node_id]
-        if non_extrude:
-            detail = ", ".join(f"{fid}({ft})" for fid, ft in non_extrude)
-            _add_gap(
-                gaps,
-                node_id=node_id,
-                node_type=ntype,
-                code="GAP_UNSUPPORTED_SUBMODE",
-                message=(
-                    f"mirror cannot auto-expand non-extrude feature(s) [{detail}] in Creo "
-                    "(ProMirror.h disallows raw PRO_FEATURE items)."
-                ),
-                hint="Mirror the whole body or mirror the base extrude before patterning.",
-            )
-            return ops, op_nodes, produced
         plane_in = node["plane"]
         if plane_in.get("face") is not None:
             face = plane_in["face"]
@@ -2466,6 +2454,95 @@ def _compile_node(
             plane_ref = _emit_datum_plane(
                 datum, offset_m, node_id, used_labels, ops, op_nodes, produced
             )
+        bodies_in = node.get("bodies")
+        if bodies_in is not None:
+            if isinstance(bodies_in, list) and len(bodies_in) == 1:
+                warnings.append(
+                    {
+                        "code": "CROSSCAD_MIRROR_BODIES_AS_PART",
+                        "node_id": node_id,
+                        "message": (
+                            f"Mirror '{node_id}' specifies bodies={bodies_in!r}; lowered to "
+                            "Creo whole-part mirror ({kind:'part'}). Accurate for single-body "
+                            "parts; verify result if the model contains multiple bodies."
+                        ),
+                    }
+                )
+                ops.append(
+                    {
+                        "op": "mirror",
+                        "label": node_id,
+                        "plane": plane_ref,
+                        "references": [{"kind": "part"}],
+                        "keep_original": True,
+                    }
+                )
+                op_nodes.append(node_id)
+                produced.append(node_id)
+                used_labels.add(node_id)
+                return ops, op_nodes, produced
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_UNSUPPORTED_SUBMODE",
+                message=(
+                    "mirror with multiple bodies[] is not auto-lowered in M1 Core compiler "
+                    "(only single-body mirror.bodies of length 1 maps to whole-part mirror)."
+                ),
+                hint="Use mirror.features[] referencing earlier feature nodes or mirror a single body.",
+            )
+            return ops, op_nodes, produced
+        _mirrorable_types = {"extrude", "revolve", "sweep", "linear_pattern", "circular_pattern"}
+        non_mirrorable = [
+            (fid, node_types.get(fid))
+            for fid in (node.get("features") or [])
+            if node_types.get(fid) not in _mirrorable_types
+        ]
+        if non_mirrorable and _mirror_row(node, graph_nodes):
+            seed, row = graph_nodes[-3:-1]
+            mirrored = make_unique_label(node_id, "_seed", used_labels | set(nodes_order))
+            datum = node["plane"]["datum"]
+            normal = DATUM_TO_NORMAL_VEC[datum]
+            direction = CANONICAL_AXIS_VEC[row["direction"]]
+            # Reflect the row vector and seed, with a single copy of instance 0.
+            reflected = [d - 2 * vec_dot(direction, normal) * n for d, n in zip(direction, normal)]
+            ops.extend(
+                [
+                    {
+                        "op": "mirror",
+                        "label": mirrored,
+                        "plane": {"kind": "datum_plane", "axis": DATUM_TO_NORMAL_AXIS[datum]},
+                        "references": [{"kind": "feature", "label": seed["id"]}],
+                        "keep_original": True,
+                    },
+                    {
+                        "op": "linear_pattern",
+                        "label": node_id,
+                        "leader": mirrored,
+                        "direction": reflected,
+                        "count": row["count"],
+                        "spacing": m_to_mm(row["spacing"]),
+                        "flip": bool(row.get("flip", False)),
+                    },
+                ]
+            )
+            used_labels.update((mirrored, node_id))
+            return ops, [node_id, node_id], [mirrored, node_id]
+        if non_mirrorable:
+            detail = ", ".join(f"{fid}({ft})" for fid, ft in non_mirrorable)
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_UNSUPPORTED_SUBMODE",
+                message=(
+                    f"mirror cannot auto-expand feature(s) [{detail}] in Creo "
+                    "(ProMirror.h disallows raw PRO_FEATURE items)."
+                ),
+                hint="Mirror the whole body or mirror the base solid feature before applying dress-up features.",
+            )
+            return ops, op_nodes, produced
         ops.append(
             {
                 "op": "mirror",
@@ -2516,8 +2593,34 @@ def _compile_node(
                 hint="Use circular_pattern.feature or features[] referencing earlier feature nodes.",
             )
             return ops, op_nodes, produced
+        pat_feats = (
+            list(node["features"]) if node.get("features") is not None else [node["feature"]]
+        )
+        non_patternable = [
+            (fid, node_types.get(fid))
+            for fid in pat_feats
+            if node_types.get(fid) in ("fillet", "chamfer")
+        ]
+        if non_patternable:
+            detail = ", ".join(f"{fid}({ft})" for fid, ft in non_patternable)
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_UNSUPPORTED_SUBMODE",
+                message=(
+                    f"Creo axis_pattern cannot pattern fillet/chamfer feature(s) [{detail}] "
+                    "(ProPattern forbids PRO_FEAT_ROUND/PRO_FEAT_CHAMFER leaders and groups "
+                    "containing them)."
+                ),
+                hint=(
+                    "Pattern the base solid feature first, then apply fillets/chamfers to the "
+                    "patterned edges."
+                ),
+            )
+            return ops, op_nodes, produced
         if node.get("features") is not None:
-            feats = list(node["features"])
+            feats = pat_feats
             if len(feats) == 1:
                 leader = feats[0]
             else:

@@ -374,6 +374,19 @@ void generic_linear_pattern(const J &op) {
         "member_count=%d spacing=%.6f source=%s reference_id=%d flip=%d\n",
         head.id, leader.id, leader_kind.c_str(), leader_surface_count, count, member_count, spacing,
         bound.source.c_str(), bound.id, (int)flip);
+    J lp_spec = {
+        {"op", "linear_pattern"}, {"leader", op["leader"]}, {"direction", xyz(requested.data())},
+        {"spacing", spacing},     {"count", count},         {"flip", flip}};
+    if (op.contains("direction2"))
+        lp_spec["direction2"] = op["direction2"];
+    if (op.contains("spacing2"))
+        lp_spec["spacing2"] = op["spacing2"];
+    if (op.contains("count2"))
+        lp_spec["count2"] = op["count2"];
+    if (op.contains("flip2"))
+        lp_spec["flip2"] = op["flip2"];
+    if (op.contains("skip_instances"))
+        lp_spec["skip_instances"] = op["skip_instances"];
     remember(op, head,
              {{"leader_id", leader.id},
               {"leader_kind", leader_kind},
@@ -383,7 +396,8 @@ void generic_linear_pattern(const J &op) {
               {"spacing", spacing},
               {"direction", xyz(requested.data())},
               {"flip", flip},
-              {"direction_reference", {{"source", bound.source}, {"id", bound.id}}}});
+              {"direction_reference", {{"source", bound.source}, {"id", bound.id}}},
+              {"linear_pattern_spec", lp_spec}});
     stage_operation_result(
         {{"op", "linear_pattern"},
          {"feature", op["label"]},

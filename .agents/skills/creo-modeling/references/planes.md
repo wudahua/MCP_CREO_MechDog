@@ -74,4 +74,5 @@
 - **解析平面不要写 `"kind": "analytic"`**：解析平面直接传 `{"origin":[...], "normal":[...], "u_axis":[...]}`，合法字段仅有 `origin`、`normal`、`u_axis`、`v_axis`、`flip`；多传 `kind` 会被直接拒收。
 - `{kind:"datum_plane", axis:"y", offset:0.5}` 只能命中**恰好在那个高度**的基准面，不会新建。
 - `creo_capabilities` 示例默认给 `datum_plane+offset`，按位置找面时第一次最容易踩。
+- **`datum_plane` / `datum_axis` 单复数字段（0.113.0 `FEAT-245`）**：规范字段为 `datum_plane.reference`（单数 dict）与 `datum_axis.references`（1–2 元素 list），自 `0.113.0` 起亦容忍互用单复数别名（`datum_plane.references=[{...}]` 或 `datum_axis.reference={...}`，禁止同时传）。
 - `section_location.uv_mapping="location_matrix"` 且 `matrix_identity=false` 是**正常现象**（Creo 内部截面矩阵本就不是单位阵），不代表轴系被改动；判据看回读轴向量与 `geometry_deviation`。

@@ -522,14 +522,27 @@ async def creo_round(
             ),
         ),
     ] = False,
+    conic_rho: Annotated[
+        float | None,
+        Field(
+            default=None,
+            ge=0.05,
+            le=0.95,
+            description=(
+                "FEAT-244: optional conic cross-section rho (0.05..0.95, ProRound.h "
+                "PRO_E_RNDCH_CONIC_VALUE). Mutually exclusive with surface_type='full_round'."
+            ),
+        ),
+    ] = None,
     deduplicate_same_circle: Annotated[
         bool | None,
         Field(
             default=None,
             description=(
-                "FEAT-164: when omitted or true (default), multiple edge references on the same "
-                "continuous circle are auto-deduplicated to the smallest edge id and reported in "
-                "deduplicated_same_circle_refs; set false to keep strict rejection."
+                "FEAT-164 / BUG-354: when omitted or true (default), multiple edge references on "
+                "the same continuous circle are auto-deduplicated to the smallest edge id and "
+                "reported in deduplicated_same_circle_refs; set false to disable deduplication "
+                "and pass all explicit arc references through to Creo as-is."
             ),
         ),
     ] = None,
@@ -579,6 +592,8 @@ async def creo_round(
         op["dry_run"] = True
     if deduplicate_same_circle is not None:
         op["deduplicate_same_circle"] = deduplicate_same_circle
+    if conic_rho is not None:
+        op["conic_rho"] = conic_rho
     return await _facade.invoke(
         general.submit,
         [op],
@@ -680,9 +695,10 @@ async def creo_chamfer(
         Field(
             default=None,
             description=(
-                "FEAT-164: when omitted or true (default), multiple edge references on the same "
-                "continuous circle are auto-deduplicated to the smallest edge id and reported in "
-                "deduplicated_same_circle_refs; set false to keep strict rejection."
+                "FEAT-164 / BUG-354: when omitted or true (default), multiple edge references on "
+                "the same continuous circle are auto-deduplicated to the smallest edge id and "
+                "reported in deduplicated_same_circle_refs; set false to disable deduplication "
+                "and pass all explicit arc references through to Creo as-is."
             ),
         ),
     ] = None,

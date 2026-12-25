@@ -114,13 +114,36 @@ class ProfileValidatorTests(unittest.TestCase):
         sk_conflict = {
             "id": "sk1",
             "type": "sketch",
-            "ref": {"datum": "front", "offset": 0.0},
+            "ref": {"datum": "top", "offset": 0.0},
             "frame": _FRAME_XY,
             "profile": [{"kind": "rectangle", "width": 0.04, "height": 0.02}],
         }
         rep_warn = validate_profile(_wrap([sk_conflict]))
         self.assertTrue(rep_warn.ok)
         self.assertIn("FRAME_REF_CONFLICT", [w["code"] for w in rep_warn.warnings])
+
+        # BUG-355: SW canonical front (+Z) and top (+Y) frames must not trigger FRAME_REF_CONFLICT.
+        sk_front_ok = {
+            "id": "sk_f",
+            "type": "sketch",
+            "ref": {"datum": "front", "offset": 0.0},
+            "frame": _FRAME_XY,
+            "profile": [{"kind": "rectangle", "width": 0.04, "height": 0.02}],
+        }
+        sk_top_ok = {
+            "id": "sk_t",
+            "type": "sketch",
+            "ref": {"datum": "top", "offset": 0.0},
+            "frame": {
+                "origin": [0.0, 0.0, 0.0],
+                "xdir": [1.0, 0.0, 0.0],
+                "ydir": [0.0, 0.0, -1.0],
+            },
+            "profile": [{"kind": "rectangle", "width": 0.04, "height": 0.02}],
+        }
+        rep_ok_both = validate_profile(_wrap([sk_front_ok, sk_top_ok]))
+        self.assertTrue(rep_ok_both.ok)
+        self.assertNotIn("FRAME_REF_CONFLICT", [w["code"] for w in rep_ok_both.warnings])
 
     def test_fake_zero_anchor_and_unresolved_gap(self) -> None:
         base = {"id": "b1", "type": "box", "width": 0.04, "depth": 0.04, "height": 0.02}

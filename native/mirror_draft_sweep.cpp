@@ -528,6 +528,11 @@ J generic_mirror(const J &op) {
             entry["axis_pattern_spec"]["leader"].is_string()) {
             return self_ref(entry["axis_pattern_spec"]["leader"].get<std::string>(), self_ref);
         }
+        if (entry.contains("linear_pattern_spec") && entry["linear_pattern_spec"].is_object() &&
+            entry["linear_pattern_spec"].contains("leader") &&
+            entry["linear_pattern_spec"]["leader"].is_string()) {
+            return self_ref(entry["linear_pattern_spec"]["leader"].get<std::string>(), self_ref);
+        }
         return false;
     };
     for (auto r : refs) {
@@ -591,7 +596,7 @@ J generic_mirror(const J &op) {
                             "mirror could not resolve solid feature '" +
                             r.value("label", std::to_string(target.id)) +
                             "' to a mirrorable quilt, curve, or replayable "
-                            "extrude/revolve/sweep/axis_pattern feature "
+                            "extrude/revolve/sweep/axis_pattern/linear_pattern feature "
                             "(ProMirror.h forbids raw PRO_FEATURE). Mirror the source feature by "
                             "label or mirror the whole part with {kind:'part'}." +
                             tail);
@@ -892,6 +897,36 @@ J generic_mirror(const J &op) {
                                             {"feature_id", fid}});
                 return target_label;
             }
+            if (src_entry.contains("linear_pattern_spec")) {
+                const J &pat_spec = src_entry.at("linear_pattern_spec");
+                const std::string src_leader = pat_spec.at("leader").get<std::string>();
+                const std::string mir_leader_label = unique_mirror_label(src_leader, "_mir");
+                self_ref(src_leader, mir_leader_label, self_ref);
+
+                J mir_pat = pat_spec;
+                mir_pat["label"] = target_label;
+                mir_pat["leader"] = mir_leader_label;
+                if (pat_spec.contains("direction") && pat_spec["direction"].is_array() &&
+                    pat_spec["direction"].size() == 3) {
+                    V d1 = normalized(reflect_vec(vec(pat_spec["direction"])));
+                    mir_pat["direction"] = xyz(d1.data());
+                }
+                if (pat_spec.contains("direction2") && pat_spec["direction2"].is_array() &&
+                    pat_spec["direction2"].size() == 3) {
+                    V d2 = normalized(reflect_vec(vec(pat_spec["direction2"])));
+                    mir_pat["direction2"] = xyz(d2.data());
+                }
+                generic_linear_pattern(mir_pat);
+                int fid = aliases.contains(target_label)
+                              ? aliases[target_label].value("feature_id", -1)
+                              : -1;
+                created_features.push_back({{"source_feature", src_label},
+                                            {"source_op", "linear_pattern"},
+                                            {"mirrored_leader", mir_leader_label},
+                                            {"mirrored_pattern", target_label},
+                                            {"feature_id", fid}});
+                return target_label;
+            }
             throw std::runtime_error("mirror cannot replay feature '" + src_label + "'");
         };
 
@@ -928,8 +963,12 @@ J generic_mirror(const J &op) {
                 push_feat("sweep", entry["mirrored_sweep"].get<std::string>());
             if (entry.contains("mirrored_leader") && entry["mirrored_leader"].is_string())
                 push_feat("pattern_leader", entry["mirrored_leader"].get<std::string>());
-            if (entry.contains("mirrored_pattern") && entry["mirrored_pattern"].is_string())
-                push_feat("axis_pattern", entry["mirrored_pattern"].get<std::string>());
+            if (entry.contains("mirrored_pattern") && entry["mirrored_pattern"].is_string()) {
+                const char *pat_role = entry.value("source_op", "") == "linear_pattern"
+                                           ? "linear_pattern"
+                                           : "axis_pattern";
+                push_feat(pat_role, entry["mirrored_pattern"].get<std::string>());
+            }
             expansion_map.push_back({{"kind", "mirror_expansion"},
                                      {"mirror_label", base_label},
                                      {"source_feature", entry.value("source_feature", "")},

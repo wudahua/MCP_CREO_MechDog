@@ -136,9 +136,10 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
         "MechDog Exchange Profile (schema_version='crosscad-ir/1.1', 'crosscad-ir/1.0', or "
         "'0.8.0-mechdog-draft', units='meters') via the offline crosscad compiler (fail-closed "
         "on any GAP, zero Creo calls). Pass inline ir or ir_file (absolute path to graph JSON "
-        "or SW .analysis.json reading artifact['ir']). Legacy 'creo-ir/1.0' was retired in "
-        "v0.112.0 (FEAT-236) and is rejected offline with IR_SCHEMA_VERSION_REMOVED. Call "
-        "creo_get_recipe(topic='ir_and_semantic_refs') for grammar and examples."
+        "or SW .analysis.json reading artifact['ir']) and optional model_name for a new part. "
+        "Legacy 'creo-ir/1.0' was retired in v0.112.0 (FEAT-236) and is rejected offline with "
+        "IR_SCHEMA_VERSION_REMOVED. Call creo_get_recipe(topic='ir_and_semantic_refs') for "
+        "grammar and examples."
     ),
     "creo_set_dimensions": (
         "Modify native model dimensions by IDs returned in inspection. values=[{id:int, "
