@@ -337,6 +337,9 @@ def load_ir_with_envelope(
         package_schema = _detect_package_schema(candidate)
         if package_schema is not None:
             record["package_schema"] = package_schema
+        source_cad = _detect_source_cad(graph, candidate, baseline_path)
+        if source_cad is not None:
+            record["source_cad"] = source_cad
     return graph, parsed, record
 
 
@@ -350,6 +353,39 @@ def locate_sibling_baseline(ir_path: Path) -> Path | None:
     else:
         candidate = ir_path.with_name(name + ".baseline.json")
     return candidate if candidate.is_file() else None
+
+
+def _detect_source_cad(
+    graph: dict[str, Any], ir_path: Path, baseline_path: Path | None
+) -> str | None:
+    """Detect ``source_cad`` from graph root, sibling baseline, or package manifest."""
+    raw = graph.get("source_cad")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    if baseline_path is not None:
+        try:
+            baseline = json.loads(baseline_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            baseline = None
+        if isinstance(baseline, dict):
+            b_src = baseline.get("source_cad")
+            if isinstance(b_src, str) and b_src.strip():
+                return b_src.strip()
+    for manifest_path in (
+        ir_path.parent / "manifest.json",
+        ir_path.parent.parent / "manifest.json",
+    ):
+        if not manifest_path.is_file():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(manifest, dict):
+            m_src = manifest.get("source_cad")
+            if isinstance(m_src, str) and m_src.strip():
+                return m_src.strip()
+    return None
 
 
 def _detect_package_schema(ir_path: Path) -> str | None:
@@ -1059,6 +1095,26 @@ def validate_profile(
             message="prefer_plane must be a boolean when present.",
         )
 
+    if graph.get("source_cad") is not None and not isinstance(graph.get("source_cad"), str):
+        _issue(
+            errors,
+            code="INVALID_FIELD_TYPE",
+            path="$.source_cad",
+            message="source_cad must be a string when present.",
+        )
+
+    basis = graph.get("extrude_direction_basis")
+    if basis is not None and basis not in ("sketch_frame", "canonical_datum"):
+        _issue(
+            errors,
+            code="INVALID_ENUM",
+            path="$.extrude_direction_basis",
+            message=(
+                f"extrude_direction_basis must be 'sketch_frame' or 'canonical_datum' "
+                f"(got {basis!r})."
+            ),
+        )
+
     nodes = graph.get("nodes")
     if not isinstance(nodes, list) or not nodes:
         _issue(
@@ -1353,6 +1409,14 @@ def validate_profile(
                     path=f"{npath}.operation",
                     node_id=nid_key,
                     message=f"extrude.operation must be 'boss' or 'cut' (got {op!r}).",
+                )
+            if node.get("both_sides") is not None and not isinstance(node.get("both_sides"), bool):
+                _issue(
+                    errors,
+                    code="INVALID_FIELD_TYPE",
+                    path=f"{npath}.both_sides",
+                    node_id=nid_key,
+                    message="extrude.both_sides must be a boolean when present.",
                 )
             end = node.get("end")
             if end is not None and end not in EXTRUDE_ENDS:

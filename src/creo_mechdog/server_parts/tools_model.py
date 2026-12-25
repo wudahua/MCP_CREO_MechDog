@@ -581,7 +581,11 @@ async def creo_execute_ir(
             )
         elif isinstance(schema_version, str) and schema_version in crosscad.ALLOWED_SCHEMA_VERSIONS:
             compiler_name = "crosscad"
-            compiled = crosscad.compile_sw_graph(ir_doc, allow_external_refs=allow_external)
+            compiled = crosscad.compile_sw_graph(
+                ir_doc,
+                allow_external_refs=allow_external,
+                source_cad=(ir_file_record.get("source_cad") if ir_file_record else None),
+            )
             if compiled.model_type == "sheetmetal" and model_id is not None:
                 raise IRValidationError(
                     "C1 sheet metal requires a new part. Omit model_id.", code="IR_INVALID_INPUT"
@@ -672,20 +676,37 @@ async def creo_execute_ir(
     if saved_stage and isinstance(result, CallToolResult) and result.structured_content:
         result.structured_content["saved_sketch_stage"] = saved_stage
     if isinstance(result, dict):
+        is_compact_view = response_detail in ("compact", "summary")
         compilation: dict[str, Any] = {
             "compiler": compiler_name,
             "schema_version": compiled.schema_version,
             "units": compiled.units,
             "node_count": len(ir_doc.get("nodes") or ()),
             "operation_count": len(compiled.operations),
-            "node_to_labels": compiled.node_to_labels,
         }
+        if is_compact_view and len(compiled.node_to_labels) > 20:
+            compilation["node_to_labels_truncated"] = True
+            compilation["node_to_labels_count"] = len(compiled.node_to_labels)
+        else:
+            compilation["node_to_labels"] = compiled.node_to_labels
         if saved_stage:
             compilation["saved_sketch_stage"] = saved_stage
         if profile_version is not None:
             compilation["profile_version"] = profile_version
         if compatibility is not None:
-            compilation["compatibility"] = compatibility
+            if is_compact_view and len(compatibility) > 20:
+                status_counts: dict[str, int] = {}
+                for entry in compatibility:
+                    st = (
+                        str(entry.get("status") or "unknown")
+                        if isinstance(entry, dict)
+                        else "unknown"
+                    )
+                    status_counts[st] = status_counts.get(st, 0) + 1
+                compilation["compatibility_truncated"] = True
+                compilation["compatibility_summary"] = status_counts
+            else:
+                compilation["compatibility"] = compatibility
         if deprecation_info is not None:
             compilation["deprecation"] = deprecation_info
         if compiled.warnings:

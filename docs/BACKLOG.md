@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.114.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）。基于火星车结构原型（17 零件 + 4 装配）实机建模反馈交付 `BUG-359`–`BUG-361`、`FEAT-247`–`FEAT-249`（全部移入[完成档案](BACKLOG_COMPLETED.md)）：修复 `native_bundle` 漏收嵌套子装配快照并透出 `summary` 告警（真机 37 组件/50 叶总装闭包实测 21/21 完整）、修复跨作业 `helical_sweep` 逻辑父标签 `_c0.._cN`/`_s0.._sN` 阵列与镜像展开、补齐 `memory` 模式下基线校验与回滚特征数不匹配指引；扩展 CrossCAD C1 支持共面多段 `sketch_3d`（直线+3 点圆弧）降级为 2D 解析平面草图并对翻转 `frame` 显式 `reversed` 反转发出告警；精简 `creo_capabilities` 精确草图实体关键字查询（如 `arc`/`b_spline`），并同步更新 `creo-modeling` 手册至 `0.114.0`。开放台账维持 **2** 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.115.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）。基于挖掘机履带底盘（5 零件 + 79 件总装 `Out_IR`）实机建模反馈交付 `BUG-362`–`BUG-365`、`FEAT-250`–`FEAT-253`（全部移入[完成档案](BACKLOG_COMPLETED.md)）：修复实体 `revolve` 未在 `raw_operations` 注入 `centerline` 导致 `REVOLVE_SKETCH_POINTS_DISTORTED`、区分 `source_cad="creo"`/`extrude_direction_basis="sketch_frame"` 不再误翻 Creo 导出 IR 的拉伸方向、补齐 `export_ir_source` 双侧 `through_all_both`/非对称 `depth2`/单侧 `through_all` `reversed`（含 `both_sides` 别名）、按 `instr_types` 导出真实 `propagate_tangent` 并合批同特征同半径圆角 set、优化装配 IR 拒收为单条可执行指引、在 `creo_get_job(detail="summary")` 透出 `native_bundle` 与不完整告警、精简 >20 节点 `creo_execute_ir(response_detail="compact")` 与 `detail="poll"` 体积并补充 `wait_seconds=60..90` 提示，同步更新 `creo-modeling` 手册至 `0.115.0`。开放台账维持 **2** 项受 PTC SDK 硬边界阻塞的保留项（`FEAT-123`、`FEAT-032`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 

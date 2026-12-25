@@ -58,6 +58,36 @@ _PRO_CHM_D_X_D = 602
 _PRO_CHM_D1_X_D2 = 603
 _PRO_CHM_ANG_X_D = 604
 
+# Creo ProCrvcollinstrType constants (verified vs ProCrvcollection.h)
+_PRO_CURVCOLL_ADD_ONE_INSTR = 101
+_PRO_CURVCOLL_TAN_INSTR = 102
+_PRO_CURVCOLL_ADD_TANGENT_INSTR = 114
+
+
+def _infer_propagate_tangent(s_obj: dict[str, Any]) -> bool:
+    """Infer round/chamfer tangent propagation from exported curve collection instructions."""
+    instrs = s_obj.get("instr_types")
+    if isinstance(instrs, list) and len(instrs) > 0:
+        return any(
+            isinstance(t, int) and t in (_PRO_CURVCOLL_TAN_INSTR, _PRO_CURVCOLL_ADD_TANGENT_INSTR)
+            for t in instrs
+        )
+    # Legacy source snapshots without instr_types retain historical default True.
+    return True
+
+
+def _anchor_dedup_key(anchor: dict[str, Any]) -> tuple[Any, ...]:
+    near = anchor.get("near")
+    if isinstance(near, list) and len(near) == 3 and all(is_finite_number(c) for c in near):
+        return (
+            anchor.get("kind"),
+            round(float(near[0]), 9),
+            round(float(near[1]), 9),
+            round(float(near[2]), 9),
+        )
+    return (anchor.get("kind"), repr(anchor))
+
+
 # Canonical SW datum normal vectors and axes (right-handed: front=+Z, top=+Y, right=+X)
 _DATUM_NORMALS: dict[str, list[float]] = {
     "front": [0.0, 0.0, 1.0],
@@ -1607,9 +1637,12 @@ def normalize_creo_ir_source(
 
             end = "blind"
             depth_m: float | None = None
+            depth2_m: float | None = None
             if to_type == _PRO_EXT_DEPTH_SYMMETRIC:
                 end = "mid_plane"
                 depth_m = _mm_to_m(abs(float(to_val_mm))) if is_finite_number(to_val_mm) else None
+            elif to_type == _PRO_EXT_DEPTH_TO_ALL and from_type == _PRO_EXT_DEPTH_FROM_ALL:
+                end = "through_all_both"
             elif to_type == _PRO_EXT_DEPTH_TO_ALL:
                 end = "through_all"
             elif to_type == _PRO_EXT_DEPTH_TO_NEXT:
@@ -1618,13 +1651,17 @@ def normalize_creo_ir_source(
                 end = "up_to_surface"
             else:
                 end = "blind"
-                if is_finite_number(to_val_mm) and float(to_val_mm) > 0:
-                    depth_m = _mm_to_m(float(to_val_mm))
-                elif (
+                has_to_blind = is_finite_number(to_val_mm) and float(to_val_mm) > 0
+                has_from_blind = (
                     from_type == _PRO_EXT_DEPTH_FROM_BLIND
                     and is_finite_number(from_val_mm)
                     and float(from_val_mm) > 0
-                ):
+                )
+                if has_to_blind:
+                    depth_m = _mm_to_m(float(to_val_mm))
+                    if has_from_blind:
+                        depth2_m = _mm_to_m(float(from_val_mm))
+                elif has_from_blind:
                     depth_m = _mm_to_m(float(from_val_mm))
             if from_type == _PRO_EXT_DEPTH_FROM_ALL and end == "blind" and depth_m is None:
                 end = "through_all"
@@ -1639,20 +1676,29 @@ def normalize_creo_ir_source(
             ):
                 dmin = float(wext["min_mm"])
                 dmax = float(wext["max_mm"])
-                if end == "blind":
+                if end == "blind" and depth2_m is not None and is_finite_number(to_val_mm):
+                    t_mm = float(to_val_mm)
+                    f_mm = float(from_val_mm)
+                    err_pos = abs(dmax - t_mm) + abs(abs(dmin) - f_mm)
+                    err_neg = abs(abs(dmin) - t_mm) + abs(dmax - f_mm)
+                    if abs(err_pos - err_neg) > 1e-4:
+                        reversed_flag = err_neg < err_pos
+                elif end in ("blind", "through_all", "up_to_next", "up_to_surface"):
                     if dmax <= 1e-4 and dmin < -1e-4:
                         reversed_flag = True
                     elif dmin >= -1e-4 and dmax > 1e-4:
                         reversed_flag = False
-                    if depth_m is None and (dmax - dmin) > 1e-4:
+                    if end == "blind" and depth_m is None and (dmax - dmin) > 1e-4:
                         depth_m = _mm_to_m(dmax - dmin)
                 elif end == "mid_plane" and depth_m is None and (dmax - dmin) > 1e-4:
                     depth_m = _mm_to_m(dmax - dmin)
-            if reversed_flag is None and end != "mid_plane":
-                if feat.get("std_direction") == -1 and not is_cut:
-                    reversed_flag = True
-                elif feat.get("std_direction") == 1 and not is_cut:
-                    reversed_flag = False
+            if reversed_flag is None and end not in ("mid_plane", "through_all_both"):
+                if feat.get("std_direction") == -1:
+                    if not is_cut or end == "through_all":
+                        reversed_flag = True
+                elif feat.get("std_direction") == 1:
+                    if not is_cut or end == "through_all":
+                        reversed_flag = False
 
             if is_surface:
                 ext_node: dict[str, Any] = {
@@ -1681,7 +1727,9 @@ def normalize_creo_ir_source(
                         )
                         continue
                     ext_node["depth"] = depth_m
-                if reversed_flag is not None and end != "mid_plane":
+                    if end == "blind" and depth2_m is not None and depth2_m > 0.0:
+                        ext_node["depth2"] = depth2_m
+                if reversed_flag is not None and end not in ("mid_plane", "through_all_both"):
                     ext_node["reversed"] = reversed_flag
                 draft_deg = ext.get("draft_angle_deg")
                 if is_finite_number(draft_deg) and abs(float(draft_deg)) > 1e-9:
@@ -1847,11 +1895,12 @@ def normalize_creo_ir_source(
         # --- Round -> Fillet ---
         elif isinstance(feat.get("round"), dict):
             rnd = feat["round"]
+            grouped_fillets: list[dict[str, Any]] = []
             for s_obj in rnd.get("sets") or []:
                 radii = s_obj.get("radii_or_legs_mm") or []
                 r_mm = float(radii[0]) if radii and is_finite_number(radii[0]) else None
-                fid_node = next_id()
                 if s_obj.get("anchor_unresolved") or s_obj.get("anchor_degraded"):
+                    fid_node = next_id()
                     _add_gap(
                         gaps,
                         feat_id=fid,
@@ -1862,6 +1911,7 @@ def normalize_creo_ir_source(
                     )
                     continue
                 if r_mm is None or r_mm <= 0.0:
+                    fid_node = next_id()
                     _add_gap(
                         gaps,
                         feat_id=fid,
@@ -1878,6 +1928,7 @@ def normalize_creo_ir_source(
                     if anc is not None:
                         anchors.append(anc)
                 if not anchors:
+                    fid_node = next_id()
                     _add_gap(
                         gaps,
                         feat_id=fid,
@@ -1887,16 +1938,44 @@ def normalize_creo_ir_source(
                         hint="Re-run export_ir_source with include_history_anchors=true.",
                     )
                     continue
-                nodes.append(
-                    {
-                        "id": fid_node,
-                        "type": "fillet",
-                        "radius": _mm_to_m(r_mm),
-                        "propagate_tangent": True,
-                        "edges": anchors,
-                    }
-                )
-                emitted_for_feat.append(fid_node)
+                radius_m = _mm_to_m(r_mm)
+                prop_tan = _infer_propagate_tangent(s_obj)
+                # BUG-365: merge sets within the same PRO_FEAT_ROUND that share radius and
+                # propagation mode so one multi-edge Creo round stays one fillet node.
+                merged = False
+                for existing in grouped_fillets:
+                    if (
+                        existing["propagate_tangent"] is prop_tan
+                        and abs(existing["radius"] - radius_m) <= 1e-9
+                    ):
+                        seen = {_anchor_dedup_key(a) for a in existing["edges"]}
+                        for a in anchors:
+                            k = _anchor_dedup_key(a)
+                            if k not in seen:
+                                existing["edges"].append(a)
+                                seen.add(k)
+                        merged = True
+                        break
+                if not merged:
+                    fid_node = next_id()
+                    dedup_anchors: list[dict[str, Any]] = []
+                    seen_new: set[tuple[Any, ...]] = set()
+                    for a in anchors:
+                        k = _anchor_dedup_key(a)
+                        if k not in seen_new:
+                            dedup_anchors.append(a)
+                            seen_new.add(k)
+                    grouped_fillets.append(
+                        {
+                            "id": fid_node,
+                            "type": "fillet",
+                            "radius": radius_m,
+                            "propagate_tangent": prop_tan,
+                            "edges": dedup_anchors,
+                        }
+                    )
+                    emitted_for_feat.append(fid_node)
+            nodes.extend(grouped_fillets)
             feat_to_nodes[fid] = emitted_for_feat
 
         # --- Chamfer ---
@@ -1947,7 +2026,7 @@ def normalize_creo_ir_source(
                     "id": cid_node,
                     "type": "chamfer",
                     "distance": _mm_to_m(d1_mm),
-                    "propagate_tangent": True,
+                    "propagate_tangent": _infer_propagate_tangent(s_obj),
                     "edges": anchors,
                 }
                 if scheme == _PRO_CHM_D1_X_D2 and len(legs) >= 2 and is_finite_number(legs[1]):
@@ -2288,6 +2367,8 @@ def normalize_creo_ir_source(
     graph: dict[str, Any] = {
         "schema_version": sv,
         "profile_version": default_profile_version(sv),
+        "source_cad": "creo",
+        "extrude_direction_basis": "sketch_frame",
         "units": "meters",
         "require_sketch_frame": True,
         "nodes": nodes,

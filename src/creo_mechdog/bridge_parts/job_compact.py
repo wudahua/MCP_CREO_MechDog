@@ -250,6 +250,7 @@ SUMMARY_RESULT_KEYS = (
     "preview_status",
     "sha256",
     "saved_file_reloaded_and_verified",
+    "native_bundle",
     "volume_mm3",
     "expected_volume_mm3",
     "total_surface_area_mm2",
@@ -361,6 +362,16 @@ def summary_job(manifest: dict) -> dict:
             ):
                 projected["center_of_gravity_mm"] = source["center_of_gravity"]
         summary["result"] = bounded_summary(projected)
+        bundle = projected.get("native_bundle")
+        if (
+            isinstance(bundle, dict)
+            and bundle.get("complete") is False
+            and "warning" not in summary
+        ):
+            summary["warning"] = (
+                f"native_bundle is INCOMPLETE (complete=false, missing={bundle.get('missing')}); "
+                f"inspect {bundle.get('manifest')} for unresolved_references."
+            )
     summary["full_detail_hint"] = (
         'Use detail="compact" for operation outcomes or detail="full" for the complete result.'
     )
@@ -400,6 +411,13 @@ def poll_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | None 
             and projected["inspection"] == projected["inspection_summary"]
         ):
             projected.pop("inspection", None)
+        # FEAT-252: omit bulky step_verifications by default in detail="poll";
+        # callers can opt in with sections=["step_verifications"] or detail="compact".
+        if isinstance(projected, dict) and "step_verifications" in projected:
+            sv = projected.pop("step_verifications")
+            if isinstance(sv, list):
+                projected["step_verifications_count"] = len(sv)
+            projected["step_verifications_omitted"] = True
     budgets = summary.get("budgets")
     if isinstance(budgets, dict):
         stripped = {key: value for key, value in budgets.items() if key != "watch_files"}

@@ -204,9 +204,10 @@ class CrossCADCompilerCoreNodesTests(unittest.TestCase):
         self.assertEqual(centerlines[0]["start"], [0.0, 0.0])
         self.assertEqual(centerlines[0]["end"], [0.0, 30.0])
         self.assertEqual(ops["rev_c"]["axis"]["kind"], "sketch_points")
-        # raw_operations is the pre-enrichment snapshot and stays free of the added centerline.
+        # BUG-362: raw_operations is submitted directly by creo_execute_ir, so it must
+        # also carry the injected centerline to avoid REVOLVE_SKETCH_POINTS_DISTORTED.
         raw = {op.get("label"): op for op in compiled.raw_operations}
-        self.assertFalse(any(e["type"] == "centerline" for e in raw["sk_c"]["entities"]))
+        self.assertTrue(any(e["type"] == "centerline" for e in raw["sk_c"]["entities"]))
 
     def test_revolve_keeps_existing_sketch_centerline_without_duplication(self) -> None:
         nodes = [
@@ -731,7 +732,7 @@ class CrossCADM2LiveFixTests(unittest.TestCase):
         compiled = compile_sw_graph(g_default)
         by_lbl = {op.get("label"): op for op in compiled.raw_operations}
         self.assertEqual(by_lbl["fil_def"].get("propagate"), "chain")
-        self.assertNotIn("propagate", by_lbl["fil_single"])
+        self.assertEqual(by_lbl["fil_single"].get("propagate"), "single")
         self.assertEqual(by_lbl["fil_def"]["references"][0]["edge"]["ambiguity"], "nearest")
 
     def test_mirror_non_extrude_feature_emits_offline_gap(self) -> None:
