@@ -174,11 +174,11 @@ class AssembleOp(AssemblyPose):
     op: Literal["assemble_component"]
     label: Label
     source_model_id: Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")]
-    reuse_snapshot: bool = Field(
-        default=True,
+    reuse_snapshot: bool | None = Field(
+        default=None,
         description=(
-            "FEAT-124: when true (default), reuse one verified frozen snapshot per "
-            "(source_model_id, revision) across repeated instances in the same assembly."
+            "FEAT-124: when omitted or true (native default), reuse one verified frozen snapshot "
+            "per (source_model_id, revision) across repeated instances in the same assembly."
         ),
     )
     placement: Literal["fixed", "default", "constraints", "packaged", "fixed_with_constraints"] = (

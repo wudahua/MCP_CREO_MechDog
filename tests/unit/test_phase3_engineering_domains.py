@@ -118,7 +118,7 @@ class Feat124AssemblySnapshotCacheTests(unittest.TestCase):
                 },
             ]
         )
-        self.assertTrue(ops[0]["reuse_snapshot"])
+        self.assertNotIn("reuse_snapshot", ops[0])
         self.assertFalse(ops[1]["reuse_snapshot"])
 
 

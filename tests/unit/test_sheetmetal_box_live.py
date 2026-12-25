@@ -793,9 +793,9 @@ def native_source() -> dict:
         "trim_must_be_positive": "end_trim_mm must be a number greater than 0" in flange,
         "trim_logged": "FLANGE_END_TRIM" in flange,
         "trim_echo_recorded": 'extra["depth_trim"]' in flange,
-        # Scope discipline: the trim and the FEAT-014 miter section are the only
-        # new element writes; the miter section exists only behind its request.
-        "no_corner_relief": "PRO_E_SMT_CORNER_RELIEF" not in flange,
+        # Scope discipline: the trim, FEAT-014 miter, and FEAT-119 corner_relief
+        # sections are written only behind their explicit requests.
+        "corner_relief_gated_on_request": 'op.contains("corner_relief")' in flange,
         "miter_tree_present": "PRO_E_SMT_MTR_CUTS" in flange,
         "miter_tree_gated_on_request": "if (miter_request.requested)" in flange,
         "miter_literal_types": "PRO_MITER_CUT_WIDTH_TYPE_BLIND" in flange
