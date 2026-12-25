@@ -61,9 +61,9 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| BUG-369 | P0 | 已交付 0.117.0 子项；阶段 1B C++ 原生与实机未排期 | 0.117.0（部分交付） | 逆向导出核心保真与残图硬阻断（`__main__.py` 阻断残图、`exporter.py` 剥离 `e1`/`e2` 系统中心线、对齐 `revolve.axis`、放开 `cut` `std_direction` 兜底、混合双向 GAP、修正 `arc`/`circle` 口径、装配 `source_cad` 及前向兼容 `up_to.face`/`full_round`/`mirror`）；待阶段 1B 补齐 C++ 原生历史采样与 `PRO_E_SEC_USE_SKETCH`。 |
-| BUG-370 | P0 | 已交付 0.117.0 子项；Creo 10 实机闭环未排期 | 0.117.0（部分交付） | 钣金与曲面自洽回环：`sheetmetal_map.py` 与 `surface_exchange.py` 兼容合法面内旋转 XY 帧及非几何元数据（`eid`/`ref`/`constraints`/`dimensions`/`sketch_mode`），已通过 4 份 `hop0` 样本离线回放；待实机闭环。 |
-| FEAT-257 | P1 | 已交付 0.117.0 子项；隔离实机与副本改型未排期 | 0.117.0（部分交付） | 新增单文件 `creo-analysis/1` 信封内核 `crosscad/analysis_doc.py`（`detail="standard"/"forensic"`、`payload_sha256`、残图 `ir.graph=null`、确定性摘要、装配闭包、基线校验）、`profile.py`/`tools_model.py` 读取隔离接入及 CLI `export-analysis`/`inspect-analysis`/`preflight`（保持默认 `compact=20`）；待后续隔离环境实机与副本改型联动验收。 |
+| BUG-369 | P0 | 已交付 0.117.0 离线子项；阶段 1B/2 C++ 原生与 Creo 10 实机已验证（待挖掘机 5 件套与多环锚点） | 0.117.0（部分交付） | 离线核心保真/残图阻断已随 `0.117.0` 交付；本分支完成阶段 1B/2 C++ 原生改造（`ProSectionEntityReferenceGet`、`coord_sys_pair`、`PRO_E_SEC_USE_SKETCH`、圆角/抽壳历史优先采样、`history_after_self`、`depth_to_ref`、`full_round` 3 面历史、`mirror` 原生导出，`exporter_version="1.2.0"`，重编 `creo_worker.exe` `b3ee9947`），Creo 10 实机 `test_v0118_reverse_ir_live.py` 验证带孔板/回转/`full_round`+`mirror`/`up_to_surface` 全过（`geometry_equivalent`、`saved_file_reloaded_and_verified=true`）；待挖掘机 5 件套实机与重叠多环 `region_anchors`。 |
+| BUG-370 | P0 | 已交付 0.117.0 离线子项；Creo 10 `sheet_metal` 与 `surface_fill` 实机已验证 | 0.117.0（部分交付） | 钣金与曲面自洽回环：`sheetmetal_map.py` 与 `surface_exchange.py` 兼容合法面内旋转 XY 帧及非几何元数据；Creo 10 实机 `sheet_metal`（`80×50×2 mm` 重建 `7999.999999999998 mm³`，`job_id=090b7c0389374142b447e08d4bb5195f`）与 `surface_fill`（`job_id=1b558e8c95774d23be3fb4589de8aa16`）往返闭环通过。 |
+| FEAT-257 | P1 | 已交付 0.117.0 离线子项；Creo 10 隔离单文件/改参/装配闭包实机已验证（待挖掘机 79 件总装） | 0.117.0（部分交付） | `creo-analysis/1` 单文件分析信封；本分支修复实机暴露的 `analysis_doc.py` 大小写 `child_sources` 匹配与 `assembly_map.py` `source.doc_key` 支持，Creo 10 实机通过空目录单文件重建（`11103bfd`）、副本改参 `R=8→9→8 mm`（`ΔV=-1068.141502 mm³`，`c6e99eaa`/`4a2caa47`）及 3 文档单文件装配闭包（`27141.592654 mm³` 零误差，`430675c0`）；待 79 件挖掘机总装压测。 |
 
 ## 近期动态
 

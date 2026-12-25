@@ -121,10 +121,54 @@ struct HistoryCopyGuard {
 struct RoundSetData {
     std::vector<double> radii_or_legs_mm;
     int chamfer_scheme = -1;
+    int shape_option = -1;
+    int ref_type = -1;
+    bool is_full_round = false;
+    int surface1_id = -1;
+    int surface2_id = -1;
+    int replace_surface_id = -1;
+    int ref_edge1_id = -1;
+    int ref_edge2_id = -1;
     std::vector<int> edge_ids;
     std::vector<int> instr_types;
     ProCollection collection = nullptr;
 };
+
+static J sample_elem_ref_history_first(ProElement root, const std::vector<ProElemId> &path,
+                                       HistoryCopyGuard &hguard, bool include_history,
+                                       int prev_active_feat_id, double scale_mm) {
+    ProElement el = nullptr;
+    if (elem_path(root, path, &el) != PRO_TK_NO_ERROR || !el)
+        return nullptr;
+    ProReference ref = nullptr;
+    if (ProElementReferenceGet(el, nullptr, &ref) != PRO_TK_NO_ERROR || !ref)
+        return nullptr;
+    int rid = -1;
+    ProType rtype = PRO_TYPE_UNUSED;
+    ProReferenceIdGet(ref, &rid);
+    ProReferenceTypeGet(ref, &rtype);
+    ProReferenceFree(ref);
+    if ((rtype == PRO_SURFACE || rtype == PRO_DATUM_PLANE) && rid > 0 && include_history &&
+        prev_active_feat_id > 0) {
+        int herr = 0;
+        if (hguard.activate_after(prev_active_feat_id, herr)) {
+            ProSurface hsrf = nullptr;
+            if (ProSurfaceInit((ProSolid)hguard.copy, rid, &hsrf) == PRO_TK_NO_ERROR && hsrf) {
+                J sj = sample_surface(hsrf, rid, scale_mm);
+                sj["item_id"] = rid;
+                sj["item_type"] = (int)rtype;
+                sj["anchor_source"] = "history_sample";
+                hguard.cancel_insert();
+                return sj;
+            }
+            hguard.cancel_insert();
+        }
+    }
+    J final_ref = sample_element_reference(root, path, scale_mm);
+    if (final_ref.is_object())
+        final_ref["anchor_source"] = "final";
+    return final_ref;
+}
 
 static std::vector<RoundSetData> extract_rndch_sets(ProFeature *f, double scale_mm) {
     std::vector<RoundSetData> out;
@@ -132,6 +176,18 @@ static std::vector<RoundSetData> extract_rndch_sets(ProFeature *f, double scale_
     if (ProFeatureElemtreeExtract(f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &root) != PRO_TK_NO_ERROR ||
         !root)
         return out;
+    auto read_ref_id = [](ProElement parent, ProElemId id) -> int {
+        ProElement re = nullptr;
+        if (elem_child(parent, id, &re) != PRO_TK_NO_ERROR || !re)
+            return -1;
+        ProReference r = nullptr;
+        int rid = -1;
+        if (ProElementReferenceGet(re, nullptr, &r) == PRO_TK_NO_ERROR && r) {
+            ProReferenceIdGet(r, &rid);
+            ProReferenceFree(r);
+        }
+        return rid;
+    };
     ProElement sets = nullptr;
     if (elem_child(root, PRO_E_RNDCH_SETS, &sets) == PRO_TK_NO_ERROR && sets) {
         ProElement *set_elems = nullptr;
@@ -145,6 +201,8 @@ static std::vector<RoundSetData> extract_rndch_sets(ProFeature *f, double scale_
                     continue;
                 RoundSetData sd;
                 elem_int(set_el, {PRO_E_RNDCH_DIMENSIONAL_SCHEMA}, sd.chamfer_scheme);
+                elem_int(set_el, {PRO_E_RNDCH_SHAPE_OPTIONS}, sd.shape_option);
+                sd.is_full_round = (sd.shape_option == PRO_ROUND_TYPE_FULL);
 
                 // Extract radii / leg values (leg1 and optional leg2 for chamfers)
                 ProElement radii = nullptr;
@@ -174,6 +232,12 @@ static std::vector<RoundSetData> extract_rndch_sets(ProFeature *f, double scale_
                 ProElement refs_el = nullptr;
                 if (elem_child(set_el, PRO_E_RNDCH_REFERENCES, &refs_el) == PRO_TK_NO_ERROR &&
                     refs_el) {
+                    elem_int(refs_el, {PRO_E_RNDCH_REFERENCE_TYPE}, sd.ref_type);
+                    sd.surface1_id = read_ref_id(refs_el, PRO_E_RNDCH_REFERENCE_SURFACE1);
+                    sd.surface2_id = read_ref_id(refs_el, PRO_E_RNDCH_REFERENCE_SURFACE2);
+                    sd.replace_surface_id = read_ref_id(refs_el, PRO_E_RNDCH_REPLACE_SURFACE);
+                    sd.ref_edge1_id = read_ref_id(refs_el, PRO_E_RNDCH_REFERENCE_EDGE1);
+                    sd.ref_edge2_id = read_ref_id(refs_el, PRO_E_RNDCH_REFERENCE_EDGE2);
                     ProElement coll_el = nullptr;
                     if (elem_child(refs_el, PRO_E_STD_CURVE_COLLECTION_APPL, &coll_el) ==
                             PRO_TK_NO_ERROR &&
@@ -210,17 +274,8 @@ static std::vector<RoundSetData> extract_rndch_sets(ProFeature *f, double scale_
                             sd.collection = coll;
                         }
                     }
-                    ProElement e1 = nullptr;
-                    if (elem_child(refs_el, PRO_E_RNDCH_REFERENCE_EDGE1, &e1) == PRO_TK_NO_ERROR &&
-                        e1) {
-                        ProReference r1 = nullptr;
-                        if (ProElementReferenceGet(e1, nullptr, &r1) == PRO_TK_NO_ERROR && r1) {
-                            int rid = -1;
-                            if (ProReferenceIdGet(r1, &rid) == PRO_TK_NO_ERROR)
-                                sd.edge_ids.push_back(rid);
-                            ProReferenceFree(r1);
-                        }
-                    }
+                    if (!sd.is_full_round && sd.ref_edge1_id > 0)
+                        sd.edge_ids.push_back(sd.ref_edge1_id);
                 }
                 // Deduplicate edge_ids preserving order
                 std::vector<int> uniq;
@@ -657,6 +712,25 @@ J generic_export_ir_source(const J &op) {
             fj["remove_material"] = remove_mat;
             fj["std_direction"] = std_dir;
 
+            // Direct PRO_E_SEC_USE_SKETCH reference link (Stage 1B)
+            {
+                ProElement use_sk = nullptr;
+                if (elem_path(root, {PRO_E_STD_SECTION, PRO_E_SEC_USE_SKETCH}, &use_sk) ==
+                        PRO_TK_NO_ERROR &&
+                    use_sk) {
+                    ProReference sk_ref = nullptr;
+                    if (ProElementReferenceGet(use_sk, nullptr, &sk_ref) == PRO_TK_NO_ERROR &&
+                        sk_ref) {
+                        int sk_fid = -1;
+                        if (ProReferenceIdGet(sk_ref, &sk_fid) == PRO_TK_NO_ERROR && sk_fid > 0) {
+                            fj["referenced_sketch_feat_id"] = sk_fid;
+                            fj["used_sketch_source"] = "PRO_E_SEC_USE_SKETCH";
+                        }
+                        ProReferenceFree(sk_ref);
+                    }
+                }
+            }
+
             // Section fallback via elemtree if ProFeatureSectionCopy didn't return one
             if (!fj.contains("section")) {
                 ProElement sk = nullptr;
@@ -704,6 +778,16 @@ J generic_export_ir_source(const J &op) {
                 };
                 if (has_draft && std::fabs(draft_ang) > 1e-9)
                     ext["draft_angle_deg"] = draft_ang;
+                J to_ref = sample_elem_ref_history_first(
+                    root, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_TO, PRO_E_EXT_DEPTH_TO_REF}, hguard,
+                    include_history, prev_active_feat_id, scale_mm);
+                if (!to_ref.is_null())
+                    ext["depth_to_ref"] = to_ref;
+                J from_ref = sample_elem_ref_history_first(
+                    root, {PRO_E_STD_EXT_DEPTH, PRO_E_EXT_DEPTH_FROM, PRO_E_EXT_DEPTH_FROM_REF},
+                    hguard, include_history, prev_active_feat_id, scale_mm);
+                if (!from_ref.is_null())
+                    ext["depth_from_ref"] = from_ref;
                 if (fj.contains("section") && fj["section"].contains("frame")) {
                     const auto &fr = fj["section"]["frame"];
                     Vec3 orig = {fr["origin_mm"][0].get<double>(), fr["origin_mm"][1].get<double>(),
@@ -711,8 +795,25 @@ J generic_export_ir_source(const J &op) {
                     Vec3 zdir = {fr["zdir"][0].get<double>(), fr["zdir"][1].get<double>(),
                                  fr["zdir"][2].get<double>()};
                     J extent = feature_surface_extent_along_normal(&f, orig, zdir, scale_mm);
-                    if (!extent.is_null())
+                    if (!extent.is_null()) {
                         ext["world_extent_along_zdir_mm"] = extent;
+                        ext["extent_source"] = "final";
+                    } else if (include_history) {
+                        int herr = 0;
+                        if (hguard.activate_after(f.id, herr)) {
+                            ProFeature hf = {};
+                            if (ProModelitemInit(hguard.copy, f.id, PRO_FEATURE, &hf) ==
+                                PRO_TK_NO_ERROR) {
+                                J hext =
+                                    feature_surface_extent_along_normal(&hf, orig, zdir, scale_mm);
+                                if (!hext.is_null()) {
+                                    ext["world_extent_along_zdir_mm"] = hext;
+                                    ext["extent_source"] = "history_after_self";
+                                }
+                            }
+                            hguard.cancel_insert();
+                        }
+                    }
                 }
                 fj["extrude"] = ext;
             }
@@ -869,44 +970,45 @@ J generic_export_ir_source(const J &op) {
                 J rm_faces = J::array();
                 bool any_degraded = false;
                 if (!rm_srf_ids.empty()) {
+                    bool hist_attempted = false;
+                    bool hist_ok = false;
+                    int herr = 0;
+                    if (include_history && prev_active_feat_id > 0) {
+                        hist_attempted = true;
+                        hist_ok = hguard.activate_after(prev_active_feat_id, herr);
+                    }
                     for (int sid : rm_srf_ids) {
-                        ProSurface srf = nullptr;
-                        if (ProSurfaceInit((ProSolid)board, sid, &srf) == PRO_TK_NO_ERROR && srf) {
-                            J sj = sample_surface(srf, sid, scale_mm);
-                            sj["anchor_source"] = "final";
-                            rm_faces.push_back(sj);
-                        } else if (include_history && prev_active_feat_id > 0) {
-                            int herr = 0;
-                            if (hguard.activate_after(prev_active_feat_id, herr)) {
-                                ProSurface hsrf = nullptr;
-                                if (ProSurfaceInit((ProSolid)hguard.copy, sid, &hsrf) ==
-                                        PRO_TK_NO_ERROR &&
-                                    hsrf) {
-                                    J sj = sample_surface(hsrf, sid, scale_mm);
-                                    sj["anchor_source"] = "history_sample";
-                                    rm_faces.push_back(sj);
-                                } else {
-                                    any_degraded = true;
-                                    rm_faces.push_back(
-                                        {{"surface_id", sid},
-                                         {"anchor_degraded", true},
-                                         {"anchor_unresolved", true},
-                                         {"degraded_reason", "history_surface_init_failed"}});
-                                }
+                        bool sampled = false;
+                        if (hist_ok) {
+                            ProSurface hsrf = nullptr;
+                            if (ProSurfaceInit((ProSolid)hguard.copy, sid, &hsrf) ==
+                                    PRO_TK_NO_ERROR &&
+                                hsrf) {
+                                J sj = sample_surface(hsrf, sid, scale_mm);
+                                sj["anchor_source"] = "history_sample";
+                                rm_faces.push_back(sj);
+                                sampled = true;
+                            }
+                        }
+                        if (!sampled) {
+                            ProSurface srf = nullptr;
+                            if (ProSurfaceInit((ProSolid)board, sid, &srf) == PRO_TK_NO_ERROR &&
+                                srf) {
+                                J sj = sample_surface(srf, sid, scale_mm);
+                                sj["anchor_source"] = hist_attempted ? "final_fallback" : "final";
+                                rm_faces.push_back(sj);
                             } else {
                                 any_degraded = true;
-                                rm_faces.push_back({{"surface_id", sid},
-                                                    {"anchor_degraded", true},
-                                                    {"anchor_unresolved", true},
-                                                    {"degraded_reason", "insert_mode_failed_" +
-                                                                            std::to_string(herr)}});
+                                rm_faces.push_back(
+                                    {{"surface_id", sid},
+                                     {"anchor_degraded", true},
+                                     {"anchor_unresolved", true},
+                                     {"degraded_reason",
+                                      hist_attempted
+                                          ? (hist_ok ? "history_and_final_surface_init_failed"
+                                                     : "insert_mode_failed_" + std::to_string(herr))
+                                          : "consumed_no_history"}});
                             }
-                        } else {
-                            any_degraded = true;
-                            rm_faces.push_back({{"surface_id", sid},
-                                                {"anchor_degraded", true},
-                                                {"anchor_unresolved", true},
-                                                {"degraded_reason", "consumed_no_history"}});
                         }
                     }
                     hguard.cancel_insert();
@@ -935,88 +1037,237 @@ J generic_export_ir_source(const J &op) {
                 };
             }
 
+            // Mirror feature export (Stage 2 native extraction)
+            {
+                int srf_trans_type = -1;
+                elem_int(root, {PRO_E_SRF_TRANS_TYPE}, srf_trans_type);
+                if (ftype == PRO_FEAT_GEN_MERGE ||
+                    srf_trans_type == PRO_SURF_TRANS_TYPE_PART_MIRROR ||
+                    srf_trans_type == PRO_SURF_TRANS_TYPE_MIRROR) {
+                    J mplane = sample_elem_ref_history_first(root, {PRO_E_MIRROR_REF_PLANE}, hguard,
+                                                             include_history, prev_active_feat_id,
+                                                             scale_mm);
+                    if ((ftype == PRO_FEAT_GEN_MERGE ||
+                         srf_trans_type == PRO_SURF_TRANS_TYPE_PART_MIRROR) &&
+                        !mplane.is_null()) {
+                        fj["mirror"] = {
+                            {"scope", "part"},
+                            {"srf_trans_type", srf_trans_type},
+                            {"plane", mplane},
+                            {"bodies", J::array({0})},
+                        };
+                    }
+                }
+            }
+
             ProFeatureElemtreeFree(&f, root);
         }
 
-        // Round & Chamfer multi-set anchor extraction (Spike Strategy ②)
+        // Round & Chamfer multi-set anchor extraction (Stage 1B history-first + full_round)
         if (ftype == PRO_FEAT_ROUND || ftype == PRO_FEAT_CHAMFER) {
             std::vector<RoundSetData> sets = extract_rndch_sets(&f, scale_mm);
             J sets_json = J::array();
             bool any_degraded = false;
+            int herr = 0;
+            bool hist_ok = false;
+            if (include_history && prev_active_feat_id > 0)
+                hist_ok = hguard.activate_after(prev_active_feat_id, herr);
             for (size_t si = 0; si < sets.size(); ++si) {
                 const auto &sd = sets[si];
+                if (sd.is_full_round) {
+                    int s1_id = sd.surface1_id;
+                    int s2_id = sd.surface2_id;
+                    int rep_id = sd.replace_surface_id;
+                    if ((s1_id <= 0 || s2_id <= 0 || rep_id <= 0) && sd.ref_edge1_id > 0 &&
+                        sd.ref_edge2_id > 0) {
+                        ProMdl target_mdl = hist_ok ? hguard.copy : board;
+                        auto edge_adj_surfs = [&](int eid) -> std::vector<int> {
+                            std::vector<int> sids;
+                            ProModelitem mi = {};
+                            if (ProModelitemInit(target_mdl, eid, PRO_EDGE, &mi) != PRO_TK_NO_ERROR)
+                                return sids;
+                            ProEdge edg = nullptr;
+                            if (ProGeomitemToEdge(&mi, &edg) != PRO_TK_NO_ERROR || !edg)
+                                return sids;
+                            ProEdge e1 = nullptr, e2 = nullptr;
+                            ProSurface f1 = nullptr, f2 = nullptr;
+                            if (ProEdgeNeighborsGet(edg, &e1, &e2, &f1, &f2) == PRO_TK_NO_ERROR) {
+                                for (ProSurface fs : {f1, f2}) {
+                                    if (!fs)
+                                        continue;
+                                    int sid = -1;
+                                    if (ProSurfaceIdGet(fs, &sid) == PRO_TK_NO_ERROR && sid > 0)
+                                        sids.push_back(sid);
+                                }
+                            }
+                            return sids;
+                        };
+                        std::vector<int> adj1 = edge_adj_surfs(sd.ref_edge1_id);
+                        std::vector<int> adj2 = edge_adj_surfs(sd.ref_edge2_id);
+                        int shared = -1;
+                        for (int a : adj1) {
+                            for (int b : adj2) {
+                                if (a == b) {
+                                    shared = a;
+                                    break;
+                                }
+                            }
+                            if (shared > 0)
+                                break;
+                        }
+                        if (shared > 0) {
+                            int side1 = -1, side2 = -1;
+                            for (int a : adj1)
+                                if (a != shared)
+                                    side1 = a;
+                            for (int b : adj2)
+                                if (b != shared)
+                                    side2 = b;
+                            if (side1 > 0 && side2 > 0) {
+                                s1_id = side1;
+                                s2_id = side2;
+                                rep_id = shared;
+                            }
+                        }
+                    }
+                    J surfs_out = J::array();
+                    std::string anchor_source = "none";
+                    bool set_degraded = false;
+                    int ordered_ids[3] = {s1_id, s2_id, rep_id};
+                    for (int sid : ordered_ids) {
+                        if (sid <= 0) {
+                            set_degraded = true;
+                            continue;
+                        }
+                        bool sampled = false;
+                        if (hist_ok) {
+                            ProSurface hsrf = nullptr;
+                            if (ProSurfaceInit((ProSolid)hguard.copy, sid, &hsrf) ==
+                                    PRO_TK_NO_ERROR &&
+                                hsrf) {
+                                J sj = sample_surface(hsrf, sid, scale_mm);
+                                sj["anchor_source"] = "history_sample";
+                                surfs_out.push_back(sj);
+                                anchor_source = "history_sample";
+                                sampled = true;
+                            }
+                        }
+                        if (!sampled) {
+                            ProSurface fsrf = nullptr;
+                            if (ProSurfaceInit((ProSolid)board, sid, &fsrf) == PRO_TK_NO_ERROR &&
+                                fsrf) {
+                                J sj = sample_surface(fsrf, sid, scale_mm);
+                                sj["anchor_source"] = hist_ok ? "final_fallback" : "final";
+                                surfs_out.push_back(sj);
+                                if (anchor_source == "none")
+                                    anchor_source = hist_ok ? "final_fallback" : "final";
+                                sampled = true;
+                            }
+                        }
+                        if (!sampled)
+                            set_degraded = true;
+                    }
+                    if (surfs_out.size() != 3)
+                        set_degraded = true;
+                    if (set_degraded)
+                        any_degraded = true;
+                    sets_json.push_back({
+                        {"set_index", (int)si},
+                        {"is_full_round", true},
+                        {"shape_option_int", sd.shape_option},
+                        {"ref_type_int", sd.ref_type},
+                        {"radii_or_legs_mm", sd.radii_or_legs_mm},
+                        {"chamfer_scheme_int", sd.chamfer_scheme},
+                        {"instr_types", sd.instr_types},
+                        {"surface_ids", J::array({s1_id, s2_id, rep_id})},
+                        {"surfaces", surfs_out},
+                        {"anchor_source", anchor_source},
+                        {"anchor_degraded", set_degraded},
+                        {"anchor_unresolved", set_degraded},
+                    });
+                    continue;
+                }
+
                 J edges_out = J::array();
                 bool set_degraded = false;
                 std::string anchor_source = "none";
-
-                // Try final model first for any unconsumed edges
-                std::vector<int> missing_ids;
                 std::set<int> sampled_ids;
+
+                // History-first sampling on pre-round copy so edges are unconsumed and unshortened
+                if (hist_ok) {
+                    for (int eid : sd.edge_ids) {
+                        ProModelitem mi = {};
+                        if (ProModelitemInit(hguard.copy, eid, PRO_EDGE, &mi) == PRO_TK_NO_ERROR) {
+                            ProEdge edg = nullptr;
+                            if (ProGeomitemToEdge(&mi, &edg) == PRO_TK_NO_ERROR && edg) {
+                                J ej = sample_edge(edg, eid, scale_mm);
+                                ej["anchor_source"] = "history_sample";
+                                edges_out.push_back(ej);
+                                sampled_ids.insert(eid);
+                                anchor_source = "history_sample";
+                            }
+                        }
+                    }
+                    if (sd.collection != nullptr) {
+                        ProSelection *sel_list = nullptr;
+                        int n_sel = 0;
+                        if (ProCrvcollectionRegenerate(sd.collection, &sel_list, &n_sel) ==
+                                PRO_TK_NO_ERROR &&
+                            sel_list) {
+                            for (int k = 0; k < n_sel; ++k) {
+                                ProModelitem mi = {};
+                                if (ProSelectionModelitemGet(sel_list[k], &mi) == PRO_TK_NO_ERROR &&
+                                    mi.type == PRO_EDGE &&
+                                    sampled_ids.find(mi.id) == sampled_ids.end()) {
+                                    bool sampled = false;
+                                    ProModelitem hmi = {};
+                                    if (ProModelitemInit(hguard.copy, mi.id, PRO_EDGE, &hmi) ==
+                                        PRO_TK_NO_ERROR) {
+                                        ProEdge hedg = nullptr;
+                                        if (ProGeomitemToEdge(&hmi, &hedg) == PRO_TK_NO_ERROR &&
+                                            hedg) {
+                                            J ej = sample_edge(hedg, mi.id, scale_mm);
+                                            ej["anchor_source"] = "history_sample";
+                                            edges_out.push_back(ej);
+                                            sampled_ids.insert(mi.id);
+                                            anchor_source = "history_sample";
+                                            sampled = true;
+                                        }
+                                    }
+                                    if (!sampled) {
+                                        ProEdge edg = nullptr;
+                                        if (ProGeomitemToEdge(&mi, &edg) == PRO_TK_NO_ERROR &&
+                                            edg) {
+                                            J ej = sample_edge(edg, mi.id, scale_mm);
+                                            ej["anchor_source"] = "final_fallback";
+                                            edges_out.push_back(ej);
+                                            sampled_ids.insert(mi.id);
+                                            if (anchor_source == "none")
+                                                anchor_source = "final_fallback";
+                                        }
+                                    }
+                                }
+                            }
+                            ProSelectionarrayFree(sel_list);
+                        }
+                    }
+                }
+
+                // Fallback to final model ONLY for edges not yet sampled from history
                 for (int eid : sd.edge_ids) {
+                    if (sampled_ids.find(eid) != sampled_ids.end())
+                        continue;
                     ProModelitem mi = {};
                     if (ProModelitemInit(board, eid, PRO_EDGE, &mi) == PRO_TK_NO_ERROR) {
                         ProEdge edg = nullptr;
                         if (ProGeomitemToEdge(&mi, &edg) == PRO_TK_NO_ERROR && edg) {
                             J ej = sample_edge(edg, eid, scale_mm);
-                            ej["anchor_source"] = "final";
+                            ej["anchor_source"] = hist_ok ? "final_fallback" : "final";
                             edges_out.push_back(ej);
                             sampled_ids.insert(eid);
-                            anchor_source = "final";
-                            continue;
+                            if (anchor_source == "none")
+                                anchor_source = hist_ok ? "final_fallback" : "final";
                         }
-                    }
-                    missing_ids.push_back(eid);
-                }
-
-                // If any edge was consumed or collection needs expansion, use history copy
-                if ((!missing_ids.empty() || sd.collection != nullptr) && include_history &&
-                    prev_active_feat_id > 0) {
-                    int herr = 0;
-                    if (hguard.activate_after(prev_active_feat_id, herr)) {
-                        // Direct edge ID lookups on history state
-                        for (int eid : missing_ids) {
-                            ProModelitem mi = {};
-                            if (ProModelitemInit(hguard.copy, eid, PRO_EDGE, &mi) ==
-                                PRO_TK_NO_ERROR) {
-                                ProEdge edg = nullptr;
-                                if (ProGeomitemToEdge(&mi, &edg) == PRO_TK_NO_ERROR && edg) {
-                                    J ej = sample_edge(edg, eid, scale_mm);
-                                    ej["anchor_source"] = "history_sample";
-                                    edges_out.push_back(ej);
-                                    sampled_ids.insert(eid);
-                                    anchor_source = "history_sample";
-                                }
-                            }
-                        }
-                        // Also regenerate the Set's curve collection (expands tangent chains!)
-                        if (sd.collection != nullptr) {
-                            ProSelection *sel_list = nullptr;
-                            int n_sel = 0;
-                            if (ProCrvcollectionRegenerate(sd.collection, &sel_list, &n_sel) ==
-                                    PRO_TK_NO_ERROR &&
-                                sel_list) {
-                                for (int k = 0; k < n_sel; ++k) {
-                                    ProModelitem mi = {};
-                                    if (ProSelectionModelitemGet(sel_list[k], &mi) ==
-                                            PRO_TK_NO_ERROR &&
-                                        mi.type == PRO_EDGE &&
-                                        sampled_ids.find(mi.id) == sampled_ids.end()) {
-                                        ProEdge edg = nullptr;
-                                        if (ProGeomitemToEdge(&mi, &edg) == PRO_TK_NO_ERROR &&
-                                            edg) {
-                                            J ej = sample_edge(edg, mi.id, scale_mm);
-                                            ej["anchor_source"] = "history_sample";
-                                            edges_out.push_back(ej);
-                                            sampled_ids.insert(mi.id);
-                                            anchor_source = "history_sample";
-                                        }
-                                    }
-                                }
-                                ProSelectionarrayFree(sel_list);
-                            }
-                        }
-                    } else {
-                        set_degraded = true;
                     }
                 }
                 if (edges_out.empty()) {
@@ -1051,15 +1302,25 @@ J generic_export_ir_source(const J &op) {
 
     // Link standalone sketch section if a feature lacks its own section
     for (auto &fj : features_out) {
-        if (!fj.contains("section") && fj.contains("parent_feat_ids") &&
-            (fj.contains("extrude") || fj.contains("revolve") ||
-             fj.value("feat_type_name", "") == "PRO_FEAT_RIB")) {
-            for (const auto &pid : fj["parent_feat_ids"]) {
-                auto it = standalone_sections.find(pid.get<int>());
+        if (!fj.contains("section") && (fj.contains("extrude") || fj.contains("revolve") ||
+                                        fj.value("feat_type_name", "") == "PRO_FEAT_RIB")) {
+            if (fj.contains("referenced_sketch_feat_id") &&
+                fj["referenced_sketch_feat_id"].is_number_integer()) {
+                auto it = standalone_sections.find(fj["referenced_sketch_feat_id"].get<int>());
                 if (it != standalone_sections.end()) {
-                    fj["referenced_sketch_feat_id"] = it->first;
                     fj["section"] = it->second;
-                    break;
+                    continue;
+                }
+            }
+            if (fj.contains("parent_feat_ids")) {
+                for (const auto &pid : fj["parent_feat_ids"]) {
+                    auto it = standalone_sections.find(pid.get<int>());
+                    if (it != standalone_sections.end()) {
+                        if (!fj.contains("referenced_sketch_feat_id"))
+                            fj["referenced_sketch_feat_id"] = it->first;
+                        fj["section"] = it->second;
+                        break;
+                    }
                 }
             }
         }
@@ -1089,7 +1350,7 @@ J generic_export_ir_source(const J &op) {
 
     J payload = {
         {"exporter", "creo_mechdog.export_ir_source"},
-        {"exporter_version", "1.1.0"},
+        {"exporter_version", "1.2.0"},
         {"source_model_name", utf8(model_name)},
         {"length_unit", preview_utf8(std::wstring(length_units.length.name))},
         {"scale_to_mm", scale_mm},
