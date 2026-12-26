@@ -4,17 +4,17 @@
 - 上一版本：0.118.0（Tag `v0.118.0`，Commit `2735d07db1964ca3306bb2378277e80f9532b0de`）
 - **发布日期**：2026-12-26
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.119.0
-- **远端核对状态**：发布后执行，当前未验证
+- **远端核对状态**：已核对通过（2026-12-26，`tools/check_release_assets.py --tag v0.119.0` 退出码 0；Release ID `498008257`，`createdAt=2026-12-26T03:42:19Z`，`publishedAt=2026-12-26T03:42:40Z`，附注标签 `d896db5c9559fe95f3ef716caa056529ef72a0af`，目标提交 `785301674417ad2c1befea604fa6ee0ebdb45cf1`，详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版为纯 Python / Skill / 文档与测试变更，无 C++ 原生源码变更，无需重编 `creo_worker.exe`（沿用 `0.118.0` 同源执行器）。
 
 ## 四件发布附件
 
-| 附件 | 说明 |
-| --- | --- |
-| `MCP_CREO_MechDog-0.119.0-source.zip` | 源码包（摘要记在同名 `.sha256` sidecar 文件，不写入冻结源码包内） |
-| `MCP_CREO_MechDog-0.119.0-source.zip.sha256` | 源码包 SHA256 sidecar |
-| `MCP_CREO_MechDog-0.119.0-seed-library.zip` | 12 枚内置混合种子库（SHA256 `88bf3c3460a37d8ce84d9dbeda895681280ca89037f12f235e63162ef8314094`） |
-| `MCP_CREO_MechDog-0.119.0-seed-library.zip.sha256` | 种子库 SHA256 sidecar |
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.119.0-source.zip` | 6,312,703 | `2c6661ae80add648fd8369810b9f0e574df6be9ee1a6e2446e4abc105bcf366f` |
+| `MCP_CREO_MechDog-0.119.0-source.zip.sha256` | 102 | `59e5ac08b06e7e0fe1e6f7bd77573711d5dd0d0d9898c1be111f9f38b2fabb20` |
+| `MCP_CREO_MechDog-0.119.0-seed-library.zip` | 672,555 | `88bf3c3460a37d8ce84d9dbeda895681280ca89037f12f235e63162ef8314094` |
+| `MCP_CREO_MechDog-0.119.0-seed-library.zip.sha256` | 108 | `13cbe64964cfda3357abc487e1c82c3eb1e70878210cc2ead090c5e774a17c18` |
 
 ## 逐 ID 状态核对
 
@@ -37,7 +37,7 @@
    - `ruff check` 与 `ruff format --check`（改动范围）：0 错误。
    - `check_doc_links.py`、`check_doc_drift.py`、`check_backlog_counts.py`：全部通过。
    - 专项单测（`test_crosscad_offline_reverse_ir.py`、`test_crosscad_plan_v2.py`、`test_compact_tool_surface.py`、`test_job_projection.py`）：**56/56 OK**；默认 `compact=20` 工具面未膨胀。
-   - 全量 `tools/test_unit.py` 与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟将于合入 `main` 的发布提交上实跑并由发布后回填记录精确 `run_id` 与统计。
+   - 全量 `tools/test_unit.py`（发布提交 `785301674417ad2c1befea604fa6ee0ebdb45cf1`，`run_id=b62728e41bca41cebf9cb52bbe3a618d`，源码指纹 `c33d05f4e857286f5db4aa15a79842801e2c010736003e333c4097a9b5f2ff36`，工作区因既有未跟踪 `.md` 文件标记 `dirty=true`）：**6206 项通过，0 失败，0 错误，14 跳过**（耗时 `452.828s`）；`tools/package.py` 内 `CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟通过；`tools/check_release_assets.py --tag v0.119.0` 退出码 0（`v0.119.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`）。
 
 ## 已知边界与未测范围
 

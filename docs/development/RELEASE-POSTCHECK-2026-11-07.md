@@ -8,16 +8,20 @@
 
 - Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.119.0
 
-发布后执行，当前未验证。本段为打包前快照（`docs/releases/0.119.0.json` 中 `remote_verification="pending"`）；实际远端 Release ID、时间戳、附注标签哈希、四附件 API digest 与 `tools/check_release_assets.py --tag v0.119.0` 退出码 0 输出将在发布后回填到 `main`。
+2026-12-26（Release 创建于 `2026-12-26T03:42:19Z` / 北京时间 `2026-12-26T11:42:19+08:00`，发布于 `2026-12-26T03:42:40Z`）核对 GitHub Release（Release `498008257`，非草稿、非 Pre-release；附注标签 `v0.119.0` 的对象为 `d896db5c9559fe95f3ef716caa056529ef72a0af`，解引用为目标提交 `785301674417ad2c1befea604fa6ee0ebdb45cf1`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.119.0` 从远端逐个下载复核并退出码 0，输出 `v0.119.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
 
-| 附件 | 说明 |
-| --- | --- |
-| `MCP_CREO_MechDog-0.119.0-source.zip` | 源码包（摘要记在同名 `.sha256` sidecar 文件，不写入冻结源码包内） |
-| `MCP_CREO_MechDog-0.119.0-source.zip.sha256` | 源码包 SHA256 sidecar |
-| `MCP_CREO_MechDog-0.119.0-seed-library.zip` | 12 枚内置混合种子库（SHA256 `88bf3c3460a37d8ce84d9dbeda895681280ca89037f12f235e63162ef8314094`） |
-| `MCP_CREO_MechDog-0.119.0-seed-library.zip.sha256` | 种子库 SHA256 sidecar |
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.119.0-source.zip` | 6,312,703 | `2c6661ae80add648fd8369810b9f0e574df6be9ee1a6e2446e4abc105bcf366f` |
+| `MCP_CREO_MechDog-0.119.0-source.zip.sha256` | 102 | `59e5ac08b06e7e0fe1e6f7bd77573711d5dd0d0d9898c1be111f9f38b2fabb20` |
+| `MCP_CREO_MechDog-0.119.0-seed-library.zip` | 672,555 | `88bf3c3460a37d8ce84d9dbeda895681280ca89037f12f235e63162ef8314094` |
+| `MCP_CREO_MechDog-0.119.0-seed-library.zip.sha256` | 108 | `13cbe64964cfda3357abc487e1c82c3eb1e70878210cc2ead090c5e774a17c18` |
 
-本版为纯 Python / Skill / 文档与测试变更，无 C++ 原生变更，无需重编 `creo_worker.exe`；交付 `BUG-369`、`FEAT-257` 子项，零 SolidWorks 调用。
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `2c6661ae…366f`（对应 `MCP_CREO_MechDog-0.119.0-source.zip`），种子包 sidecar 记录 `88bf3c34…4094`（对应 `MCP_CREO_MechDog-0.119.0-seed-library.zip`）。Release 正文只含两个 ZIP 的 64 位 SHA256 并声明摘要记在各自同名 sidecar 文件中，body 自证通过。
+
+发布提交 `785301674417ad2c1befea604fa6ee0ebdb45cf1` 上绑定 `tools/test_unit.py` 全量单测报告（`run_id=b62728e41bca41cebf9cb52bbe3a618d`，源码指纹 `c33d05f4e857286f5db4aa15a79842801e2c010736003e333c4097a9b5f2ff36`，工作区因既有未跟踪 `.md` 文件标记 `dirty=true`）共登记 6206 项，14 项跳过，失败与错误均为 0（耗时 `452.828s`）；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过（1400 文件）。本版为纯 Python / Skill / 文档与测试变更，无 C++ 原生变更，无需重编 `creo_worker.exe`；Creo 10.0.0.0 实机 `tools/live_tests/test_v0119_plan_v2_live.py` 4/4 通过、`test_v0119_real_samples_live.py` 5/5 通过、`test_v0119_live.py` 6/6（后续 Case 1 严格 3B 升级后独立复跑通过）。交付 `BUG-369`、`FEAT-257` 子项，零 SolidWorks 调用。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.118.0
 
