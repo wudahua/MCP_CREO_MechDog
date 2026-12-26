@@ -751,6 +751,7 @@ class BatchO3AnalysisEnvelopeTests(unittest.IsolatedAsyncioTestCase):
         # Mirror-hole counter-example: identical volume/area, flipped cg_x -> must fail.
         doc = build_creo_analysis_doc(plate_raw)
         ok_meas = {
+            "saved_file_reloaded_and_verified": True,
             "mass_properties": {
                 "volume_mm3": 75978.76140340506,
                 "surface_area_mm2": 13803.185789489239,
@@ -761,7 +762,16 @@ class BatchO3AnalysisEnvelopeTests(unittest.IsolatedAsyncioTestCase):
                 "bounding_box_mm": {"min": [-40.0, -25.0, 0.0], "max": [40.0, 25.0, 20.0]},
                 "bounding_box_status": {"basis": "tessellated_solid_union"},
                 "body_counts": {"with_material": 1},
-                "surfaces": [{"surface_type": "PLANE"}] * 6 + [{"surface_type": "CYLINDER"}],
+                "surfaces": [{"surface_type": "PLANE"}] * 6
+                + [
+                    {
+                        "surface_type": "CYLINDER",
+                        "origin": [15.0, 0.0, 0.0],
+                        "axis": [0.0, 0.0, 1.0],
+                        "radius": 8.0,
+                        "axis_span_mm": 20.0,
+                    }
+                ],
                 "edges": [{}] * 14,
             },
         }
@@ -1036,6 +1046,7 @@ class Stage1BAndStage2NativeShapesTests(unittest.TestCase):
 
 def _ok_plate_measurement() -> dict:
     return {
+        "saved_file_reloaded_and_verified": True,
         "mass_properties": {
             "volume_mm3": 75978.76140340506,
             "surface_area_mm2": 13803.185789489239,
@@ -1046,7 +1057,16 @@ def _ok_plate_measurement() -> dict:
             "bounding_box_mm": {"min": [-40.0, -25.0, 0.0], "max": [40.0, 25.0, 20.0]},
             "bounding_box_status": {"basis": "tessellated_solid_union"},
             "body_counts": {"with_material": 1},
-            "surfaces": [{"surface_type": "PLANE"}] * 6 + [{"surface_type": "CYLINDER"}],
+            "surfaces": [{"surface_type": "PLANE"}] * 6
+            + [
+                {
+                    "surface_type": "CYLINDER",
+                    "origin": [15.0, 0.0, 0.0],
+                    "axis": [0.0, 0.0, 1.0],
+                    "radius": 8.0,
+                    "axis_span_mm": 20.0,
+                }
+            ],
             "edges": [{}] * 14,
         },
     }
@@ -1234,7 +1254,10 @@ class OfflineVerifyAndAssemblyPlanTests(unittest.IsolatedAsyncioTestCase):
             # Separate --measurement + --inspection bundle + job receipt unwrap
             job_mp = {
                 "status": "succeeded",
-                "result": {"mass_properties": ok_meas["mass_properties"]},
+                "result": {
+                    "saved_file_reloaded_and_verified": True,
+                    "mass_properties": ok_meas["mass_properties"],
+                },
             }
             meas_path.write_text(json.dumps(job_mp), encoding="utf-8")
             insp_path.write_text(
@@ -1335,8 +1358,8 @@ class OfflineVerifyAndAssemblyPlanTests(unittest.IsolatedAsyncioTestCase):
                     "job_id": "j3",
                     "status": "succeeded",
                     "result": {
-                        "saved_file_reloaded_and_verified": False,
                         **ok_meas,
+                        "saved_file_reloaded_and_verified": False,
                     },
                 },
                 "built_unverified",

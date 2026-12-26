@@ -442,6 +442,49 @@ def _read_job(
         timeline_info = flight_recorder.job_timeline_summary(directory)
         if timeline_info is not None:
             manifest["flight_timeline"] = timeline_info
+    # Stage 3B: compute unified baseline_verification from persisted analysis_context.json
+    # before compact/poll/summary/page projections so sync & async views agree.
+    analysis_ctx_file = directory / "analysis_context.json"
+    if analysis_ctx_file.is_file():
+        try:
+            ctx = runtime.module.read_json(analysis_ctx_file)
+            if isinstance(ctx, dict) and ctx.get("source_format") == "creo_analysis_v1":
+                from creo_mechdog.crosscad.analysis_doc import (
+                    verify_embedded_baseline_from_job_result,
+                )
+
+                job_for_bv = manifest
+                res_block = manifest.get("result")
+                if (
+                    isinstance(res_block, dict)
+                    and not (
+                        isinstance(res_block.get("inspection"), dict)
+                        and isinstance(res_block["inspection"].get("surfaces"), list)
+                    )
+                    and res_block.get("inspection_ref")
+                ):
+                    try:
+                        from creo_mechdog import inspection_refs
+
+                        full_insp = inspection_refs.full_inspection(res_block)
+                        if isinstance(full_insp, dict) and full_insp:
+                            res_copy = dict(res_block)
+                            res_copy["inspection"] = full_insp
+                            job_for_bv = dict(manifest)
+                            job_for_bv["result"] = res_copy
+                    except (OSError, ValueError):
+                        pass
+
+                manifest["baseline_verification"] = verify_embedded_baseline_from_job_result(
+                    ctx,
+                    job_for_bv,
+                    compact=(detail in ("compact", "poll", "summary")),
+                    expected_model_id=ctx.get("expected_model_id") or manifest.get("model_id"),
+                    expected_revision=manifest.get("revision"),
+                    expected_job_id=manifest.get("job_id"),
+                )
+        except (OSError, ValueError):
+            pass
     if detail == "compact":
         manifest = runtime.module.compact_job(manifest, sections)
         return manifest

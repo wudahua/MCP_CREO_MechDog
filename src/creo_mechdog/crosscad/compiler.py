@@ -2385,7 +2385,42 @@ def _compile_node(
                 op_dict["into_material"] = True
             else:
                 op_dict["direction"] = direction
-            op_dict["to_surface_ref"] = surface_anchor_to_ref(face)
+            if face.get("is_datum_plane") is True and is_vec3(face.get("dir")):
+                fdir = [float(v) for v in face["dir"]]
+                fnear_mm = [float(v) * 1000.0 for v in face["near"]]
+                # Map axis-aligned datum stop planes to canonical FRONT/TOP/RIGHT offsets
+                # so B-side rebuild creates the stop datum before executing to_surface.
+                canon_axes = (
+                    ("RIGHT", (1.0, 0.0, 0.0), 0),
+                    ("TOP", (0.0, 1.0, 0.0), 1),
+                    ("FRONT", (0.0, 0.0, 1.0), 2),
+                )
+                norm_len = math.sqrt(fdir[0] ** 2 + fdir[1] ** 2 + fdir[2] ** 2)
+                matched_plane: tuple[str, float] | None = None
+                if norm_len > 1e-9:
+                    un = (fdir[0] / norm_len, fdir[1] / norm_len, fdir[2] / norm_len)
+                    for pname, pvec, ax_i in canon_axes:
+                        dot = un[0] * pvec[0] + un[1] * pvec[1] + un[2] * pvec[2]
+                        if abs(abs(dot) - 1.0) <= 1e-4:
+                            matched_plane = (pname, fnear_mm[ax_i])
+                            break
+                if matched_plane is not None:
+                    pname, offset_mm = matched_plane
+                    dtm_label = f"{node_id}_dtm"[:28]
+                    ops.append(
+                        {
+                            "op": "datum_plane",
+                            "label": dtm_label,
+                            "reference": {"kind": "datum_plane", "name": pname},
+                            "offset": round(offset_mm, 6),
+                        }
+                    )
+                    op_nodes.append(node_id)
+                    op_dict["to_surface_ref"] = {"kind": "datum_feature", "label": dtm_label}
+                else:
+                    op_dict["to_surface_ref"] = surface_anchor_to_ref(face)
+            else:
+                op_dict["to_surface_ref"] = surface_anchor_to_ref(face)
         elif end in ("offset_from_surface", "up_to_body"):
             _add_gap(
                 gaps,

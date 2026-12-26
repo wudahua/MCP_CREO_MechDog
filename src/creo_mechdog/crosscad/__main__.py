@@ -15,6 +15,7 @@ from pathlib import Path
 
 from creo_mechdog.crosscad.analysis_doc import (
     build_creo_analysis_doc,
+    build_verification_report,
     plan_creo_analysis_assembly_build,
     summarize_analysis_doc,
     validate_creo_analysis_doc,
@@ -189,6 +190,23 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Mark saved-reload verification as not completed (produces built_unverified)",
     )
+    verify_cmd.add_argument(
+        "--job-receipt",
+        type=Path,
+        default=None,
+        help="Optional job receipt JSON carrying job_id, model_id, revision, and saved_file_reloaded_and_verified",
+    )
+    verify_cmd.add_argument(
+        "--expected-model-id",
+        default=None,
+        help="Expected 32-hex model_id that the job receipt must match",
+    )
+    verify_cmd.add_argument(
+        "--expected-revision",
+        type=int,
+        default=None,
+        help="Expected model revision that the job receipt must match",
+    )
 
     plan_asm_cmd = sub.add_parser(
         "plan-assembly",
@@ -303,9 +321,19 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(err_report, ensure_ascii=False, indent=2))
                 return 1
 
+            raw_analysis_bytes = args.analysis_file.read_bytes()
+            import hashlib as _hashlib
+
+            input_sha256 = _hashlib.sha256(raw_analysis_bytes).hexdigest()
             meas_obj = _read_strict_json(args.measurement)
             if not isinstance(meas_obj, dict):
                 raise ValueError("Measurement JSON top level must be an object.")
+            receipt_obj: dict[str, object] | None = None
+            if args.job_receipt is not None:
+                raw_rec = _read_strict_json(args.job_receipt)
+                if not isinstance(raw_rec, dict):
+                    raise ValueError("Job receipt JSON top level must be an object.")
+                receipt_obj = raw_rec
             inner_meas = (
                 meas_obj.get("result") if isinstance(meas_obj.get("result"), dict) else meas_obj
             )
@@ -331,20 +359,67 @@ def main(argv: list[str] | None = None) -> int:
                     "inspection": insp_part,
                 }
             else:
-                meas_bundle = meas_obj
+                meas_bundle = dict(meas_obj)
 
-            saved_reloaded = not (
+            # Propagate identity & saved_file_reloaded_and_verified strictly from evidence.
+            inner_rec = (
+                receipt_obj.get("result")
+                if (isinstance(receipt_obj, dict) and isinstance(receipt_obj.get("result"), dict))
+                else (receipt_obj or {})
+            )
+            if isinstance(receipt_obj, dict):
+                for key in ("status", "job_id", "model_id", "revision"):
+                    if key in receipt_obj and key not in meas_bundle:
+                        meas_bundle[key] = receipt_obj[key]
+            explicit_reload = (
+                (
+                    isinstance(receipt_obj, dict)
+                    and receipt_obj.get("saved_file_reloaded_and_verified") is True
+                )
+                or inner_rec.get("saved_file_reloaded_and_verified") is True
+                or meas_obj.get("saved_file_reloaded_and_verified") is True
+                or inner_meas.get("saved_file_reloaded_and_verified") is True
+            )
+            explicit_reload_false = (
                 args.not_saved_reloaded
+                or (
+                    isinstance(receipt_obj, dict)
+                    and receipt_obj.get("saved_file_reloaded_and_verified") is False
+                )
+                or inner_rec.get("saved_file_reloaded_and_verified") is False
                 or meas_obj.get("saved_file_reloaded_and_verified") is False
                 or inner_meas.get("saved_file_reloaded_and_verified") is False
             )
-            report = verify_analysis_baseline(
+            saved_reloaded: bool = False if explicit_reload_false else explicit_reload
+            if saved_reloaded and "saved_file_reloaded_and_verified" not in meas_bundle:
+                meas_bundle["saved_file_reloaded_and_verified"] = True
+            verify_res = verify_analysis_baseline(
                 doc_obj,
                 meas_bundle,
                 doc_key=args.doc_key,
                 native_executed=True,
                 saved_reloaded=saved_reloaded,
+                expected_model_id=args.expected_model_id,
+                expected_revision=args.expected_revision,
             )
+            report = build_verification_report(
+                doc_obj,
+                verify_res,
+                input_sha256=input_sha256,
+                job_receipt=receipt_obj
+                or (meas_obj if ("job_id" in meas_obj or "status" in meas_obj) else None),
+            )
+            # Keep top-level comparison/local_checks fields accessible to existing callers
+            if "comparison" in verify_res:
+                report["comparison"] = verify_res["comparison"]
+            if "failed_metrics" in verify_res:
+                report["failed_metrics"] = verify_res["failed_metrics"]
+            if "failed_checks" in verify_res:
+                report["failed_checks"] = verify_res["failed_checks"]
+            if "missing_checks" in verify_res:
+                report["missing_checks"] = verify_res["missing_checks"]
+            if "missing_metrics" in verify_res:
+                report["missing_metrics"] = verify_res["missing_metrics"]
         except (OSError, ValueError) as exc:
             report = {
                 "status": "failed",

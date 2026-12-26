@@ -826,6 +826,40 @@ async def creo_execute_ir(
             if ir_file_record and ir_file_record.get("source_format") == "creo_analysis_v1"
             else None
         )
+        # Persist analysis verification context sidecar so async creo_get_job
+        # produces the exact same six-state baseline_verification across all detail modes.
+        if (
+            analysis_meta is not None
+            and isinstance(result.get("job_id"), str)
+            and result.get("job_id")
+        ):
+            try:
+                from creo_mechdog import bridge as _bridge
+
+                if _bridge.JOB_ID.fullmatch(result["job_id"]):
+                    ctx_path = _bridge.job_path(result["job_id"]) / "analysis_context.json"
+                    if ctx_path.parent.is_dir():
+                        ctx_payload = {
+                            "source_format": "creo_analysis_v1",
+                            "input_sha256": (
+                                ir_file_record.get("sha256")
+                                if ir_file_record
+                                else analysis_meta.get("analysis_payload_sha256")
+                            ),
+                            "payload_sha256": analysis_meta.get("analysis_payload_sha256"),
+                            "analysis_root": analysis_meta.get("analysis_root"),
+                            "analysis_root_kind": analysis_meta.get("analysis_root_kind"),
+                            "analysis_geometry_kind": analysis_meta.get("analysis_geometry_kind"),
+                            "baseline": analysis_meta.get("baseline"),
+                            "checks": analysis_meta.get("checks") or [],
+                            "feature_map": analysis_meta.get("feature_map") or [],
+                            "approximation_used": bool(analysis_meta.get("approximation_used")),
+                            "graph": analysis_meta.get("graph"),
+                            "expected_model_id": result.get("model_id"),
+                        }
+                        _bridge.write_json(ctx_path, ctx_payload)
+            except (OSError, ValueError):
+                pass
         failed_bv: dict[str, Any] | None = None
         if analysis_meta is not None or (
             ir_file_record is not None
@@ -854,8 +888,39 @@ async def creo_execute_ir(
             job_for_verify = result
 
         if analysis_meta is not None:
+            # If the persisted split job result only carries inspection_ref, enrich
+            # with the full inspection sidecar so local checks (surfaces) match CLI & creo_get_job.
+            res_for_bv = (
+                job_for_verify.get("result")
+                if isinstance(job_for_verify.get("result"), dict)
+                else None
+            )
+            if (
+                isinstance(res_for_bv, dict)
+                and not (
+                    isinstance(res_for_bv.get("inspection"), dict)
+                    and isinstance(res_for_bv["inspection"].get("surfaces"), list)
+                )
+                and res_for_bv.get("inspection_ref")
+            ):
+                try:
+                    from creo_mechdog import inspection_refs
+
+                    full_insp = inspection_refs.full_inspection(res_for_bv)
+                    if isinstance(full_insp, dict) and full_insp:
+                        res_copy = dict(res_for_bv)
+                        res_copy["inspection"] = full_insp
+                        job_for_verify = dict(job_for_verify)
+                        job_for_verify["result"] = res_copy
+                except (OSError, ValueError):
+                    pass
             bv = crosscad.verify_embedded_baseline_from_job_result(
-                analysis_meta, job_for_verify, compact=is_compact_view
+                analysis_meta,
+                job_for_verify,
+                compact=is_compact_view,
+                expected_model_id=result.get("model_id"),
+                expected_revision=job_for_verify.get("revision"),
+                expected_job_id=result.get("job_id"),
             )
             compilation["creo_analysis"] = {
                 "root": analysis_meta.get("analysis_root"),
