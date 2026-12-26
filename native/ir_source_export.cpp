@@ -456,8 +456,7 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm, HistoryCopyGu
                         if (ax_entry.is_object() && ax_entry.value("geometry_known", false) &&
                             ax_entry.contains("origin") && ax_entry["origin"].is_array() &&
                             ax_entry["origin"].size() == 3 && ax_entry.contains("direction") &&
-                            ax_entry["direction"].is_array() &&
-                            ax_entry["direction"].size() == 3) {
+                            ax_entry["direction"].is_array() && ax_entry["direction"].size() == 3) {
                             pj["head_axis_ref"] = {
                                 {"feat_id", pid},
                                 {"feat_name", feat_name_utf8(&pf)},

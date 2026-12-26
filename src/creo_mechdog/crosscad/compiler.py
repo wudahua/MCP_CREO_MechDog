@@ -96,6 +96,43 @@ _CORE_COMPILED_NODES = frozenset(
 )
 
 
+def detect_skeleton_ir(graph: Any) -> dict[str, Any] | None:
+    """Heuristically detect non-executable feature-skeleton IR exports (Q-04 / BUG-371)."""
+    if not isinstance(graph, dict):
+        return None
+    nodes = graph.get("nodes")
+    if not isinstance(nodes, list):
+        return None
+    dict_nodes = [n for n in nodes if isinstance(n, dict)]
+    if not dict_nodes:
+        return None
+    skeleton_nodes = sum(
+        1
+        for n in dict_nodes
+        if "ir_category" in n and "params" in n and not isinstance(n.get("type"), str)
+    )
+    if skeleton_nodes * 2 <= len(dict_nodes):
+        return None
+    raw_units = graph.get("units")
+    missing_units = raw_units is None or (isinstance(raw_units, str) and not raw_units.strip())
+    return {
+        "suspected_skeleton_ir": True,
+        "skeleton_ir_stats": {
+            "node_count": len(dict_nodes),
+            "skeleton_node_count": skeleton_nodes,
+            "missing_units": missing_units,
+        },
+        "hint": (
+            "Suspected non-executable IR skeleton file: majority of nodes contain "
+            "'ir_category' + 'params' without flat 'type' or sketch geometry"
+            + (" and top-level 'units' is missing" if missing_units else "")
+            + ". Complete 2D/3D sketch geometry, frames, and flat node types at the "
+            "source CAD side and export a standard 'crosscad-ir/1.0' or 'crosscad-ir/1.1' "
+            "(units='meters') Feature Graph before calling creo_execute_ir."
+        ),
+    }
+
+
 class CrossCADCompilationError(IRValidationError):
     """Structured offline compilation/GAP rejection (guaranteed zero Creo calls)."""
 
@@ -109,10 +146,16 @@ class CrossCADCompilationError(IRValidationError):
         gaps: list[dict[str, Any]] | None = None,
         compatibility: list[dict[str, Any]] | None = None,
         warnings: list[dict[str, Any]] | None = None,
+        suspected_skeleton_ir: bool = False,
+        hint: str | None = None,
+        skeleton_ir_stats: dict[str, Any] | None = None,
     ) -> None:
         self.gaps = list(gaps or [])
         self.compatibility = list(compatibility or [])
         self.warnings = list(warnings or [])
+        self.suspected_skeleton_ir = bool(suspected_skeleton_ir)
+        self.hint = hint
+        self.skeleton_ir_stats = skeleton_ir_stats
         super().__init__(
             message,
             code=code,
@@ -130,6 +173,12 @@ class CrossCADCompilationError(IRValidationError):
             "warnings": self.warnings,
             "native_called": False,
         }
+        if self.suspected_skeleton_ir:
+            self.payload["suspected_skeleton_ir"] = True
+            if hint:
+                self.payload["hint"] = hint
+            if skeleton_ir_stats is not None:
+                self.payload["skeleton_ir_stats"] = skeleton_ir_stats
         # Re-seed exception text with the full structured payload.
         ValueError.__init__(self, json.dumps(self.payload, ensure_ascii=False))
 
@@ -3813,6 +3862,7 @@ def compile_sw_graph(
             summary_parts.append(f"{len(errors)} profile error(s)")
         if gaps:
             summary_parts.append(f"{len(gaps)} GAP(s)")
+        skeleton_info = detect_skeleton_ir(graph)
         raise CrossCADCompilationError(
             "SW graph rejected offline (" + ", ".join(summary_parts) + "); zero Creo calls made.",
             code=code,
@@ -3821,6 +3871,9 @@ def compile_sw_graph(
             gaps=gaps,
             compatibility=compat_by_idx,
             warnings=warnings,
+            suspected_skeleton_ir=bool(skeleton_info),
+            hint=skeleton_info["hint"] if skeleton_info else None,
+            skeleton_ir_stats=skeleton_info["skeleton_ir_stats"] if skeleton_info else None,
         )
 
     # P2-9(2): Auto-close open non-thin revolve contours whose two dangling

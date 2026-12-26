@@ -498,8 +498,8 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
     if (ProSectionShapeGet(section, &sec_shape) == PRO_TK_NO_ERROR)
         out["section_shape_int"] = (int)sec_shape;
     {
-        J reg = section_regions::analyze_section_regions(
-            ents, out.value("frame", J(nullptr)), loc, loc_err == PRO_TK_NO_ERROR, scale_mm);
+        J reg = section_regions::analyze_section_regions(ents, out.value("frame", J(nullptr)), loc,
+                                                         loc_err == PRO_TK_NO_ERROR, scale_mm);
         const auto &ra = reg["region_analysis"];
         if (ra.value("loop_count", 0) >= 2 || ra.value("has_intersecting_loops", false)) {
             out["region_analysis"] = ra;
