@@ -468,6 +468,7 @@ async def creo_execute_ir(
     ir_file: str | None = None,
     model_name: str | None = None,
     infer_missing_datum_frames: bool = False,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
@@ -475,15 +476,17 @@ async def creo_execute_ir(
     '0.8.0-mechdog-draft' and units='meters' (compiled via the offline crosscad
     compiler; fail-closed on any GAP with zero Creo calls). Pass either inline
     ``ir`` or ``ir_file`` (an absolute local path to a graph JSON, a SW
-    ``.analysis.json`` reading ``artifact['ir']``, or a crosscad-package/1
-    ``parts/<key>.ir.json`` whose sibling ``<key>.baseline.json`` is located and
-    reported in the ``ir_file`` receipt metadata). Optional ``model_name``
-    overrides the generated name for a new part (mutually exclusive with
-    ``model_id``). ``response_detail`` supports ``'full'``, ``'compact'``,
-    ``'poll'``, and ``'summary'``. Set ``infer_missing_datum_frames=true`` to
-    infer canonical Y-up frames for datum-only sketches omitting ``frame`` (each
-    inference emits ``CROSSCAD_SKETCH_FRAME_INFERRED``); default ``false`` keeps
-    strict ``MISSING_SKETCH_FRAME`` rejection. Legacy ``schema_version='creo-ir/1.0'``
+    ``.analysis.json`` reading ``ir['graph']``, a ``creo-analysis/1`` envelope,
+    or a crosscad-package/1 ``parts/<key>.ir.json``). Set ``dry_run=true`` to
+    run offline compilation and static preflight only (returns compiled
+    operations, warnings, and compatibility with ``native_called=false`` without
+    submitting a job). Optional ``model_name`` overrides the generated name for a
+    new part (mutually exclusive with ``model_id``). ``response_detail`` supports
+    ``'full'``, ``'compact'``, ``'poll'``, and ``'summary'``. Set
+    ``infer_missing_datum_frames=true`` to infer canonical Y-up frames for
+    datum-only sketches omitting ``frame`` (each inference emits
+    ``CROSSCAD_SKETCH_FRAME_INFERRED``); default ``false`` keeps strict
+    ``MISSING_SKETCH_FRAME`` rejection. Legacy ``schema_version='creo-ir/1.0'``
     was retired in v0.112.0 (D19 / FEAT-236) and is rejected offline with
     ``IR_SCHEMA_VERSION_REMOVED``.
     C1 sheet metal creates a new sheet part. A sketched bend waits for the first
@@ -531,10 +534,13 @@ async def creo_execute_ir(
         )
 
     ir_file_record: dict[str, Any] | None = None
+    raw_ir_envelope: dict[str, Any] | None = None
     inline_analysis_meta: dict[str, Any] | None = None
     if ir_file is not None:
         try:
-            ir_doc, ir_file_record = crosscad.load_ir_document(ir_file, require_absolute=True)
+            ir_doc, raw_ir_envelope, ir_file_record = crosscad.load_ir_with_envelope(
+                ir_file, require_absolute=True
+            )
         except ValueError as exc:
             payload = {
                 "status": "rejected",
@@ -641,6 +647,61 @@ async def creo_execute_ir(
         options["template_name"] = compiled.template_name
     saved_stage = None
     effective_model_name = model_name if model_name is not None else compiled.model_name
+    is_compact_view = response_detail in ("compact", "poll", "summary")
+    analysis_meta = inline_analysis_meta or (
+        ir_file_record
+        if ir_file_record and ir_file_record.get("source_format") == "creo_analysis_v1"
+        else None
+    )
+    if dry_run:
+        dry_compilation: dict[str, Any] = {
+            "compiler": compiler_name,
+            "schema_version": compiled.schema_version,
+            "units": compiled.units,
+            "node_count": len(ir_doc.get("nodes") or ()),
+            "operation_count": len(compiled.operations),
+        }
+        if is_compact_view and len(compiled.node_to_labels) > 20:
+            dry_compilation["node_to_labels_truncated"] = True
+            dry_compilation["node_to_labels_count"] = len(compiled.node_to_labels)
+        else:
+            dry_compilation["node_to_labels"] = compiled.node_to_labels
+        if profile_version is not None:
+            dry_compilation["profile_version"] = profile_version
+        if compatibility is not None:
+            dry_compilation["compatibility"] = compatibility
+        if deprecation_info is not None:
+            dry_compilation["deprecation"] = deprecation_info
+        if compiled.warnings:
+            dry_compilation["preflight_warnings"] = compiled.warnings
+        if ir_file_record is not None:
+            dry_compilation["ir_file"] = ir_file_record
+        if analysis_meta is not None:
+            dry_compilation["creo_analysis"] = {
+                "root": analysis_meta.get("analysis_root"),
+                "detail": analysis_meta.get("analysis_detail"),
+                "payload_sha256": analysis_meta.get("analysis_payload_sha256"),
+                "document_count": analysis_meta.get("analysis_document_count"),
+            }
+        raw_ops_all = list(compiled.raw_operations or compiled.operations)
+        dry_payload: dict[str, Any] = {
+            "status": "dry_run",
+            "native_called": False,
+            "model_type": compiled.model_type,
+            "model_name": effective_model_name,
+            "stage_count": len(stages),
+            "operation_count": len(raw_ops_all),
+            "operations": raw_ops_all if response_detail == "full" else raw_ops_all[:50],
+            "operations_truncated": response_detail != "full" and len(raw_ops_all) > 50,
+            "ir_compilation": dry_compilation,
+            "warnings": list(compiled.warnings),
+        }
+        if response_detail == "full" and len(stages) > 1:
+            dry_payload["stages"] = stages
+        if ir_file_record is not None:
+            dry_payload["ir_file"] = ir_file_record
+        return dry_payload
+
     if len(stages) == 2:
         from creo_mechdog.server_parts.tools_jobs import creo_get_job
 
@@ -765,13 +826,152 @@ async def creo_execute_ir(
             if ir_file_record and ir_file_record.get("source_format") == "creo_analysis_v1"
             else None
         )
+        # Persist analysis verification context sidecar so async creo_get_job
+        # produces the exact same six-state baseline_verification across all detail modes.
+        if (
+            analysis_meta is not None
+            and isinstance(result.get("job_id"), str)
+            and result.get("job_id")
+        ):
+            try:
+                from creo_mechdog import bridge as _bridge
+
+                if _bridge.JOB_ID.fullmatch(result["job_id"]):
+                    ctx_path = _bridge.job_path(result["job_id"]) / "analysis_context.json"
+                    if ctx_path.parent.is_dir():
+                        ctx_payload = {
+                            "source_format": "creo_analysis_v1",
+                            "input_sha256": (
+                                ir_file_record.get("sha256")
+                                if ir_file_record
+                                else analysis_meta.get("analysis_payload_sha256")
+                            ),
+                            "payload_sha256": analysis_meta.get("analysis_payload_sha256"),
+                            "analysis_root": analysis_meta.get("analysis_root"),
+                            "analysis_root_kind": analysis_meta.get("analysis_root_kind"),
+                            "analysis_geometry_kind": analysis_meta.get("analysis_geometry_kind"),
+                            "baseline": analysis_meta.get("baseline"),
+                            "checks": analysis_meta.get("checks") or [],
+                            "feature_map": analysis_meta.get("feature_map") or [],
+                            "approximation_used": bool(analysis_meta.get("approximation_used")),
+                            "graph": analysis_meta.get("graph"),
+                            "expected_model_id": result.get("model_id"),
+                        }
+                        _bridge.write_json(ctx_path, ctx_payload)
+            except (OSError, ValueError):
+                pass
+        failed_bv: dict[str, Any] | None = None
+        if analysis_meta is not None or (
+            ir_file_record is not None
+            and ir_file_record.get("source_format") == "analysis_json"
+            and isinstance(raw_ir_envelope, dict)
+        ):
+            job_for_verify = result
+            if (
+                str(result.get("status") or "").lower() == "succeeded"
+                and not isinstance(result.get("result"), dict)
+                and isinstance(result.get("job_id"), str)
+                and result.get("job_id")
+            ):
+                try:
+                    from creo_mechdog import bridge as _bridge
+
+                    if _bridge.JOB_ID.fullmatch(result["job_id"]):
+                        disk_job = _bridge.read_json(
+                            _bridge.job_path(result["job_id"]) / "job.json"
+                        )
+                        if isinstance(disk_job, dict) and isinstance(disk_job.get("result"), dict):
+                            job_for_verify = disk_job
+                except (OSError, ValueError):
+                    job_for_verify = result
+        else:
+            job_for_verify = result
+
         if analysis_meta is not None:
+            # If the persisted split job result only carries inspection_ref, enrich
+            # with the full inspection sidecar so local checks (surfaces) match CLI & creo_get_job.
+            res_for_bv = (
+                job_for_verify.get("result")
+                if isinstance(job_for_verify.get("result"), dict)
+                else None
+            )
+            if (
+                isinstance(res_for_bv, dict)
+                and not (
+                    isinstance(res_for_bv.get("inspection"), dict)
+                    and isinstance(res_for_bv["inspection"].get("surfaces"), list)
+                )
+                and res_for_bv.get("inspection_ref")
+            ):
+                try:
+                    from creo_mechdog import inspection_refs
+
+                    full_insp = inspection_refs.full_inspection(res_for_bv)
+                    if isinstance(full_insp, dict) and full_insp:
+                        res_copy = dict(res_for_bv)
+                        res_copy["inspection"] = full_insp
+                        job_for_verify = dict(job_for_verify)
+                        job_for_verify["result"] = res_copy
+                except (OSError, ValueError):
+                    pass
+            bv = crosscad.verify_embedded_baseline_from_job_result(
+                analysis_meta,
+                job_for_verify,
+                compact=is_compact_view,
+                expected_model_id=result.get("model_id"),
+                expected_revision=job_for_verify.get("revision"),
+                expected_job_id=result.get("job_id"),
+            )
             compilation["creo_analysis"] = {
                 "root": analysis_meta.get("analysis_root"),
                 "detail": analysis_meta.get("analysis_detail"),
                 "payload_sha256": analysis_meta.get("analysis_payload_sha256"),
                 "document_count": analysis_meta.get("analysis_document_count"),
+                "baseline_verification": bv,
             }
+            if (
+                bv.get("status") == "failed"
+                and str(result.get("status") or "").lower() == "succeeded"
+            ):
+                failed_bv = bv
+        elif (
+            ir_file_record is not None
+            and ir_file_record.get("source_format") == "analysis_json"
+            and isinstance(raw_ir_envelope, dict)
+        ):
+            sw_bv = crosscad.verify_sw_analysis_job_result(
+                raw_ir_envelope, job_for_verify, compact=is_compact_view
+            )
+            if sw_bv is not None:
+                compilation["sw_analysis_baseline_verification"] = sw_bv
+                if (
+                    sw_bv.get("status") == "failed"
+                    and str(result.get("status") or "").lower() == "succeeded"
+                ):
+                    failed_bv = sw_bv
+        if failed_bv is not None:
+            deviation_warn: dict[str, Any] = {
+                "code": "BASELINE_DEVIATION_EXCEEDED",
+                "message": (
+                    "Rebuilt geometry deviated from embedded analysis baseline "
+                    f"(reason={failed_bv.get('reason')}, "
+                    f"failed_metrics={failed_bv.get('failed_metrics')}). "
+                    "Verify the IR graph is not a partial subset."
+                ),
+            }
+            if failed_bv.get("failed_metrics"):
+                deviation_warn["failed_metrics"] = list(failed_bv["failed_metrics"])
+            if failed_bv.get("volume_rel_error") is not None:
+                deviation_warn["volume_rel_error"] = failed_bv["volume_rel_error"]
+            existing_warnings = result.get("warnings")
+            merged_warnings = list(existing_warnings) if isinstance(existing_warnings, list) else []
+            seen = {
+                json.dumps(item, ensure_ascii=False, sort_keys=True) for item in merged_warnings
+            }
+            sig = json.dumps(deviation_warn, ensure_ascii=False, sort_keys=True)
+            if sig not in seen:
+                merged_warnings.append(deviation_warn)
+            result["warnings"] = merged_warnings
         result["ir_compilation"] = compilation
     return result
 

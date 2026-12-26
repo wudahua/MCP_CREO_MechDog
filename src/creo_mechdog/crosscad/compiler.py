@@ -226,13 +226,28 @@ def _compile_edge_refs(
     if isinstance(edges, list) and edges:
         refs: list[dict[str, Any]] = []
         for idx, edge in enumerate(edges):
-            if not isinstance(edge, dict) or not is_vec3(edge.get("near")):
+            if not isinstance(edge, dict):
                 _add_gap(
                     gaps,
                     node_id=node_id,
                     node_type=node_type,
                     code="ANCHOR_UNRESOLVED",
-                    message=f"{node_type}.edges[{idx}] is missing a valid 3D 'near' coordinate.",
+                    message=f"{node_type}.edges[{idx}] must be an anchor object.",
+                    hint="Re-sample the edge anchor on the source model.",
+                )
+                continue
+            has_near = is_vec3(edge.get("near"))
+            has_circle = is_vec3(edge.get("center")) or is_vec3(edge.get("center_mm"))
+            if not has_near and not has_circle:
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=node_type,
+                    code="ANCHOR_UNRESOLVED",
+                    message=(
+                        f"{node_type}.edges[{idx}] is missing a valid 3D 'near' coordinate "
+                        "or circle selector ('center'/'center_mm')."
+                    ),
                     hint="Re-sample the edge anchor on the source model.",
                 )
                 continue
@@ -297,6 +312,120 @@ def _emit_datum_axis(
 
 _LOFT_GAP_CODE = "GAP_EXT_PRECONDITION_FAILED"
 _SWEEP_GAP_CODE = "GAP_EXT_PRECONDITION_FAILED"
+
+
+def _close_revolve_axis_contours(
+    operations: list[dict[str, Any]], warnings: list[dict[str, Any]]
+) -> None:
+    """Auto-close non-thin revolve contours whose 2 dangling endpoints lie on revolve.axis."""
+    sketches = {
+        op.get("label"): op
+        for op in operations
+        if isinstance(op, dict) and op.get("op") == "sketch" and isinstance(op.get("label"), str)
+    }
+
+    def _endpoints_of(ent: dict[str, Any]) -> tuple[list[float], list[float]] | None:
+        etype = ent.get("type")
+        if etype in ("line", "arc"):
+            s, e = ent.get("start"), ent.get("end")
+            if isinstance(s, list) and len(s) == 2 and isinstance(e, list) and len(e) == 2:
+                return [float(s[0]), float(s[1])], [float(e[0]), float(e[1])]
+            if etype == "arc":
+                tp = ent.get("three_points")
+                if isinstance(tp, list) and len(tp) == 3:
+                    p0, p2 = tp[0], tp[2]
+                    if (
+                        isinstance(p0, list)
+                        and len(p0) == 2
+                        and isinstance(p2, list)
+                        and len(p2) == 2
+                    ):
+                        return [float(p0[0]), float(p0[1])], [float(p2[0]), float(p2[1])]
+        return None
+
+    for op in operations:
+        if not isinstance(op, dict) or op.get("op") != "revolve":
+            continue
+        if op.get("thin") is not None:
+            continue
+        axis = op.get("axis")
+        if not isinstance(axis, dict) or axis.get("kind") != "sketch_points":
+            continue
+        ax_s, ax_e = axis.get("start_mm"), axis.get("end_mm")
+        if not (
+            isinstance(ax_s, list) and len(ax_s) == 2 and isinstance(ax_e, list) and len(ax_e) == 2
+        ):
+            continue
+        dx = float(ax_e[0]) - float(ax_s[0])
+        dy = float(ax_e[1]) - float(ax_s[1])
+        ax_len = math.hypot(dx, dy)
+        if ax_len <= 1e-9:
+            continue
+        sketch_op = sketches.get(op.get("sketch"))
+        if not isinstance(sketch_op, dict):
+            continue
+        entities = sketch_op.get("entities")
+        if not isinstance(entities, list) or not entities:
+            continue
+
+        skip = False
+        active_pts: list[list[float]] = []
+        for ent in entities:
+            if not isinstance(ent, dict):
+                continue
+            if ent.get("construction") is True or ent.get("type") == "centerline":
+                continue
+            etype = ent.get("type")
+            if etype in ("circle", "rectangle", "ellipse", "polygon", "rounded_rectangle", "slot"):
+                skip = True
+                break
+            ep = _endpoints_of(ent)
+            if ep is None:
+                skip = True
+                break
+            active_pts.extend(ep)
+        if skip or not active_pts:
+            continue
+
+        clusters: list[tuple[list[float], int]] = []
+        for pt in active_pts:
+            matched = False
+            for idx, (rep, cnt) in enumerate(clusters):
+                if math.hypot(pt[0] - rep[0], pt[1] - rep[1]) <= 1e-3:
+                    clusters[idx] = (rep, cnt + 1)
+                    matched = True
+                    break
+            if not matched:
+                clusters.append((pt, 1))
+
+        odd = [(rep, cnt) for rep, cnt in clusters if cnt % 2 == 1]
+        if len(odd) != 2 or odd[0][1] != 1 or odd[1][1] != 1:
+            continue
+        p1, p2 = odd[0][0], odd[1][0]
+        if math.hypot(p2[0] - p1[0], p2[1] - p1[1]) <= 1e-3:
+            continue
+        d1 = abs(dx * (p1[1] - float(ax_s[1])) - dy * (p1[0] - float(ax_s[0]))) / ax_len
+        d2 = abs(dx * (p2[1] - float(ax_s[1])) - dy * (p2[0] - float(ax_s[0]))) / ax_len
+        if d1 > 1e-3 or d2 > 1e-3:
+            continue
+
+        names = {e.get("name") for e in entities if isinstance(e, dict)}
+        cname = "rev_axis_close"
+        suffix = 1
+        while cname in names:
+            suffix += 1
+            cname = f"rev_axis_close{suffix}"
+        entities.append({"type": "line", "name": cname, "start": list(p1), "end": list(p2)})
+        warnings.append(
+            {
+                "node_id": op.get("label"),
+                "code": "REVOLVE_AXIS_CLOSURE_ADDED",
+                "message": (
+                    "Auto-closed open revolve sketch contour along the revolve axis "
+                    f"between [{p1[0]:.4g}, {p1[1]:.4g}] and [{p2[0]:.4g}, {p2[1]:.4g}] mm."
+                ),
+            }
+        )
 
 
 def _inject_revolve_centerlines(operations: list[dict[str, Any]]) -> None:
@@ -2256,7 +2385,42 @@ def _compile_node(
                 op_dict["into_material"] = True
             else:
                 op_dict["direction"] = direction
-            op_dict["to_surface_ref"] = surface_anchor_to_ref(face)
+            if face.get("is_datum_plane") is True and is_vec3(face.get("dir")):
+                fdir = [float(v) for v in face["dir"]]
+                fnear_mm = [float(v) * 1000.0 for v in face["near"]]
+                # Map axis-aligned datum stop planes to canonical FRONT/TOP/RIGHT offsets
+                # so B-side rebuild creates the stop datum before executing to_surface.
+                canon_axes = (
+                    ("RIGHT", (1.0, 0.0, 0.0), 0),
+                    ("TOP", (0.0, 1.0, 0.0), 1),
+                    ("FRONT", (0.0, 0.0, 1.0), 2),
+                )
+                norm_len = math.sqrt(fdir[0] ** 2 + fdir[1] ** 2 + fdir[2] ** 2)
+                matched_plane: tuple[str, float] | None = None
+                if norm_len > 1e-9:
+                    un = (fdir[0] / norm_len, fdir[1] / norm_len, fdir[2] / norm_len)
+                    for pname, pvec, ax_i in canon_axes:
+                        dot = un[0] * pvec[0] + un[1] * pvec[1] + un[2] * pvec[2]
+                        if abs(abs(dot) - 1.0) <= 1e-4:
+                            matched_plane = (pname, fnear_mm[ax_i])
+                            break
+                if matched_plane is not None:
+                    pname, offset_mm = matched_plane
+                    dtm_label = f"{node_id}_dtm"[:28]
+                    ops.append(
+                        {
+                            "op": "datum_plane",
+                            "label": dtm_label,
+                            "reference": {"kind": "datum_plane", "name": pname},
+                            "offset": round(offset_mm, 6),
+                        }
+                    )
+                    op_nodes.append(node_id)
+                    op_dict["to_surface_ref"] = {"kind": "datum_feature", "label": dtm_label}
+                else:
+                    op_dict["to_surface_ref"] = surface_anchor_to_ref(face)
+            else:
+                op_dict["to_surface_ref"] = surface_anchor_to_ref(face)
         elif end in ("offset_from_surface", "up_to_body"):
             _add_gap(
                 gaps,
@@ -3400,9 +3564,12 @@ def compile_sw_graph(
                 "compiled directly by single-part creo_execute_ir."
             ),
             "hint": (
-                "Build each part first, then create an assembly with creo_new_assembly and "
-                "place parts via creo_execute_plan(assemble_component, placement='fixed', "
-                "transform_13=..., rotation_convention='column') or crosscad.compile_assembly_fixed."
+                "Use crosscad.compile_assembly_fixed or 'python -m creo_mechdog.crosscad "
+                "plan-assembly' (emits explicit 3x3 rotation_matrix with "
+                "rotation_convention='column'). If calling assemble_component directly with "
+                "transform_13, note that transform_13[0:9] is read row-major: column-major "
+                "SW 13-tuples require rotation_convention='row' or transposing into "
+                "rotation_matrix with rotation_convention='column'."
             ),
         }
         raise CrossCADCompilationError(
@@ -3430,8 +3597,11 @@ def compile_sw_graph(
     )
     if sheet:
         if not errors and not gaps:
+            from creo_mechdog.crosscad.sheetmetal_map import split_sheet_prefix
+
             try:
-                operations, node_to_labels = lower_sheet(nodes, warnings)
+                sheet_prefix, post_nodes = split_sheet_prefix(nodes)
+                operations, node_to_labels = lower_sheet(sheet_prefix, warnings)
             except SheetGap as exc:
                 nid = exc.node["id"]
                 _add_gap(
@@ -3447,8 +3617,67 @@ def compile_sw_graph(
                         entry.update(status="gap", reason_code=gaps[-1]["code"], hint=exc.hint)
             else:
                 operation_nodes = [op["label"] for op in operations]
-                for entry in compat_by_idx:
+                prefix_len = len(sheet_prefix)
+                for entry in compat_by_idx[:prefix_len]:
                     entry["status"] = "compiled"
+                if post_nodes:
+                    for idx, raw_node in enumerate(nodes):
+                        if isinstance(raw_node, dict) and isinstance(raw_node.get("id"), str):
+                            nodes_order[raw_node["id"]] = idx
+                    for s_node in sheet_prefix:
+                        snid, sntype = s_node.get("id"), s_node.get("type")
+                        if isinstance(snid, str) and isinstance(sntype, str):
+                            node_types[snid] = sntype
+                            used_labels.add(snid)
+                            for lbl in node_to_labels.get(snid) or ():
+                                used_labels.add(lbl)
+                            if sntype == "sketch":
+                                sketch_nodes[snid] = s_node
+                    for offset, node in enumerate(post_nodes):
+                        pos = prefix_len + offset
+                        if not isinstance(node, dict):
+                            continue
+                        nid = node.get("id")
+                        ntype = node.get("type")
+                        if isinstance(nid, str) and isinstance(ntype, str):
+                            node_types[nid] = ntype
+                            if ntype == "sketch":
+                                sketch_nodes[nid] = node
+                        compat_entry = compat_by_idx[pos] if pos < len(compat_by_idx) else None
+                        if compat_entry is not None and compat_entry.get("status") in (
+                            "error",
+                            "gap",
+                        ):
+                            continue
+                        if not isinstance(nid, str) or not isinstance(ntype, str):
+                            continue
+                        gap_before = len(gaps)
+                        node_ops, node_op_ids, produced = _compile_node(
+                            node,
+                            pos=pos,
+                            by_type=by_type,
+                            node_types=node_types,
+                            nodes_order=nodes_order,
+                            graph_nodes=nodes,
+                            sketch_nodes=sketch_nodes,
+                            helix_specs=helix_specs,
+                            used_labels=used_labels,
+                            gaps=gaps,
+                            warnings=warnings,
+                            skip_sw_datum_flip=skip_sw_datum_flip,
+                        )
+                        node_gaps = gaps[gap_before:]
+                        if node_gaps:
+                            if compat_entry is not None:
+                                compat_entry["status"] = "gap"
+                                compat_entry["reason_code"] = node_gaps[0]["code"]
+                                compat_entry["hint"] = node_gaps[0]["hint"]
+                        else:
+                            if compat_entry is not None:
+                                compat_entry["status"] = "compiled"
+                            operations.extend(node_ops)
+                            operation_nodes.extend(node_op_ids)
+                            node_to_labels[nid] = produced
     elif isinstance(nodes, list):
         for idx, raw_node in enumerate(nodes):
             if isinstance(raw_node, dict) and isinstance(raw_node.get("id"), str):
@@ -3568,6 +3797,9 @@ def compile_sw_graph(
             warnings=warnings,
         )
 
+    # P2-9(2): Auto-close open non-thin revolve contours whose two dangling
+    # endpoints lie on revolve.axis (e.g. SW axis marked construction=true).
+    _close_revolve_axis_contours(operations, warnings)
     # BUG-362: The MCP route submits raw_operations. Inject revolve centerlines
     # for BOTH solid and surface revolves before deepcopy so raw_operations always
     # carries the centerline entity and avoids REVOLVE_SKETCH_POINTS_DISTORTED.

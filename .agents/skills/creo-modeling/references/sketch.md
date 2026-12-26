@@ -15,7 +15,7 @@
 
 ## 弧与闭合
 
-- 一律用**三点弧**：由圆心、半径取**劣弧**，端点投影到圆上，中点取弧中点。不信文字描述的“顺/逆”（P02 规格书 7 处标反）。使用 `three_points=[start, on_arc, end]` 时**不要同时传** `start`/`end`/`start_angle`/`end_angle`/`sweep_deg`，也无需传 `center`/`radius`（三点已唯一确定圆）。
+- 一律用**三点弧**时，**过点必须取源有向角区间的中点**（劣弧取劣弧中点，优弧取优弧中点——严禁把 `dir=-1` 的 270° 优弧等强行取劣弧，否则会静默少料且包络短截），端点投影到圆上。不信文字描述的“顺/逆”（P02 规格书 7 处标反）。使用 `three_points=[start, on_arc, end]` 时**不要同时传** `start`/`end`/`start_angle`/`end_angle`/`sweep_deg`，也无需传 `center`/`radius`（三点已唯一确定圆）。
 - **恰好 180° 的半圆弧是劣弧规则的盲区（BUG-294 / BUG-296）**：两端点对心对称时两个方向都“合法”。正确做法是**在规格书坐标系内按段表的 `dir` 定中点，再把 start/中点/end 三个点一起映射到草图坐标**——映射含镜像（如“上视 (u,v)→(u,0,−v)”）时手性会翻，直接在映射后坐标系里定侧必错。半圆取反后可能仍构成合法闭合凹形而不触发自交，`closed_contour_count=1`、`max_endpoint_gap_mm=0`、`section_area_agreement` 均全绿，必须核对切除量/体积锚点（P02 槽底 38.97 vs 正确 58.61，job `8a83b458…` → `b2c91243…`）。**BUG-296 起** `ARC_SEMICIRCLE_DIRECTION_AMBIGUOUS` 仅对未传 `dir` 也非 `three_points`（静默默认 `dir=+1`）的 180° 弧发 `severity="high"` 告警；显式给非共线中点的 `three_points` 不再误报。
 - **圆角矩形环 / 嵌套轮廓**：门框等圆角矩形环可直接用 8 实体（4 条直线 + 4 段三点弧）分别构造外环与内环（两环无交点/无相切），比 `rounded_rectangle` 语义更透明且在各版本均稳定。
 - **同草图内相切/相交的多闭合环会被预检拒绝**：例如 3 个共享边界的矩形拼成 H 标记会触发 `[tangent] contours that touch without crossing`；须先合并成单一外轮廓（如 12 点闭合多边形）再提交。

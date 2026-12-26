@@ -112,6 +112,9 @@ def _summary(manifest: dict[str, Any]) -> dict[str, Any]:
     # leaving it on the result_entries page that happens to hold it.
     if isinstance(result, dict) and "saved_file_reloaded_and_verified" in result:
         summary["saved_file_reloaded_and_verified"] = result["saved_file_reloaded_and_verified"]
+    # Stage 3B / FEAT-257: keep unified baseline_verification on paginated full views too.
+    if isinstance(manifest.get("baseline_verification"), dict):
+        summary["baseline_verification"] = manifest["baseline_verification"]
     return summary
 
 

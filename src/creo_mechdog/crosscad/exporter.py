@@ -1658,6 +1658,7 @@ def normalize_creo_ir_source(
 
     # Pre-scan reference pattern member feat_ids so D12 expands them explicitly
     ref_pattern_members: set[int] = set()
+    datum_plane_surf_ids: set[int] = set()
     for feat in features:
         pat = feat.get("pattern") or {}
         if feat.get("is_pattern_leader") and pat.get("pattern_type") == "reference":
@@ -1665,6 +1666,12 @@ def normalize_creo_ir_source(
             for mid in pat.get("member_feat_ids") or []:
                 if isinstance(mid, int) and mid != ldr_id:
                     ref_pattern_members.add(mid)
+        if feat.get("feat_type_name") == "PRO_FEAT_DATUM" and isinstance(
+            feat.get("datum_plane"), dict
+        ):
+            dp_sid = feat["datum_plane"].get("surface_id")
+            if isinstance(dp_sid, int):
+                datum_plane_surf_ids.add(dp_sid)
 
     # Track pending pattern leaders to emit pattern node right after leader node
     for feat in features:
@@ -1920,6 +1927,15 @@ def normalize_creo_ir_source(
                 if end == "up_to_surface" and isinstance(ext.get("depth_to_ref"), dict):
                     up_to_anc = _safe_face_anchor(ext["depth_to_ref"])
                     if up_to_anc is not None:
+                        ref_sid = ext["depth_to_ref"].get("surface_id")
+                        if not isinstance(ref_sid, int):
+                            ref_sid = ext["depth_to_ref"].get("item_id")
+                        if (
+                            isinstance(ref_sid, int)
+                            and ref_sid in datum_plane_surf_ids
+                            and up_to_anc.get("anchor_unresolved") is not True
+                        ):
+                            up_to_anc["is_datum_plane"] = True
                         ext_node["up_to"] = {"face": up_to_anc}
                 if end in ("blind", "mid_plane"):
                     if depth_m is None or depth_m <= 0.0:

@@ -15,8 +15,11 @@ from pathlib import Path
 
 from creo_mechdog.crosscad.analysis_doc import (
     build_creo_analysis_doc,
+    build_verification_report,
+    plan_creo_analysis_assembly_build,
     summarize_analysis_doc,
     validate_creo_analysis_doc,
+    verify_analysis_baseline,
 )
 from creo_mechdog.crosscad.compiler import CrossCADCompilationError, compile_sw_graph
 from creo_mechdog.crosscad.exporter import normalize_creo_ir_source
@@ -154,6 +157,80 @@ def main(argv: list[str] | None = None) -> int:
     )
     pref_cmd.add_argument("input_file", type=Path, help="Path to *.creo.analysis.json")
 
+    verify_cmd = sub.add_parser(
+        "verify",
+        help="Verify a target measurement against the baseline embedded in creo-analysis/1.",
+    )
+    verify_cmd.add_argument("analysis_file", type=Path, help="Path to *.creo.analysis.json")
+    verify_cmd.add_argument(
+        "--measurement",
+        required=True,
+        type=Path,
+        help="Path to Creo mass properties or job receipt JSON",
+    )
+    verify_cmd.add_argument(
+        "--inspection",
+        type=Path,
+        default=None,
+        help="Optional path to Creo inspection JSON (bbox/topology)",
+    )
+    verify_cmd.add_argument(
+        "--doc-key",
+        default=None,
+        help="Optional document key inside payload.documents (default: root)",
+    )
+    verify_cmd.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Optional output path for verification report JSON",
+    )
+    verify_cmd.add_argument(
+        "--not-saved-reloaded",
+        action="store_true",
+        help="Mark saved-reload verification as not completed (produces built_unverified)",
+    )
+    verify_cmd.add_argument(
+        "--job-receipt",
+        type=Path,
+        default=None,
+        help="Optional job receipt JSON carrying job_id, model_id, revision, and saved_file_reloaded_and_verified",
+    )
+    verify_cmd.add_argument(
+        "--expected-model-id",
+        default=None,
+        help="Expected 32-hex model_id that the job receipt must match",
+    )
+    verify_cmd.add_argument(
+        "--expected-revision",
+        type=int,
+        default=None,
+        help="Expected model revision that the job receipt must match",
+    )
+
+    plan_asm_cmd = sub.add_parser(
+        "plan-assembly",
+        help="Plan offline bottom-up assembly build order from a creo-analysis/1 assembly file.",
+    )
+    plan_asm_cmd.add_argument("analysis_file", type=Path, help="Path to *.creo.analysis.json")
+    plan_asm_cmd.add_argument(
+        "--registry",
+        type=Path,
+        default=None,
+        help="Optional JSON mapping doc_key -> 32-hex model_id (or {model_id: ...})",
+    )
+    plan_asm_cmd.add_argument(
+        "--strict-registry",
+        action="store_true",
+        help="Disallow placeholder model IDs; fail closed if any child doc_key is unregistered",
+    )
+    plan_asm_cmd.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Optional output path for the staged assembly build plan JSON",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "export-analysis":
         try:
@@ -223,6 +300,168 @@ def main(argv: list[str] | None = None) -> int:
             }
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if report["ok"] else 1
+
+    if args.command == "verify":
+        try:
+            doc_obj = _read_strict_json(args.analysis_file)
+            if not isinstance(doc_obj, dict):
+                raise ValueError("Analysis JSON top level must be an object.")
+            val = validate_creo_analysis_doc(doc_obj, run_compile_preflight=False)
+            if val["errors"]:
+                err_report = {
+                    "status": "failed",
+                    "error_code": "INVALID_ANALYSIS_DOC",
+                    "errors": val["errors"],
+                    "gaps": val["gaps"],
+                    "warnings": val["warnings"],
+                    "native_called": False,
+                }
+                if args.out is not None:
+                    _write_json(args.out, err_report)
+                print(json.dumps(err_report, ensure_ascii=False, indent=2))
+                return 1
+
+            raw_analysis_bytes = args.analysis_file.read_bytes()
+            import hashlib as _hashlib
+
+            input_sha256 = _hashlib.sha256(raw_analysis_bytes).hexdigest()
+            meas_obj = _read_strict_json(args.measurement)
+            if not isinstance(meas_obj, dict):
+                raise ValueError("Measurement JSON top level must be an object.")
+            receipt_obj: dict[str, object] | None = None
+            if args.job_receipt is not None:
+                raw_rec = _read_strict_json(args.job_receipt)
+                if not isinstance(raw_rec, dict):
+                    raise ValueError("Job receipt JSON top level must be an object.")
+                receipt_obj = raw_rec
+            inner_meas = (
+                meas_obj.get("result") if isinstance(meas_obj.get("result"), dict) else meas_obj
+            )
+            if args.inspection is not None:
+                insp_obj = _read_strict_json(args.inspection)
+                if not isinstance(insp_obj, dict):
+                    raise ValueError("Inspection JSON top level must be an object.")
+                inner_insp = (
+                    insp_obj.get("result") if isinstance(insp_obj.get("result"), dict) else insp_obj
+                )
+                mp_part = (
+                    inner_meas.get("mass_properties")
+                    if isinstance(inner_meas.get("mass_properties"), dict)
+                    else inner_meas
+                )
+                insp_part = (
+                    inner_insp.get("inspection")
+                    if isinstance(inner_insp.get("inspection"), dict)
+                    else inner_insp
+                )
+                meas_bundle: dict[str, object] = {
+                    "mass_properties": mp_part,
+                    "inspection": insp_part,
+                }
+            else:
+                meas_bundle = dict(meas_obj)
+
+            # Propagate identity & saved_file_reloaded_and_verified strictly from evidence.
+            inner_rec = (
+                receipt_obj.get("result")
+                if (isinstance(receipt_obj, dict) and isinstance(receipt_obj.get("result"), dict))
+                else (receipt_obj or {})
+            )
+            if isinstance(receipt_obj, dict):
+                for key in ("status", "job_id", "model_id", "revision"):
+                    if key in receipt_obj and key not in meas_bundle:
+                        meas_bundle[key] = receipt_obj[key]
+            explicit_reload = (
+                (
+                    isinstance(receipt_obj, dict)
+                    and receipt_obj.get("saved_file_reloaded_and_verified") is True
+                )
+                or inner_rec.get("saved_file_reloaded_and_verified") is True
+                or meas_obj.get("saved_file_reloaded_and_verified") is True
+                or inner_meas.get("saved_file_reloaded_and_verified") is True
+            )
+            explicit_reload_false = (
+                args.not_saved_reloaded
+                or (
+                    isinstance(receipt_obj, dict)
+                    and receipt_obj.get("saved_file_reloaded_and_verified") is False
+                )
+                or inner_rec.get("saved_file_reloaded_and_verified") is False
+                or meas_obj.get("saved_file_reloaded_and_verified") is False
+                or inner_meas.get("saved_file_reloaded_and_verified") is False
+            )
+            saved_reloaded: bool = False if explicit_reload_false else explicit_reload
+            if saved_reloaded and "saved_file_reloaded_and_verified" not in meas_bundle:
+                meas_bundle["saved_file_reloaded_and_verified"] = True
+            verify_res = verify_analysis_baseline(
+                doc_obj,
+                meas_bundle,
+                doc_key=args.doc_key,
+                native_executed=True,
+                saved_reloaded=saved_reloaded,
+                expected_model_id=args.expected_model_id,
+                expected_revision=args.expected_revision,
+            )
+            report = build_verification_report(
+                doc_obj,
+                verify_res,
+                input_sha256=input_sha256,
+                job_receipt=receipt_obj
+                or (meas_obj if ("job_id" in meas_obj or "status" in meas_obj) else None),
+            )
+            # Keep top-level comparison/local_checks fields accessible to existing callers
+            if "comparison" in verify_res:
+                report["comparison"] = verify_res["comparison"]
+            if "failed_metrics" in verify_res:
+                report["failed_metrics"] = verify_res["failed_metrics"]
+            if "failed_checks" in verify_res:
+                report["failed_checks"] = verify_res["failed_checks"]
+            if "missing_checks" in verify_res:
+                report["missing_checks"] = verify_res["missing_checks"]
+            if "missing_metrics" in verify_res:
+                report["missing_metrics"] = verify_res["missing_metrics"]
+        except (OSError, ValueError) as exc:
+            report = {
+                "status": "failed",
+                "error_code": "ANALYSIS_VERIFY_FAILED",
+                "message": str(exc),
+                "native_called": False,
+            }
+        if args.out is not None:
+            _write_json(args.out, report)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0 if report.get("status") == "geometry_verified" else 1
+
+    if args.command == "plan-assembly":
+        try:
+            doc_obj = _read_strict_json(args.analysis_file)
+            if not isinstance(doc_obj, dict):
+                raise ValueError("Analysis JSON top level must be an object.")
+            reg_obj = None
+            if args.registry is not None:
+                raw_reg = _read_strict_json(args.registry)
+                if not isinstance(raw_reg, dict):
+                    raise ValueError("Registry JSON top level must be an object.")
+                reg_obj = raw_reg
+            plan = plan_creo_analysis_assembly_build(
+                doc_obj,
+                part_registry=reg_obj,
+                allow_placeholder_ids=not args.strict_registry,
+            )
+        except (OSError, ValueError) as exc:
+            plan = {
+                "ok": False,
+                "status": "rejected",
+                "error_code": "ASSEMBLY_PLAN_FAILED",
+                "errors": [{"code": "ASSEMBLY_PLAN_FAILED", "message": str(exc)}],
+                "gaps": [],
+                "warnings": [],
+                "native_called": False,
+            }
+        if plan.get("ok") and args.out is not None:
+            _write_json(args.out, plan)
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+        return 0 if plan.get("ok") else 1
 
     if args.command == "normalize-creo":
         raw_obj = json.loads(args.input_file.read_text(encoding="utf-8"))

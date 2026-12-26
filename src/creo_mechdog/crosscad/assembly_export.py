@@ -243,6 +243,7 @@ def normalize_assembly_level(
             "type": "component",
             "transform": trf13,
             "fixed": bool(comp.get("fixed", False)),
+            "source": {"path": _relative_source_path(mname, mtype)},
         }
         if isinstance(comp.get("subassembly"), dict) and isinstance(
             comp["subassembly"].get("components"), list
@@ -260,8 +261,6 @@ def normalize_assembly_level(
                 "units": "meters",
                 "nodes": sub_nodes,
             }
-        else:
-            cnode["source"] = {"path": _relative_source_path(mname, mtype)}
 
         comp_nodes.append(cnode)
         if isinstance(fid, int):

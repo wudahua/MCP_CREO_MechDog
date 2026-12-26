@@ -16,10 +16,13 @@ from creo_mechdog.crosscad import (
     compile_sw_graph,
     load_ir_with_envelope,
     normalize_creo_ir_source,
+    plan_creo_analysis_assembly_build,
     summarize_analysis_doc,
     validate_creo_analysis_doc,
     validate_profile,
     verify_analysis_baseline,
+    verify_embedded_baseline_from_job_result,
+    verify_sw_analysis_job_result,
 )
 from creo_mechdog.crosscad.__main__ import main as crosscad_cli_main
 from creo_mechdog.crosscad.compiler import _inject_revolve_centerlines
@@ -748,6 +751,7 @@ class BatchO3AnalysisEnvelopeTests(unittest.IsolatedAsyncioTestCase):
         # Mirror-hole counter-example: identical volume/area, flipped cg_x -> must fail.
         doc = build_creo_analysis_doc(plate_raw)
         ok_meas = {
+            "saved_file_reloaded_and_verified": True,
             "mass_properties": {
                 "volume_mm3": 75978.76140340506,
                 "surface_area_mm2": 13803.185789489239,
@@ -758,7 +762,16 @@ class BatchO3AnalysisEnvelopeTests(unittest.IsolatedAsyncioTestCase):
                 "bounding_box_mm": {"min": [-40.0, -25.0, 0.0], "max": [40.0, 25.0, 20.0]},
                 "bounding_box_status": {"basis": "tessellated_solid_union"},
                 "body_counts": {"with_material": 1},
-                "surfaces": [{"surface_type": "PLANE"}] * 6 + [{"surface_type": "CYLINDER"}],
+                "surfaces": [{"surface_type": "PLANE"}] * 6
+                + [
+                    {
+                        "surface_type": "CYLINDER",
+                        "origin": [15.0, 0.0, 0.0],
+                        "axis": [0.0, 0.0, 1.0],
+                        "radius": 8.0,
+                        "axis_span_mm": 20.0,
+                    }
+                ],
                 "edges": [{}] * 14,
             },
         }
@@ -1029,6 +1042,987 @@ class Stage1BAndStage2NativeShapesTests(unittest.TestCase):
         )
         self.assertEqual(len(compiled.operations), 1)
         self.assertEqual(compiled.operations[0]["source_model_id"], "0" * 32)
+
+
+def _ok_plate_measurement() -> dict:
+    return {
+        "saved_file_reloaded_and_verified": True,
+        "mass_properties": {
+            "volume_mm3": 75978.76140340506,
+            "surface_area_mm2": 13803.185789489239,
+            "center_of_volume_mm": [-0.7938876306540306, 0.0, 10.0],
+            "inertia": _plate_baseline_raw()["inertia"],
+        },
+        "inspection": {
+            "bounding_box_mm": {"min": [-40.0, -25.0, 0.0], "max": [40.0, 25.0, 20.0]},
+            "bounding_box_status": {"basis": "tessellated_solid_union"},
+            "body_counts": {"with_material": 1},
+            "surfaces": [{"surface_type": "PLANE"}] * 6
+            + [
+                {
+                    "surface_type": "CYLINDER",
+                    "origin": [15.0, 0.0, 0.0],
+                    "axis": [0.0, 0.0, 1.0],
+                    "radius": 8.0,
+                    "axis_span_mm": 20.0,
+                }
+            ],
+            "edges": [{}] * 14,
+        },
+    }
+
+
+def _rehash_analysis_doc(doc: dict) -> dict:
+    rehashed = json.loads(json.dumps(doc))
+    rehashed["integrity"]["payload_sha256"] = canonical_payload_sha256(rehashed["payload"])
+    return rehashed
+
+
+def _make_nested_asm_analysis_doc(
+    *,
+    chiral_leaf: bool = False,
+    blocked_leaf: bool = False,
+    missing_leaf: bool = False,
+    cycle: bool = False,
+) -> dict:
+    plate_doc = build_creo_analysis_doc(
+        _make_plate_raw(), doc_key="plate_leaf", schema_version="crosscad-ir/1.1"
+    )
+    plate_entry = plate_doc["payload"]["documents"]["plate_leaf"]
+    if blocked_leaf:
+        plate_entry["ir"]["graph"] = None
+        plate_entry["diagnostics"]["gaps"].append(
+            {"code": "SYNTH_GAP", "message": "blocked leaf for test"}
+        )
+
+    sub_asm_entry = {
+        "kind": "assembly",
+        "parameters": [],
+        "feature_map": [],
+        "dependencies": [],
+        "diagnostics": {
+            "gaps": [],
+            "errors": [],
+            "warnings": [],
+            "omitted_features": [],
+            "partial_nodes": [],
+            "approximation_used": False,
+            "intent_accounting": [],
+            "plan_unchanged_without_intent": None,
+        },
+        "ir": {
+            "graph": {
+                "schema_version": "crosscad-ir/1.1",
+                "units": "meters",
+                "source_cad": "creo",
+                "nodes": [
+                    {
+                        "id": "c_leaf_a",
+                        "type": "component",
+                        "source": {"doc_key": "missing_leaf" if missing_leaf else "plate_leaf"},
+                        "transform": [
+                            -1.0 if chiral_leaf else 1.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0,
+                        ],
+                    },
+                    {
+                        "id": "c_leaf_b",
+                        "type": "component",
+                        "source": {"doc_key": "plate_leaf"},
+                        "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.0, 0.0, 1.0],
+                    },
+                    {
+                        "id": "m_deferred",
+                        "type": "mate",
+                        "mate_type": "coincident",
+                    },
+                ],
+            }
+        },
+        "baseline": None,
+        "checks": [],
+    }
+    if cycle:
+        sub_asm_entry["ir"]["graph"]["nodes"].append(
+            {
+                "id": "c_back",
+                "type": "component",
+                "source": {"doc_key": "root_asm"},
+                "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, 0.0, 1.0],
+            }
+        )
+
+    root_asm_entry = {
+        "kind": "assembly",
+        "parameters": [],
+        "feature_map": [],
+        "dependencies": [],
+        "diagnostics": {
+            "gaps": [],
+            "errors": [],
+            "warnings": [],
+            "omitted_features": [],
+            "partial_nodes": [],
+            "approximation_used": False,
+            "intent_accounting": [],
+            "plan_unchanged_without_intent": None,
+        },
+        "ir": {
+            "graph": {
+                "schema_version": "crosscad-ir/1.1",
+                "units": "meters",
+                "source_cad": "creo",
+                "nodes": [
+                    {
+                        "id": "c_sub",
+                        "type": "component",
+                        "source": {"doc_key": "sub_asm"},
+                        "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, 0.05, 1.0],
+                    }
+                ],
+            }
+        },
+        "baseline": {"volume_m3": 75978.76140340506 * 2 * 1e-9},
+        "checks": [],
+    }
+    docs = {"sub_asm": sub_asm_entry, "root_asm": root_asm_entry}
+    if not missing_leaf:
+        docs["plate_leaf"] = plate_entry
+    payload = {
+        "root": "root_asm",
+        "requirements": {
+            "units": "meters",
+            "graph_schema": "crosscad-ir/1.1",
+            "require_intent": False,
+            "allow_approximation": False,
+        },
+        "documents": docs,
+    }
+    return _rehash_analysis_doc(
+        {
+            "schema_version": CREO_ANALYSIS_SCHEMA_VERSION,
+            "detail": "standard",
+            "source": {"cad": "creo", "exporter_version": "1.2.0"},
+            "status": {
+                "export": "exported",
+                "delivery": "ready_for_target_check",
+                "source_completeness": "complete",
+                "design_intent": "unverified",
+                "native_rebuild": "not_run",
+            },
+            "integrity": {
+                "algorithm": "sha256",
+                "canonicalization": "utf8-sorted-keys-compact",
+                "payload_sha256": "",
+            },
+            "payload": payload,
+        }
+    )
+
+
+class OfflineVerifyAndAssemblyPlanTests(unittest.IsolatedAsyncioTestCase):
+    def test_cli_verify_pass_fail_unverified_bundle_and_tamper(self) -> None:
+        doc = build_creo_analysis_doc(_make_plate_raw())
+        ok_meas = _ok_plate_measurement()
+        with tempfile.TemporaryDirectory() as td:
+            an_path = Path(td) / "plate.creo.analysis.json"
+            meas_path = Path(td) / "meas.json"
+            insp_path = Path(td) / "insp.json"
+            out_path = Path(td) / "verify_report.json"
+            an_path.write_text(json.dumps(doc), encoding="utf-8")
+            meas_path.write_text(json.dumps(ok_meas), encoding="utf-8")
+
+            rc = crosscad_cli_main(
+                ["verify", str(an_path), "--measurement", str(meas_path), "--out", str(out_path)]
+            )
+            self.assertEqual(rc, 0)
+            rep = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(rep["status"], "geometry_verified")
+            self.assertEqual(rep["verdict"], "geometry_equivalent")
+
+            # Separate --measurement + --inspection bundle + job receipt unwrap
+            job_mp = {
+                "status": "succeeded",
+                "result": {
+                    "saved_file_reloaded_and_verified": True,
+                    "mass_properties": ok_meas["mass_properties"],
+                },
+            }
+            meas_path.write_text(json.dumps(job_mp), encoding="utf-8")
+            insp_path.write_text(
+                json.dumps({"inspection": ok_meas["inspection"]}), encoding="utf-8"
+            )
+            rc_split = crosscad_cli_main(
+                [
+                    "verify",
+                    str(an_path),
+                    "--measurement",
+                    str(meas_path),
+                    "--inspection",
+                    str(insp_path),
+                ]
+            )
+            self.assertEqual(rc_split, 0)
+
+            # Out-of-tolerance cg_x -> exit 1 + failed
+            bad_meas = json.loads(json.dumps(ok_meas))
+            bad_meas["mass_properties"]["center_of_volume_mm"][0] = 0.7938876306540306
+            meas_path.write_text(json.dumps(bad_meas), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(
+                    [
+                        "verify",
+                        str(an_path),
+                        "--measurement",
+                        str(meas_path),
+                        "--out",
+                        str(out_path),
+                    ]
+                ),
+                1,
+            )
+            self.assertEqual(json.loads(out_path.read_text(encoding="utf-8"))["status"], "failed")
+
+            # --not-saved-reloaded -> exit 1 + built_unverified
+            meas_path.write_text(json.dumps(ok_meas), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(
+                    [
+                        "verify",
+                        str(an_path),
+                        "--measurement",
+                        str(meas_path),
+                        "--not-saved-reloaded",
+                        "--out",
+                        str(out_path),
+                    ]
+                ),
+                1,
+            )
+            self.assertEqual(
+                json.loads(out_path.read_text(encoding="utf-8"))["status"], "built_unverified"
+            )
+
+            # Tampered payload_sha256 -> exit 1 + INVALID_ANALYSIS_DOC
+            tampered = json.loads(json.dumps(doc))
+            tampered["integrity"]["payload_sha256"] = "0" * 64
+            an_path.write_text(json.dumps(tampered), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(
+                    [
+                        "verify",
+                        str(an_path),
+                        "--measurement",
+                        str(meas_path),
+                        "--out",
+                        str(out_path),
+                    ]
+                ),
+                1,
+            )
+            self.assertEqual(
+                json.loads(out_path.read_text(encoding="utf-8"))["error_code"],
+                "INVALID_ANALYSIS_DOC",
+            )
+
+    async def test_creo_execute_ir_auto_baseline_verification_states(self) -> None:
+        from creo_mechdog.server import creo_execute_ir
+
+        ok_doc = build_creo_analysis_doc(_make_plate_raw())
+        ok_meas = _ok_plate_measurement()
+
+        cases = [
+            (
+                {"job_id": "j1", "status": "queued"},
+                "not_run",
+                "JOB_NOT_TERMINAL",
+            ),
+            (
+                {"job_id": "j2", "status": "failed"},
+                "failed",
+                "JOB_FAILED",
+            ),
+            (
+                {
+                    "job_id": "j3",
+                    "status": "succeeded",
+                    "result": {
+                        **ok_meas,
+                        "saved_file_reloaded_and_verified": False,
+                    },
+                },
+                "built_unverified",
+                "SAVED_RELOAD_NOT_VERIFIED",
+            ),
+            (
+                {
+                    "job_id": "j4",
+                    "status": "succeeded",
+                    "result": {
+                        "saved_file_reloaded_and_verified": True,
+                        "inspection": {"volume_mm3": 75978.76140340506},
+                    },
+                },
+                "built_unverified",
+                "MEASUREMENT_INCOMPLETE",
+            ),
+            (
+                {
+                    "job_id": "j5",
+                    "status": "succeeded",
+                    "result": {
+                        "saved_file_reloaded_and_verified": True,
+                        **ok_meas,
+                    },
+                },
+                "geometry_verified",
+                None,
+            ),
+        ]
+        for mocked_ret, exp_status, exp_reason in cases:
+            with patch(
+                "creo_mechdog.server.invoke",
+                new_callable=AsyncMock,
+                return_value=mocked_ret,
+            ):
+                res = await creo_execute_ir(ir=ok_doc)
+            bv = res["ir_compilation"]["creo_analysis"]["baseline_verification"]
+            self.assertEqual(bv["status"], exp_status, msg=bv)
+            self.assertEqual(bv.get("reason"), exp_reason, msg=bv)
+
+        # Out-of-tolerance volume mismatch -> failed
+        bad_meas = json.loads(json.dumps(ok_meas))
+        bad_meas["mass_properties"]["volume_mm3"] = 99999.0
+        with patch(
+            "creo_mechdog.server.invoke",
+            new_callable=AsyncMock,
+            return_value={
+                "job_id": "j6",
+                "status": "succeeded",
+                "result": {"saved_file_reloaded_and_verified": True, **bad_meas},
+            },
+        ):
+            res = await creo_execute_ir(ir=ok_doc)
+        bv_bad = res["ir_compilation"]["creo_analysis"]["baseline_verification"]
+        self.assertEqual(bv_bad["status"], "failed")
+        self.assertIn("volume", bv_bad.get("failed_metrics", []))
+
+        # Direct helper test: missing embedded baseline -> built_unverified
+        no_bl_meta = {
+            "analysis_root": "plate_no_bl",
+            "analysis_root_kind": "part",
+            "baseline": None,
+        }
+        bv_no_bl = verify_embedded_baseline_from_job_result(
+            no_bl_meta,
+            {"status": "succeeded", "result": {"saved_file_reloaded_and_verified": True}},
+        )
+        self.assertEqual(bv_no_bl["status"], "built_unverified")
+        self.assertEqual(bv_no_bl["reason"], "EMBEDDED_BASELINE_MISSING")
+
+        # Real compact job shape carries `inspection_summary` (no `inspection` or `mass_properties`)
+        compact_job = {
+            "status": "succeeded",
+            "result": {
+                "saved_file_reloaded_and_verified": True,
+                "inspection_summary": {
+                    "volume_mm3": 12000.0,
+                    "total_surface_area_mm2": 3800.0,
+                    "center_of_gravity_mm": [0.0, 0.0, 5.0],
+                    "bounding_box_mm": {"min": [-20.0, -15.0, 0.0], "max": [20.0, 15.0, 10.0]},
+                    "bounding_box_status": {"basis": "tessellated_solid_union"},
+                },
+            },
+        }
+        bl_meta = {
+            "analysis_root": "blk",
+            "analysis_root_kind": "part",
+            "baseline": {
+                "volume_m3": 80000.0 * 1e-9,  # mismatched vs 12000 mm^3
+                "surface_area_m2": 3800.0 * 1e-6,
+                "cg_m": [0.0, 0.0, 0.005],
+                "bounding_box": {
+                    "min": [-0.02, -0.015, 0.0],
+                    "max": [0.02, 0.015, 0.01],
+                    "basis": "tessellated_solid_union",
+                },
+            },
+        }
+        bv_sum = verify_embedded_baseline_from_job_result(bl_meta, compact_job)
+        self.assertEqual(bv_sum["status"], "failed")
+        self.assertIn("volume", bv_sum["failed_metrics"])
+        self.assertEqual(bv_sum["metrics_summary"]["surface_area"], "PASS")
+
+    async def test_creo_execute_ir_dry_run_sheetmetal_replace_hem_and_asm_audit(self) -> None:
+        from creo_mechdog.crosscad import audit_assembly_transforms_against_recipe
+        from creo_mechdog.server import creo_execute_ir
+        from creo_mechdog.server_parts import tools_server, tools_sheetmetal
+
+        # 1. creo_execute_ir(dry_run=True) with zero invoke calls
+        ok_doc = build_creo_analysis_doc(_make_plate_raw())
+        with patch("creo_mechdog.server.invoke", new_callable=AsyncMock) as invoke:
+            dry = await creo_execute_ir(ir=ok_doc, dry_run=True)
+            invoke.assert_not_called()
+        self.assertEqual(dry["status"], "dry_run")
+        self.assertFalse(dry["native_called"])
+        self.assertGreater(dry["operation_count"], 0)
+        self.assertEqual(dry["ir_compilation"]["creo_analysis"]["root"], "feat235_plate")
+
+        # 2. creo_new_sheetmetal(replace_if_exists=True) forwards flag
+        with patch(
+            "creo_mechdog.server.invoke",
+            new_callable=AsyncMock,
+            return_value={"job_id": "j_sm", "status": "queued"},
+        ) as invoke:
+            await tools_sheetmetal.creo_new_sheetmetal(
+                model_name="sm_rep", template="native_planar", replace_if_exists=True
+            )
+            self.assertIs(invoke.call_args.kwargs.get("replace_if_exists"), True)
+
+        # 3. creo_capabilities(category="sheetmetal", keyword="hem") flags unavailable_exact_match
+        cap = tools_server._category_capabilities_response("sheetmetal", {}, keyword="hem")
+        self.assertIn("unavailable_exact_match", cap)
+        self.assertFalse(cap["unavailable_exact_match"]["available"])
+
+        # 4. audit_assembly_transforms_against_recipe: row_major vs column_major vs double-parent
+        # Asymmetric rotation (90 deg about Z): row-major Rz(90) = [0,-1,0, 1,0,0, 0,0,1]
+        # Its column-major packing is [0,1,0, -1,0,0, 0,0,1]
+        part_baselines = {
+            "asym_part": {"volume_m3": 1e-4, "mass_kg": 0.1, "cg_m": [0.1, 0.0, 0.0]},
+            "heavy_part": {"volume_m3": 1e-4, "mass_kg": 0.119, "cg_m": [0.0, 0.0, 0.0]},
+        }
+        asm_graph_col = {
+            "nodes": [
+                {
+                    "id": "c1",
+                    "type": "component",
+                    "source": {"path": "asym_part.SLDPRT"},
+                    "transform": [0, 1, 0, -1, 0, 0, 0, 0, 1, 0.0, 0.0, 0.0, 1.0],
+                },
+                {
+                    "id": "c2",
+                    "type": "component",
+                    "source": {"path": "heavy_part.SLDPRT"},
+                    "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, 0.2, 1.0],
+                },
+            ]
+        }
+        # True world CG for c1 under column-major Rz(+90) is (0, 0.1, 0)
+        tot_m = 0.219
+        true_cg = [0.0, 0.1 * 0.1 / tot_m, 0.119 * 0.2 / tot_m]
+        asm_recipe = {
+            "mass_properties": {"volume_m3": 2e-4, "cg": true_cg},
+        }
+        aud_col = audit_assembly_transforms_against_recipe(
+            asm_graph_col, asm_recipe, part_baselines
+        )
+        self.assertEqual(aud_col["recommended_rotation_order"], "column_major")
+        self.assertTrue(aud_col["density_non_uniform"])
+        self.assertIn(
+            "TRANSFORM_ROTATION_ORDER_MISMATCH",
+            [d["code"] for d in aud_col["diagnostics"]],
+        )
+
+        # Double-added parent translation -> volume exact, both CG orders wrong
+        asm_graph_bad = json.loads(json.dumps(asm_graph_col))
+        asm_graph_bad["nodes"][0]["transform"][11] = 0.5
+        aud_sus = audit_assembly_transforms_against_recipe(
+            asm_graph_bad, asm_recipe, part_baselines
+        )
+        self.assertEqual(aud_sus["status"], "suspect")
+        self.assertIn(
+            "SUSPECTED_UNCOMPOSED_SUBASSEMBLY_TRANSFORM",
+            [d["code"] for d in aud_sus["diagnostics"]],
+        )
+
+        # Dict cg ({x, y, z}) + sheet_metal underscore metadata & construction lines
+        dict_pb = {
+            "asym_part": {
+                "recipe": {
+                    "mass_properties": {
+                        "volume_m3": 1e-4,
+                        "mass_kg": 0.1,
+                        "cg": {"x": 0.1, "y": 0.0, "z": 0.0},
+                    }
+                }
+            },
+            "heavy_part": {
+                "recipe": {
+                    "mass_properties": {
+                        "volume_m3": 1e-4,
+                        "mass_kg": 0.119,
+                        "cg": {"x": 0.0, "y": 0.0, "z": 0.0},
+                    }
+                }
+            },
+        }
+        dict_rec = {
+            "mass_properties": {
+                "volume_m3": 2e-4,
+                "cg": {"x": true_cg[0], "y": true_cg[1], "z": true_cg[2]},
+            }
+        }
+        aud_dict = audit_assembly_transforms_against_recipe(asm_graph_col, dict_rec, dict_pb)
+        self.assertEqual(aud_dict["recommended_rotation_order"], "column_major")
+
+        sm_with_notes_and_constr = {
+            "schema_version": "0.8.0-mechdog-draft",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": "sketch",
+                    "frame": {"origin": [0, 0, 0], "xdir": [1, 0, 0], "ydir": [0, 1, 0]},
+                    "profile": [
+                        {"kind": "line", "x1": -0.375, "y1": -0.25, "x2": 0.375, "y2": -0.25},
+                        {"kind": "line", "x1": -0.375, "y1": -0.25, "x2": -0.375, "y2": 0.25},
+                        {"kind": "line", "x1": -0.375, "y1": 0.25, "x2": 0.375, "y2": 0.25},
+                        {"kind": "line", "x1": 0.375, "y1": -0.25, "x2": 0.375, "y2": 0.25},
+                        {
+                            "kind": "line",
+                            "x1": -0.375,
+                            "y1": -0.25,
+                            "x2": 0.375,
+                            "y2": 0.25,
+                            "construction": True,
+                        },
+                    ],
+                    "_source_feature": "sk1",
+                },
+                {
+                    "id": "n2",
+                    "type": "sheet_metal",
+                    "sketch": "n1",
+                    "thickness": 0.002,
+                    "bend_radius": 0.05,
+                    "k_factor": 0.5,
+                    "_note": "doc note",
+                },
+            ],
+        }
+        sm_comp = compile_sw_graph(sm_with_notes_and_constr)
+        self.assertEqual(sm_comp.model_type, "sheetmetal")
+
+    def test_plan_assembly_one_level_nested_registry_and_fail_closed(self) -> None:
+        # 1-level assembly with duplicate part instances
+        plate_raw = _make_plate_raw()
+        asm_raw = {
+            "model_type": "assembly",
+            "source_model_name": "bracket_asm",
+            "baseline": {"volume_mm3": 75978.76140340506 * 2},
+            "components": [
+                {
+                    "feature_id": 10,
+                    "model_name": "feat235_plate",
+                    "model_type": "part",
+                    "suppressed": False,
+                    "rotation_matrix_row_major": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                    "translation_mm": [0.0, 0.0, 0.0],
+                },
+                {
+                    "feature_id": 11,
+                    "model_name": "feat235_plate",
+                    "model_type": "part",
+                    "suppressed": False,
+                    "rotation_matrix_row_major": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                    "translation_mm": [100.0, 0.0, 0.0],
+                },
+            ],
+        }
+        asm_1lvl = build_creo_analysis_doc(asm_raw, child_sources={"feat235_plate": plate_raw})
+        plan1 = plan_creo_analysis_assembly_build(asm_1lvl)
+        self.assertTrue(plan1["ok"], msg=plan1)
+        self.assertFalse(plan1["native_called"])
+        self.assertEqual(plan1["build_order"], ["feat235_plate", "bracket_asm"])
+        self.assertEqual(plan1["counts"]["definition_count"], 2)
+        self.assertEqual(plan1["counts"]["total_component_instances"], 2)
+        self.assertTrue(plan1["uses_placeholder_ids"])
+        self.assertFalse(plan1["ready_for_direct_native_submit"])
+        self.assertEqual(plan1["steps"][0]["instance_count"], 2)
+        self.assertEqual(len(plan1["reopen_verification_checklist"]), 2)
+
+        # Deterministic placeholder IDs across repeated calls
+        plan1_again = plan_creo_analysis_assembly_build(asm_1lvl)
+        self.assertEqual(plan1["placeholder_registry"], plan1_again["placeholder_registry"])
+
+        # 2-level nested subassembly -> leaf -> sub_asm -> root_asm
+        nested_ok = _make_nested_asm_analysis_doc()
+        plan_nested = plan_creo_analysis_assembly_build(nested_ok)
+        self.assertTrue(plan_nested["ok"], msg=plan_nested)
+        self.assertEqual(plan_nested["build_order"], ["plate_leaf", "sub_asm", "root_asm"])
+        self.assertEqual(plan_nested["counts"]["part_definition_count"], 1)
+        self.assertEqual(plan_nested["counts"]["subassembly_definition_count"], 1)
+        self.assertEqual(plan_nested["counts"]["total_component_instances"], 3)
+        self.assertEqual(plan_nested["counts"]["total_deferred_mates"], 1)
+        self.assertEqual([s["depth"] for s in plan_nested["steps"]], [0, 1, 2])
+
+        # Explicit registry + allow_placeholder_ids=False -> ready_for_direct_native_submit=True
+        reg = {
+            "plate_leaf": {"model_id": "1" * 32},
+            "sub_asm": "2" * 32,
+            "root_asm": {"model_id": "3" * 32},
+        }
+        plan_reg = plan_creo_analysis_assembly_build(
+            nested_ok, part_registry=reg, allow_placeholder_ids=False
+        )
+        self.assertTrue(plan_reg["ok"], msg=plan_reg)
+        self.assertFalse(plan_reg["uses_placeholder_ids"])
+        self.assertTrue(plan_reg["ready_for_direct_native_submit"])
+
+        # Strict registry missing child -> fail-closed
+        plan_miss_reg = plan_creo_analysis_assembly_build(
+            nested_ok, part_registry={"root_asm": "3" * 32}, allow_placeholder_ids=False
+        )
+        self.assertFalse(plan_miss_reg["ok"])
+        self.assertEqual(plan_miss_reg["gaps"][0]["code"], "MISSING_PART_REGISTRATION")
+
+        # Nested blocked leaf, missing leaf, chiral mirror, cycle, and part-root
+        self.assertFalse(
+            plan_creo_analysis_assembly_build(_make_nested_asm_analysis_doc(blocked_leaf=True))[
+                "ok"
+            ]
+        )
+        self.assertFalse(
+            plan_creo_analysis_assembly_build(_make_nested_asm_analysis_doc(missing_leaf=True))[
+                "ok"
+            ]
+        )
+        chiral = _make_nested_asm_analysis_doc(chiral_leaf=True)
+        plan_chiral = plan_creo_analysis_assembly_build(chiral)
+        self.assertFalse(plan_chiral["ok"])
+        self.assertEqual(plan_chiral["error_code"], "CHIRAL_MIRROR_TRANSFORM")
+
+        plan_cycle = plan_creo_analysis_assembly_build(_make_nested_asm_analysis_doc(cycle=True))
+        self.assertFalse(plan_cycle["ok"])
+        self.assertEqual(plan_cycle["error_code"], "ASSEMBLY_CYCLE_DETECTED")
+
+        part_only = build_creo_analysis_doc(plate_raw)
+        plan_part = plan_creo_analysis_assembly_build(part_only)
+        self.assertFalse(plan_part["ok"])
+        self.assertEqual(plan_part["error_code"], "ROOT_NOT_ASSEMBLY")
+
+        # CLI plan-assembly: ok writes --out; chiral fails and does NOT write --out
+        with tempfile.TemporaryDirectory() as td:
+            in_asm = Path(td) / "nested.creo.analysis.json"
+            reg_file = Path(td) / "registry.json"
+            out_plan = Path(td) / "build_plan.json"
+            chiral_out = Path(td) / "chiral_plan.json"
+
+            in_asm.write_text(json.dumps(nested_ok), encoding="utf-8")
+            reg_file.write_text(json.dumps(reg), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(
+                    [
+                        "plan-assembly",
+                        str(in_asm),
+                        "--registry",
+                        str(reg_file),
+                        "--strict-registry",
+                        "--out",
+                        str(out_plan),
+                    ]
+                ),
+                0,
+            )
+            written = json.loads(out_plan.read_text(encoding="utf-8"))
+            self.assertTrue(written["ready_for_direct_native_submit"])
+
+            in_asm.write_text(json.dumps(chiral), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(["plan-assembly", str(in_asm), "--out", str(chiral_out)]),
+                1,
+            )
+            self.assertFalse(chiral_out.exists())
+
+
+class Feedback20261226FixesTests(unittest.IsolatedAsyncioTestCase):
+    def test_pure_assembly_hint_warns_row_major_transform_13(self) -> None:
+        from creo_mechdog.crosscad.compiler import CrossCADCompilationError
+
+        asm_graph = {
+            "schema_version": "crosscad-ir/1.1",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "c1",
+                    "type": "component",
+                    "source": {"path": "part.SLDPRT"},
+                    "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+                }
+            ],
+        }
+        with self.assertRaises(CrossCADCompilationError) as ctx:
+            compile_sw_graph(asm_graph)
+        hint = ctx.exception.gaps[0]["hint"]
+        self.assertIn("row-major", hint)
+        self.assertIn("plan-assembly", hint)
+        self.assertNotIn("transform_13=..., rotation_convention='column'", hint)
+
+    async def test_sw_analysis_json_baseline_verification_and_warning_promotion(self) -> None:
+        from creo_mechdog.server import creo_execute_ir
+
+        plate_graph = build_creo_analysis_doc(_make_plate_raw())["payload"]["documents"][
+            "feat235_plate"
+        ]["ir"]["graph"]
+        sw_doc = {
+            "recipe": {
+                "mass_properties": {
+                    "volume_m3": 75978.76140340506 * 1e-9,
+                    "surface_area_m2": 13803.185789489239 * 1e-6,
+                    "cg": [-0.7938876306540306 * 1e-3, 0.0, 10.0 * 1e-3],
+                },
+                "geometry": {
+                    "bodies": 1,
+                    "faces": 7,
+                    "edges": 14,
+                    "bbox": {
+                        "min_x": -0.04,
+                        "min_y": -0.025,
+                        "min_z": 0.0,
+                        "max_x": 0.04,
+                        "max_y": 0.025,
+                        "max_z": 0.02,
+                        "basis": "extreme_point",
+                    },
+                },
+            },
+            "ir": {"graph": plate_graph},
+        }
+        ok_meas = _ok_plate_measurement()
+        # Direct helper: matching volume/area/cg/bbox (inertia missing -> built_unverified)
+        bv_ok = verify_sw_analysis_job_result(
+            sw_doc,
+            {
+                "status": "succeeded",
+                "result": {"saved_file_reloaded_and_verified": True, **ok_meas},
+            },
+        )
+        self.assertIsNotNone(bv_ok)
+        self.assertIn(bv_ok["status"], ("built_unverified", "geometry_verified"))
+
+        # Mismatched volume -> failed + top-level BASELINE_DEVIATION_EXCEEDED warning via creo_execute_ir
+        bad_sw_doc = json.loads(json.dumps(sw_doc))
+        bad_sw_doc["recipe"]["mass_properties"]["volume_m3"] *= 1.5
+        with tempfile.TemporaryDirectory() as td:
+            sw_path = Path(td) / "partial_part.analysis.json"
+            sw_path.write_text(json.dumps(bad_sw_doc), encoding="utf-8")
+            with patch(
+                "creo_mechdog.server.invoke",
+                new_callable=AsyncMock,
+                return_value={
+                    "job_id": "j_sw_bad",
+                    "status": "succeeded",
+                    "result": {"saved_file_reloaded_and_verified": True, **ok_meas},
+                },
+            ):
+                res = await creo_execute_ir(ir_file=str(sw_path))
+        sw_bv = res["ir_compilation"]["sw_analysis_baseline_verification"]
+        self.assertEqual(sw_bv["status"], "failed")
+        self.assertIn("volume", sw_bv["failed_metrics"])
+        warn_codes = [w.get("code") for w in (res.get("warnings") or []) if isinstance(w, dict)]
+        self.assertIn("BASELINE_DEVIATION_EXCEEDED", warn_codes)
+
+    def test_sheetmetal_allows_trailing_cut_and_rejects_extra_sheet_op(self) -> None:
+        sm_graph = {
+            "schema_version": "crosscad-ir/1.1",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "sk_base",
+                    "type": "sketch",
+                    "frame": {"origin": [0, 0, 0], "xdir": [1, 0, 0], "ydir": [0, 1, 0]},
+                    "profile": [
+                        {
+                            "kind": "rectangle",
+                            "cx": 0.04,
+                            "cy": 0.025,
+                            "width": 0.08,
+                            "height": 0.05,
+                        }
+                    ],
+                },
+                {
+                    "id": "sm_wall",
+                    "type": "sheet_metal",
+                    "sketch": "sk_base",
+                    "thickness": 0.002,
+                    "bend_radius": 0.002,
+                    "k_factor": 0.4,
+                },
+                {
+                    "id": "sm_flange",
+                    "type": "edge_flange",
+                    "edge": {"near": [0.04, 0.05, 0.002]},
+                    "length": 0.02,
+                    "angle": math.pi / 2,
+                    "bend_radius": 0.002,
+                },
+                {
+                    "id": "sk_cut",
+                    "type": "sketch",
+                    "frame": {"origin": [0, 0, 0.002], "xdir": [1, 0, 0], "ydir": [0, 1, 0]},
+                    "profile": [{"kind": "circle", "cx": 0.04, "cy": 0.02, "radius": 0.005}],
+                },
+                {
+                    "id": "cut_hole",
+                    "type": "extrude",
+                    "sketch": "sk_cut",
+                    "operation": "cut",
+                    "end": "through_all",
+                },
+            ],
+        }
+        compiled = compile_sw_graph(sm_graph)
+        self.assertEqual(compiled.model_type, "sheetmetal")
+        ops = [op["op"] for op in compiled.raw_operations]
+        self.assertEqual(ops, ["sheetmetal_planar_wall", "sheetmetal_flange", "sketch", "extrude"])
+        self.assertEqual(compiled.raw_operations[-1]["mode"], "cut")
+
+        # Second edge_flange after edge_flange must still fail closed
+        from creo_mechdog.crosscad.compiler import CrossCADCompilationError
+
+        bad_sm = json.loads(json.dumps(sm_graph))
+        bad_sm["nodes"].append(
+            {
+                "id": "sm_flange2",
+                "type": "edge_flange",
+                "edge": {"near": [0.04, 0.0, 0.002]},
+                "length": 0.02,
+                "angle": math.pi / 2,
+                "bend_radius": 0.002,
+            }
+        )
+        with self.assertRaises(CrossCADCompilationError):
+            compile_sw_graph(bad_sm)
+
+    def test_circle_edge_anchor_compiles_to_full_circle_geometry_selector(self) -> None:
+        graph = {
+            "schema_version": "crosscad-ir/1.1",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "sk1",
+                    "type": "sketch",
+                    "frame": {"origin": [0, 0, 0], "xdir": [1, 0, 0], "ydir": [0, 1, 0]},
+                    "profile": [
+                        {"kind": "rectangle", "cx": 0.0, "cy": 0.0, "width": 0.06, "height": 0.04}
+                    ],
+                },
+                {
+                    "id": "pad1",
+                    "type": "extrude",
+                    "sketch": "sk1",
+                    "operation": "boss",
+                    "depth": 0.01,
+                },
+                {
+                    "id": "sk_h",
+                    "type": "sketch",
+                    "frame": {"origin": [0, 0, 0.01], "xdir": [1, 0, 0], "ydir": [0, 1, 0]},
+                    "profile": [{"kind": "circle", "cx": 0.0, "cy": 0.0, "radius": 0.005}],
+                },
+                {
+                    "id": "cut_h",
+                    "type": "extrude",
+                    "sketch": "sk_h",
+                    "operation": "cut",
+                    "end": "through_all",
+                },
+                {
+                    "id": "ch1",
+                    "type": "chamfer",
+                    "chamfer_type": "distance_angle",
+                    "distance": 0.001,
+                    "angle": math.pi / 4,
+                    "edges": [
+                        {
+                            "kind": "circle",
+                            "center": [0.0, 0.0, 0.01],
+                            "radius": 0.005,
+                            "axis": [0, 0, 1],
+                            "full_circle": True,
+                        }
+                    ],
+                },
+            ],
+        }
+        compiled = compile_sw_graph(graph)
+        ch_op = next(op for op in compiled.raw_operations if op["op"] == "chamfer")
+        edge_sel = ch_op["references"][0]["edge"]
+        self.assertEqual(edge_sel["center_mm"], [0.0, 0.0, 10.0])
+        self.assertAlmostEqual(edge_sel["radius_mm"], 5.0)
+        self.assertEqual(edge_sel["axis"], [0.0, 0.0, 1.0])
+        self.assertTrue(edge_sel["full_circle"])
+
+    def test_revolve_auto_closes_open_axis_contour_only_on_axis(self) -> None:
+        open_on_axis = {
+            "schema_version": "crosscad-ir/1.1",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "sk_rev",
+                    "type": "sketch",
+                    "frame": {"origin": [0, 0, 0], "xdir": [1, 0, 0], "ydir": [0, 1, 0]},
+                    "profile": [
+                        {"kind": "line", "x1": 0.005, "y1": 0.0, "x2": 0.005, "y2": 0.01},
+                        {"kind": "line", "x1": 0.005, "y1": 0.01, "x2": 0.025, "y2": 0.01},
+                        {"kind": "line", "x1": 0.025, "y1": 0.01, "x2": 0.025, "y2": 0.0},
+                        {
+                            "kind": "line",
+                            "x1": 0.0,
+                            "y1": 0.0,
+                            "x2": 0.03,
+                            "y2": 0.0,
+                            "construction": True,
+                        },
+                    ],
+                },
+                {
+                    "id": "rev1",
+                    "type": "revolve",
+                    "sketch": "sk_rev",
+                    "operation": "boss",
+                    "angle": 2 * math.pi,
+                    "axis": {"x1": 0.0, "y1": 0.0, "x2": 0.03, "y2": 0.0},
+                },
+            ],
+        }
+        compiled = compile_sw_graph(open_on_axis)
+        wcodes = [w.get("code") for w in compiled.warnings]
+        self.assertIn("REVOLVE_AXIS_CLOSURE_ADDED", wcodes)
+        sk_ents = compiled.raw_operations[0]["entities"]
+        self.assertTrue(
+            any(e.get("name") == "rev_axis_close" and e.get("type") == "line" for e in sk_ents)
+        )
+
+        # Open contour whose endpoints are NOT on the axis must stay unclosed and fail preflight
+        from creo_mechdog.crosscad.compiler import CrossCADCompilationError
+
+        off_axis = json.loads(json.dumps(open_on_axis))
+        off_axis["nodes"][0]["profile"][0]["y1"] = 0.003
+        with self.assertRaises(CrossCADCompilationError):
+            compile_sw_graph(off_axis)
+
+        # Thin revolve must NOT auto-close
+        thin_rev = json.loads(json.dumps(open_on_axis))
+        thin_rev["nodes"][1]["thin"] = True
+        thin_rev["nodes"][1]["thin_thickness"] = 0.002
+        thin_rev["nodes"][1]["thin_type"] = "one_direction"
+        compiled_thin = compile_sw_graph(thin_rev)
+        self.assertNotIn(
+            "REVOLVE_AXIS_CLOSURE_ADDED", [w.get("code") for w in compiled_thin.warnings]
+        )
 
 
 if __name__ == "__main__":

@@ -163,7 +163,7 @@
       "schema_sha256": "eca556c8b7893c949bdf8a21e89a602591559c9af3d63739a76ddae516dfbaa5"
     },
     {
-      "description_sha256": "a529932a8e5c83b5f574314836d505c9e26000d7f379a153662736bb879715c4",
+      "description_sha256": "72c492400f13e4118623e067817a5c8a03abbce7d1b25946b640b1b4cc7e07ae",
       "name": "creo_execute_ir",
       "property_names": [
         "ir",
@@ -177,9 +177,10 @@
         "skip_preview",
         "ir_file",
         "model_name",
-        "infer_missing_datum_frames"
+        "infer_missing_datum_frames",
+        "dry_run"
       ],
-      "schema_sha256": "dfdd73b1a7ea597f3c310b308b78a9621bdc9009b6158afa5de5ba3c9be4cb7d"
+      "schema_sha256": "13c7a5739afce60137ed5083f4e51d96de14bb990a4a6ff758fecc9c0551e939"
     },
     {
       "description_sha256": "3a1406b5e2d77280cb1e3c1eed0bde74a11f87626cf7d2285a325cc8618fe7e2",
@@ -197,9 +198,10 @@
       "name": "creo_new_sheetmetal",
       "property_names": [
         "model_name",
-        "template"
+        "template",
+        "replace_if_exists"
       ],
-      "schema_sha256": "b4222a5cf978b7d4ac9b54f4db4bf591e2d3e05b52588fb45f7551e941f55fcc"
+      "schema_sha256": "3360b23e8eaf30c0a764ac866630d9bea9cba55bc34f677082f1c5ff8fcf06bc"
     },
     {
       "description_sha256": "6179aafbbedf3f170b3ddf960be7b71bbf11c207ad4d0af8804cf0aa82605c1a",
