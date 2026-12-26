@@ -288,6 +288,9 @@ def _resolve_part_key(
     raw_key = source.get("part_key")
     if isinstance(raw_key, str) and raw_key.strip():
         return raw_key.strip(), None
+    raw_doc_key = source.get("doc_key")
+    if isinstance(raw_doc_key, str) and raw_doc_key.strip():
+        return raw_doc_key.strip(), None
     raw_path = source.get("path")
     if isinstance(raw_path, str) and raw_path.strip():
         base = PurePath(raw_path).name

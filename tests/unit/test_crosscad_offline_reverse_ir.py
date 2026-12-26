@@ -797,5 +797,239 @@ class BatchO3AnalysisEnvelopeTests(unittest.IsolatedAsyncioTestCase):
             invoke.assert_awaited_once()
 
 
+class Stage1BAndStage2NativeShapesTests(unittest.TestCase):
+    def test_v120_exporter_native_markers_full_round_and_mirror(self) -> None:
+        raw = {
+            "exporter": "creo_mechdog.export_ir_source",
+            "exporter_version": "1.2.0",
+            "source_model_name": "stage2_native_part",
+            "length_unit": "mm",
+            "scale_to_mm": 1.0,
+            "creo_release_numeric": 42,
+            "baseline": _plate_baseline_raw(),
+            "features": [
+                {
+                    "feat_id": 40,
+                    "feat_name": "SK_BASE",
+                    "feat_type_name": "PRO_FEAT_CURVE",
+                    "parent_feat_ids": [],
+                    "section": {
+                        "frame": {
+                            "origin_mm": [0.0, 0.0, 0.0],
+                            "xdir": [1.0, 0.0, 0.0],
+                            "ydir": [0.0, 1.0, 0.0],
+                            "zdir": [0.0, 0.0, 1.0],
+                        },
+                        "entities": [
+                            {"id": 1, "kind": "coord_sys"},
+                            {
+                                "id": 2,
+                                "kind": "centerline",
+                                "is_system_axis": True,
+                                "system_axis_source": "ProSectionEntityReferenceGet",
+                                "end1_2d_mm": [-20.0, 0.0],
+                                "end2_2d_mm": [20.0, 0.0],
+                            },
+                            {
+                                "id": 3,
+                                "kind": "line",
+                                "end1_2d_mm": [0.0, -10.0],
+                                "end2_2d_mm": [30.0, -10.0],
+                            },
+                            {
+                                "id": 4,
+                                "kind": "line",
+                                "end1_2d_mm": [30.0, -10.0],
+                                "end2_2d_mm": [30.0, 10.0],
+                            },
+                            {
+                                "id": 5,
+                                "kind": "line",
+                                "end1_2d_mm": [30.0, 10.0],
+                                "end2_2d_mm": [0.0, 10.0],
+                            },
+                            {
+                                "id": 6,
+                                "kind": "line",
+                                "end1_2d_mm": [0.0, 10.0],
+                                "end2_2d_mm": [0.0, -10.0],
+                            },
+                        ],
+                    },
+                },
+                {
+                    "feat_id": 49,
+                    "feat_name": "EXT_BASE",
+                    "feat_type_name": "PRO_FEAT_PROTRUSION",
+                    "parent_feat_ids": [40],
+                    "referenced_sketch_feat_id": 40,
+                    "used_sketch_source": "PRO_E_SEC_USE_SKETCH",
+                    "std_direction": 1,
+                    "section": {
+                        "frame": {
+                            "origin_mm": [0.0, 0.0, 0.0],
+                            "xdir": [1.0, 0.0, 0.0],
+                            "ydir": [0.0, 1.0, 0.0],
+                            "zdir": [0.0, 0.0, 1.0],
+                        },
+                        "entities": [
+                            {
+                                "id": 3,
+                                "kind": "line",
+                                "end1_2d_mm": [0.0, -10.0],
+                                "end2_2d_mm": [30.0, -10.0],
+                            },
+                            {
+                                "id": 4,
+                                "kind": "line",
+                                "end1_2d_mm": [30.0, -10.0],
+                                "end2_2d_mm": [30.0, 10.0],
+                            },
+                            {
+                                "id": 5,
+                                "kind": "line",
+                                "end1_2d_mm": [30.0, 10.0],
+                                "end2_2d_mm": [0.0, 10.0],
+                            },
+                            {
+                                "id": 6,
+                                "kind": "line",
+                                "end1_2d_mm": [0.0, 10.0],
+                                "end2_2d_mm": [0.0, -10.0],
+                            },
+                        ],
+                    },
+                    "extrude": {
+                        "depth_from_type": 0,
+                        "depth_from_value_mm": 0.0,
+                        "depth_to_type": 1,
+                        "depth_to_value_mm": 12.0,
+                        "is_surface": False,
+                        "is_cut": False,
+                        "extent_source": "history_after_self",
+                        "world_extent_along_zdir_mm": {"min_mm": 0.0, "max_mm": 12.0},
+                    },
+                },
+                {
+                    "feat_id": 78,
+                    "feat_name": "RND_FULL",
+                    "feat_type_name": "PRO_FEAT_ROUND",
+                    "parent_feat_ids": [49],
+                    "round": {
+                        "anchor_degraded": False,
+                        "sets": [
+                            {
+                                "set_index": 0,
+                                "is_full_round": True,
+                                "anchor_source": "history_sample",
+                                "anchor_degraded": False,
+                                "anchor_unresolved": False,
+                                "surfaces": [
+                                    {
+                                        "surface_id": 67,
+                                        "surface_type": "PLANE",
+                                        "near_mm": [15.0, 10.0, 6.0],
+                                        "normal": [0.0, 1.0, 0.0],
+                                        "anchor_source": "history_sample",
+                                    },
+                                    {
+                                        "surface_id": 63,
+                                        "surface_type": "PLANE",
+                                        "near_mm": [15.0, -10.0, 6.0],
+                                        "normal": [0.0, -1.0, 0.0],
+                                        "anchor_source": "history_sample",
+                                    },
+                                    {
+                                        "surface_id": 65,
+                                        "surface_type": "PLANE",
+                                        "near_mm": [30.0, 0.0, 6.0],
+                                        "normal": [1.0, 0.0, 0.0],
+                                        "anchor_source": "history_sample",
+                                    },
+                                ],
+                            }
+                        ],
+                    },
+                },
+                {
+                    "feat_id": 116,
+                    "feat_name": "MIR_PART",
+                    "feat_type_name": "PRO_FEAT_GEN_MERGE",
+                    "parent_feat_ids": [78],
+                    "mirror": {
+                        "scope": "part",
+                        "srf_trans_type": 4,
+                        "bodies": [0],
+                        "plane": {
+                            "surface_type": "PLANE",
+                            "origin_mm": [0.0, 0.0, 0.0],
+                            "normal": [1.0, 0.0, 0.0],
+                            "anchor_source": "history_sample",
+                        },
+                    },
+                },
+            ],
+        }
+        doc = build_creo_analysis_doc(raw, doc_key="stage2_part", schema_version="crosscad-ir/1.1")
+        self.assertEqual(doc["source"]["exporter_version"], "1.2.0")
+        vrep = validate_creo_analysis_doc(doc, run_compile_preflight=True)
+        self.assertTrue(vrep["ok"], vrep)
+        fmap = doc["payload"]["documents"]["stage2_part"]["feature_map"]
+        ext_entry = next(e for e in fmap if e["source_id"] == 49)
+        self.assertEqual(ext_entry["used_sketch_feat_id"], 40)
+        nodes = doc["payload"]["documents"]["stage2_part"]["ir"]["graph"]["nodes"]
+        full_rnd = next(n for n in nodes if n.get("type") == "fillet")
+        self.assertEqual(full_rnd["mode"], "full_round")
+        self.assertEqual(len(full_rnd["face_sets"]), 3)
+        self.assertTrue(any(n.get("type") == "mirror" for n in nodes))
+
+    def test_case_insensitive_child_lookup_and_compile_assembly_doc_key(self) -> None:
+        from creo_mechdog.crosscad.assembly_map import compile_assembly_fixed
+
+        base_raw = _make_plate_raw()
+        asm_raw = {
+            "exporter": "creo_mechdog.export_ir_source",
+            "exporter_version": "1.1.0",
+            "source_model_name": "asm_case_test",
+            "model_type": "assembly",
+            "length_unit": "mm",
+            "scale_to_mm": 1.0,
+            "components": [
+                {
+                    "feature_id": 40,
+                    "feat_name": "C_BASE",
+                    "model_name": "C_ABCDEF1234567890_0",
+                    "model_type": "part",
+                    "suppressed": False,
+                    "rotation_matrix_row_major": [
+                        [1.0, 0.0, 0.0],
+                        [0.0, 1.0, 0.0],
+                        [0.0, 0.0, 1.0],
+                    ],
+                    "translation_mm": [0.0, 0.0, 0.0],
+                }
+            ],
+            "constraints": [],
+        }
+        doc = build_creo_analysis_doc(
+            asm_raw,
+            doc_key="asm_root",
+            schema_version="crosscad-ir/1.1",
+            child_sources={"C_ABCDEF1234567890_0": base_raw},
+        )
+        vrep = validate_creo_analysis_doc(doc, run_compile_preflight=True)
+        self.assertTrue(vrep["ok"], vrep)
+        asm_graph = doc["payload"]["documents"]["asm_root"]["ir"]["graph"]
+        comp_src = asm_graph["nodes"][0]["source"]
+        self.assertIn("doc_key", comp_src)
+        dk = comp_src["doc_key"]
+        compiled = compile_assembly_fixed(
+            asm_graph,
+            {dk: {"model_id": "0" * 32, "revision": 1}},
+        )
+        self.assertEqual(len(compiled.operations), 1)
+        self.assertEqual(compiled.operations[0]["source_model_id"], "0" * 32)
+
+
 if __name__ == "__main__":
     unittest.main()

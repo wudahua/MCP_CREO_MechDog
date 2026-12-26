@@ -646,6 +646,7 @@ def build_creo_analysis_doc(
         hash_to_doc_key: dict[str, str] = {}
         name_to_doc_key: dict[str, str] = {}
 
+        name_to_doc_key_lower: dict[str, str] = {}
         for raw_name, child_raw in sorted(child_map.items()):
             c_unwrapped = (
                 child_raw.get("ir_source", child_raw) if isinstance(child_raw, dict) else {}
@@ -653,6 +654,7 @@ def build_creo_analysis_doc(
             c_hash = canonical_payload_sha256(_sanitize_snapshot(c_unwrapped))
             if c_hash in hash_to_doc_key:
                 name_to_doc_key[raw_name] = hash_to_doc_key[c_hash]
+                name_to_doc_key_lower[raw_name.lower()] = hash_to_doc_key[c_hash]
                 continue
             c_key = _safe_doc_key(raw_name, f"child_{len(hash_to_doc_key) + 1}")
             suffix = 1
@@ -673,6 +675,7 @@ def build_creo_analysis_doc(
             documents[c_key] = child_entry
             hash_to_doc_key[c_hash] = c_key
             name_to_doc_key[raw_name] = c_key
+            name_to_doc_key_lower[raw_name.lower()] = c_key
             if not c_ok:
                 overall_ok = False
                 asm_gaps.append(
@@ -703,6 +706,8 @@ def build_creo_analysis_doc(
             matched_key = (
                 name_to_doc_key.get(raw_path)
                 or name_to_doc_key.get(stem)
+                or name_to_doc_key_lower.get(raw_path.lower())
+                or name_to_doc_key_lower.get(stem.lower())
                 or (raw_path if raw_path in documents else None)
                 or (stem if stem in documents else None)
             )

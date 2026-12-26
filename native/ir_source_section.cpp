@@ -53,6 +53,10 @@ std::string feat_type_name(ProFeattype t) {
         return "PRO_FEAT_DATUM_SURF";
     case PRO_FEAT_MERGE:
         return "PRO_FEAT_MERGE";
+    case PRO_FEAT_GEN_MERGE:
+        return "PRO_FEAT_GEN_MERGE";
+    case PRO_FEAT_SRF_MDL:
+        return "PRO_FEAT_SRF_MDL";
     case PRO_FEAT_THICKEN:
         return "PRO_FEAT_THICKEN";
     case PRO_FEAT_SOLIDIFY:
@@ -317,6 +321,23 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
                     ej["end2_3d_mm"] =
                         vec3_json(xform_2d_to_3d(loc, l->end2[0], l->end2[1], scale_mm));
                 }
+                if (def->type == PRO_2D_CENTER_LINE) {
+                    ProSelection ref_sel = nullptr;
+                    if (ProSectionEntityReferenceGet(section, eid, &ref_sel) == PRO_TK_NO_ERROR &&
+                        ref_sel) {
+                        ProModelitem rmi = {};
+                        if (ProSelectionModelitemGet(ref_sel, &rmi) == PRO_TK_NO_ERROR) {
+                            ej["has_section_reference"] = true;
+                            ej["section_ref_type_int"] = (int)rmi.type;
+                            if (rmi.type == PRO_DATUM_PLANE || rmi.type == PRO_CSYS ||
+                                rmi.type == PRO_AXIS || rmi.type == PRO_SURFACE) {
+                                ej["is_system_axis"] = true;
+                                ej["system_axis_source"] = "ProSectionEntityReferenceGet";
+                            }
+                        }
+                        ProSelectionFree(&ref_sel);
+                    }
+                }
             } else if (def->type == PRO_2D_CIRCLE) {
                 auto *c = (Pro2dCircledef *)def;
                 ej["kind"] = "circle";
@@ -422,6 +443,54 @@ J dump_section(ProSection section, double scale_mm, bool include_constraints) {
             ents.push_back(ej);
         }
         ProArrayFree((ProArray *)&ids);
+    }
+    // Stage 1B: mark symmetric orthogonal centerline pairs accompanying a coord_sys entity.
+    bool has_coord_sys = false;
+    for (const auto &ej : ents) {
+        if (ej.is_object() && ej.value("kind", "") == "coord_sys") {
+            has_coord_sys = true;
+            break;
+        }
+    }
+    if (has_coord_sys) {
+        struct AxisCand {
+            size_t idx;
+            double half_len;
+        };
+        std::vector<AxisCand> h_axes, v_axes;
+        for (size_t i = 0; i < ents.size(); ++i) {
+            const auto &ej = ents[i];
+            if (!ej.is_object() || ej.value("kind", "") != "centerline")
+                continue;
+            if (ej.value("is_system_axis", false))
+                continue;
+            if (!ej.contains("end1_2d_mm") || !ej.contains("end2_2d_mm"))
+                continue;
+            const auto &p1 = ej["end1_2d_mm"];
+            const auto &p2 = ej["end2_2d_mm"];
+            if (!p1.is_array() || !p2.is_array() || p1.size() != 2 || p2.size() != 2)
+                continue;
+            double x1 = p1[0].get<double>(), y1 = p1[1].get<double>();
+            double x2 = p2[0].get<double>(), y2 = p2[1].get<double>();
+            if (std::fabs(y1) <= 1e-3 && std::fabs(y2) <= 1e-3 && std::fabs(x1 + x2) <= 1e-3 &&
+                std::fabs(x2 - x1) > 1e-3) {
+                h_axes.push_back({i, 0.5 * std::fabs(x2 - x1)});
+            } else if (std::fabs(x1) <= 1e-3 && std::fabs(x2) <= 1e-3 &&
+                       std::fabs(y1 + y2) <= 1e-3 && std::fabs(y2 - y1) > 1e-3) {
+                v_axes.push_back({i, 0.5 * std::fabs(y2 - y1)});
+            }
+        }
+        for (const auto &h : h_axes) {
+            for (const auto &v : v_axes) {
+                double tol = std::max(1e-3, 1e-3 * std::max(h.half_len, v.half_len));
+                if (std::fabs(h.half_len - v.half_len) <= tol) {
+                    ents[h.idx]["is_system_axis"] = true;
+                    ents[h.idx]["system_axis_source"] = "coord_sys_pair";
+                    ents[v.idx]["is_system_axis"] = true;
+                    ents[v.idx]["system_axis_source"] = "coord_sys_pair";
+                }
+            }
+        }
     }
     out["entities"] = ents;
 
