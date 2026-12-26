@@ -1,13 +1,13 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.117.0**（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/文档变更，无需重编 `creo_worker.exe`）。在 `v0.116.0` 基础上交付 `BUG-369`、`BUG-370`、`FEAT-257` 的离线纯 Python 子项（逆向导出核心保真与残图硬阻断、钣金/曲面合法面内旋转 XY 帧与元数据自洽兼容、`creo-analysis/1` 单文件分析信封内核/隔离加载/CLI 子命令与装配闭包离线校验；保持默认 `compact=20` 与 `creo_execute_ir` 原签名不变）。开放台账为 **5** 项（2 项受 PTC SDK 硬边界阻塞的保留项 `FEAT-123`、`FEAT-032`，以及 3 项已交付 `0.117.0` 离线子项、待阶段 1B C++ 原生与 Creo 10 实机闭环的部分交付项 `BUG-369`、`BUG-370`、`FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.118.0**（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，含 C++ 原生变更，已重编 `creo_worker.exe`）。在 `v0.117.0` 离线纯 Python 逆向修复与 `creo-analysis/1` 单文件信封基础上，完成阶段 1B/2 C++ 原生采集升级（`export_ir_source` `1.2.0`）、修复实机暴露的 `analysis_doc.py` 大小写子件查找与 `assembly_map.py` `source.doc_key` 支持，并通过 Creo 10.0.0.0 实机 5/5 场景闭环验证（`BUG-370` 已闭环移入[完成档案](BACKLOG_COMPLETED.md)）。开放台账为 **4** 项（2 项受 PTC SDK 硬边界阻塞的保留项 `FEAT-123`、`FEAT-032`，以及 2 项已交付 `0.118.0` C++ 原生与 Creo 10 实机子项、待挖掘机真实工业件实机验证的部分交付项 `BUG-369`、`FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **5**（BUG **2**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **4**（BUG **1**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 3 |
+| MCP 协议、IR 与工程治理 | 2 |
 
 ## 草图与约束
 
@@ -61,11 +61,12 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| BUG-369 | P0 | 已交付 0.117.0 离线子项；阶段 1B/2 C++ 原生与 Creo 10 实机已验证（待挖掘机 5 件套与多环锚点） | 0.117.0（部分交付） | 离线核心保真/残图阻断已随 `0.117.0` 交付；本分支完成阶段 1B/2 C++ 原生改造（`ProSectionEntityReferenceGet`、`coord_sys_pair`、`PRO_E_SEC_USE_SKETCH`、圆角/抽壳历史优先采样、`history_after_self`、`depth_to_ref`、`full_round` 3 面历史、`mirror` 原生导出，`exporter_version="1.2.0"`，重编 `creo_worker.exe` `b3ee9947`），Creo 10 实机 `test_v0118_reverse_ir_live.py` 验证带孔板/回转/`full_round`+`mirror`/`up_to_surface` 全过（`geometry_equivalent`、`saved_file_reloaded_and_verified=true`）；待挖掘机 5 件套实机与重叠多环 `region_anchors`。 |
-| BUG-370 | P0 | 已交付 0.117.0 离线子项；Creo 10 `sheet_metal` 与 `surface_fill` 实机已验证 | 0.117.0（部分交付） | 钣金与曲面自洽回环：`sheetmetal_map.py` 与 `surface_exchange.py` 兼容合法面内旋转 XY 帧及非几何元数据；Creo 10 实机 `sheet_metal`（`80×50×2 mm` 重建 `7999.999999999998 mm³`，`job_id=090b7c0389374142b447e08d4bb5195f`）与 `surface_fill`（`job_id=1b558e8c95774d23be3fb4589de8aa16`）往返闭环通过。 |
-| FEAT-257 | P1 | 已交付 0.117.0 离线子项；Creo 10 隔离单文件/改参/装配闭包实机已验证（待挖掘机 79 件总装） | 0.117.0（部分交付） | `creo-analysis/1` 单文件分析信封；本分支修复实机暴露的 `analysis_doc.py` 大小写 `child_sources` 匹配与 `assembly_map.py` `source.doc_key` 支持，Creo 10 实机通过空目录单文件重建（`11103bfd`）、副本改参 `R=8→9→8 mm`（`ΔV=-1068.141502 mm³`，`c6e99eaa`/`4a2caa47`）及 3 文档单文件装配闭包（`27141.592654 mm³` 零误差，`430675c0`）；待 79 件挖掘机总装压测。 |
+| BUG-369 | P0 | 已交付 0.118.0 子项；挖掘机 5 零件实机与重叠多环锚点未排期 | 0.118.0（部分交付） | 阶段 1A 离线核心保真/残图阻断（`0.117.0`）与阶段 1B/2 C++ 原生改造（`ProSectionEntityReferenceGet`、`coord_sys_pair`、`PRO_E_SEC_USE_SKETCH`、圆角/抽壳历史优先采样、`history_after_self`、`depth_to_ref`、`full_round` 3 面历史、`mirror` 原生导出，`exporter_version="1.2.0"`，重编 `creo_worker.exe`）均已交付；Creo 10 实机 `test_v0118_reverse_ir_live.py` 验证带孔板/回转/`full_round`+`mirror`/`up_to_surface` 全过（`geometry_equivalent`、`saved_file_reloaded_and_verified=true`）；待挖掘机 5 件套实机与重叠多环 `region_anchors`。 |
+| FEAT-257 | P1 | 已交付 0.118.0 子项；挖掘机 79 件总装实机未排期 | 0.118.0（部分交付） | `creo-analysis/1` 单文件分析信封（`0.117.0` 离线交付）；`0.118.0` 修复实机暴露的 `analysis_doc.py` 大小写 `child_sources` 匹配与 `assembly_map.py` `source.doc_key` 支持，Creo 10 实机通过空目录单文件重建（`e20fbb90`）、副本改参 `R=8→9→8 mm`（`ΔV=-1068.141502 mm³`，`91b73ad4`/`bfb48816`）及 3 文档单文件装配闭包（`27141.592654 mm³` 零误差，`430675c0`）；待 79 件挖掘机总装压测。 |
 
 ## 近期动态
+
+- 2026-12-26（v0.118.0）：完成阶段 1B/2 C++ 原生逆向导出升级（`export_ir_source` `1.2.0`，重编 `creo_worker.exe`）并通过 Creo 10.0.0.0 实机 5/5 场景闭环验收，闭环归档 `BUG-370`（移入[完成档案](BACKLOG_COMPLETED.md)）并交付 `BUG-369`/`FEAT-257` 原生与实机子项：`native/ir_source_section.cpp` 新增 `ProSectionEntityReferenceGet` 与 `coord_sys_pair` 系统轴原生标记及 `PRO_FEAT_GEN_MERGE`/`PRO_FEAT_SRF_MDL` 类型名；`native/ir_source_export.cpp` 新增 `PRO_E_SEC_USE_SKETCH` 直连父草图、被吞并面 `history_after_self` extent 回滚、圆角/倒角/抽壳历史优先采样、`depth_to_ref`/`depth_from_ref`、`full_round` 三面组历史采样与 `mirror` 原生导出；修复 `analysis_doc.py` 大小写 `child_sources` 匹配与 `assembly_map.py` `source.doc_key` 支持。实机验证隔离带孔板（`geometry_equivalent`）、偏移轴回转/`full_round`+`mirror`/`up_to_surface`、`sheet_metal`（`7999.999999999998 mm³`）/`surface_fill`、改参 `R=8→9→8 mm`（误差 `3.2e-12 mm³`）与 3 文档单文件装配闭包（`27141.592654 mm³` 零误差）均 `saved_file_reloaded_and_verified=true`。零 SolidWorks 调用。
 
 - 2026-12-25（v0.117.0）：交付 `BUG-369`、`BUG-370`、`FEAT-257` 的离线纯 Python 子项（纯 Python/文档变更，无需重编 `creo_worker.exe`，零 SW 调用）：`BUG-369` 修复 `normalize-creo` 残图落盘、`exporter.py` 自动剥离 `coord_sys` 伴生系统中心线 `e1`/`e2` 并让 `revolve.axis` 对齐复用共线用户中心线、放开全部非对称切除的 `std_direction` 兜底与 `GAP_MIXED_TWO_SIDED_EXTRUDE`、修正 `_safe_edge_anchor` 整圆/圆弧口径、装配图补 `"source_cad": "creo"`、`normal_flipped_vs_datum`、前向兼容 `up_to.face`/`full_round`/`mirror` 与 `feature_map`/`intent_accounting`；`BUG-370` 放宽 `sheetmetal_map.py`/`surface_exchange.py` 合法面内旋转 XY 帧及非几何元数据校验并通过 4 份真实 `hop0` 样本离线回放；`FEAT-257` 新增 `crosscad/analysis_doc.py`（`creo-analysis/1` 单文件分析信封）、`profile.py` 伴生文件隔离、`tools_model.py` `creo_execute_ir` 内联解包与 `IR_INVALID_ANALYSIS_ENVELOPE` 拦截（维持 `compact=20` 与原签名），及 CLI 原子写/严格解析与 `export-analysis`/`inspect-analysis`/`preflight`。三项均保留阶段 1B C++ 原生与 Creo 10 实机余项（部分交付）。
 

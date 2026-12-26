@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.117.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/文档变更，无需重编 `creo_worker.exe`）。交付 `BUG-369`、`BUG-370`、`FEAT-257` 的离线纯 Python 子项（逆向导出核心保真与残图硬阻断、钣金/曲面合法面内旋转 XY 帧与元数据自洽兼容、`creo-analysis/1` 单文件分析信封与读取隔离及 CLI 子命令，保持默认 `compact=20`）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.117.0.md)与[发布记录](../validation/RELEASE-0.117.0.md)。
+当前版本为 0.118.0（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-369`、`FEAT-257` 的阶段 1B/2/3/4 C++ 原生与 Creo 10 实机子项并闭环归档 `BUG-370`（`export_ir_source` `1.2.0` 原生系统轴/草图引用/历史态优先采样/`up_to_surface`/`full_round`/`mirror`，修复 `analysis_doc.py` 大小写子件查找与 `assembly_map.py` `source.doc_key` 支持，Creo 10 实机 5/5 场景通过）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.118.0.md)与[发布记录](../validation/RELEASE-0.118.0.md)。
+
+此前的 0.117.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/文档变更，无需重编 `creo_worker.exe`）。交付 `BUG-369`、`BUG-370`、`FEAT-257` 的离线纯 Python 子项（逆向导出核心保真与残图硬阻断、钣金/曲面合法面内旋转 XY 帧与元数据自洽兼容、`creo-analysis/1` 单文件分析信封与读取隔离及 CLI 子命令，保持默认 `compact=20`）。[版本说明](../release-notes/RELEASE_NOTES_0.117.0.md) · [发布记录](../validation/RELEASE-0.117.0.md)
 
 此前的 0.116.0（2026-12-25 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python/Skill/文档变更，无需重编 `creo_worker.exe`）。交付 `BUG-366`–`BUG-368`、`FEAT-254`–`FEAT-256`（火星车结构原型 IR 反馈修复：居中圆/同心圆环 `sweep` 省略 `profile_frame`、SW 外偏移面翻转帧保留与顶层 `warnings` 提升、嵌套子装配干涉叶级标识与 `compact`/`poll` `native_bundle` 不完整告警、`creo_execute_ir` `response_detail="summary"|"poll"` 与可选 `infer_missing_datum_frames`、`helix.reverse` 与自定义截面螺旋扫掠、`creo-modeling` 手册同步）。[版本说明](../release-notes/RELEASE_NOTES_0.116.0.md) · [发布记录](../validation/RELEASE-0.116.0.md)
 

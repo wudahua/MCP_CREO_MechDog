@@ -2,6 +2,11 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.118.0
+
+- Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.118.0
+- 预发布准备（2026-12-26）：本版包含 C++ 原生变更（`BUG-369`、`BUG-370`、`FEAT-257`），已在本机 Creo 10.0.0.0 重编 `creo_worker.exe`。四件附件名为 `MCP_CREO_MechDog-0.118.0-source.zip`、`MCP_CREO_MechDog-0.118.0-source.zip.sha256`、`MCP_CREO_MechDog-0.118.0-seed-library.zip`（SHA256 `f36cb77cbd66e68ee93739d11c89fa065c9078cf2ee42d58ec1a2b3315907342`）及 `MCP_CREO_MechDog-0.118.0-seed-library.zip.sha256`。两份 `.sha256` sidecar 各自记录对应 ZIP 的完整 SHA256；远端附件与 Release 元数据核对将在发布后执行，当前未验证。
+
 ## v0.117.0
 
 ### v0.117.0 发布后核对
