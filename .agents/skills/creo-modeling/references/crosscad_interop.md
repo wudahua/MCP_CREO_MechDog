@@ -16,7 +16,7 @@
 ### 1.1 参数硬规则
 
 1. `ir` 与 `ir_file` **严格二选一**（同时传或都不传立即返回 `IR_INVALID_INPUT`，零 Creo 调用）。
-2. 大载荷优先 `ir_file`：必须是**绝对路径**，支持裸 graph JSON、SW `.analysis.json`（优先从 `ir.graph` 提取，兼容 `out2_recipe.graph` / 旧信封）、`creo-analysis/1` 单文件分析信封，或 `crosscad-package/1` 的 `parts/<key>.ir.json`（自动定位同目录 `<key>.baseline.json`，回执 `ir_file` 记录给出 `baseline_path`/`baseline_sha256` 与包内 `package_schema`；文件上限 16 MiB）。**前置必查**：先对照 `ir.graph._note`、`_reverse_notes`、`ir.verification.mechdog_report` 与 `.analysis.json` 的 `recipe.features` / `recipe.mass_properties`；凡标有 `com_supplement` / “可表达子集” / 缺特征（如 `helix`/`hem`/孔）时，**禁止**仅凭 `saved_file_reloaded_and_verified=true` 交付残件，须补建缺失特征并做 V/A/CG/bbox 全量对账。`creo_execute_ir` **没有 `dry_run` 参数**；离线零 Creo 预检请运行 `python -m creo_mechdog.crosscad compile` 或 `preflight`。基准对比调 `extract_sw_baseline` 或 CLI `python -m creo_mechdog.crosscad verify`。
+2. 大载荷优先 `ir_file`：必须是**绝对路径**，支持裸 graph JSON、SW `.analysis.json`（优先从 `ir.graph` 提取，兼容 `out2_recipe.graph` / 旧信封）、`creo-analysis/1` 单文件分析信封，或 `crosscad-package/1` 的 `parts/<key>.ir.json`（自动定位同目录 `<key>.baseline.json`，回执 `ir_file` 记录给出 `baseline_path`/`baseline_sha256` 与包内 `package_schema`；文件上限 16 MiB）。**前置必查**：先对照 `ir.graph._note`、`_reverse_notes`、`ir.verification.mechdog_report` 与 `.analysis.json` 的 `recipe.features` / `recipe.mass_properties`；凡标有 `com_supplement` / “可表达子集” / 缺特征（如 `helix`/`hem`/孔）时，**禁止**仅凭 `saved_file_reloaded_and_verified=true` 交付残件，须补建缺失特征并做 V/A/CG/bbox 全量对账。支持只读 **`creo_execute_ir(..., dry_run=true)`**（离线编译+预检，`native_called=false`）及 CLI `python -m creo_mechdog.crosscad compile` / `preflight` / `verify`。
 3. `model_id` / `expected_revision` / `model_name`：新建零件可用 `model_name`（**0.113.0 `FEAT-245`**，与 `model_id` 互斥）显式指定规范模型名；改已有模型必须带最新 `expected_revision`。
 4. `verify_mode` 三档（`creo_execute_ir` 默认 `final_reload`）：
    - **`final_reload`（默认，交付与验收唯一推荐）**：执行后保存并重载核验，只有看到 `saved_file_reloaded_and_verified=true` 才能宣称验收通过；SW/Creo 几何对比（Mode B / `compare_against_baseline`）非 `native_executed` 且 `saved_reloaded` 时判 `NOT_SAVED_RELOADED` 失败。
@@ -69,7 +69,7 @@ Profile 1.1.0 的 36 项词表（兼容 Profile 1.0.0 的 32 项）通过 `valid
 **0.113.0 增强（`FEAT-244`、`FEAT-245`、`BUG-358`）**：
 - `fillet(mode="full_round")`：当 `face_sets` 为 3 组单面且均有 `near` 坐标时，自动映射 `[side1, center, side2]` → Creo `[side1, side2, center]` 满圆角；
 - `fillet(conic_type=1, conic_rho=...)`：`conic_rho ∈ [0.05, 0.95]` 直接下传原生 `round.conic_rho`（`PRO_ROUND_CONIC_ENABLE`）；
-- `mirror(bodies=[0])`：单元素 `bodies` 自动映射整件镜像 `{kind:"part"}` 并附 `CROSSCAD_MIRROR_BODIES_AS_PART` 告警（多体选择性镜像仍 fail-closed）；
+- `mirror(bodies=[0])`：单元素 `bodies` 自动映射整件原生镜像 `{kind:"part"}`（`PRO_PART`）并附 `CROSSCAD_MIRROR_BODIES_AS_PART` 告警（多体选择性镜像仍 fail-closed）。**特征级 `mirror` 的 PTC `ProMirror.h` 边界**：因官方 SDK 禁止将 `PRO_FEATURE` 传给原生镜像接口，特征级 `mirror` 通过 `plan_mirror.py` 回放展开为显式特征（几何等价，回执标注 `mirror_expanded=true`、`feature_level_mirror=false`，模型树无独立 Mirror 特征）；如需原生镜像节点，请使用单主体 `mirror(bodies=[0])` 或原生 `mirror(associative=true)`。
 - `mirror(features=[...])`：放开 `revolve`/`sweep`/`linear_pattern`/`circular_pattern` 特征级镜像（`fillet`/`chamfer` 等修饰特征仍 fail-closed）；
 - `circular_pattern`：若 `feature`/`features[]` 含 `fillet` 或 `chamfer`，在离线阶段即精准报 `GAP_UNSUPPORTED_SUBMODE`（不再假阳性标为 `compiled`）；
 - `FRAME_REF_CONFLICT`：修正基准面法向为 SW/Creo 统一的 Y-up（`front=+Z`, `top=+Y`, `right=+X`），消除合法草图误告警。

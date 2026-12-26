@@ -5,7 +5,7 @@
 - **`crosscad-ir/1.1` / `crosscad-ir/1.0` / `0.8.0-mechdog-draft` (`units="meters"`)**: validated and compiled offline by `src/creo_mechdog/crosscad/` according to `docs/interop/MECHDOG_EXCHANGE_PROFILE.md` and `src/creo_mechdog/contracts/mapping_matrix.json`.
   - Pass either inline `ir` or `ir_file` (absolute local path, max 16 MiB). Supported envelopes: bare graph JSON, SW `.analysis.json` (extracts `ir.graph` — with `out2_recipe.graph` / legacy fallback, **not** `artifact["ir"]`), `crosscad-package/1`, or single-file **`creo-analysis/1`**.
   - **Fail-closed**: any profile error or GAP rejects the entire graph offline with zero Creo calls (`native_called=false`) and returns every GAP (`node_id`, `reason_code`, `hint`) plus per-node `compatibility`.
-  - **Important**: `creo_execute_ir` has **no `dry_run` argument**. For offline zero-Creo validation/compilation, use the CLI below.
+  - **Dry-run**: `creo_execute_ir(..., dry_run=true)` runs offline compilation and static preflight only (`native_called=false`, returns compiled `operations`, `warnings`, and `compatibility` without submitting a job).
   - **Offline CLI**:
     - `python -m creo_mechdog.crosscad compile <analysis.json|graph.json> --out <plan.json> [--report <gaps.json>]`
     - `python -m creo_mechdog.crosscad export-analysis <ir_source.json> --out <model.creo.analysis.json>`

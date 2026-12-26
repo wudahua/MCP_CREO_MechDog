@@ -8,6 +8,7 @@ facade are resolved at call time.
 from __future__ import annotations
 
 import difflib
+import re
 import types
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
@@ -860,6 +861,32 @@ def _category_capabilities_response(
             result["matching_boundary_highlight_count"] = len(matching_highlights)
             result["matching_boundary_highlights"] = matching_highlights
         return _enforce_capabilities_query_budget(result)
+
+    unavail_exact_hits: list[dict[str, Any]] = []
+    if kw_lower and exact_op_name is None and exact_entity_name is None and matching_highlights:
+        kw_re = re.compile(rf"(?<![a-z0-9_]){re.escape(kw_lower)}(?![a-z0-9_])", re.IGNORECASE)
+        for item in matching_highlights:
+            if not isinstance(item, dict):
+                continue
+            item_id = str(item.get("id") or "")
+            item_cond = str(item.get("condition") or "")
+            item_eff = str(item.get("effect") or "")
+            is_unavail = "unavailable" in item_id.lower() or "unavailable" in item_eff.lower()
+            if is_unavail and (kw_re.search(item_cond) or kw_re.search(item_id)):
+                unavail_exact_hits.append(item)
+    if unavail_exact_hits:
+        result["unavailable_exact_match"] = {
+            "keyword": kw_text,
+            "available": False,
+            "reason": str(
+                unavail_exact_hits[0].get("effect") or "Feature is unavailable or unproven."
+            ),
+            "highlights": unavail_exact_hits,
+            "note": (
+                f"Exact boundary match: '{kw_text}' is NOT available as a native tool/operation. "
+                "Do not confuse fuzzy matches in matching_operations below with native support."
+            ),
+        }
 
     total_ops = len(ordered_op_items)
     paged_ops = dict(ordered_op_items[offset : offset + page_limit])

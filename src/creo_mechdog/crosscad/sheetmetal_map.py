@@ -34,7 +34,7 @@ class SheetGap(ValueError):
 
 
 def _only(node: Node, obj: Node, fields: set[str]) -> None:
-    extra = set(obj) - fields
+    extra = {k for k in obj if k not in fields and not (isinstance(k, str) and k.startswith("_"))}
     if extra:
         raise SheetGap(
             node,
@@ -99,6 +99,7 @@ def _local_to_world_xy(
 def _profile(sk: Node, z: float) -> tuple[list[Node], tuple[list[float], list[float], list[float]]]:
     _only(sk, sk, set(_SKETCH_META_FIELDS))
     frame = _xy_frame_2d(sk, z)
+    drawing: list[Node] = []
     for p in sk["profile"]:
         fields = (
             {"cx", "cy", "width", "height"}
@@ -106,13 +107,14 @@ def _profile(sk: Node, z: float) -> tuple[list[Node], tuple[list[float], list[fl
             else {"x1", "y1", "x2", "y2"}
         )
         _only(sk, p, fields | {"kind", "construction", "eid"})
-        if p.get("construction", False) is not False or any(
-            not is_finite_number(p.get(k, 0)) for k in fields
-        ):
+        constr = p.get("construction", False)
+        if not isinstance(constr, bool) or any(not is_finite_number(p.get(k, 0)) for k in fields):
             raise SheetGap(
                 sk, "Invalid or construction geometry.", "Supply finite drawing geometry."
             )
-    return sk["profile"], frame
+        if not constr:
+            drawing.append(p)
+    return drawing, frame
 
 
 def _blank(sk: Node) -> tuple[float, float, float, float]:

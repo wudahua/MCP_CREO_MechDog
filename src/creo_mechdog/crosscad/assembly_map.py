@@ -820,3 +820,268 @@ def compare_assembly_poses(
         }
     )
     return base
+
+
+def _as_vec3_xyz(value: Any) -> list[float] | None:
+    if is_vec3(value):
+        return [float(value[0]), float(value[1]), float(value[2])]
+    if isinstance(value, Mapping):
+        x, y, z = value.get("x"), value.get("y"), value.get("z")
+        if is_finite_number(x) and is_finite_number(y) and is_finite_number(z):
+            return [float(x), float(y), float(z)]
+    return None
+
+
+def _extract_part_mass_props(entry: Any) -> dict[str, Any] | None:
+    if not isinstance(entry, Mapping):
+        return None
+    cg_direct = _as_vec3_xyz(entry.get("cg_m"))
+    if is_finite_number(entry.get("volume_m3")) and cg_direct is not None:
+        vol = float(entry["volume_m3"])
+        mass = float(entry["mass_kg"]) if is_finite_number(entry.get("mass_kg")) else vol * 1000.0
+        return {
+            "volume_m3": vol,
+            "mass_kg": mass,
+            "cg_m": cg_direct,
+            "density_kg_m3": (
+                float(entry["density_kg_m3"])
+                if is_finite_number(entry.get("density_kg_m3"))
+                else (mass / vol if vol > 0.0 else None)
+            ),
+        }
+    recipe = entry.get("recipe") if isinstance(entry.get("recipe"), Mapping) else entry
+    mp = (
+        recipe.get("mass_properties")
+        if isinstance(recipe.get("mass_properties"), Mapping)
+        else None
+    )
+    if mp is None:
+        return None
+    vol_raw = mp.get("volume_m3")
+    cg_raw = _as_vec3_xyz(mp.get("cg") if mp.get("cg") is not None else mp.get("center_of_mass_m"))
+    if not (is_finite_number(vol_raw) and cg_raw is not None):
+        return None
+    vol = float(vol_raw)
+    if is_finite_number(mp.get("mass_kg")) and float(mp["mass_kg"]) > 0.0:
+        mass = float(mp["mass_kg"])
+    elif is_finite_number(mp.get("density_kg_m3")) and float(mp["density_kg_m3"]) > 0.0:
+        mass = vol * float(mp["density_kg_m3"])
+    else:
+        mass = vol * 1000.0
+    dens = (
+        float(mp["density_kg_m3"])
+        if is_finite_number(mp.get("density_kg_m3"))
+        else (mass / vol if vol > 0.0 else None)
+    )
+    return {
+        "volume_m3": vol,
+        "mass_kg": mass,
+        "cg_m": cg_raw,
+        "density_kg_m3": dens,
+    }
+
+
+def _strip_cad_stem(raw_name: str) -> str:
+    stem = PurePath(raw_name.replace("\\", "/")).name
+    low = stem.lower()
+    for ext in (".analysis.json", ".graph.json", ".sldprt", ".sldasm", ".prt", ".asm"):
+        if low.endswith(ext):
+            stem = stem[: len(stem) - len(ext)]
+            low = stem.lower()
+    return stem
+
+
+def audit_assembly_transforms_against_recipe(
+    asm_graph: Mapping[str, Any],
+    asm_recipe: Mapping[str, Any],
+    part_baselines: Mapping[str, Any],
+    *,
+    cg_tol_m: float = 1e-3,
+    vol_rel_tol: float = 1e-2,
+) -> dict[str, Any]:
+    """Cross-check assembly ``component.transform`` poses against mass-weighted recipe CG.
+
+    Detects two high-risk silent cross-CAD failure modes that volume equality hides:
+      - ``TRANSFORM_ROTATION_ORDER_MISMATCH``: row-major vs column-major 9-element matrix
+        transposition (e.g. SW ``gen_asm.py`` column-major 13-tuples).
+      - ``SUSPECTED_UNCOMPOSED_SUBASSEMBLY_TRANSFORM``: volume closes tightly yet BOTH
+        rotation conventions fail CG matching (e.g. flattened leaf translations double-added
+        with their parent subassembly origin).
+    """
+    recipe_obj = (
+        asm_recipe.get("recipe") if isinstance(asm_recipe.get("recipe"), Mapping) else asm_recipe
+    )
+    asm_mp = (
+        recipe_obj.get("mass_properties")
+        if isinstance(recipe_obj.get("mass_properties"), Mapping)
+        else {}
+    )
+    exp_vol = float(asm_mp["volume_m3"]) if is_finite_number(asm_mp.get("volume_m3")) else None
+    exp_cg = _as_vec3_xyz(
+        asm_mp.get("cg") if asm_mp.get("cg") is not None else asm_mp.get("center_of_mass_m")
+    )
+
+    lookup: dict[str, dict[str, Any]] = {}
+    lookup_lower: dict[str, dict[str, Any]] = {}
+    for k, v in part_baselines.items():
+        if not isinstance(k, str):
+            continue
+        parsed = _extract_part_mass_props(v)
+        if parsed is None:
+            continue
+        for key in (k, PurePath(k.replace("\\", "/")).name, _strip_cad_stem(k)):
+            lookup[key] = parsed
+            lookup_lower[key.lower()] = parsed
+
+    total_vol = 0.0
+    total_mass = 0.0
+    row_cg_num = [0.0, 0.0, 0.0]
+    col_cg_num = [0.0, 0.0, 0.0]
+    densities: list[float] = []
+    matched = 0
+    unmatched: list[str] = []
+
+    for node in asm_graph.get("nodes") or []:
+        if not isinstance(node, Mapping) or node.get("type") != "component":
+            continue
+        src = node.get("source")
+        raw_ref = ""
+        if isinstance(src, Mapping):
+            raw_ref = str(src.get("path") or src.get("doc_key") or "")
+        elif isinstance(src, str):
+            raw_ref = src
+        stem = _strip_cad_stem(raw_ref)
+        bp = (
+            lookup.get(raw_ref)
+            or lookup.get(stem)
+            or lookup_lower.get(raw_ref.lower())
+            or lookup_lower.get(stem.lower())
+        )
+        t = node.get("transform")
+        if (
+            bp is None
+            or not isinstance(t, list)
+            or len(t) != 13
+            or any(not is_finite_number(x) for x in t)
+        ):
+            unmatched.append(str(node.get("id") or raw_ref or "unknown"))
+            continue
+        vals = [float(x) for x in t]
+        tx, ty, tz = vals[9], vals[10], vals[11]
+        lx, ly, lz = bp["cg_m"]
+        # Row-major R: R[i][j] = vals[3*i + j]
+        r_row = [
+            vals[0] * lx + vals[1] * ly + vals[2] * lz + tx,
+            vals[3] * lx + vals[4] * ly + vals[5] * lz + ty,
+            vals[6] * lx + vals[7] * ly + vals[8] * lz + tz,
+        ]
+        # Column-major R: R[i][j] = vals[3*j + i]
+        r_col = [
+            vals[0] * lx + vals[3] * ly + vals[6] * lz + tx,
+            vals[1] * lx + vals[4] * ly + vals[7] * lz + ty,
+            vals[2] * lx + vals[5] * ly + vals[8] * lz + tz,
+        ]
+        m = bp["mass_kg"]
+        total_vol += bp["volume_m3"]
+        total_mass += m
+        for i in range(3):
+            row_cg_num[i] += m * r_row[i]
+            col_cg_num[i] += m * r_col[i]
+        if bp["density_kg_m3"] is not None:
+            densities.append(bp["density_kg_m3"])
+        matched += 1
+
+    vol_rel_err = (
+        abs(total_vol - exp_vol) / max(abs(exp_vol), 1e-30)
+        if (exp_vol is not None and matched > 0)
+        else None
+    )
+    row_cg = [v / total_mass for v in row_cg_num] if total_mass > 0.0 else None
+    col_cg = [v / total_mass for v in col_cg_num] if total_mass > 0.0 else None
+
+    def _dist(a: list[float] | None, b: list[float] | None) -> float | None:
+        if a is None or b is None:
+            return None
+        return math.sqrt(sum((a[i] - b[i]) ** 2 for i in range(3)))
+
+    row_err = _dist(row_cg, exp_cg)
+    col_err = _dist(col_cg, exp_cg)
+    density_non_uniform = len(densities) >= 2 and (max(densities) - min(densities)) > 1e-3 * max(
+        abs(d) for d in densities
+    )
+
+    diagnostics: list[dict[str, Any]] = []
+    recommended_order: str | None = None
+    status = "unknown"
+    if unmatched:
+        diagnostics.append(
+            {
+                "code": "AUDIT_INCOMPLETE_PART_BASELINES",
+                "message": f"{len(unmatched)} component(s) lack matching part baselines or valid 13-element transforms.",
+                "unmatched_components": unmatched[:20],
+            }
+        )
+    elif row_err is not None and col_err is not None:
+        row_ok = row_err <= cg_tol_m
+        col_ok = col_err <= cg_tol_m
+        if col_ok and (not row_ok or row_err > max(cg_tol_m, 10.0 * col_err)):
+            recommended_order = "column_major"
+            status = "mismatch"
+            diagnostics.append(
+                {
+                    "code": "TRANSFORM_ROTATION_ORDER_MISMATCH",
+                    "recommended_rotation_order": "column_major",
+                    "message": (
+                        f"Column-major transform matches mass-weighted CG (err={col_err:.3e} m) "
+                        f"whereas row-major deviates by {row_err:.3e} m. Pass rotation_order='column_major' "
+                        "(or transpose into rotation_matrix with rotation_convention='column')."
+                    ),
+                }
+            )
+        elif row_ok and (not col_ok or col_err > max(cg_tol_m, 10.0 * row_err)):
+            recommended_order = "row_major"
+            status = "ok"
+        elif row_ok and col_ok:
+            recommended_order = "symmetric_or_both_ok"
+            status = "ok"
+        elif vol_rel_err is not None and vol_rel_err <= vol_rel_tol:
+            status = "suspect"
+            diagnostics.append(
+                {
+                    "code": "SUSPECTED_UNCOMPOSED_SUBASSEMBLY_TRANSFORM",
+                    "message": (
+                        f"Assembly volume matches closely (rel_err={vol_rel_err:.3e}), yet BOTH "
+                        f"row_major (cg_err={row_err:.3e} m) and column_major (cg_err={col_err:.3e} m) "
+                        "fail mass-weighted CG matching. Suspect flattened subassembly leaf transforms "
+                        "with double-added parent origin translation."
+                    ),
+                }
+            )
+        else:
+            status = "mismatch"
+            diagnostics.append(
+                {
+                    "code": "ASSEMBLY_CG_MISMATCH",
+                    "message": (
+                        f"Both rotation orders exceed CG tolerance {cg_tol_m:.3e} m "
+                        f"(row={row_err:.3e} m, col={col_err:.3e} m)."
+                    ),
+                }
+            )
+
+    return {
+        "status": status,
+        "recommended_rotation_order": recommended_order,
+        "matched_components": matched,
+        "unmatched_components": unmatched,
+        "expected_volume_m3": exp_vol,
+        "computed_volume_m3": total_vol if matched else None,
+        "volume_rel_error": vol_rel_err,
+        "expected_cg_m": exp_cg,
+        "row_major_cg_m": row_cg,
+        "column_major_cg_m": col_cg,
+        "row_major_cg_error_m": row_err,
+        "column_major_cg_error_m": col_err,
+        "density_non_uniform": density_non_uniform,
+        "diagnostics": diagnostics,
+    }

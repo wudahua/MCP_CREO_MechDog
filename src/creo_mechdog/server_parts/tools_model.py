@@ -468,6 +468,7 @@ async def creo_execute_ir(
     ir_file: str | None = None,
     model_name: str | None = None,
     infer_missing_datum_frames: bool = False,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
@@ -475,15 +476,17 @@ async def creo_execute_ir(
     '0.8.0-mechdog-draft' and units='meters' (compiled via the offline crosscad
     compiler; fail-closed on any GAP with zero Creo calls). Pass either inline
     ``ir`` or ``ir_file`` (an absolute local path to a graph JSON, a SW
-    ``.analysis.json`` reading ``artifact['ir']``, or a crosscad-package/1
-    ``parts/<key>.ir.json`` whose sibling ``<key>.baseline.json`` is located and
-    reported in the ``ir_file`` receipt metadata). Optional ``model_name``
-    overrides the generated name for a new part (mutually exclusive with
-    ``model_id``). ``response_detail`` supports ``'full'``, ``'compact'``,
-    ``'poll'``, and ``'summary'``. Set ``infer_missing_datum_frames=true`` to
-    infer canonical Y-up frames for datum-only sketches omitting ``frame`` (each
-    inference emits ``CROSSCAD_SKETCH_FRAME_INFERRED``); default ``false`` keeps
-    strict ``MISSING_SKETCH_FRAME`` rejection. Legacy ``schema_version='creo-ir/1.0'``
+    ``.analysis.json`` reading ``ir['graph']``, a ``creo-analysis/1`` envelope,
+    or a crosscad-package/1 ``parts/<key>.ir.json``). Set ``dry_run=true`` to
+    run offline compilation and static preflight only (returns compiled
+    operations, warnings, and compatibility with ``native_called=false`` without
+    submitting a job). Optional ``model_name`` overrides the generated name for a
+    new part (mutually exclusive with ``model_id``). ``response_detail`` supports
+    ``'full'``, ``'compact'``, ``'poll'``, and ``'summary'``. Set
+    ``infer_missing_datum_frames=true`` to infer canonical Y-up frames for
+    datum-only sketches omitting ``frame`` (each inference emits
+    ``CROSSCAD_SKETCH_FRAME_INFERRED``); default ``false`` keeps strict
+    ``MISSING_SKETCH_FRAME`` rejection. Legacy ``schema_version='creo-ir/1.0'``
     was retired in v0.112.0 (D19 / FEAT-236) and is rejected offline with
     ``IR_SCHEMA_VERSION_REMOVED``.
     C1 sheet metal creates a new sheet part. A sketched bend waits for the first
@@ -644,6 +647,61 @@ async def creo_execute_ir(
         options["template_name"] = compiled.template_name
     saved_stage = None
     effective_model_name = model_name if model_name is not None else compiled.model_name
+    is_compact_view = response_detail in ("compact", "poll", "summary")
+    analysis_meta = inline_analysis_meta or (
+        ir_file_record
+        if ir_file_record and ir_file_record.get("source_format") == "creo_analysis_v1"
+        else None
+    )
+    if dry_run:
+        dry_compilation: dict[str, Any] = {
+            "compiler": compiler_name,
+            "schema_version": compiled.schema_version,
+            "units": compiled.units,
+            "node_count": len(ir_doc.get("nodes") or ()),
+            "operation_count": len(compiled.operations),
+        }
+        if is_compact_view and len(compiled.node_to_labels) > 20:
+            dry_compilation["node_to_labels_truncated"] = True
+            dry_compilation["node_to_labels_count"] = len(compiled.node_to_labels)
+        else:
+            dry_compilation["node_to_labels"] = compiled.node_to_labels
+        if profile_version is not None:
+            dry_compilation["profile_version"] = profile_version
+        if compatibility is not None:
+            dry_compilation["compatibility"] = compatibility
+        if deprecation_info is not None:
+            dry_compilation["deprecation"] = deprecation_info
+        if compiled.warnings:
+            dry_compilation["preflight_warnings"] = compiled.warnings
+        if ir_file_record is not None:
+            dry_compilation["ir_file"] = ir_file_record
+        if analysis_meta is not None:
+            dry_compilation["creo_analysis"] = {
+                "root": analysis_meta.get("analysis_root"),
+                "detail": analysis_meta.get("analysis_detail"),
+                "payload_sha256": analysis_meta.get("analysis_payload_sha256"),
+                "document_count": analysis_meta.get("analysis_document_count"),
+            }
+        raw_ops_all = list(compiled.raw_operations or compiled.operations)
+        dry_payload: dict[str, Any] = {
+            "status": "dry_run",
+            "native_called": False,
+            "model_type": compiled.model_type,
+            "model_name": effective_model_name,
+            "stage_count": len(stages),
+            "operation_count": len(raw_ops_all),
+            "operations": raw_ops_all if response_detail == "full" else raw_ops_all[:50],
+            "operations_truncated": response_detail != "full" and len(raw_ops_all) > 50,
+            "ir_compilation": dry_compilation,
+            "warnings": list(compiled.warnings),
+        }
+        if response_detail == "full" and len(stages) > 1:
+            dry_payload["stages"] = stages
+        if ir_file_record is not None:
+            dry_payload["ir_file"] = ir_file_record
+        return dry_payload
+
     if len(stages) == 2:
         from creo_mechdog.server_parts.tools_jobs import creo_get_job
 

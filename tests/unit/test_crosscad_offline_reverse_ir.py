@@ -1441,6 +1441,156 @@ class OfflineVerifyAndAssemblyPlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("volume", bv_sum["failed_metrics"])
         self.assertEqual(bv_sum["metrics_summary"]["surface_area"], "PASS")
 
+    async def test_creo_execute_ir_dry_run_sheetmetal_replace_hem_and_asm_audit(self) -> None:
+        from creo_mechdog.crosscad import audit_assembly_transforms_against_recipe
+        from creo_mechdog.server import creo_execute_ir
+        from creo_mechdog.server_parts import tools_server, tools_sheetmetal
+
+        # 1. creo_execute_ir(dry_run=True) with zero invoke calls
+        ok_doc = build_creo_analysis_doc(_make_plate_raw())
+        with patch("creo_mechdog.server.invoke", new_callable=AsyncMock) as invoke:
+            dry = await creo_execute_ir(ir=ok_doc, dry_run=True)
+            invoke.assert_not_called()
+        self.assertEqual(dry["status"], "dry_run")
+        self.assertFalse(dry["native_called"])
+        self.assertGreater(dry["operation_count"], 0)
+        self.assertEqual(dry["ir_compilation"]["creo_analysis"]["root"], "feat235_plate")
+
+        # 2. creo_new_sheetmetal(replace_if_exists=True) forwards flag
+        with patch(
+            "creo_mechdog.server.invoke",
+            new_callable=AsyncMock,
+            return_value={"job_id": "j_sm", "status": "queued"},
+        ) as invoke:
+            await tools_sheetmetal.creo_new_sheetmetal(
+                model_name="sm_rep", template="native_planar", replace_if_exists=True
+            )
+            self.assertIs(invoke.call_args.kwargs.get("replace_if_exists"), True)
+
+        # 3. creo_capabilities(category="sheetmetal", keyword="hem") flags unavailable_exact_match
+        cap = tools_server._category_capabilities_response("sheetmetal", {}, keyword="hem")
+        self.assertIn("unavailable_exact_match", cap)
+        self.assertFalse(cap["unavailable_exact_match"]["available"])
+
+        # 4. audit_assembly_transforms_against_recipe: row_major vs column_major vs double-parent
+        # Asymmetric rotation (90 deg about Z): row-major Rz(90) = [0,-1,0, 1,0,0, 0,0,1]
+        # Its column-major packing is [0,1,0, -1,0,0, 0,0,1]
+        part_baselines = {
+            "asym_part": {"volume_m3": 1e-4, "mass_kg": 0.1, "cg_m": [0.1, 0.0, 0.0]},
+            "heavy_part": {"volume_m3": 1e-4, "mass_kg": 0.119, "cg_m": [0.0, 0.0, 0.0]},
+        }
+        asm_graph_col = {
+            "nodes": [
+                {
+                    "id": "c1",
+                    "type": "component",
+                    "source": {"path": "asym_part.SLDPRT"},
+                    "transform": [0, 1, 0, -1, 0, 0, 0, 0, 1, 0.0, 0.0, 0.0, 1.0],
+                },
+                {
+                    "id": "c2",
+                    "type": "component",
+                    "source": {"path": "heavy_part.SLDPRT"},
+                    "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, 0.2, 1.0],
+                },
+            ]
+        }
+        # True world CG for c1 under column-major Rz(+90) is (0, 0.1, 0)
+        tot_m = 0.219
+        true_cg = [0.0, 0.1 * 0.1 / tot_m, 0.119 * 0.2 / tot_m]
+        asm_recipe = {
+            "mass_properties": {"volume_m3": 2e-4, "cg": true_cg},
+        }
+        aud_col = audit_assembly_transforms_against_recipe(
+            asm_graph_col, asm_recipe, part_baselines
+        )
+        self.assertEqual(aud_col["recommended_rotation_order"], "column_major")
+        self.assertTrue(aud_col["density_non_uniform"])
+        self.assertIn(
+            "TRANSFORM_ROTATION_ORDER_MISMATCH",
+            [d["code"] for d in aud_col["diagnostics"]],
+        )
+
+        # Double-added parent translation -> volume exact, both CG orders wrong
+        asm_graph_bad = json.loads(json.dumps(asm_graph_col))
+        asm_graph_bad["nodes"][0]["transform"][11] = 0.5
+        aud_sus = audit_assembly_transforms_against_recipe(
+            asm_graph_bad, asm_recipe, part_baselines
+        )
+        self.assertEqual(aud_sus["status"], "suspect")
+        self.assertIn(
+            "SUSPECTED_UNCOMPOSED_SUBASSEMBLY_TRANSFORM",
+            [d["code"] for d in aud_sus["diagnostics"]],
+        )
+
+        # Dict cg ({x, y, z}) + sheet_metal underscore metadata & construction lines
+        dict_pb = {
+            "asym_part": {
+                "recipe": {
+                    "mass_properties": {
+                        "volume_m3": 1e-4,
+                        "mass_kg": 0.1,
+                        "cg": {"x": 0.1, "y": 0.0, "z": 0.0},
+                    }
+                }
+            },
+            "heavy_part": {
+                "recipe": {
+                    "mass_properties": {
+                        "volume_m3": 1e-4,
+                        "mass_kg": 0.119,
+                        "cg": {"x": 0.0, "y": 0.0, "z": 0.0},
+                    }
+                }
+            },
+        }
+        dict_rec = {
+            "mass_properties": {
+                "volume_m3": 2e-4,
+                "cg": {"x": true_cg[0], "y": true_cg[1], "z": true_cg[2]},
+            }
+        }
+        aud_dict = audit_assembly_transforms_against_recipe(asm_graph_col, dict_rec, dict_pb)
+        self.assertEqual(aud_dict["recommended_rotation_order"], "column_major")
+
+        sm_with_notes_and_constr = {
+            "schema_version": "0.8.0-mechdog-draft",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": "sketch",
+                    "frame": {"origin": [0, 0, 0], "xdir": [1, 0, 0], "ydir": [0, 1, 0]},
+                    "profile": [
+                        {"kind": "line", "x1": -0.375, "y1": -0.25, "x2": 0.375, "y2": -0.25},
+                        {"kind": "line", "x1": -0.375, "y1": -0.25, "x2": -0.375, "y2": 0.25},
+                        {"kind": "line", "x1": -0.375, "y1": 0.25, "x2": 0.375, "y2": 0.25},
+                        {"kind": "line", "x1": 0.375, "y1": -0.25, "x2": 0.375, "y2": 0.25},
+                        {
+                            "kind": "line",
+                            "x1": -0.375,
+                            "y1": -0.25,
+                            "x2": 0.375,
+                            "y2": 0.25,
+                            "construction": True,
+                        },
+                    ],
+                    "_source_feature": "sk1",
+                },
+                {
+                    "id": "n2",
+                    "type": "sheet_metal",
+                    "sketch": "n1",
+                    "thickness": 0.002,
+                    "bend_radius": 0.05,
+                    "k_factor": 0.5,
+                    "_note": "doc note",
+                },
+            ],
+        }
+        sm_comp = compile_sw_graph(sm_with_notes_and_constr)
+        self.assertEqual(sm_comp.model_type, "sheetmetal")
+
     def test_plan_assembly_one_level_nested_registry_and_fail_closed(self) -> None:
         # 1-level assembly with duplicate part instances
         plate_raw = _make_plate_raw()

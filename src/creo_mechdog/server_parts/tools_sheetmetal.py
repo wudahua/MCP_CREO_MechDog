@@ -19,6 +19,7 @@ from creo_mechdog.server_parts.base import CREATE
 async def creo_new_sheetmetal(
     model_name: str | None = None,
     template: Literal["conversion", "native_planar"] = "conversion",
+    replace_if_exists: bool = False,
 ) -> dict[str, Any]:
     """Prepare a metric sheetmetal model. `template` decides which first wall it can host.
 
@@ -37,6 +38,7 @@ async def creo_new_sheetmetal(
         model_name,
         model_type="sheetmetal",
         template_name=("mmns_part_sheetmetal_abs.prt" if template == "native_planar" else None),
+        replace_if_exists=replace_if_exists,
     )
     if isinstance(receipt, dict):
         # BUG-240: the default template cannot host the native planar wall, and
