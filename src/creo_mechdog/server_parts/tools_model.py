@@ -771,6 +771,9 @@ async def creo_execute_ir(
                 "detail": analysis_meta.get("analysis_detail"),
                 "payload_sha256": analysis_meta.get("analysis_payload_sha256"),
                 "document_count": analysis_meta.get("analysis_document_count"),
+                "baseline_verification": crosscad.verify_embedded_baseline_from_job_result(
+                    analysis_meta, result, compact=is_compact_view
+                ),
             }
         result["ir_compilation"] = compilation
     return result

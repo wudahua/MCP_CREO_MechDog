@@ -16,10 +16,12 @@ from creo_mechdog.crosscad import (
     compile_sw_graph,
     load_ir_with_envelope,
     normalize_creo_ir_source,
+    plan_creo_analysis_assembly_build,
     summarize_analysis_doc,
     validate_creo_analysis_doc,
     validate_profile,
     verify_analysis_baseline,
+    verify_embedded_baseline_from_job_result,
 )
 from creo_mechdog.crosscad.__main__ import main as crosscad_cli_main
 from creo_mechdog.crosscad.compiler import _inject_revolve_centerlines
@@ -1029,6 +1031,512 @@ class Stage1BAndStage2NativeShapesTests(unittest.TestCase):
         )
         self.assertEqual(len(compiled.operations), 1)
         self.assertEqual(compiled.operations[0]["source_model_id"], "0" * 32)
+
+
+def _ok_plate_measurement() -> dict:
+    return {
+        "mass_properties": {
+            "volume_mm3": 75978.76140340506,
+            "surface_area_mm2": 13803.185789489239,
+            "center_of_volume_mm": [-0.7938876306540306, 0.0, 10.0],
+            "inertia": _plate_baseline_raw()["inertia"],
+        },
+        "inspection": {
+            "bounding_box_mm": {"min": [-40.0, -25.0, 0.0], "max": [40.0, 25.0, 20.0]},
+            "bounding_box_status": {"basis": "tessellated_solid_union"},
+            "body_counts": {"with_material": 1},
+            "surfaces": [{"surface_type": "PLANE"}] * 6 + [{"surface_type": "CYLINDER"}],
+            "edges": [{}] * 14,
+        },
+    }
+
+
+def _rehash_analysis_doc(doc: dict) -> dict:
+    rehashed = json.loads(json.dumps(doc))
+    rehashed["integrity"]["payload_sha256"] = canonical_payload_sha256(rehashed["payload"])
+    return rehashed
+
+
+def _make_nested_asm_analysis_doc(
+    *,
+    chiral_leaf: bool = False,
+    blocked_leaf: bool = False,
+    missing_leaf: bool = False,
+    cycle: bool = False,
+) -> dict:
+    plate_doc = build_creo_analysis_doc(
+        _make_plate_raw(), doc_key="plate_leaf", schema_version="crosscad-ir/1.1"
+    )
+    plate_entry = plate_doc["payload"]["documents"]["plate_leaf"]
+    if blocked_leaf:
+        plate_entry["ir"]["graph"] = None
+        plate_entry["diagnostics"]["gaps"].append(
+            {"code": "SYNTH_GAP", "message": "blocked leaf for test"}
+        )
+
+    sub_asm_entry = {
+        "kind": "assembly",
+        "parameters": [],
+        "feature_map": [],
+        "dependencies": [],
+        "diagnostics": {
+            "gaps": [],
+            "errors": [],
+            "warnings": [],
+            "omitted_features": [],
+            "partial_nodes": [],
+            "approximation_used": False,
+            "intent_accounting": [],
+            "plan_unchanged_without_intent": None,
+        },
+        "ir": {
+            "graph": {
+                "schema_version": "crosscad-ir/1.1",
+                "units": "meters",
+                "source_cad": "creo",
+                "nodes": [
+                    {
+                        "id": "c_leaf_a",
+                        "type": "component",
+                        "source": {"doc_key": "missing_leaf" if missing_leaf else "plate_leaf"},
+                        "transform": [
+                            -1.0 if chiral_leaf else 1.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0,
+                        ],
+                    },
+                    {
+                        "id": "c_leaf_b",
+                        "type": "component",
+                        "source": {"doc_key": "plate_leaf"},
+                        "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.0, 0.0, 1.0],
+                    },
+                    {
+                        "id": "m_deferred",
+                        "type": "mate",
+                        "mate_type": "coincident",
+                    },
+                ],
+            }
+        },
+        "baseline": None,
+        "checks": [],
+    }
+    if cycle:
+        sub_asm_entry["ir"]["graph"]["nodes"].append(
+            {
+                "id": "c_back",
+                "type": "component",
+                "source": {"doc_key": "root_asm"},
+                "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, 0.0, 1.0],
+            }
+        )
+
+    root_asm_entry = {
+        "kind": "assembly",
+        "parameters": [],
+        "feature_map": [],
+        "dependencies": [],
+        "diagnostics": {
+            "gaps": [],
+            "errors": [],
+            "warnings": [],
+            "omitted_features": [],
+            "partial_nodes": [],
+            "approximation_used": False,
+            "intent_accounting": [],
+            "plan_unchanged_without_intent": None,
+        },
+        "ir": {
+            "graph": {
+                "schema_version": "crosscad-ir/1.1",
+                "units": "meters",
+                "source_cad": "creo",
+                "nodes": [
+                    {
+                        "id": "c_sub",
+                        "type": "component",
+                        "source": {"doc_key": "sub_asm"},
+                        "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, 0.05, 1.0],
+                    }
+                ],
+            }
+        },
+        "baseline": {"volume_m3": 75978.76140340506 * 2 * 1e-9},
+        "checks": [],
+    }
+    docs = {"sub_asm": sub_asm_entry, "root_asm": root_asm_entry}
+    if not missing_leaf:
+        docs["plate_leaf"] = plate_entry
+    payload = {
+        "root": "root_asm",
+        "requirements": {
+            "units": "meters",
+            "graph_schema": "crosscad-ir/1.1",
+            "require_intent": False,
+            "allow_approximation": False,
+        },
+        "documents": docs,
+    }
+    return _rehash_analysis_doc(
+        {
+            "schema_version": CREO_ANALYSIS_SCHEMA_VERSION,
+            "detail": "standard",
+            "source": {"cad": "creo", "exporter_version": "1.2.0"},
+            "status": {
+                "export": "exported",
+                "delivery": "ready_for_target_check",
+                "source_completeness": "complete",
+                "design_intent": "unverified",
+                "native_rebuild": "not_run",
+            },
+            "integrity": {
+                "algorithm": "sha256",
+                "canonicalization": "utf8-sorted-keys-compact",
+                "payload_sha256": "",
+            },
+            "payload": payload,
+        }
+    )
+
+
+class OfflineVerifyAndAssemblyPlanTests(unittest.IsolatedAsyncioTestCase):
+    def test_cli_verify_pass_fail_unverified_bundle_and_tamper(self) -> None:
+        doc = build_creo_analysis_doc(_make_plate_raw())
+        ok_meas = _ok_plate_measurement()
+        with tempfile.TemporaryDirectory() as td:
+            an_path = Path(td) / "plate.creo.analysis.json"
+            meas_path = Path(td) / "meas.json"
+            insp_path = Path(td) / "insp.json"
+            out_path = Path(td) / "verify_report.json"
+            an_path.write_text(json.dumps(doc), encoding="utf-8")
+            meas_path.write_text(json.dumps(ok_meas), encoding="utf-8")
+
+            rc = crosscad_cli_main(
+                ["verify", str(an_path), "--measurement", str(meas_path), "--out", str(out_path)]
+            )
+            self.assertEqual(rc, 0)
+            rep = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(rep["status"], "geometry_verified")
+            self.assertEqual(rep["verdict"], "geometry_equivalent")
+
+            # Separate --measurement + --inspection bundle + job receipt unwrap
+            job_mp = {
+                "status": "succeeded",
+                "result": {"mass_properties": ok_meas["mass_properties"]},
+            }
+            meas_path.write_text(json.dumps(job_mp), encoding="utf-8")
+            insp_path.write_text(
+                json.dumps({"inspection": ok_meas["inspection"]}), encoding="utf-8"
+            )
+            rc_split = crosscad_cli_main(
+                [
+                    "verify",
+                    str(an_path),
+                    "--measurement",
+                    str(meas_path),
+                    "--inspection",
+                    str(insp_path),
+                ]
+            )
+            self.assertEqual(rc_split, 0)
+
+            # Out-of-tolerance cg_x -> exit 1 + failed
+            bad_meas = json.loads(json.dumps(ok_meas))
+            bad_meas["mass_properties"]["center_of_volume_mm"][0] = 0.7938876306540306
+            meas_path.write_text(json.dumps(bad_meas), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(
+                    [
+                        "verify",
+                        str(an_path),
+                        "--measurement",
+                        str(meas_path),
+                        "--out",
+                        str(out_path),
+                    ]
+                ),
+                1,
+            )
+            self.assertEqual(json.loads(out_path.read_text(encoding="utf-8"))["status"], "failed")
+
+            # --not-saved-reloaded -> exit 1 + built_unverified
+            meas_path.write_text(json.dumps(ok_meas), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(
+                    [
+                        "verify",
+                        str(an_path),
+                        "--measurement",
+                        str(meas_path),
+                        "--not-saved-reloaded",
+                        "--out",
+                        str(out_path),
+                    ]
+                ),
+                1,
+            )
+            self.assertEqual(
+                json.loads(out_path.read_text(encoding="utf-8"))["status"], "built_unverified"
+            )
+
+            # Tampered payload_sha256 -> exit 1 + INVALID_ANALYSIS_DOC
+            tampered = json.loads(json.dumps(doc))
+            tampered["integrity"]["payload_sha256"] = "0" * 64
+            an_path.write_text(json.dumps(tampered), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(
+                    [
+                        "verify",
+                        str(an_path),
+                        "--measurement",
+                        str(meas_path),
+                        "--out",
+                        str(out_path),
+                    ]
+                ),
+                1,
+            )
+            self.assertEqual(
+                json.loads(out_path.read_text(encoding="utf-8"))["error_code"],
+                "INVALID_ANALYSIS_DOC",
+            )
+
+    async def test_creo_execute_ir_auto_baseline_verification_states(self) -> None:
+        from creo_mechdog.server import creo_execute_ir
+
+        ok_doc = build_creo_analysis_doc(_make_plate_raw())
+        ok_meas = _ok_plate_measurement()
+
+        cases = [
+            (
+                {"job_id": "j1", "status": "queued"},
+                "not_run",
+                "JOB_NOT_TERMINAL",
+            ),
+            (
+                {"job_id": "j2", "status": "failed"},
+                "failed",
+                "JOB_FAILED",
+            ),
+            (
+                {
+                    "job_id": "j3",
+                    "status": "succeeded",
+                    "result": {
+                        "saved_file_reloaded_and_verified": False,
+                        **ok_meas,
+                    },
+                },
+                "built_unverified",
+                "SAVED_RELOAD_NOT_VERIFIED",
+            ),
+            (
+                {
+                    "job_id": "j4",
+                    "status": "succeeded",
+                    "result": {
+                        "saved_file_reloaded_and_verified": True,
+                        "inspection": {"volume_mm3": 75978.76140340506},
+                    },
+                },
+                "built_unverified",
+                "MEASUREMENT_INCOMPLETE",
+            ),
+            (
+                {
+                    "job_id": "j5",
+                    "status": "succeeded",
+                    "result": {
+                        "saved_file_reloaded_and_verified": True,
+                        **ok_meas,
+                    },
+                },
+                "geometry_verified",
+                None,
+            ),
+        ]
+        for mocked_ret, exp_status, exp_reason in cases:
+            with patch(
+                "creo_mechdog.server.invoke",
+                new_callable=AsyncMock,
+                return_value=mocked_ret,
+            ):
+                res = await creo_execute_ir(ir=ok_doc)
+            bv = res["ir_compilation"]["creo_analysis"]["baseline_verification"]
+            self.assertEqual(bv["status"], exp_status, msg=bv)
+            self.assertEqual(bv.get("reason"), exp_reason, msg=bv)
+
+        # Out-of-tolerance volume mismatch -> failed
+        bad_meas = json.loads(json.dumps(ok_meas))
+        bad_meas["mass_properties"]["volume_mm3"] = 99999.0
+        with patch(
+            "creo_mechdog.server.invoke",
+            new_callable=AsyncMock,
+            return_value={
+                "job_id": "j6",
+                "status": "succeeded",
+                "result": {"saved_file_reloaded_and_verified": True, **bad_meas},
+            },
+        ):
+            res = await creo_execute_ir(ir=ok_doc)
+        bv_bad = res["ir_compilation"]["creo_analysis"]["baseline_verification"]
+        self.assertEqual(bv_bad["status"], "failed")
+        self.assertIn("volume", bv_bad.get("failed_metrics", []))
+
+        # Direct helper test: missing embedded baseline -> built_unverified
+        no_bl_meta = {
+            "analysis_root": "plate_no_bl",
+            "analysis_root_kind": "part",
+            "baseline": None,
+        }
+        bv_no_bl = verify_embedded_baseline_from_job_result(
+            no_bl_meta,
+            {"status": "succeeded", "result": {"saved_file_reloaded_and_verified": True}},
+        )
+        self.assertEqual(bv_no_bl["status"], "built_unverified")
+        self.assertEqual(bv_no_bl["reason"], "EMBEDDED_BASELINE_MISSING")
+
+    def test_plan_assembly_one_level_nested_registry_and_fail_closed(self) -> None:
+        # 1-level assembly with duplicate part instances
+        plate_raw = _make_plate_raw()
+        asm_raw = {
+            "model_type": "assembly",
+            "source_model_name": "bracket_asm",
+            "baseline": {"volume_mm3": 75978.76140340506 * 2},
+            "components": [
+                {
+                    "feature_id": 10,
+                    "model_name": "feat235_plate",
+                    "model_type": "part",
+                    "suppressed": False,
+                    "rotation_matrix_row_major": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                    "translation_mm": [0.0, 0.0, 0.0],
+                },
+                {
+                    "feature_id": 11,
+                    "model_name": "feat235_plate",
+                    "model_type": "part",
+                    "suppressed": False,
+                    "rotation_matrix_row_major": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                    "translation_mm": [100.0, 0.0, 0.0],
+                },
+            ],
+        }
+        asm_1lvl = build_creo_analysis_doc(asm_raw, child_sources={"feat235_plate": plate_raw})
+        plan1 = plan_creo_analysis_assembly_build(asm_1lvl)
+        self.assertTrue(plan1["ok"], msg=plan1)
+        self.assertFalse(plan1["native_called"])
+        self.assertEqual(plan1["build_order"], ["feat235_plate", "bracket_asm"])
+        self.assertEqual(plan1["counts"]["definition_count"], 2)
+        self.assertEqual(plan1["counts"]["total_component_instances"], 2)
+        self.assertTrue(plan1["uses_placeholder_ids"])
+        self.assertFalse(plan1["ready_for_direct_native_submit"])
+        self.assertEqual(plan1["steps"][0]["instance_count"], 2)
+        self.assertEqual(len(plan1["reopen_verification_checklist"]), 2)
+
+        # Deterministic placeholder IDs across repeated calls
+        plan1_again = plan_creo_analysis_assembly_build(asm_1lvl)
+        self.assertEqual(plan1["placeholder_registry"], plan1_again["placeholder_registry"])
+
+        # 2-level nested subassembly -> leaf -> sub_asm -> root_asm
+        nested_ok = _make_nested_asm_analysis_doc()
+        plan_nested = plan_creo_analysis_assembly_build(nested_ok)
+        self.assertTrue(plan_nested["ok"], msg=plan_nested)
+        self.assertEqual(plan_nested["build_order"], ["plate_leaf", "sub_asm", "root_asm"])
+        self.assertEqual(plan_nested["counts"]["part_definition_count"], 1)
+        self.assertEqual(plan_nested["counts"]["subassembly_definition_count"], 1)
+        self.assertEqual(plan_nested["counts"]["total_component_instances"], 3)
+        self.assertEqual(plan_nested["counts"]["total_deferred_mates"], 1)
+        self.assertEqual([s["depth"] for s in plan_nested["steps"]], [0, 1, 2])
+
+        # Explicit registry + allow_placeholder_ids=False -> ready_for_direct_native_submit=True
+        reg = {
+            "plate_leaf": {"model_id": "1" * 32},
+            "sub_asm": "2" * 32,
+            "root_asm": {"model_id": "3" * 32},
+        }
+        plan_reg = plan_creo_analysis_assembly_build(
+            nested_ok, part_registry=reg, allow_placeholder_ids=False
+        )
+        self.assertTrue(plan_reg["ok"], msg=plan_reg)
+        self.assertFalse(plan_reg["uses_placeholder_ids"])
+        self.assertTrue(plan_reg["ready_for_direct_native_submit"])
+
+        # Strict registry missing child -> fail-closed
+        plan_miss_reg = plan_creo_analysis_assembly_build(
+            nested_ok, part_registry={"root_asm": "3" * 32}, allow_placeholder_ids=False
+        )
+        self.assertFalse(plan_miss_reg["ok"])
+        self.assertEqual(plan_miss_reg["gaps"][0]["code"], "MISSING_PART_REGISTRATION")
+
+        # Nested blocked leaf, missing leaf, chiral mirror, cycle, and part-root
+        self.assertFalse(
+            plan_creo_analysis_assembly_build(_make_nested_asm_analysis_doc(blocked_leaf=True))[
+                "ok"
+            ]
+        )
+        self.assertFalse(
+            plan_creo_analysis_assembly_build(_make_nested_asm_analysis_doc(missing_leaf=True))[
+                "ok"
+            ]
+        )
+        chiral = _make_nested_asm_analysis_doc(chiral_leaf=True)
+        plan_chiral = plan_creo_analysis_assembly_build(chiral)
+        self.assertFalse(plan_chiral["ok"])
+        self.assertEqual(plan_chiral["error_code"], "CHIRAL_MIRROR_TRANSFORM")
+
+        plan_cycle = plan_creo_analysis_assembly_build(_make_nested_asm_analysis_doc(cycle=True))
+        self.assertFalse(plan_cycle["ok"])
+        self.assertEqual(plan_cycle["error_code"], "ASSEMBLY_CYCLE_DETECTED")
+
+        part_only = build_creo_analysis_doc(plate_raw)
+        plan_part = plan_creo_analysis_assembly_build(part_only)
+        self.assertFalse(plan_part["ok"])
+        self.assertEqual(plan_part["error_code"], "ROOT_NOT_ASSEMBLY")
+
+        # CLI plan-assembly: ok writes --out; chiral fails and does NOT write --out
+        with tempfile.TemporaryDirectory() as td:
+            in_asm = Path(td) / "nested.creo.analysis.json"
+            reg_file = Path(td) / "registry.json"
+            out_plan = Path(td) / "build_plan.json"
+            chiral_out = Path(td) / "chiral_plan.json"
+
+            in_asm.write_text(json.dumps(nested_ok), encoding="utf-8")
+            reg_file.write_text(json.dumps(reg), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(
+                    [
+                        "plan-assembly",
+                        str(in_asm),
+                        "--registry",
+                        str(reg_file),
+                        "--strict-registry",
+                        "--out",
+                        str(out_plan),
+                    ]
+                ),
+                0,
+            )
+            written = json.loads(out_plan.read_text(encoding="utf-8"))
+            self.assertTrue(written["ready_for_direct_native_submit"])
+
+            in_asm.write_text(json.dumps(chiral), encoding="utf-8")
+            self.assertEqual(
+                crosscad_cli_main(["plan-assembly", str(in_asm), "--out", str(chiral_out)]),
+                1,
+            )
+            self.assertFalse(chiral_out.exists())
 
 
 if __name__ == "__main__":

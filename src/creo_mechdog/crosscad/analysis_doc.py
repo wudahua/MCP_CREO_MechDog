@@ -12,8 +12,14 @@ import copy
 import hashlib
 import json
 import math
+from collections.abc import Mapping
 from typing import Any
 
+from creo_mechdog.crosscad.assembly_map import (
+    MODEL_ID_RE,
+    AssemblyCompilationError,
+    compile_assembly_fixed,
+)
 from creo_mechdog.crosscad.baseline import (
     compare_against_baseline,
     extract_creo_measurement,
@@ -942,26 +948,58 @@ def validate_creo_analysis_doc(doc: Any, *, run_compile_preflight: bool = True) 
                             "message": f"Cyclic assembly dependency: {' -> '.join(cycle)}.",
                         }
                     )
-                for n in root_graph.get("nodes") or []:
-                    if isinstance(n, dict) and n.get("type") == "component":
-                        src = n.get("source")
-                        ck = src.get("doc_key") if isinstance(src, dict) else None
-                        if not isinstance(ck, str) or ck not in docs:
-                            gaps.append(
-                                {
-                                    "node_id": n.get("id"),
-                                    "code": "MISSING_CHILD_DOCUMENT",
-                                    "message": f"Component '{n.get('id')}' references missing doc_key {ck!r}.",
-                                }
-                            )
-                        elif ((docs[ck].get("ir") or {}).get("graph")) is None:
-                            gaps.append(
-                                {
-                                    "node_id": n.get("id"),
-                                    "code": "CHILD_DOCUMENT_BLOCKED",
-                                    "message": f"Child document '{ck}' has ir.graph=null.",
-                                }
-                            )
+                else:
+                    visited_asm: set[str] = set()
+
+                    def _check_asm_closure(asm_key: str) -> None:
+                        if asm_key in visited_asm:
+                            return
+                        visited_asm.add(asm_key)
+                        asm_entry = docs.get(asm_key)
+                        if not isinstance(asm_entry, dict):
+                            return
+                        asm_g = (
+                            (asm_entry.get("ir") or {}).get("graph")
+                            if isinstance(asm_entry.get("ir"), dict)
+                            else None
+                        )
+                        if not isinstance(asm_g, dict):
+                            return
+                        for n in asm_g.get("nodes") or []:
+                            if not isinstance(n, dict) or n.get("type") != "component":
+                                continue
+                            src = n.get("source")
+                            ck = src.get("doc_key") if isinstance(src, dict) else None
+                            if not isinstance(ck, str) or ck not in docs:
+                                gaps.append(
+                                    {
+                                        "doc_key": asm_key,
+                                        "node_id": n.get("id"),
+                                        "code": "MISSING_CHILD_DOCUMENT",
+                                        "message": f"Component '{n.get('id')}' in '{asm_key}' references missing doc_key {ck!r}.",
+                                    }
+                                )
+                            else:
+                                child_entry = docs[ck]
+                                child_g = (
+                                    (child_entry.get("ir") or {}).get("graph")
+                                    if isinstance(child_entry, dict)
+                                    and isinstance(child_entry.get("ir"), dict)
+                                    else None
+                                )
+                                if child_g is None:
+                                    gaps.append(
+                                        {
+                                            "doc_key": asm_key,
+                                            "node_id": n.get("id"),
+                                            "code": "CHILD_DOCUMENT_BLOCKED",
+                                            "message": f"Child document '{ck}' referenced by '{asm_key}' has ir.graph=null.",
+                                        }
+                                    )
+                                elif child_entry.get("kind") == "assembly":
+                                    _check_asm_closure(ck)
+
+                    _check_asm_closure(root_key)
             elif run_compile_preflight and not errors:
                 rep = validate_profile(root_graph)
                 errors.extend(rep.errors)
@@ -1020,6 +1058,7 @@ def extract_graph_from_creo_analysis(doc: dict[str, Any]) -> tuple[dict[str, Any
         "source_format": "creo_analysis_v1",
         "source_cad": str(src.get("cad") or "creo"),
         "analysis_root": root_key,
+        "analysis_root_kind": root_doc.get("kind"),
         "analysis_detail": doc.get("detail"),
         "analysis_payload_sha256": (doc.get("integrity") or {}).get("payload_sha256"),
         "analysis_document_count": len(payload["documents"]),
@@ -1116,11 +1155,23 @@ def verify_analysis_baseline(
             "mates": "not_requested" if entry.get("kind") != "assembly" else "unverified",
         }
     gb = creo_baseline_to_geometric(baseline)
-    if "mass_properties" in measurement or "inspection" in measurement:
-        meas = extract_creo_measurement(
-            measurement.get("mass_properties") or {},
-            measurement.get("inspection") or {},
+    if isinstance(measurement, dict):
+        inner = (
+            measurement["result"]
+            if (
+                "mass_properties" not in measurement
+                and "inspection" not in measurement
+                and isinstance(measurement.get("result"), dict)
+            )
+            else measurement
         )
+        if "mass_properties" in inner or "inspection" in inner:
+            meas = extract_creo_measurement(
+                inner.get("mass_properties") or {},
+                inner.get("inspection") or {},
+            )
+        else:
+            meas = extract_creo_measurement(inner, inner)
     else:
         meas = measurement
     cmp_res = compare_against_baseline(
@@ -1140,4 +1191,481 @@ def verify_analysis_baseline(
         "topology": "match" if verdict == "strict_topology_pass" else "different_or_unchecked",
         "mates": "not_requested" if entry.get("kind") != "assembly" else "unverified",
         "comparison": cmp_res,
+    }
+
+
+def verify_embedded_baseline_from_job_result(
+    analysis_meta: dict[str, Any],
+    job_result: dict[str, Any],
+    *,
+    compact: bool = True,
+) -> dict[str, Any]:
+    """Verify an embedded ``creo-analysis/1`` baseline against a job receipt (offline).
+
+    Never alters execution status; returns a six-state verdict dictionary safe to
+    embed under ``ir_compilation["creo_analysis"]["baseline_verification"]``.
+    """
+    doc_key = analysis_meta.get("analysis_root")
+    baseline = analysis_meta.get("baseline")
+    has_baseline = isinstance(baseline, dict) and is_finite_number(baseline.get("volume_m3"))
+    kind = analysis_meta.get("analysis_root_kind") or "part"
+    mates_state = "not_requested" if kind != "assembly" else "unverified"
+    job_status = str(job_result.get("status") or "").lower()
+
+    if job_status in ("queued", "running"):
+        return {
+            "status": "not_run",
+            "reason": "JOB_NOT_TERMINAL",
+            "doc_key": doc_key,
+            "embedded_baseline_present": has_baseline,
+            "intent": "unverified",
+            "topology": "unknown",
+            "mates": mates_state,
+        }
+    if job_status != "succeeded":
+        return {
+            "status": "failed",
+            "reason": f"JOB_{(job_status or 'unknown').upper()}",
+            "doc_key": doc_key,
+            "embedded_baseline_present": has_baseline,
+            "intent": "unverified",
+            "topology": "unknown",
+            "mates": mates_state,
+        }
+
+    inner = job_result.get("result") if isinstance(job_result.get("result"), dict) else job_result
+    saved_reloaded = (
+        inner.get("saved_file_reloaded_and_verified") is True
+        or job_result.get("saved_file_reloaded_and_verified") is True
+    )
+    if not has_baseline:
+        return {
+            "status": "built_unverified",
+            "reason": "EMBEDDED_BASELINE_MISSING",
+            "doc_key": doc_key,
+            "embedded_baseline_present": False,
+            "intent": "unverified",
+            "topology": "unknown",
+            "mates": mates_state,
+        }
+    if not saved_reloaded:
+        return {
+            "status": "built_unverified",
+            "reason": "SAVED_RELOAD_NOT_VERIFIED",
+            "doc_key": doc_key,
+            "embedded_baseline_present": True,
+            "intent": "unverified",
+            "topology": "unknown",
+            "mates": mates_state,
+        }
+
+    mp = inner.get("mass_properties") if isinstance(inner.get("mass_properties"), dict) else {}
+    insp = inner.get("inspection") if isinstance(inner.get("inspection"), dict) else inner
+    meas = extract_creo_measurement(mp, insp)
+    gb = creo_baseline_to_geometric(baseline)
+    cmp_res = compare_against_baseline(gb, meas, native_executed=True, saved_reloaded=True)
+    metrics_summary = {
+        k: v.get("status") for k, v in (cmp_res.get("metrics") or {}).items() if isinstance(v, dict)
+    }
+    verdict = cmp_res.get("verdict")
+    out: dict[str, Any] = {
+        "doc_key": doc_key,
+        "embedded_baseline_present": True,
+        "verdict": verdict,
+        "intent": "unverified",
+        "topology": (
+            "match"
+            if verdict == "strict_topology_pass"
+            else (
+                "unknown"
+                if cmp_res.get("reason_code") == "METRIC_UNKNOWN"
+                else "different_or_unchecked"
+            )
+        ),
+        "mates": mates_state,
+        "metrics_summary": metrics_summary,
+    }
+    if verdict in ("strict_topology_pass", "geometry_equivalent"):
+        out["status"] = "geometry_verified"
+        out["reason"] = None
+    elif cmp_res.get("reason_code") == "METRIC_UNKNOWN":
+        explicit_fails = [k for k, st in metrics_summary.items() if st == "FAIL"]
+        if explicit_fails:
+            out["status"] = "failed"
+            out["reason"] = "METRIC_OUT_OF_TOLERANCE"
+            out["failed_metrics"] = explicit_fails
+        else:
+            out["status"] = "built_unverified"
+            out["reason"] = "MEASUREMENT_INCOMPLETE"
+            out["missing_metrics"] = list(cmp_res.get("unknown_metrics") or [])
+            out["hint"] = (
+                "Run creo_get_mass_properties + creo_inspect_model and verify via "
+                "'python -m creo_mechdog.crosscad verify'."
+            )
+    else:
+        out["status"] = "failed"
+        out["reason"] = cmp_res.get("reason_code") or "METRIC_OUT_OF_TOLERANCE"
+        out["failed_metrics"] = list(cmp_res.get("failed_metrics") or [])
+    if not compact:
+        out["comparison"] = cmp_res
+    return out
+
+
+def _annotate_doc_issues(issues: list[dict[str, Any]], doc_key: str) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for item in issues:
+        if isinstance(item, dict):
+            entry = dict(item)
+            entry.setdefault("doc_key", doc_key)
+            out.append(entry)
+        else:
+            out.append({"doc_key": doc_key, "message": str(item)})
+    return out
+
+
+def _normalize_part_registry(
+    part_registry: Mapping[str, Any] | None,
+) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    normalized: dict[str, dict[str, Any]] = {}
+    errors: list[dict[str, Any]] = []
+    if part_registry is None:
+        return normalized, errors
+    if not isinstance(part_registry, Mapping):
+        errors.append(
+            {
+                "code": "INVALID_PART_REGISTRY",
+                "message": "part_registry must be a mapping from doc_key to model_id or dict.",
+            }
+        )
+        return normalized, errors
+    for key, val in part_registry.items():
+        if not isinstance(key, str) or not key:
+            errors.append(
+                {
+                    "code": "INVALID_PART_REGISTRY_KEY",
+                    "message": f"Invalid registry key {key!r}; expected non-empty string.",
+                }
+            )
+            continue
+        if isinstance(val, str):
+            mid = val
+            entry: dict[str, Any] = {"model_id": mid}
+        elif isinstance(val, Mapping):
+            mid = val.get("model_id")
+            entry = dict(val)
+        else:
+            errors.append(
+                {
+                    "code": "INVALID_MODEL_ID",
+                    "doc_key": key,
+                    "message": f"Registry entry for {key!r} must be a 32-hex model_id string or mapping.",
+                }
+            )
+            continue
+        if not isinstance(mid, str) or not MODEL_ID_RE.match(mid):
+            errors.append(
+                {
+                    "code": "INVALID_MODEL_ID",
+                    "doc_key": key,
+                    "message": f"Registered model_id {mid!r} for {key!r} must be 32-char lowercase hex.",
+                }
+            )
+            continue
+        normalized[key] = entry
+    return normalized, errors
+
+
+def plan_creo_analysis_assembly_build(
+    doc: Any,
+    *,
+    part_registry: Mapping[str, Any] | None = None,
+    allow_placeholder_ids: bool = True,
+    source_cad: str | None = None,
+) -> dict[str, Any]:
+    """Build a deterministic offline staged assembly build plan from ``creo-analysis/1``.
+
+    Validates the single-file envelope, topologically sorts reachable documents
+    (leaf parts -> nested subassemblies -> root assembly), compiles every part
+    and assembly graph via ``compile_sw_graph`` / ``compile_assembly_fixed``,
+    and emits a reopen + baseline verification checklist. Zero Creo calls.
+    """
+    val = validate_creo_analysis_doc(doc, run_compile_preflight=True)
+    if not val["ok"]:
+        return {
+            "ok": False,
+            "status": "rejected",
+            "error_code": (
+                (val["errors"][0].get("code") if val["errors"] else None)
+                or (val["gaps"][0].get("code") if val["gaps"] else None)
+                or "INVALID_ANALYSIS_DOC"
+            ),
+            "errors": val["errors"],
+            "gaps": val["gaps"],
+            "warnings": val["warnings"],
+            "native_called": False,
+        }
+
+    payload = doc["payload"]
+    root_key = payload["root"]
+    docs = payload["documents"]
+    root_doc = docs[root_key]
+    if root_doc.get("kind") != "assembly":
+        return {
+            "ok": False,
+            "status": "rejected",
+            "error_code": "ROOT_NOT_ASSEMBLY",
+            "errors": [
+                {
+                    "code": "ROOT_NOT_ASSEMBLY",
+                    "doc_key": root_key,
+                    "message": (
+                        f"Root document '{root_key}' has kind={root_doc.get('kind')!r}; "
+                        "plan-assembly requires an assembly root."
+                    ),
+                }
+            ],
+            "gaps": [],
+            "warnings": val["warnings"],
+            "native_called": False,
+        }
+
+    norm_registry, reg_errors = _normalize_part_registry(part_registry)
+    if reg_errors:
+        return {
+            "ok": False,
+            "status": "rejected",
+            "error_code": reg_errors[0]["code"],
+            "errors": reg_errors,
+            "gaps": [],
+            "warnings": val["warnings"],
+            "native_called": False,
+        }
+
+    payload_sha256 = str((doc.get("integrity") or {}).get("payload_sha256") or "")
+    eff_source_cad = (
+        source_cad
+        if source_cad is not None
+        else str((doc.get("source") or {}).get("cad") or "creo")
+    )
+
+    visited: set[str] = set()
+    build_order: list[str] = []
+    deps_by_doc: dict[str, list[str]] = {}
+    depth_by_doc: dict[str, int] = {}
+    instance_counts: dict[str, int] = {root_key: 1}
+
+    def _visit(key: str) -> None:
+        if key in visited:
+            return
+        visited.add(key)
+        entry = docs[key]
+        graph = (entry.get("ir") or {}).get("graph") or {}
+        deps: list[str] = []
+        if entry.get("kind") == "assembly":
+            for node in graph.get("nodes") or []:
+                if not isinstance(node, dict) or node.get("type") != "component":
+                    continue
+                src = node.get("source")
+                ck = src.get("doc_key") if isinstance(src, dict) else None
+                if not isinstance(ck, str) or ck not in docs:
+                    continue
+                instance_counts[ck] = instance_counts.get(ck, 0) + 1
+                if ck not in deps:
+                    deps.append(ck)
+                _visit(ck)
+        deps_by_doc[key] = deps
+        depth_by_doc[key] = 0 if not deps else (1 + max(depth_by_doc[d] for d in deps))
+        build_order.append(key)
+
+    _visit(root_key)
+    unreferenced_documents = sorted(k for k in docs if k not in visited)
+
+    resolved_ids: dict[str, str] = {}
+    id_sources: dict[str, str] = {}
+    placeholder_registry: dict[str, str] = {}
+    for dk in build_order:
+        if dk in norm_registry:
+            resolved_ids[dk] = str(norm_registry[dk]["model_id"])
+            id_sources[dk] = "registry"
+        elif allow_placeholder_ids:
+            placeholder_id = hashlib.sha256(
+                f"creo-analysis-placeholder:{payload_sha256}:{dk}".encode("utf-8")
+            ).hexdigest()[:32]
+            resolved_ids[dk] = placeholder_id
+            id_sources[dk] = "placeholder"
+            placeholder_registry[dk] = placeholder_id
+
+    steps: list[dict[str, Any]] = []
+    checklist: list[dict[str, Any]] = []
+    all_warnings: list[dict[str, Any]] = list(val["warnings"])
+    part_def_count = 0
+    subasm_def_count = 0
+    total_instances = 0
+    total_deferred_mates = 0
+
+    for idx, dk in enumerate(build_order):
+        entry = docs[dk]
+        graph = (entry.get("ir") or {}).get("graph") or {}
+        baseline = entry.get("baseline")
+        has_baseline = isinstance(baseline, dict) and is_finite_number(baseline.get("volume_m3"))
+        is_asm = entry.get("kind") == "assembly"
+
+        if not is_asm:
+            part_def_count += 1
+            try:
+                compiled_part = compile_sw_graph(
+                    graph, allow_external_refs=False, source_cad=eff_source_cad
+                )
+            except CrossCADCompilationError as exc:
+                return {
+                    "ok": False,
+                    "status": "rejected",
+                    "error_code": exc.code,
+                    "failed_doc_key": dk,
+                    "errors": _annotate_doc_issues(exc.errors, dk),
+                    "gaps": _annotate_doc_issues(exc.gaps, dk),
+                    "warnings": all_warnings + _annotate_doc_issues(exc.warnings, dk),
+                    "native_called": False,
+                }
+            part_warnings = _annotate_doc_issues(compiled_part.warnings, dk)
+            all_warnings.extend(part_warnings)
+            step_model_id = resolved_ids.get(dk)
+            step_id_source = id_sources.get(dk, "missing")
+            verify_checks = ["saved_file_reloaded_and_verified"]
+            if has_baseline:
+                verify_checks.append("embedded_baseline_verify")
+            step: dict[str, Any] = {
+                "step_index": idx,
+                "doc_key": dk,
+                "kind": "part",
+                "model_type": compiled_part.model_type,
+                "template_name": compiled_part.template_name,
+                "depth": depth_by_doc[dk],
+                "dependencies": [],
+                "instance_count": instance_counts.get(dk, 0),
+                "model_id": step_model_id,
+                "model_id_source": step_id_source,
+                "stage_count": len(compiled_part.stages),
+                "operation_count": len(compiled_part.operations),
+                "stages": compiled_part.stages,
+                "node_to_labels": compiled_part.node_to_labels,
+                "embedded_baseline_present": has_baseline,
+                "warnings": part_warnings,
+                "verify_after_build": verify_checks,
+            }
+            steps.append(step)
+            checklist.append(
+                {
+                    "step_index": idx,
+                    "doc_key": dk,
+                    "kind": "part",
+                    "model_id": step_model_id,
+                    "model_id_source": step_id_source,
+                    "embedded_baseline_present": has_baseline,
+                    "required_checks": verify_checks,
+                    "status_target": "geometry_verified" if has_baseline else "built_unverified",
+                }
+            )
+            continue
+
+        # Assembly document (subassembly or root)
+        if dk != root_key:
+            subasm_def_count += 1
+        sub_registry: dict[str, dict[str, Any]] = {}
+        for child_key in deps_by_doc[dk]:
+            if child_key in norm_registry:
+                sub_registry[child_key] = dict(norm_registry[child_key])
+            elif allow_placeholder_ids and child_key in resolved_ids:
+                sub_registry[child_key] = {"model_id": resolved_ids[child_key]}
+
+        try:
+            compiled_asm = compile_assembly_fixed(graph, sub_registry)
+        except AssemblyCompilationError as exc:
+            return {
+                "ok": False,
+                "status": "rejected",
+                "error_code": exc.code,
+                "failed_doc_key": dk,
+                "errors": _annotate_doc_issues(exc.errors, dk),
+                "gaps": _annotate_doc_issues(exc.gaps, dk),
+                "warnings": all_warnings,
+                "native_called": False,
+            }
+
+        asm_warnings = _annotate_doc_issues(compiled_asm.warnings, dk)
+        all_warnings.extend(asm_warnings)
+        enriched_components = [
+            {
+                **item,
+                "source_doc_key": item["part_key"],
+                "model_id_source": id_sources.get(item["part_key"], "missing"),
+            }
+            for item in compiled_asm.component_plan
+        ]
+        total_instances += len(enriched_components)
+        total_deferred_mates += len(compiled_asm.deferred_mates)
+        step_model_id = resolved_ids.get(dk)
+        step_id_source = id_sources.get(dk, "missing")
+        verify_checks = ["saved_file_reloaded_and_verified", "assembly_pose_and_instance_count"]
+        if has_baseline:
+            verify_checks.append("embedded_baseline_verify")
+        asm_step: dict[str, Any] = {
+            "step_index": idx,
+            "doc_key": dk,
+            "kind": "assembly",
+            "model_type": "assembly",
+            "is_root": dk == root_key,
+            "depth": depth_by_doc[dk],
+            "dependencies": list(deps_by_doc[dk]),
+            "instance_count": instance_counts.get(dk, 0),
+            "model_id": step_model_id,
+            "model_id_source": step_id_source,
+            "operation_count": len(compiled_asm.operations),
+            "operations": compiled_asm.operations,
+            "component_plan": enriched_components,
+            "deferred_mates": compiled_asm.deferred_mates,
+            "embedded_baseline_present": has_baseline,
+            "warnings": asm_warnings,
+            "verify_after_build": verify_checks,
+        }
+        steps.append(asm_step)
+        checklist.append(
+            {
+                "step_index": idx,
+                "doc_key": dk,
+                "kind": "assembly",
+                "is_root": dk == root_key,
+                "model_id": step_model_id,
+                "model_id_source": step_id_source,
+                "embedded_baseline_present": has_baseline,
+                "required_checks": verify_checks,
+                "status_target": "geometry_verified" if has_baseline else "built_unverified",
+            }
+        )
+
+    uses_placeholder_ids = bool(placeholder_registry)
+    return {
+        "ok": True,
+        "status": "planned",
+        "native_called": False,
+        "schema_version": CREO_ANALYSIS_SCHEMA_VERSION,
+        "root": root_key,
+        "payload_sha256": payload_sha256,
+        "build_order": build_order,
+        "counts": {
+            "definition_count": len(build_order),
+            "part_definition_count": part_def_count,
+            "subassembly_definition_count": subasm_def_count,
+            "total_component_instances": total_instances,
+            "total_deferred_mates": total_deferred_mates,
+        },
+        "uses_placeholder_ids": uses_placeholder_ids,
+        "ready_for_direct_native_submit": not uses_placeholder_ids,
+        "placeholder_registry": placeholder_registry,
+        "steps": steps,
+        "unreferenced_documents": unreferenced_documents,
+        "reopen_verification_checklist": checklist,
+        "errors": [],
+        "gaps": [],
+        "warnings": all_warnings,
     }

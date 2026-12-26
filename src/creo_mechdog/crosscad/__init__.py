@@ -5,9 +5,11 @@ from creo_mechdog.crosscad.analysis_doc import (
     build_creo_analysis_doc,
     canonical_payload_sha256,
     extract_graph_from_creo_analysis,
+    plan_creo_analysis_assembly_build,
     summarize_analysis_doc,
     validate_creo_analysis_doc,
     verify_analysis_baseline,
+    verify_embedded_baseline_from_job_result,
 )
 from creo_mechdog.crosscad.assembly_map import (
     AssemblyCompilationError,
@@ -107,6 +109,7 @@ __all__ = [
     "load_mapping_matrix",
     "normalize_creo_ir_source",
     "parse_component_transform",
+    "plan_creo_analysis_assembly_build",
     "summarize_analysis_doc",
     "symmetric_eigen_3x3",
     "validate_creo_analysis_doc",
@@ -114,4 +117,5 @@ __all__ = [
     "validate_part_key",
     "validate_profile",
     "verify_analysis_baseline",
+    "verify_embedded_baseline_from_job_result",
 ]

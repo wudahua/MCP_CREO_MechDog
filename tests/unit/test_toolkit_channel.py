@@ -472,6 +472,133 @@ server.mcp.run()
         self.assertEqual(json.loads(result.content[0].text), result.structured_content)
         self.assertFalse(result.structured_content["accepted"])
 
+    def test_clear_channel_claim_retries_transient_winerror5_and_winerror32(self):
+        job_id = "a" * 32
+        bridge.write_channel_claim(job_id, operation="execute_plan", runner_pid=os.getpid())
+        claim_path = self.root / bridge.CHANNEL_CLAIM_FILE
+        self.assertTrue(claim_path.exists())
+
+        real_unlink = Path.unlink
+        attempts = {"count": 0}
+        winerrors = [5, 32]
+
+        def flaky_unlink(path_self, missing_ok=False):
+            if path_self == claim_path and attempts["count"] < len(winerrors):
+                code = winerrors[attempts["count"]]
+                attempts["count"] += 1
+                err = PermissionError(13, "Access denied", str(path_self))
+                err.winerror = code
+                raise err
+            return real_unlink(path_self, missing_ok=missing_ok)
+
+        clock = {"t": 0.0}
+        sleeps: list[float] = []
+
+        def fake_monotonic():
+            return clock["t"]
+
+        def fake_sleep(dt):
+            sleeps.append(dt)
+            clock["t"] += dt
+
+        with (
+            patch("creo_mechdog.bridge_parts.channel.os.name", "nt"),
+            patch.object(Path, "unlink", autospec=True, side_effect=flaky_unlink),
+            patch.object(bridge, "_is_readonly_file", return_value=False),
+            patch.object(bridge.time, "monotonic", side_effect=fake_monotonic),
+            patch.object(bridge.time, "sleep", side_effect=fake_sleep),
+        ):
+            bridge.clear_channel_claim(job_id)
+
+        self.assertEqual(attempts["count"], 2)
+        self.assertEqual(len(sleeps), 2)
+        self.assertFalse(claim_path.exists())
+
+    def test_clear_channel_claim_stops_if_owner_changes_during_retry(self):
+        old_job = "a" * 32
+        new_job = "b" * 32
+        bridge.write_channel_claim(old_job, operation="execute_plan", runner_pid=os.getpid())
+        claim_path = self.root / bridge.CHANNEL_CLAIM_FILE
+
+        calls = {"unlink": 0}
+
+        def takeover_unlink(path_self, missing_ok=False):
+            if path_self == claim_path:
+                calls["unlink"] += 1
+                bridge.write_channel_claim(
+                    new_job, operation="execute_plan", runner_pid=os.getpid()
+                )
+                err = PermissionError(13, "Sharing lock", str(path_self))
+                err.winerror = 5
+                raise err
+            raise AssertionError(f"Unexpected unlink: {path_self}")
+
+        with (
+            patch("creo_mechdog.bridge_parts.channel.os.name", "nt"),
+            patch.object(Path, "unlink", autospec=True, side_effect=takeover_unlink),
+            patch.object(bridge, "_is_readonly_file", return_value=False),
+            patch.object(bridge.time, "monotonic", return_value=0.0),
+            patch.object(bridge.time, "sleep") as slept,
+        ):
+            bridge.clear_channel_claim(old_job)
+
+        self.assertEqual(calls["unlink"], 1)
+        slept.assert_called_once()
+        self.assertEqual(bridge.channel_claim()["job_id"], new_job)
+
+    def test_clear_channel_claim_does_not_retry_readonly_winerror5(self):
+        job_id = "c" * 32
+        bridge.write_channel_claim(job_id, operation="execute_plan", runner_pid=os.getpid())
+        claim_path = self.root / bridge.CHANNEL_CLAIM_FILE
+
+        calls = {"unlink": 0}
+
+        def denied_unlink(path_self, missing_ok=False):
+            if path_self == claim_path:
+                calls["unlink"] += 1
+                err = PermissionError(13, "Read-only access denied", str(path_self))
+                err.winerror = 5
+                raise err
+            raise AssertionError(f"Unexpected unlink: {path_self}")
+
+        with (
+            patch("creo_mechdog.bridge_parts.channel.os.name", "nt"),
+            patch.object(Path, "unlink", autospec=True, side_effect=denied_unlink),
+            patch.object(bridge, "_is_readonly_file", return_value=True),
+            patch.object(bridge.time, "sleep") as slept,
+        ):
+            with self.assertRaises(PermissionError):
+                bridge.clear_channel_claim(job_id)
+
+        self.assertEqual(calls["unlink"], 1)
+        slept.assert_not_called()
+
+    def test_toolkit_lock_release_uses_unlink_with_retry_for_owner_file(self):
+        owner_path = self.root / "toolkit-owner.lock"
+        real_unlink = Path.unlink
+        attempts = {"count": 0}
+
+        def flaky_owner_unlink(path_self, missing_ok=False):
+            if path_self == owner_path and attempts["count"] == 0:
+                attempts["count"] += 1
+                err = PermissionError(13, "Access denied", str(path_self))
+                err.winerror = 5
+                raise err
+            return real_unlink(path_self, missing_ok=missing_ok)
+
+        with (
+            patch("creo_mechdog.bridge_parts.json_io.os.name", "nt"),
+            patch.object(Path, "unlink", autospec=True, side_effect=flaky_owner_unlink),
+            patch.object(bridge, "_is_readonly_file", return_value=False),
+            patch.object(bridge.time, "sleep") as slept,
+        ):
+            with bridge.toolkit_lock(operation="execute_plan"):
+                self.assertTrue(owner_path.exists())
+
+        self.assertEqual(attempts["count"], 1)
+        slept.assert_called_once()
+        self.assertFalse(owner_path.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

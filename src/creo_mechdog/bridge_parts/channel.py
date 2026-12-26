@@ -108,8 +108,29 @@ def write_channel_claim(
 
 def clear_channel_claim(runtime: BridgeRuntime, job_id: str) -> None:
     """Free the reservation only when it still names this job."""
-    if channel_claim(runtime).get("job_id") == job_id:
-        (runtime.root / runtime.module.CHANNEL_CLAIM_FILE).unlink(missing_ok=True)
+    module = runtime.module
+    clock = runtime.clock
+    path = runtime.root / module.CHANNEL_CLAIM_FILE
+    deadline = clock.monotonic() + module.JSON_UNLINK_RETRY_TIMEOUT
+    delay = 0.01
+    for attempt in range(1, module.JSON_UNLINK_MAX_ATTEMPTS + 1):
+        # Re-check ownership before every unlink attempt so a newer job that
+        # acquired the channel during backoff is never evicted.
+        if channel_claim(runtime).get("job_id") != job_id:
+            return
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except OSError as exc:
+            winerror = getattr(exc, "winerror", None)
+            retryable = os.name == "nt" and winerror in (5, 32, 33)
+            if retryable and winerror == 5 and module._is_readonly_file(path):
+                retryable = False
+            remaining = deadline - clock.monotonic()
+            if not retryable or remaining <= 0 or attempt == module.JSON_UNLINK_MAX_ATTEMPTS:
+                raise
+            clock.sleep(min(delay, remaining))
+            delay = min(delay * 2, 0.05)
 
 
 def _open_toolkit_lock(runtime: BridgeRuntime, path: Path) -> BinaryIO:
@@ -187,7 +208,7 @@ def toolkit_lock(
         finally:
             try:
                 # Remove before unlock: deleting afterwards could erase the next owner.
-                (runtime.root / "toolkit-owner.lock").unlink(missing_ok=True)
+                module._unlink_with_retry(runtime.root / "toolkit-owner.lock")
             finally:
                 f.seek(0)
                 msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
