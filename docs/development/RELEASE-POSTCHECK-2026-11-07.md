@@ -2,6 +2,23 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.119.0
+
+### v0.119.0 发布后核对
+
+- Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.119.0
+
+发布后执行，当前未验证。本段为打包前快照（`docs/releases/0.119.0.json` 中 `remote_verification="pending"`）；实际远端 Release ID、时间戳、附注标签哈希、四附件 API digest 与 `tools/check_release_assets.py --tag v0.119.0` 退出码 0 输出将在发布后回填到 `main`。
+
+| 附件 | 说明 |
+| --- | --- |
+| `MCP_CREO_MechDog-0.119.0-source.zip` | 源码包（摘要记在同名 `.sha256` sidecar 文件，不写入冻结源码包内） |
+| `MCP_CREO_MechDog-0.119.0-source.zip.sha256` | 源码包 SHA256 sidecar |
+| `MCP_CREO_MechDog-0.119.0-seed-library.zip` | 12 枚内置混合种子库（SHA256 `88bf3c3460a37d8ce84d9dbeda895681280ca89037f12f235e63162ef8314094`） |
+| `MCP_CREO_MechDog-0.119.0-seed-library.zip.sha256` | 种子库 SHA256 sidecar |
+
+本版为纯 Python / Skill / 文档与测试变更，无 C++ 原生变更，无需重编 `creo_worker.exe`；交付 `BUG-369`、`FEAT-257` 子项，零 SolidWorks 调用。
+
 ## v0.118.0
 
 ### v0.118.0 发布后核对

@@ -81,6 +81,17 @@ def _mass_props(model_id: str) -> dict[str, Any]:
 
 
 def _inspect_full(model_id: str) -> dict[str, Any]:
+    from creo_mechdog import generic_bridge, model_queries
+
+    model = generic_bridge.model_info(model_id)
+    full = model_queries.full_inspection_of_model(model)
+    if isinstance(full, dict) and full:
+        return {
+            "model_id": model_id,
+            "revision": model.get("revision"),
+            "model_name": model.get("model_name"),
+            "inspection": full,
+        }
     res = asyncio.run(server.creo_inspect_model(model_id=model_id, detail="full"))
     return res if isinstance(res, dict) else {}
 
@@ -198,6 +209,7 @@ def _case1_cli_verify_and_embedded_baseline() -> dict[str, Any]:
         mp_path.write_text(json.dumps({"mass_properties": mp}), encoding="utf-8")
         insp_path.write_text(json.dumps(insp), encoding="utf-8")
 
+        rec_path = REPO_ROOT / "jobs" / reb_job["job_id"] / "job.json"
         proc = _cli(
             "verify",
             str(an_path),
@@ -205,6 +217,12 @@ def _case1_cli_verify_and_embedded_baseline() -> dict[str, Any]:
             str(mp_path),
             "--inspection",
             str(insp_path),
+            "--job-receipt",
+            str(rec_path),
+            "--expected-model-id",
+            str(reb_job["model_id"]),
+            "--expected-revision",
+            str(reb_job["revision"]),
             "--out",
             str(out_path),
         )
