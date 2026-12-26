@@ -26,5 +26,5 @@
 ## 升级提示与未测范围
 
 - **含 C++ 原生变更，升级后须执行 `python bridge.py build` 重编 `creo_worker.exe` 并重启 MCP 服务**（本机实测执行器哈希与构建证据见 [RELEASE-0.120.0.md](../validation/RELEASE-0.120.0.md)）。
-- 完整验收记录与证据见 [RELEASE-0.120.0.md](../validation/RELEASE-0.120.0.md)。
+- 完整验收记录与证据见 [RELEASE-0.120.0.md](../validation/RELEASE-0.120.0.md)；全量单测与 Creo 10 实机验收均已通过（以本版绑定的 `tools/test_unit.py` 报告与发布后回填为准）。
 - 未测范围与已知差异：独立机器 B 跨机验证、SolidWorks 消费端互通、装配配合关系（`mates`）、其余参数联动类型扩展（拉伸深度/圆角/阵列/显式约束）以及全量 56 场景黑盒本轮未测；`exc_idler_wheel` 存在 `91/94` 面、`212/200` 边的轻度拓扑差异（不影响 5 项 `core_strict` 几何指标与 5/5 局部检查通过）。本版全程零 SolidWorks 调用。
