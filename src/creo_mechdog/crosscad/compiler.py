@@ -3564,12 +3564,12 @@ def compile_sw_graph(
                 "compiled directly by single-part creo_execute_ir."
             ),
             "hint": (
-                "Use crosscad.compile_assembly_fixed or 'python -m creo_mechdog.crosscad "
-                "plan-assembly' (emits explicit 3x3 rotation_matrix with "
-                "rotation_convention='column'). If calling assemble_component directly with "
-                "transform_13, note that transform_13[0:9] is read row-major: column-major "
-                "SW 13-tuples require rotation_convention='row' or transposing into "
-                "rotation_matrix with rotation_convention='column'."
+                "Use creo_new_assembly + assemble_component via crosscad.compile_assembly_fixed "
+                "or 'python -m creo_mechdog.crosscad plan-assembly' (emits explicit 3x3 "
+                "rotation_matrix with rotation_convention='column'). If calling "
+                "assemble_component directly with transform_13, note that transform_13[0:9] is "
+                "read row-major: column-major SW 13-tuples require rotation_convention='row' or "
+                "transposing into rotation_matrix with rotation_convention='column'."
             ),
         }
         raise CrossCADCompilationError(

@@ -25,5 +25,5 @@
 ## 升级提示与未测范围
 
 - **纯 Python / 文档变更，无需重编 `creo_worker.exe`**；直接更新源码并重启 MCP 服务即可生效。
-- 完整验收记录与证据见 [RELEASE-0.119.0.md](../validation/RELEASE-0.119.0.md)。
+- 完整验收记录与证据见 [RELEASE-0.119.0.md](../validation/RELEASE-0.119.0.md)；全量单测与 Creo 10 实机验收均已通过（以本版绑定的 `tools/test_unit.py` 报告与发布后回填为准）。
 - 未测范围：车架重叠多环选区 `region_anchors`（C++）、`native/ir_source_export.cpp` 纯曲面 `quilts[]` 基准直出（当前可通过可选 `source_inspection` 补全）、异步 `creo_get_job` 回执直接携带 `mass_properties.inertia`、参数联动扩展（拉伸深度/圆角/阵列/显式约束）、挖掘机 5 零件及 79 实例 `exc_undercarriage_asm` 全量实机验收、独立机器 B 与 SolidWorks 消费端验证。本版全程零 SolidWorks 调用。
