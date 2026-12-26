@@ -812,7 +812,15 @@ def _build_local_checks(
         return checks
 
     # Solid part local checks
+    additive_count = sum(
+        1
+        for node in nodes
+        if isinstance(node, dict)
+        and node.get("type") in ("extrude", "revolve", "sheet_metal", "loft", "sweep")
+        and node.get("operation", "boss") in ("boss", "add", None)
+    )
     primary_thickness_added = False
+    primary_thickness_axis: int | None = None
     for n in nodes:
         if not isinstance(n, dict):
             continue
@@ -866,6 +874,7 @@ def _build_local_checks(
                                 }
                             )
                             primary_thickness_added = True
+                            primary_thickness_axis = dom_ax
 
             # Stop-face check for up_to_surface extrudes
             if end == "up_to_surface" and normal is not None:
@@ -905,8 +914,11 @@ def _build_local_checks(
                             }
                         )
 
-            # Circular cut hole checks
-            if op == "cut" and sk is not None and normal is not None:
+            # Circular cut hole checks (skip multi-loop region_anchors cuts whose circles
+            # are trimming boundaries rather than standalone cylindrical holes).
+            ra_check = n.get("region_anchors")
+            has_region_anchors = isinstance(ra_check, list) and len(ra_check) > 0
+            if op == "cut" and sk is not None and normal is not None and not has_region_anchors:
                 for p_idx, prim in enumerate(sk.get("profile") or []):
                     if not isinstance(prim, dict) or prim.get("construction") is True:
                         continue
@@ -929,10 +941,18 @@ def _build_local_checks(
                         "radius_mm": round(r_mm, 6),
                         "through": is_through,
                     }
-                    if is_through and bmin_mm is not None and bmax_mm is not None:
+                    # Only enforce global bbox span as min_span_mm on single-slab parts where
+                    # the global span along dom_ax equals the local wall thickness.
+                    if (
+                        is_through
+                        and additive_count == 1
+                        and primary_thickness_axis is not None
+                        and bmin_mm is not None
+                        and bmax_mm is not None
+                    ):
                         abs_n = [abs(v) for v in normal]
                         dom_ax = max(range(3), key=lambda i: abs_n[i])
-                        if abs_n[dom_ax] >= 0.99:
+                        if abs_n[dom_ax] >= 0.99 and primary_thickness_axis == dom_ax:
                             expected_hole["min_span_mm"] = round(
                                 bmax_mm[dom_ax] - bmin_mm[dom_ax], 6
                             )

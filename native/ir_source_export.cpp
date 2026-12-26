@@ -337,13 +337,17 @@ static J feature_surface_extent_along_normal(ProFeature *f, const Vec3 &origin_m
 }
 
 static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_centroid, Vec3 &out_min,
-                                  Vec3 &out_max) {
+                                  Vec3 &out_max, Vec3 *out_vertex_centroid = nullptr,
+                                  int *out_vertex_count = nullptr) {
     std::vector<ProSurface> surfs;
     if (ProFeatureGeomitemVisit(f, PRO_SURFACE, collect_surfs_cb, nullptr, &surfs) !=
             PRO_TK_NO_ERROR ||
         surfs.empty())
         return false;
     Vec3 bmin = {1e30, 1e30, 1e30}, bmax = {-1e30, -1e30, -1e30};
+    std::set<std::tuple<long long, long long, long long>> seen_verts;
+    double sx = 0.0, sy = 0.0, sz = 0.0;
+    int vcount = 0;
     bool any = false;
     for (ProSurface s : surfs) {
         std::vector<ProContour> cnts;
@@ -356,10 +360,24 @@ static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_cent
                     ProVector p = {};
                     if (ProEdgeXyzdataEval(e, t, p, nullptr, nullptr, nullptr) == PRO_TK_NO_ERROR) {
                         any = true;
-                        for (int k = 0; k < 3; ++k) {
-                            double v = p[k] * scale_mm;
-                            bmin[k] = std::min(bmin[k], v);
-                            bmax[k] = std::max(bmax[k], v);
+                        double x = p[0] * scale_mm;
+                        double y = p[1] * scale_mm;
+                        double z = p[2] * scale_mm;
+                        bmin[0] = std::min(bmin[0], x);
+                        bmax[0] = std::max(bmax[0], x);
+                        bmin[1] = std::min(bmin[1], y);
+                        bmax[1] = std::max(bmax[1], y);
+                        bmin[2] = std::min(bmin[2], z);
+                        bmax[2] = std::max(bmax[2], z);
+                        if (t != 0.5) {
+                            auto key = std::make_tuple(std::llround(x * 1e4), std::llround(y * 1e4),
+                                                       std::llround(z * 1e4));
+                            if (seen_verts.insert(key).second) {
+                                sx += x;
+                                sy += y;
+                                sz += z;
+                                ++vcount;
+                            }
                         }
                     }
                 }
@@ -372,6 +390,12 @@ static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_cent
     out_max = bmax;
     out_centroid = {0.5 * (bmin[0] + bmax[0]), 0.5 * (bmin[1] + bmax[1]),
                     0.5 * (bmin[2] + bmax[2])};
+    if (vcount > 0 && out_vertex_centroid != nullptr) {
+        *out_vertex_centroid = {sx / vcount, sy / vcount, sz / vcount};
+    }
+    if (out_vertex_count != nullptr) {
+        *out_vertex_count = vcount;
+    }
     return true;
 }
 
@@ -400,7 +424,7 @@ static int count_solid_vertices(ProSolid solid) {
     return (int)verts.size();
 }
 
-static J extract_pattern_info(ProFeature *leader, double scale_mm) {
+static J extract_pattern_info(ProFeature *leader, double scale_mm, HistoryCopyGuard &hguard) {
     ProPattern pat = {};
     if (ProFeaturePatternGet(leader, PRO_FEAT_PATTERN, &pat) != PRO_TK_NO_ERROR)
         return nullptr;
@@ -411,10 +435,68 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
     if (ProPatternHeaderGet(&pat, &head) == PRO_TK_NO_ERROR) {
         pj["head_feat_id"] = head.id;
         pj["head_feat_name"] = feat_name_utf8(&head);
+
+        int *hpids = nullptr;
+        int nhp = 0;
+        if (ProFeatureParentsGet(&head, &hpids, &nhp) == PRO_TK_NO_ERROR && hpids) {
+            J hparents = J::array();
+            bool axis_found = false;
+            for (int i = 0; i < nhp; ++i) {
+                int pid = hpids[i];
+                hparents.push_back(pid);
+                if (axis_found)
+                    continue;
+                ProFeature pf = {};
+                if (ProFeatureInit((ProSolid)head.owner, pid, &pf) != PRO_TK_NO_ERROR)
+                    continue;
+                ProFeattype pt = PRO_FEAT_FIRST_FEAT;
+                if (ProFeatureTypeGet(&pf, &pt) == PRO_TK_NO_ERROR && pt == PRO_FEAT_DATUM_AXIS) {
+                    J ax_info = feature_axes(&pf);
+                    for (const auto &ax_entry : ax_info.value("datum_axes", J::array())) {
+                        if (ax_entry.is_object() && ax_entry.value("geometry_known", false) &&
+                            ax_entry.contains("origin") && ax_entry["origin"].is_array() &&
+                            ax_entry["origin"].size() == 3 && ax_entry.contains("direction") &&
+                            ax_entry["direction"].is_array() &&
+                            ax_entry["direction"].size() == 3) {
+                            pj["head_axis_ref"] = {
+                                {"feat_id", pid},
+                                {"feat_name", feat_name_utf8(&pf)},
+                                {"origin_mm", ax_entry["origin"]},
+                                {"direction", ax_entry["direction"]},
+                            };
+                            axis_found = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            pj["head_parent_feat_ids"] = hparents;
+            ProArrayFree((ProArray *)&hpids);
+        }
+
         ProElement hroot = nullptr;
-        if (ProFeatureElemtreeExtract(&head, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &hroot) ==
-                PRO_TK_NO_ERROR &&
-            hroot) {
+        bool from_pat_api = false;
+        if (ProFeatureElemtreeExtract(&head, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &hroot) !=
+                PRO_TK_NO_ERROR ||
+            !hroot) {
+            hroot = nullptr;
+            // ProPatternElemtreeCreate can mark dimension/direction pattern heads as
+            // unregenerated (status=6) in Creo 10, so always run it on the temporary
+            // read-only copy instead of the source model.
+            int copy_err = 0;
+            hguard.cancel_insert();
+            if (hguard.ensure_copy(copy_err)) {
+                ProFeature copy_leader = {};
+                if (ProModelitemInit(hguard.copy, leader->id, PRO_FEATURE, &copy_leader) ==
+                        PRO_TK_NO_ERROR &&
+                    ProPatternElemtreeCreate(&copy_leader, PRO_FEAT_PATTERN, &hroot) ==
+                        PRO_TK_NO_ERROR &&
+                    hroot) {
+                    from_pat_api = true;
+                }
+            }
+        }
+        if (hroot) {
             int gtype = -1;
             if (elem_int(hroot, {PRO_E_GENPAT_TYPE}, gtype)) {
                 pj["genpat_type_int"] = gtype;
@@ -486,7 +568,10 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
                             dim1_val))
                 pj["dim1_increment"] = dim1_val;
 
-            ProFeatureElemtreeFree(&head, hroot);
+            if (from_pat_api)
+                ProElementFree(&hroot);
+            else
+                ProFeatureElemtreeFree(&head, hroot);
         }
     }
 
@@ -499,12 +584,18 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
         J mcents = J::array();
         for (int i = 0; i < nm; ++i) {
             mids.push_back(members[i].id);
-            Vec3 c = {}, bmin = {}, bmax = {};
-            if (feature_bbox_centroid(&members[i], scale_mm, c, bmin, bmax)) {
-                mcents.push_back({{"feat_id", members[i].id},
-                                  {"centroid_mm", vec3_json(c)},
-                                  {"bbox_min_mm", vec3_json(bmin)},
-                                  {"bbox_max_mm", vec3_json(bmax)}});
+            Vec3 c = {}, bmin = {}, bmax = {}, vcent = {};
+            int vcount = 0;
+            if (feature_bbox_centroid(&members[i], scale_mm, c, bmin, bmax, &vcent, &vcount)) {
+                J entry = {{"feat_id", members[i].id},
+                           {"centroid_mm", vec3_json(c)},
+                           {"bbox_min_mm", vec3_json(bmin)},
+                           {"bbox_max_mm", vec3_json(bmax)}};
+                if (vcount > 0) {
+                    entry["vertex_centroid_mm"] = vec3_json(vcent);
+                    entry["vertex_count"] = vcount;
+                }
+                mcents.push_back(std::move(entry));
             }
         }
         pj["member_feat_ids"] = mids;
@@ -755,7 +846,7 @@ J generic_export_ir_source(const J &op) {
 
         // Pattern leader metadata
         if (fj.value("is_pattern_leader", false)) {
-            J pinfo = extract_pattern_info(&f, scale_mm);
+            J pinfo = extract_pattern_info(&f, scale_mm, hguard);
             if (!pinfo.is_null())
                 fj["pattern"] = pinfo;
         }

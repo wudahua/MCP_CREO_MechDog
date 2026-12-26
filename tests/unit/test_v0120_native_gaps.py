@@ -575,5 +575,204 @@ class InspectionInertiaFallbackTests(unittest.TestCase):
         self.assertEqual(ver["metrics_summary"]["principal_inertia"], "PASS")
 
 
+class PatternInferenceTests(unittest.TestCase):
+    def test_head_axis_ref_circular_handles_trimmed_leader_aabb(self) -> None:
+        from creo_mechdog.crosscad.exporter import _infer_pattern_from_centroids
+
+        pat = {
+            "head_axis_ref": {
+                "feat_id": 284,
+                "feat_name": "A_6",
+                "origin_mm": [0.0, 0.0, 334.0],
+                "direction": [0.0, 0.0, -1.0],
+            },
+            "member_centroids": [
+                {"feat_id": 226, "centroid_mm": [-94.57648359585279, 8.5e-14, 111.5]},
+                {"feat_id": 289, "centroid_mm": [116.40659829965796, 201.62214259126853, 119.0]},
+                {"feat_id": 290, "centroid_mm": [116.40659829965797, -201.62214259126847, 119.0]},
+            ],
+        }
+        inferred = _infer_pattern_from_centroids(pat)
+        self.assertEqual(inferred, ("circular", {"axis": "z", "count": 3, "angle_deg": 360.0}))
+
+    def test_vertex_centroid_preferred_over_drifting_aabb(self) -> None:
+        from creo_mechdog.crosscad.exporter import _infer_pattern_from_centroids
+
+        n = 28
+        radius = 471.15
+        members = []
+        for k in range(n):
+            theta = 2.0 * math.pi * k / n
+            # Exact rotation-invariant vertex centroid on circle.
+            vx = radius * math.cos(theta)
+            vy = radius * math.sin(theta)
+            # Drifting world AABB centroid that would fail radius tolerance.
+            drift = 1.5 * math.sin(4.0 * theta)
+            members.append(
+                {
+                    "feat_id": 84 + k,
+                    "centroid_mm": [
+                        (radius + drift) * math.cos(theta),
+                        (radius + drift) * math.sin(theta),
+                        0.0,
+                    ],
+                    "vertex_centroid_mm": [vx, vy, 0.0],
+                }
+            )
+        inferred = _infer_pattern_from_centroids({"member_centroids": members})
+        self.assertEqual(inferred, ("circular", {"axis": "z", "count": 28, "angle_deg": 360.0}))
+
+    def test_linear_pattern_tolerates_single_clipped_end_member(self) -> None:
+        from creo_mechdog.crosscad.exporter import _infer_pattern_from_centroids
+
+        members = []
+        for k in range(10):
+            y = 1508.5 - 350.0 * k
+            z = -162.5
+            if k == 9:
+                y += 0.697003919906
+                z += 0.174453874338
+            members.append({"feat_id": 2452 + k, "centroid_mm": [-1332.0, y, z]})
+        inferred = _infer_pattern_from_centroids({"member_centroids": members})
+        self.assertIsNotNone(inferred)
+        kind, data = inferred
+        self.assertEqual(kind, "linear")
+        self.assertEqual(data["axis"], "y")
+        self.assertEqual(data["count"], 10)
+        self.assertTrue(data["flip"])
+        self.assertAlmostEqual(data["spacing_m"], 0.35, places=9)
+
+    def test_variable_pitch_and_large_outlier_fail_closed(self) -> None:
+        from creo_mechdog.crosscad.exporter import _infer_pattern_from_centroids
+
+        # Two mismatched steps (variable-pitch/table pattern) must not infer linear.
+        var_pitch = [
+            {"feat_id": i, "centroid_mm": [0.0, y, 0.0]}
+            for i, y in enumerate([0.0, 100.0, 200.0, 315.0, 415.0, 535.0])
+        ]
+        self.assertIsNone(_infer_pattern_from_centroids({"member_centroids": var_pitch}))
+
+        # Single outlier exceeding min(5.0, 0.25*dist) must fail closed.
+        big_outlier = [
+            {"feat_id": i, "centroid_mm": [0.0, 100.0 * i + (12.0 if i == 5 else 0.0), 0.0]}
+            for i in range(6)
+        ]
+        self.assertIsNone(_infer_pattern_from_centroids({"member_centroids": big_outlier}))
+
+
+class HoleCylinderCheckGenerationTests(unittest.TestCase):
+    def test_region_anchors_cut_skips_hole_cylinder_and_emits_region_selection(self) -> None:
+        from creo_mechdog.crosscad.analysis_doc import _build_local_checks
+
+        graph = _wrap_ir(
+            [
+                {
+                    "id": "n1",
+                    "type": "sketch",
+                    "frame": XY_FRAME,
+                    "profile": _rect_lines(-0.05, -0.05, 0.05, 0.05),
+                },
+                {"id": "n2", "type": "extrude", "sketch": "n1", "operation": "boss", "depth": 0.02},
+                {"id": "n3", "type": "sketch", "frame": FRAME_N3, "profile": PROFILE_N3},
+                {
+                    "id": "n4",
+                    "type": "extrude",
+                    "sketch": "n3",
+                    "operation": "cut",
+                    "end": "through_all",
+                    "region_anchors": [
+                        {
+                            "point_2d": [-1.5, 0.0],
+                            "point_3d": _p3_from_p2([-1.5, 0.0], FRAME_N3),
+                            "excluded_regions": [{"point_2d": [-0.25, 0.0]}],
+                            "area_m2": 10.72,
+                        }
+                    ],
+                },
+            ]
+        )
+        baseline = {
+            "bbox": {"min_m": [-1.95, -2.667, -0.237], "max_m": [1.95, 2.467, 0.948]},
+        }
+        checks = _build_local_checks(graph, baseline, [])
+        ids = [c["check_id"] for c in checks]
+        self.assertIn("n4_region_selection", ids)
+        self.assertNotIn("n4_e3_hole", ids)
+
+    def test_min_span_mm_only_for_single_slab_primary_axis(self) -> None:
+        from creo_mechdog.crosscad.analysis_doc import _build_local_checks
+
+        hole_sketch = {
+            "id": "n5",
+            "type": "sketch",
+            "frame": XY_FRAME,
+            "profile": [{"kind": "circle", "cx": 0.0, "cy": 0.0, "diameter": 0.01, "eid": "e3"}],
+        }
+        base_nodes = [
+            {
+                "id": "n1",
+                "type": "sketch",
+                "frame": XY_FRAME,
+                "profile": _rect_lines(-0.04, -0.025, 0.04, 0.025),
+            },
+            {"id": "n2", "type": "extrude", "sketch": "n1", "operation": "boss", "depth": 0.02},
+        ]
+        # Single-slab plate -> min_span_mm IS emitted along Z.
+        single_checks = _build_local_checks(
+            _wrap_ir(
+                base_nodes
+                + [
+                    hole_sketch,
+                    {
+                        "id": "n6",
+                        "type": "extrude",
+                        "sketch": "n5",
+                        "operation": "cut",
+                        "end": "through_all",
+                    },
+                ]
+            ),
+            {"bbox": {"min_m": [-0.04, -0.025, 0.0], "max_m": [0.04, 0.025, 0.02]}},
+            [],
+        )
+        single_hole = next(c for c in single_checks if c["check_id"] == "n6_e3_hole")
+        self.assertAlmostEqual(single_hole["expected"]["min_span_mm"], 20.0, places=6)
+
+        # Multi-feature framed part -> min_span_mm is NOT emitted (center/radius/axis still checked).
+        multi_checks = _build_local_checks(
+            _wrap_ir(
+                base_nodes
+                + [
+                    {
+                        "id": "n3",
+                        "type": "sketch",
+                        "frame": XY_FRAME,
+                        "profile": _rect_lines(-0.01, -0.01, 0.01, 0.01),
+                    },
+                    {
+                        "id": "n4",
+                        "type": "extrude",
+                        "sketch": "n3",
+                        "operation": "boss",
+                        "depth": 0.03,
+                    },
+                    hole_sketch,
+                    {
+                        "id": "n6",
+                        "type": "extrude",
+                        "sketch": "n5",
+                        "operation": "cut",
+                        "end": "through_all",
+                    },
+                ]
+            ),
+            {"bbox": {"min_m": [-0.04, -0.025, 0.0], "max_m": [0.04, 0.025, 0.05]}},
+            [],
+        )
+        multi_hole = next(c for c in multi_checks if c["check_id"] == "n6_e3_hole")
+        self.assertNotIn("min_span_mm", multi_hole["expected"])
+        self.assertAlmostEqual(multi_hole["expected"]["radius_mm"], 5.0, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()
