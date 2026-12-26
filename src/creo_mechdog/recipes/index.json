@@ -26,8 +26,8 @@
       "topic": "surface_merge_solidify",
       "file": "surface_trim_merge.md",
       "title": "Surface Merge & Solidify Workflow (alias of surface_trim_merge)",
-      "summary": "Trimming, quilt merging, solidify add/cut, and stale body recovery with creo_execute_ir and semantic_ref selectors.",
-      "applies_to_tools": ["creo_surface_trim", "creo_quilt_merge", "creo_solidify", "creo_execute_ir"]
+      "summary": "Trimming, quilt merging, solidify add/cut, and stale body recovery with creo_execute_plan and semantic_ref selectors.",
+      "applies_to_tools": ["creo_surface_trim", "creo_quilt_merge", "creo_solidify", "creo_execute_plan"]
     },
     {
       "topic": "solid_blend_and_seeds",
@@ -40,7 +40,7 @@
       "topic": "ir_and_semantic_refs",
       "file": "ir_and_semantic_refs.md",
       "title": "Batch Feature Graph IR & Semantic Geometry References",
-      "summary": "Prefer SW Feature Graph IR (0.8.0-mechdog-draft, MechDog Exchange Profile, ir/ir_file) on creo_execute_ir with C1 18-Node offline compilation and fail-closed GAP handling; legacy creo-ir/1.0 (deprecated, deprecation warning retained per D19) and semantic_ref (bbox_mm, normal, adjacent_normals, length_mm) mapping.",
+      "summary": "Unified Exchange Profile IR (crosscad-ir/1.1, crosscad-ir/1.0, 0.8.0-mechdog-draft, creo-analysis/1) on creo_execute_ir with C1 32/36 offline compilation, compact/summary error aggregation, skeleton-IR detection, and fail-closed GAP handling; creo-ir/1.0 was removed in 0.112.0 (IR_SCHEMA_VERSION_REMOVED); native plan semantic_ref mapping.",
       "applies_to_tools": ["creo_execute_ir", "creo_execute_plan", "creo_round", "creo_chamfer"]
     },
     {

@@ -30,6 +30,33 @@ ROOT = Path(__file__).resolve().parents[1]
 _JSON_OP_PATTERN = re.compile(r'"op"\s*:\s*"([a-z][a-z0-9_]*)"')
 #: Placeholder names intentionally used in syntax templates (not real operations).
 _PLACEHOLDER_OPS = frozenset({"your_op", "op_name", "example_op"})
+#: Retired/stale summary phrases barred from src/creo_mechdog/recipes/index.json (BUG-372).
+_STALE_RECIPE_SUMMARY_PHRASES = (
+    "C1 18-Node",
+    "legacy creo-ir/1.0 (deprecated",
+    "deprecation warning retained per D19",
+)
+
+
+def _check_recipe_index_stale_summaries(root: Path) -> list[dict]:
+    index_path = root / "src" / "creo_mechdog" / "recipes" / "index.json"
+    if not index_path.is_file():
+        return []
+    rel = index_path.relative_to(root).as_posix()
+    try:
+        data = json.loads(index_path.read_text(encoding="utf-8", errors="replace"))
+    except ValueError as exc:
+        return [{"file": rel, "topic": None, "phrase": f"invalid JSON: {exc}"}]
+    findings: list[dict] = []
+    for entry in data.get("recipes") or ():
+        if not isinstance(entry, dict):
+            continue
+        topic = entry.get("topic")
+        summary = str(entry.get("summary") or "")
+        for phrase in _STALE_RECIPE_SUMMARY_PHRASES:
+            if phrase in summary:
+                findings.append({"file": rel, "topic": topic, "phrase": phrase})
+    return findings
 
 
 def _doc_targets(root: Path) -> list[Path]:
@@ -71,14 +98,16 @@ def check_doc_drift(root: Path) -> dict:
                     mentioned_ops.add(op_name)
 
     undocumented = sorted(registered - mentioned_ops)
+    stale_recipe_summaries = _check_recipe_index_stale_summaries(root)
     return {
         "root": str(root),
         "files_scanned": len(files),
         "registered_op_count": len(registered),
         "documented_op_count": len(mentioned_ops),
         "unknown_ops_in_docs": unknown_ops,
+        "stale_recipe_summaries": stale_recipe_summaries,
         "undocumented_ops": undocumented,
-        "consistent": not unknown_ops,
+        "consistent": (not unknown_ops) and (not stale_recipe_summaries),
     }
 
 

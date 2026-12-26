@@ -56,7 +56,7 @@ def _configure_utf8_stderr() -> None:
 _configure_utf8_stderr()
 logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
 startup = creo_startup.CreoStartup()
-updates = update_check.UpdateChecker()
+updates = update_check.UpdateChecker(config_path=bridge.ROOT / "config.json")
 # DEV-119: server_parts.capabilities resolves the capability family list through
 # this module, so keep it as a module attribute; the component-listing tool's
 # own `families` parameter is function-local and unrelated.

@@ -17,6 +17,7 @@ from pydantic import Field
 import creo_mechdog.server as _facade
 from creo_mechdog import crosscad, model_replay, plan_files, seeds
 from creo_mechdog import generic_bridge as general
+from creo_mechdog.crosscad.compiler import detect_skeleton_ir
 from creo_mechdog.ir_compiler import IRValidationError
 from creo_mechdog.schema import (
     AirfoilProfile,
@@ -455,6 +456,108 @@ async def creo_set_airfoil_parameters(
     )
 
 
+_IR_COMPACT_REJECTION_MAX_ITEMS = 20
+_IR_COMPACT_REJECTION_MAX_BYTES = 7800
+
+
+def _compact_ir_rejection_payload(
+    payload: dict[str, Any],
+    *,
+    response_detail: str,
+    max_items: int = _IR_COMPACT_REJECTION_MAX_ITEMS,
+    max_bytes: int = _IR_COMPACT_REJECTION_MAX_BYTES,
+) -> dict[str, Any]:
+    """Bound offline IR rejection payloads for compact/summary/poll responses (BUG-371)."""
+    compact: dict[str, Any] = {}
+    for key in (
+        "status",
+        "error_code",
+        "node_id",
+        "message",
+        "native_called",
+        "suspected_skeleton_ir",
+        "hint",
+        "skeleton_ir_stats",
+    ):
+        if key in payload:
+            compact[key] = payload[key]
+    compact["response_detail"] = response_detail
+
+    raw_errors = payload.get("errors")
+    total_errors = 0
+    if isinstance(raw_errors, list):
+        total_errors = len(raw_errors)
+        error_summary: dict[str, int] = {}
+        for item in raw_errors:
+            code = str(item.get("code") or "UNKNOWN") if isinstance(item, dict) else "UNKNOWN"
+            error_summary[code] = error_summary.get(code, 0) + 1
+        compact["error_summary"] = error_summary
+        compact["total_error_count"] = total_errors
+        compact["errors"] = list(raw_errors[:max_items])
+        compact["truncated_error_count"] = max(0, total_errors - len(compact["errors"]))
+
+    raw_gaps = payload.get("gaps")
+    total_gaps = 0
+    if isinstance(raw_gaps, list):
+        total_gaps = len(raw_gaps)
+        gap_summary: dict[str, int] = {}
+        for item in raw_gaps:
+            code = (
+                str(item.get("reason_code") or item.get("code") or "UNKNOWN")
+                if isinstance(item, dict)
+                else "UNKNOWN"
+            )
+            gap_summary[code] = gap_summary.get(code, 0) + 1
+        compact["gap_summary"] = gap_summary
+        compact["total_gap_count"] = total_gaps
+        compact["gaps"] = list(raw_gaps[:max_items])
+        compact["truncated_gap_count"] = max(0, total_gaps - len(compact["gaps"]))
+
+    raw_compat = payload.get("compatibility")
+    if isinstance(raw_compat, list):
+        if len(raw_compat) > max_items:
+            status_counts: dict[str, int] = {}
+            for entry in raw_compat:
+                st = str(entry.get("status") or "unknown") if isinstance(entry, dict) else "unknown"
+                status_counts[st] = status_counts.get(st, 0) + 1
+            compact["compatibility_truncated"] = True
+            compact["total_compatibility_count"] = len(raw_compat)
+            compact["compatibility_summary"] = status_counts
+        else:
+            compact["compatibility"] = list(raw_compat)
+
+    raw_warnings = payload.get("warnings")
+    total_warnings = 0
+    if isinstance(raw_warnings, list):
+        total_warnings = len(raw_warnings)
+        if total_warnings > max_items:
+            compact["warnings"] = list(raw_warnings[:max_items])
+            compact["total_warning_count"] = total_warnings
+            compact["truncated_warning_count"] = total_warnings - len(compact["warnings"])
+        else:
+            compact["warnings"] = list(raw_warnings)
+
+    def _encoded_size(doc: dict[str, Any]) -> int:
+        return len(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
+
+    # Safety byte guard: trim sample lists progressively while preserving summaries & hints.
+    for list_key, total_count, trunc_key in (
+        ("warnings", total_warnings, "truncated_warning_count"),
+        ("gaps", total_gaps, "truncated_gap_count"),
+        ("errors", total_errors, "truncated_error_count"),
+    ):
+        while _encoded_size(compact) > max_bytes and isinstance(compact.get(list_key), list):
+            items = compact[list_key]
+            if not items:
+                break
+            items.pop()
+            compact[trunc_key] = max(0, total_count - len(items))
+            if list_key == "warnings" and "total_warning_count" not in compact:
+                compact["total_warning_count"] = total_warnings
+
+    return compact
+
+
 async def creo_execute_ir(
     ir: dict[str, Any] | None = None,
     model_id: str | None = None,
@@ -635,10 +738,19 @@ async def creo_execute_ir(
                 code="IR_INVALID_SCHEMA_VERSION",
             )
     except IRValidationError as exc:
+        payload = dict(exc.payload)
+        if "suspected_skeleton_ir" not in payload:
+            skeleton_info = detect_skeleton_ir(ir_doc)
+            if skeleton_info is not None:
+                payload["suspected_skeleton_ir"] = True
+                payload["hint"] = skeleton_info["hint"]
+                payload["skeleton_ir_stats"] = skeleton_info["skeleton_ir_stats"]
+        if response_detail in ("compact", "summary", "poll"):
+            payload = _compact_ir_rejection_payload(payload, response_detail=response_detail)
         return CallToolResult(
             is_error=True,
-            content=[TextContent(type="text", text=str(exc))],
-            structured_content=exc.payload,
+            content=[TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))],
+            structured_content=payload,
         )
 
     stages = getattr(compiled, "stages", [compiled.raw_operations or compiled.operations])

@@ -1,5 +1,6 @@
 // section_regions.h - Pure C++17 2D sketch loop & multi-region interior anchor analyzer (MIT).
-// Zero Creo TOOLKIT dependencies so it compiles cleanly under MSVC /W3 /we4552 and standalone tests.
+// Zero Creo TOOLKIT dependencies so it compiles cleanly under MSVC /W3 /we4552 and standalone
+// tests.
 #pragma once
 
 #include "third_party/json.hpp"
@@ -28,7 +29,11 @@ struct Pt2 {
     double v = 0.0;
 };
 
-enum Kind { Line, Arc, Circle };
+enum Kind {
+    Line,
+    Arc,
+    Circle
+};
 
 struct Curve2D {
     Kind kind = Line;
@@ -133,8 +138,7 @@ inline double point_to_curve_distance(const Pt2 &p, const Curve2D &c) {
         if (angle_in_arc(ang, c.start_ang, c.sweep))
             return std::fabs(dist - c.radius);
     }
-    return std::min(std::hypot(p.u - c.p1.u, p.v - c.p1.v),
-                    std::hypot(p.u - c.p2.u, p.v - c.p2.v));
+    return std::min(std::hypot(p.u - c.p1.u, p.v - c.p1.v), std::hypot(p.u - c.p2.u, p.v - c.p2.v));
 }
 
 inline double point_to_loop_distance(const Pt2 &p, const Loop2D &loop) {

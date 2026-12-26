@@ -971,30 +971,31 @@ static J build_inertia_json(const ProMassProperty &mp, double scale, const char 
         if (!std::isfinite(mp.principal_moments[i]))
             return nullptr;
     auto tensor_block = [&](const double t[3][3]) -> J {
-        return {{"ixx", t[0][0] * scale},
-                {"iyy", t[1][1] * scale},
-                {"izz", t[2][2] * scale},
-                {"ixy", t[0][1] * scale},
-                {"ixz", t[0][2] * scale},
-                {"iyz", t[1][2] * scale},
-                {"tensor", J::array({J::array({t[0][0] * scale, t[0][1] * scale, t[0][2] * scale}),
-                                     J::array({t[1][0] * scale, t[1][1] * scale, t[1][2] * scale}),
-                                     J::array({t[2][0] * scale, t[2][1] * scale,
-                                               t[2][2] * scale})})}};
+        return {
+            {"ixx", t[0][0] * scale},
+            {"iyy", t[1][1] * scale},
+            {"izz", t[2][2] * scale},
+            {"ixy", t[0][1] * scale},
+            {"ixz", t[0][2] * scale},
+            {"iyz", t[1][2] * scale},
+            {"tensor", J::array({J::array({t[0][0] * scale, t[0][1] * scale, t[0][2] * scale}),
+                                 J::array({t[1][0] * scale, t[1][1] * scale, t[1][2] * scale}),
+                                 J::array({t[2][0] * scale, t[2][1] * scale, t[2][2] * scale})})}};
     };
-    return {{"unit", unit},
-            {"source", source},
-            {"about_cg", tensor_block(mp.cg_inertia_tensor)},
-            {"about_csys", tensor_block(mp.coor_sys_inertia_tensor)},
-            {"principal_moments",
-             J::array({mp.principal_moments[0] * scale, mp.principal_moments[1] * scale,
-                       mp.principal_moments[2] * scale})},
-            {"principal_axes", J::array({J::array({mp.principal_axes[0][0], mp.principal_axes[0][1],
-                                                   mp.principal_axes[0][2]}),
-                                         J::array({mp.principal_axes[1][0], mp.principal_axes[1][1],
-                                                   mp.principal_axes[1][2]}),
-                                         J::array({mp.principal_axes[2][0], mp.principal_axes[2][1],
-                                                   mp.principal_axes[2][2]})})}};
+    return {
+        {"unit", unit},
+        {"source", source},
+        {"about_cg", tensor_block(mp.cg_inertia_tensor)},
+        {"about_csys", tensor_block(mp.coor_sys_inertia_tensor)},
+        {"principal_moments",
+         J::array({mp.principal_moments[0] * scale, mp.principal_moments[1] * scale,
+                   mp.principal_moments[2] * scale})},
+        {"principal_axes",
+         J::array(
+             {J::array({mp.principal_axes[0][0], mp.principal_axes[0][1], mp.principal_axes[0][2]}),
+              J::array({mp.principal_axes[1][0], mp.principal_axes[1][1], mp.principal_axes[1][2]}),
+              J::array(
+                  {mp.principal_axes[2][0], mp.principal_axes[2][1], mp.principal_axes[2][2]})})}};
 }
 
 J mass_properties_json(const J &op) {

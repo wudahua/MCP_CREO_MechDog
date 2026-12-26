@@ -9,12 +9,14 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 from functools import total_ordering
+from pathlib import Path
 from time import monotonic
 from typing import Any
 from urllib.parse import quote, urlsplit
 
 import httpx2
 
+from creo_mechdog.config import normalize_tool_profile, resolve_tool_profile
 from version import VERSION
 
 REPOSITORY = "wudahua/MCP_CREO_MechDog"
@@ -199,11 +201,62 @@ async def fetch_releases(timeout_seconds: float = NETWORK_SECONDS) -> list[dict[
     raise UpdateFailure("GitHub Release 分页超过安全上限，未使用不完整列表判断最新版。")
 
 
+def _format_failed_message(*, has_stale_cache: bool, tool_profile: str) -> str:
+    """Format failure message according to whether creo_check_update is exposed (BUG-372)."""
+    if has_stale_cache:
+        # A failed check never claims "up to date"; retained successful data is stale cache only.
+        prefix = (
+            "未取得最新版本信息：本次更新检查失败，不代表已是最新版本；"
+            "普通检查 15 分钟后可重试。"
+            "latest_version 等字段仅为上次成功取得的过期缓存，"
+            "须结合 status=failed、stale 与 error 使用。"
+        )
+    else:
+        prefix = (
+            "未取得最新版本信息：本次更新检查失败，不代表已是最新版本；普通检查 15 分钟后可重试。"
+        )
+    if tool_profile == "full":
+        return (
+            prefix
+            + "force=true 可立即重试。"
+            + "可设置 MECHDOG_UPDATE_TIMEOUT_SECONDS（1—30 秒）后重试；"
+            + "也可用 creo_check_update(force=true) 立即重试。"
+        )
+    return (
+        prefix
+        + "可设置 MECHDOG_UPDATE_TIMEOUT_SECONDS（1—30 秒）后重试；"
+        + "当前工具面为 compact（creo_check_update 未暴露），可等待后台缓存自动刷新，"
+        + "或切换到 CREO_MCP_TOOL_PROFILE=full 后再调用 creo_check_update(force=true) 立即重试。"
+    )
+
+
+def _format_unknown_retry_suffix(tool_profile: str) -> str:
+    """Format retry hint for unknown release-list status respecting tool profile."""
+    if tool_profile == "full":
+        return "普通检查 15 分钟后可重试；force=true 可立即重试。"
+    return (
+        "普通检查 15 分钟后可重试；"
+        "当前工具面为 compact（creo_check_update 未暴露），可等待后台缓存自动刷新，"
+        "或切换到 CREO_MCP_TOOL_PROFILE=full 后再调用 creo_check_update(force=true) 立即重试。"
+    )
+
+
 class UpdateChecker:
     """One shared async request per service; no disk cache or model/config writes."""
 
-    def __init__(self, current_version: str = VERSION):
+    def __init__(
+        self,
+        current_version: str = VERSION,
+        *,
+        tool_profile: str | None = None,
+        config_path: Path | None = None,
+    ):
         self.current_version = current_version
+        self._tool_profile = (
+            normalize_tool_profile(tool_profile) if tool_profile is not None else None
+        )
+        self._config_path = Path(config_path) if config_path is not None else None
+        self._unknown_base_message: str | None = None
         self.network_timeout_seconds = _network_timeout_seconds()
         self._completed_at: float | None = None
         self._retry_after_at: str | None = None
@@ -224,7 +277,16 @@ class UpdateChecker:
         self._inflight: asyncio.Task | None = None
         self._background: asyncio.Task | None = None
 
-    def snapshot(self, *, from_cache: bool = True) -> dict[str, Any]:
+    def _active_tool_profile(self, override: str | None = None) -> str:
+        if override is not None:
+            return normalize_tool_profile(override)
+        if self._tool_profile is not None:
+            return self._tool_profile
+        return resolve_tool_profile(config_path=self._config_path)[0]
+
+    def snapshot(
+        self, *, from_cache: bool = True, tool_profile: str | None = None
+    ) -> dict[str, Any]:
         result = dict(self._result)
         result["in_flight"] = self._inflight is not None and not self._inflight.done()
         result["last_completed_status"] = (
@@ -233,6 +295,15 @@ class UpdateChecker:
         if result["in_flight"]:
             result["status"] = "checking"
             result["message"] = "正在检查更新；已有版本信息来自缓存。"
+        elif result["status"] == "failed":
+            result["message"] = _format_failed_message(
+                has_stale_cache=bool(result.get("latest_version")),
+                tool_profile=self._active_tool_profile(tool_profile),
+            )
+        elif result["status"] == "unknown" and self._unknown_base_message:
+            result["message"] = self._unknown_base_message + _format_unknown_retry_suffix(
+                self._active_tool_profile(tool_profile)
+            )
         result["network_timeout_seconds"] = self.network_timeout_seconds
         result["cache_age_seconds"] = (
             None if self._completed_at is None else max(0.0, monotonic() - self._completed_at)
@@ -284,22 +355,11 @@ class UpdateChecker:
             else None
         )
         if selected["status"] == "failed":
+            self._unknown_base_message = None
             self._result.update(selected, checked_at=now)
-            if self._result.get("latest_version"):
-                # A failed check never claims "up to date"; retained successful
-                # data is stale cache only and must be read with status/error.
-                self._result["message"] = (
-                    "未取得最新版本信息：本次更新检查失败，不代表已是最新版本；"
-                    "普通检查 15 分钟后可重试；force=true 可立即重试。latest_version 等字段仅为上次成功取得的过期缓存，"
-                    "须结合 status=failed、stale 与 error 使用。"
-                )
-            else:
-                self._result["message"] = (
-                    "未取得最新版本信息：本次更新检查失败，不代表已是最新版本；普通检查 15 分钟后可重试；force=true 可立即重试。"
-                )
-            self._result["message"] += (
-                "可设置 MECHDOG_UPDATE_TIMEOUT_SECONDS（1—30 秒）后重试；"
-                "也可用 creo_check_update(force=true) 立即重试。"
+            self._result["message"] = _format_failed_message(
+                has_stale_cache=bool(self._result.get("latest_version")),
+                tool_profile=self._active_tool_profile(),
             )
             self._expires = self._completed_at + RETRY_SECONDS
             return
@@ -314,7 +374,10 @@ class UpdateChecker:
         )
         self._result.update(selected)
         if selected["status"] == "unknown":
-            self._result["message"] += "普通检查 15 分钟后可重试；force=true 可立即重试。"
+            self._unknown_base_message = selected["message"]
+            self._result["message"] += _format_unknown_retry_suffix(self._active_tool_profile())
+        else:
+            self._unknown_base_message = None
         self._expires = self._completed_at + (
             RETRY_SECONDS if selected["status"] == "unknown" else CACHE_SECONDS
         )
