@@ -531,10 +531,13 @@ async def creo_execute_ir(
         )
 
     ir_file_record: dict[str, Any] | None = None
+    raw_ir_envelope: dict[str, Any] | None = None
     inline_analysis_meta: dict[str, Any] | None = None
     if ir_file is not None:
         try:
-            ir_doc, ir_file_record = crosscad.load_ir_document(ir_file, require_absolute=True)
+            ir_doc, raw_ir_envelope, ir_file_record = crosscad.load_ir_with_envelope(
+                ir_file, require_absolute=True
+            )
         except ValueError as exc:
             payload = {
                 "status": "rejected",
@@ -765,16 +768,87 @@ async def creo_execute_ir(
             if ir_file_record and ir_file_record.get("source_format") == "creo_analysis_v1"
             else None
         )
+        failed_bv: dict[str, Any] | None = None
+        if analysis_meta is not None or (
+            ir_file_record is not None
+            and ir_file_record.get("source_format") == "analysis_json"
+            and isinstance(raw_ir_envelope, dict)
+        ):
+            job_for_verify = result
+            if (
+                str(result.get("status") or "").lower() == "succeeded"
+                and not isinstance(result.get("result"), dict)
+                and isinstance(result.get("job_id"), str)
+                and result.get("job_id")
+            ):
+                try:
+                    from creo_mechdog import bridge as _bridge
+
+                    if _bridge.JOB_ID.fullmatch(result["job_id"]):
+                        disk_job = _bridge.read_json(
+                            _bridge.job_path(result["job_id"]) / "job.json"
+                        )
+                        if isinstance(disk_job, dict) and isinstance(disk_job.get("result"), dict):
+                            job_for_verify = disk_job
+                except (OSError, ValueError):
+                    job_for_verify = result
+        else:
+            job_for_verify = result
+
         if analysis_meta is not None:
+            bv = crosscad.verify_embedded_baseline_from_job_result(
+                analysis_meta, job_for_verify, compact=is_compact_view
+            )
             compilation["creo_analysis"] = {
                 "root": analysis_meta.get("analysis_root"),
                 "detail": analysis_meta.get("analysis_detail"),
                 "payload_sha256": analysis_meta.get("analysis_payload_sha256"),
                 "document_count": analysis_meta.get("analysis_document_count"),
-                "baseline_verification": crosscad.verify_embedded_baseline_from_job_result(
-                    analysis_meta, result, compact=is_compact_view
+                "baseline_verification": bv,
+            }
+            if (
+                bv.get("status") == "failed"
+                and str(result.get("status") or "").lower() == "succeeded"
+            ):
+                failed_bv = bv
+        elif (
+            ir_file_record is not None
+            and ir_file_record.get("source_format") == "analysis_json"
+            and isinstance(raw_ir_envelope, dict)
+        ):
+            sw_bv = crosscad.verify_sw_analysis_job_result(
+                raw_ir_envelope, job_for_verify, compact=is_compact_view
+            )
+            if sw_bv is not None:
+                compilation["sw_analysis_baseline_verification"] = sw_bv
+                if (
+                    sw_bv.get("status") == "failed"
+                    and str(result.get("status") or "").lower() == "succeeded"
+                ):
+                    failed_bv = sw_bv
+        if failed_bv is not None:
+            deviation_warn: dict[str, Any] = {
+                "code": "BASELINE_DEVIATION_EXCEEDED",
+                "message": (
+                    "Rebuilt geometry deviated from embedded analysis baseline "
+                    f"(reason={failed_bv.get('reason')}, "
+                    f"failed_metrics={failed_bv.get('failed_metrics')}). "
+                    "Verify the IR graph is not a partial subset."
                 ),
             }
+            if failed_bv.get("failed_metrics"):
+                deviation_warn["failed_metrics"] = list(failed_bv["failed_metrics"])
+            if failed_bv.get("volume_rel_error") is not None:
+                deviation_warn["volume_rel_error"] = failed_bv["volume_rel_error"]
+            existing_warnings = result.get("warnings")
+            merged_warnings = list(existing_warnings) if isinstance(existing_warnings, list) else []
+            seen = {
+                json.dumps(item, ensure_ascii=False, sort_keys=True) for item in merged_warnings
+            }
+            sig = json.dumps(deviation_warn, ensure_ascii=False, sort_keys=True)
+            if sig not in seen:
+                merged_warnings.append(deviation_warn)
+            result["warnings"] = merged_warnings
         result["ir_compilation"] = compilation
     return result
 

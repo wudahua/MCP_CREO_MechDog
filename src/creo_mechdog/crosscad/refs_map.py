@@ -131,10 +131,37 @@ def normal_to_analytic_plane(origin_m: list[float], axis: list[float]) -> dict[s
 
 
 def edge_anchor_to_ref(anchor: dict[str, Any]) -> dict[str, Any]:
-    """Map an exchange-profile edge anchor to a Creo point_mm geometry_selector."""
+    """Map an exchange-profile edge anchor to a Creo geometry_selector (point or circle)."""
     tol_mm = m_to_mm(anchor["snap_tol"]) if is_positive_number(anchor.get("snap_tol")) else None
     if tol_mm is None or tol_mm <= 0.0:
         tol_mm = DEFAULT_EDGE_TOL_MM
+    if is_vec3(anchor.get("center_mm")) or is_vec3(anchor.get("center")):
+        center_mm = (
+            [float(v) for v in anchor["center_mm"]]
+            if is_vec3(anchor.get("center_mm"))
+            else pt3_m_to_mm(anchor["center"])
+        )
+        selector: dict[str, Any] = {
+            "kind": "geometry_selector",
+            "target": "edge",
+            "center_mm": center_mm,
+            "tolerance_mm": tol_mm,
+        }
+        if is_positive_number(anchor.get("radius_mm")):
+            selector["radius_mm"] = float(anchor["radius_mm"])
+        elif is_positive_number(anchor.get("radius")):
+            selector["radius_mm"] = m_to_mm(anchor["radius"])
+        axis = anchor.get("axis")
+        if is_vec3(axis) and vec_norm(axis) > 1e-12:
+            selector["axis"] = normalize_vec3(axis)
+        if isinstance(anchor.get("full_circle"), bool):
+            selector["full_circle"] = anchor["full_circle"]
+        elif anchor.get("kind") == "circle":
+            selector["full_circle"] = True
+        policy = anchor.get("circle_policy")
+        if policy in ("all_matching", "single", "nearest"):
+            selector["circle_policy"] = policy
+        return {"edge": selector}
     return {
         "edge": {
             "kind": "geometry_selector",

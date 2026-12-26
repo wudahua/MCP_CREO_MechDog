@@ -462,6 +462,61 @@ def _check_anchor(
             message=str(anchor.get("reason") or "Anchor is marked unresolved."),
             hint="Re-sample the edge/face anchor on the source model or patch the graph before retrying.",
         )
+    is_circle = anchor.get("kind") == "circle" or "center" in anchor or "center_mm" in anchor
+    if is_circle and anchor.get(coord_key) is None:
+        if "center_mm" in anchor:
+            if not is_vec3(anchor.get("center_mm")):
+                _issue(
+                    errors,
+                    code="INVALID_NUMBER",
+                    path=f"{path}.center_mm",
+                    node_id=node_id,
+                    message="Circle anchor 'center_mm' must be 3 finite numbers in mm.",
+                )
+        elif "center" in anchor:
+            if not is_vec3(anchor.get("center")):
+                _issue(
+                    errors,
+                    code="INVALID_NUMBER",
+                    path=f"{path}.center",
+                    node_id=node_id,
+                    message="Circle anchor 'center' must be 3 finite numbers in meters.",
+                )
+        else:
+            _issue(
+                errors,
+                code="MISSING_REQUIRED_FIELD",
+                path=f"{path}.center",
+                node_id=node_id,
+                message="Circle anchor requires 'center' (m) or 'center_mm' (mm).",
+            )
+        if "radius_mm" in anchor and not is_positive_number(anchor.get("radius_mm")):
+            _issue(
+                errors,
+                code="INVALID_NUMBER",
+                path=f"{path}.radius_mm",
+                node_id=node_id,
+                message="Circle anchor 'radius_mm' must be > 0.",
+            )
+        if "radius" in anchor and not is_positive_number(anchor.get("radius")):
+            _issue(
+                errors,
+                code="INVALID_NUMBER",
+                path=f"{path}.radius",
+                node_id=node_id,
+                message="Circle anchor 'radius' must be > 0 (meters).",
+            )
+        if "axis" in anchor:
+            ax = anchor.get("axis")
+            if not is_vec3(ax) or vec_norm(ax) <= 1e-12:
+                _issue(
+                    errors,
+                    code="INVALID_NUMBER",
+                    path=f"{path}.axis",
+                    node_id=node_id,
+                    message="Circle anchor 'axis' must be a non-zero 3D vector.",
+                )
+        return
     pt = anchor.get(coord_key)
     if pt is None:
         return

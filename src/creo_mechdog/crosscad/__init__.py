@@ -10,6 +10,7 @@ from creo_mechdog.crosscad.analysis_doc import (
     validate_creo_analysis_doc,
     verify_analysis_baseline,
     verify_embedded_baseline_from_job_result,
+    verify_sw_analysis_job_result,
 )
 from creo_mechdog.crosscad.assembly_map import (
     AssemblyCompilationError,
@@ -118,4 +119,5 @@ __all__ = [
     "validate_profile",
     "verify_analysis_baseline",
     "verify_embedded_baseline_from_job_result",
+    "verify_sw_analysis_job_result",
 ]

@@ -6,7 +6,7 @@
 
 - 跨软件规格书（如 SolidWorks `MathTransform.ArrayData`）给出 13 个数 `[r00,r01,r02, r10,r11,r12, r20,r21,r22, tx,ty,tz, scale]`。
 - **0.90.0 起直接传 `transform_13`**（无需手写拆矩阵脚本，也**无需手工转置**）：
-  - **行向量约定（默认 `rotation_convention="row"`）**：MCP 默认公式为 `p_parent = p_local * M + T`（矩阵行 = 局部轴在装配系的方向），与 SolidWorks `MathTransform.ArrayData` 表格一致，13 元组原值直接可用。
+  - **行向量约定（默认 `rotation_convention="row"`）**：MCP 默认公式为 `p_parent = p_local * M + T`（`transform_13[0:9]` 按行主序排为 `M`，矩阵行 = 局部轴在装配系的方向），与 SolidWorks `MathTransform.ArrayData` 表格一致，13 元组原值直接可用。注意：若来源 JSON 标明 `transform_convention="column-major"`（`R[i][j]=t[3*j+i]`）且公式为 `p_parent = R · p_local + T`，直接传 `transform_13=t` + `rotation_convention="row"`（或手动转置为 `rotation_matrix=R` + `rotation_convention="column"`），切勿把列主序 13 元组直接配 `rotation_convention="column"`（会转置 `R`）。
   - **强制落位前 `row` vs `column` 自检（0.103.0 血泪红线）**：部分源自 SolidWorks 的 JSON/IR（如 `outsolid-assembly-build/1.0`）实为**列向量约定**（`p_parent = R · p_local + T`，需显式传 `rotation_convention="column"`）。**注意盲区**：总装体积闭合 + 用同一套公式算出的预期质心与 Creo 实测质心一致，**只能证明 MCP 按你传的约定执行了矩阵，完全无法分辨原始 JSON 到底是 `row` 还是 `column`**（按错约定照样 ΔCG < 1e-6 mm，但整机零件全部错位飞散）！落位前必须挑 **1 个旋转矩阵 R 不对称**（`R != R^T`）的组件，取其局部配合锚点（孔心/圆柱轴心/底面中心），分别代入 `p·R+T` 与 `R·p+T`，核对哪一个精确落到相邻件的配合孔/面位置，再决定 `rotation_convention`。
   - 默认 `transform_13_length_unit="m"`（自动将 `tx,ty,tz` 乘以 `1000` 转为 mm）；若已是 mm 则显式传 `"mm"`。
   - 若来源表为列向量乘法（**`P_root = A · P_local + T`**，即使说明书把 3×3 矩阵 `A` 按“行主序”展开成 9 个数，只要点是右乘列向量），必须传 **`rotation_convention="column"`**（默认 `"row"` 是左乘行向量 `P_root = P_local · R + T`）；若平移单位已是 mm 须显式传 `transform_13_length_unit="mm"`。

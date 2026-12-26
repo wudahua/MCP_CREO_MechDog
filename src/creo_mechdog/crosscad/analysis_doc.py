@@ -21,8 +21,10 @@ from creo_mechdog.crosscad.assembly_map import (
     compile_assembly_fixed,
 )
 from creo_mechdog.crosscad.baseline import (
+    GeometricBaseline,
     compare_against_baseline,
     extract_creo_measurement,
+    extract_sw_baseline,
 )
 from creo_mechdog.crosscad.compiler import CrossCADCompilationError, compile_sw_graph
 from creo_mechdog.crosscad.exporter import (
@@ -1161,14 +1163,20 @@ def verify_analysis_baseline(
             if (
                 "mass_properties" not in measurement
                 and "inspection" not in measurement
+                and "inspection_summary" not in measurement
                 and isinstance(measurement.get("result"), dict)
             )
             else measurement
         )
-        if "mass_properties" in inner or "inspection" in inner:
+        if "mass_properties" in inner or "inspection" in inner or "inspection_summary" in inner:
+            insp_block = (
+                inner.get("inspection")
+                if isinstance(inner.get("inspection"), dict) and inner.get("inspection")
+                else (inner.get("inspection_summary") or {})
+            )
             meas = extract_creo_measurement(
                 inner.get("mass_properties") or {},
-                inner.get("inspection") or {},
+                insp_block,
             )
         else:
             meas = extract_creo_measurement(inner, inner)
@@ -1194,21 +1202,15 @@ def verify_analysis_baseline(
     }
 
 
-def verify_embedded_baseline_from_job_result(
-    analysis_meta: dict[str, Any],
+def _verify_gb_against_job_result(
+    gb: GeometricBaseline | None,
     job_result: dict[str, Any],
     *,
+    doc_key: str | None,
+    kind: str = "part",
     compact: bool = True,
 ) -> dict[str, Any]:
-    """Verify an embedded ``creo-analysis/1`` baseline against a job receipt (offline).
-
-    Never alters execution status; returns a six-state verdict dictionary safe to
-    embed under ``ir_compilation["creo_analysis"]["baseline_verification"]``.
-    """
-    doc_key = analysis_meta.get("analysis_root")
-    baseline = analysis_meta.get("baseline")
-    has_baseline = isinstance(baseline, dict) and is_finite_number(baseline.get("volume_m3"))
-    kind = analysis_meta.get("analysis_root_kind") or "part"
+    has_baseline = gb is not None and is_finite_number(gb.volume_m3)
     mates_state = "not_requested" if kind != "assembly" else "unverified"
     job_status = str(job_result.get("status") or "").lower()
 
@@ -1238,7 +1240,7 @@ def verify_embedded_baseline_from_job_result(
         inner.get("saved_file_reloaded_and_verified") is True
         or job_result.get("saved_file_reloaded_and_verified") is True
     )
-    if not has_baseline:
+    if not has_baseline or gb is None:
         return {
             "status": "built_unverified",
             "reason": "EMBEDDED_BASELINE_MISSING",
@@ -1260,13 +1262,19 @@ def verify_embedded_baseline_from_job_result(
         }
 
     mp = inner.get("mass_properties") if isinstance(inner.get("mass_properties"), dict) else {}
-    insp = inner.get("inspection") if isinstance(inner.get("inspection"), dict) else inner
+    insp = (
+        inner["inspection"]
+        if isinstance(inner.get("inspection"), dict) and inner["inspection"]
+        else (
+            inner["inspection_summary"]
+            if isinstance(inner.get("inspection_summary"), dict) and inner["inspection_summary"]
+            else inner
+        )
+    )
     meas = extract_creo_measurement(mp, insp)
-    gb = creo_baseline_to_geometric(baseline)
     cmp_res = compare_against_baseline(gb, meas, native_executed=True, saved_reloaded=True)
-    metrics_summary = {
-        k: v.get("status") for k, v in (cmp_res.get("metrics") or {}).items() if isinstance(v, dict)
-    }
+    metrics_dict = cmp_res.get("metrics") or {}
+    metrics_summary = {k: v.get("status") for k, v in metrics_dict.items() if isinstance(v, dict)}
     verdict = cmp_res.get("verdict")
     out: dict[str, Any] = {
         "doc_key": doc_key,
@@ -1285,6 +1293,9 @@ def verify_embedded_baseline_from_job_result(
         "mates": mates_state,
         "metrics_summary": metrics_summary,
     }
+    vol_metric = metrics_dict.get("volume")
+    if isinstance(vol_metric, dict) and is_finite_number(vol_metric.get("rel_error")):
+        out["volume_rel_error"] = float(vol_metric["rel_error"])
     if verdict in ("strict_topology_pass", "geometry_equivalent"):
         out["status"] = "geometry_verified"
         out["reason"] = None
@@ -1309,6 +1320,54 @@ def verify_embedded_baseline_from_job_result(
     if not compact:
         out["comparison"] = cmp_res
     return out
+
+
+def verify_embedded_baseline_from_job_result(
+    analysis_meta: dict[str, Any],
+    job_result: dict[str, Any],
+    *,
+    compact: bool = True,
+) -> dict[str, Any]:
+    """Verify an embedded ``creo-analysis/1`` baseline against a job receipt (offline).
+
+    Never alters execution status; returns a six-state verdict dictionary safe to
+    embed under ``ir_compilation["creo_analysis"]["baseline_verification"]``.
+    """
+    doc_key = analysis_meta.get("analysis_root")
+    baseline = analysis_meta.get("baseline")
+    gb = (
+        creo_baseline_to_geometric(baseline)
+        if isinstance(baseline, dict) and is_finite_number(baseline.get("volume_m3"))
+        else None
+    )
+    kind = str(analysis_meta.get("analysis_root_kind") or "part")
+    return _verify_gb_against_job_result(
+        gb, job_result, doc_key=doc_key, kind=kind, compact=compact
+    )
+
+
+def verify_sw_analysis_job_result(
+    raw_analysis_doc: dict[str, Any],
+    job_result: dict[str, Any],
+    *,
+    compact: bool = True,
+) -> dict[str, Any] | None:
+    """Verify a SolidWorks ``.analysis.json`` baseline against a Creo job receipt.
+
+    Returns ``None`` when ``raw_analysis_doc`` carries no usable volume baseline.
+    """
+    if not isinstance(raw_analysis_doc, dict):
+        return None
+    try:
+        gb = extract_sw_baseline(raw_analysis_doc)
+    except Exception:
+        return None
+    if gb is None or not is_finite_number(gb.volume_m3):
+        return None
+    doc_key = gb.source_filename or raw_analysis_doc.get("model_name")
+    return _verify_gb_against_job_result(
+        gb, job_result, doc_key=doc_key, kind="part", compact=compact
+    )
 
 
 def _annotate_doc_issues(issues: list[dict[str, Any]], doc_key: str) -> list[dict[str, Any]]:

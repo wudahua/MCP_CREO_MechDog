@@ -8,6 +8,20 @@ from typing import Any
 from .units import is_finite_number, is_positive_number, is_vec3, m_to_mm, pt3_m_to_mm
 
 SHEET_NODES = frozenset({"sheet_metal", "sketched_bend", "edge_flange"})
+POST_SHEET_ALLOWED_NODES = frozenset(
+    {
+        "sketch",
+        "extrude",
+        "hole",
+        "fillet",
+        "chamfer",
+        "linear_pattern",
+        "circular_pattern",
+        "mirror",
+        "datum_plane",
+        "datum_axis",
+    }
+)
 TEMPLATE = "mmns_part_sheetmetal_abs.prt"
 Node = dict[str, Any]
 
@@ -169,6 +183,50 @@ def _near(node: Node, anchor: Any) -> list[float]:
     if anchor.get("anchor_unresolved", False) is not False:
         raise SheetGap(node, "Invalid anchor flag.", "Supply a resolved edge or face sample.")
     return anchor["near"]
+
+
+def split_sheet_prefix(nodes: list[Node]) -> tuple[list[Node], list[Node]]:
+    """Split a valid C1 sheet-metal prefix from trailing solid/datum post-forming nodes."""
+    types = [n["type"] for n in nodes]
+    prefix_len: int | None = None
+    if types[:4] == ["sketch", "sheet_metal", "sketch", "sketched_bend"]:
+        prefix_len = 4
+    elif types[:3] == ["sketch", "sheet_metal", "edge_flange"]:
+        prefix_len = 3
+    elif types[:2] == ["sketch", "sheet_metal"]:
+        prefix_len = 2
+
+    if prefix_len is None:
+        raise SheetGap(
+            next(n for n in nodes if n["type"] in SHEET_NODES),
+            "Unsupported sheet feature sequence.",
+            "Start with sketch + sheet_metal, then at most one edge_flange or sketch + sketched_bend.",
+        )
+
+    prefix = nodes[:prefix_len]
+    post = nodes[prefix_len:]
+    for pnode in post:
+        ptype = pnode["type"]
+        if ptype in SHEET_NODES:
+            raise SheetGap(
+                pnode,
+                "Unsupported sheet feature sequence.",
+                "Start with sketch + sheet_metal, then at most one edge_flange or sketch + sketched_bend.",
+            )
+        if ptype not in POST_SHEET_ALLOWED_NODES:
+            raise SheetGap(
+                pnode,
+                f"Unsupported post-sheet feature {ptype!r}.",
+                "Use standard solid/datum post-forming ops (extrude, hole, fillet, chamfer, pattern, mirror).",
+            )
+    wall = prefix[1]
+    if wall["id"] + "_sk" in {n["id"] for n in post}:
+        raise SheetGap(
+            wall,
+            "Invalid wall reference or internal sketch label.",
+            "Reference the preceding sketch and reserve <wall>_sk (wall id <=25 chars).",
+        )
+    return prefix, post
 
 
 def lower_sheet(nodes: list[Node], warnings: list[Node]) -> tuple[list[Node], dict[str, list[str]]]:
