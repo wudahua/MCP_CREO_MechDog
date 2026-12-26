@@ -1,13 +1,13 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.119.0**（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python / Skill / 文档与测试变更，无需重编 `creo_worker.exe`）。在 `v0.118.0` 基础上交付 `PLAN.md` V2 阶段 3B/4B/4C 严格闭环与阶段 2 实机子项、2026-12-26 手动伸缩梯反馈修复及 `channel.py` Windows 锁退避重试，通过 Creo 10.0.0.0 实机验收（`test_v0119_plan_v2_live.py` 4/4、`test_v0119_real_samples_live.py` 5/5、`test_v0119_live.py`）。开放台账为 **4** 项（2 项受 PTC SDK 硬边界阻塞的保留项 `FEAT-123`、`FEAT-032`，以及 2 项已交付 `0.119.0` 子项、待挖掘机真实工业件与 C++ 多环选区/原生纯曲面基准直出的部分交付项 `BUG-369`、`FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.120.0**（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。在 `v0.119.0` 基础上闭环归档 `BUG-369`（移入[完成档案](BACKLOG_COMPLETED.md)）并交付 `FEAT-257` 工业件实机子项：落地 3 项 C++ 原生缺口（多环/交叠 `region_anchors`、纯曲面 `quilts[]` 基准直出、异步回执自带 `inertia`）、临时副本 `ProPatternElemtreeCreate` 与 `analysis_doc.py` 局部孔检查误报修复，通过 Creo 10.0.0.0 挖掘机履带底盘 5/5 零件 `geometry_verified` 与单文件 6 文档 `exc_undercarriage_asm` 79/79 实例重开位姿验收（零手改 JSON、零 SW 调用）。开放台账收敛至 **3** 项（2 项受 PTC SDK 硬边界阻塞的保留项 `FEAT-123`、`FEAT-032`，以及 1 项部分交付项 `FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **1**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -19,7 +19,7 @@
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 2 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -61,10 +61,11 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| BUG-369 | P0 | 已交付 0.119.0 子项；挖掘机 5 零件实机、重叠多环锚点与原生纯曲面基准直出未排期 | 0.119.0（部分交付） | `0.118.0` 交付 C++ `export_ir_source` `1.2.0`；`0.119.0` 修复 `assembly_export.py` 子装配 `source.path` 缺失、`up_to_surface` 基准停止面自动标记并生成偏移基准面、2026-12-26 手动伸缩梯反馈（纯装配提示、钣金尾随切除、圆边倒角、`revolve` 轴自动闭合、`hem` 检索、`sheetmetal_map` 辅助键/构造线过滤、`audit_assembly_transforms_against_recipe`）与 `channel.py` Windows 锁退避重试，Creo 10 实机通过 `up_to_surface`/`rt_surface_revolve`/`history_after_self` 及真实样本 5/5；待 C++ 多环 `region_anchors`、原生纯曲面 `quilts[]` 基准直出与挖掘机 5 零件实机。 |
-| FEAT-257 | P1 | 已交付 0.119.0 子项；挖掘机 79 件总装实机与其余参数类型扩展未排期 | 0.119.0（部分交付） | `0.119.0` 交付 `PLAN.md` V2 阶段 3B（16 MiB 分文档计量、严格预检、局部 `checks[]`、纯曲面 `quilts[]`、`creo-verification-report/1`、跨视图一致 `analysis_context.json`）、阶段 4B（RFC 6901 绑定与 `param_edit.py` 单孔/等径双孔消歧改参）、阶段 4C（递归导出、`assembly_runner.py` 断点续建与 `verify_reopened_assembly_instances` 9/9 位姿核对），以及 `creo_execute_ir(dry_run=true)`、`creo_new_sheetmetal(replace_if_exists=true)`、`plan-assembly`；待挖掘机 79 件总装压测与拉伸/圆角/阵列/约束参数联动扩展。 |
+| FEAT-257 | P1 | 已交付 0.120.0 子项；拉伸/圆角/阵列/约束参数联动扩展与独立机器 B 复核未排期 | 0.120.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口（多环 `region_anchors`、纯曲面 `quilts[]` 基准直出、异步回执自带 `inertia`）、临时副本阵列采集与局部孔检查误报修复，并通过 Creo 10 挖掘机底盘 5/5 零件 `geometry_verified` 与单文件 6 文档 `exc_undercarriage_asm` 79/79 实例重开验收（`max_trans=0.0 mm`、`max_rot=2e-6°`、`vol_err=3.59e-6`、`cg_err=0.00827 mm`）；待拉伸/圆角/阵列/显式约束参数联动扩展与独立机器 B / SW 消费端复核。 |
 
 ## 近期动态
+
+- 2026-12-26（v0.120.0）：重编 `creo_worker.exe` 的 MINOR 发布（零 SW 调用、零手改 JSON），闭环归档 `BUG-369`（移入[完成档案](BACKLOG_COMPLETED.md)）并交付 `FEAT-257` 工业件实机子项：`native/section_regions.h` + `ir_source_section.cpp` + `crosscad/regions.py` 实现重叠多环 `region_anchors`；`native/ir_source_export.cpp` 实现纯曲面 `quilts[]` 基准直出；`native/generic_inspection.cpp` 在 `inspection()` 内置 `inertia` 使异步 `creo_get_job` 4 视图直接收敛 `geometry_verified`；`extract_pattern_info` 改为在 `HistoryCopyGuard` 临时副本上调用 `ProPatternElemtreeCreate`（不污染源件）并输出 `vertex_centroid_mm`/`head_axis_ref`，配合 `exporter.py` 升级阵列推断与 `analysis_doc.py` 局部孔检查误报修复。Creo 10.0.0.0 实机通过 `test_v0120_native_gaps_live.py`、`test_v0119_plan_v2_live.py` 4/4 及挖掘机履带底盘第 7 节验收（5/5 零件 `geometry_verified`，单文件 6 文档 `exc_undercarriage_asm` 断点续建零重复、重开 79/79 实例 `max_trans=0.0 mm`/`max_rot=2e-6°`、`vol_err=3.59e-6`、`cg_err=0.00827 mm`）。
 
 - 2026-12-26（v0.119.0）：纯 Python / Skill / 文档与测试 MINOR 发布（无需重编 `creo_worker.exe`，零 SW 调用），交付 `BUG-369`、`FEAT-257` 子项：`PLAN.md` V2 阶段 3B（16 MiB 分文档计量、严格预检、局部 `checks[]`、纯曲面 `quilts[]`、`creo-verification-report/1`、`analysis_context.json` 跨视图一致）、4B（RFC 6901 参数绑定与 `param_edit.py` 单孔/等径双孔消歧改参）、4C（修复 `assembly_export.py` 子装配 `source.path` 缺失、递归多级导出、`assembly_runner.py` 断点续建与 `verify_reopened_assembly_instances` 世界位姿核对）、阶段 2 实机样本（`up_to_surface` `30,000 mm³`、`rt_surface_revolve` `600π mm²` 开放面组、`history_after_self` `48,000 mm³`），以及 2026-12-26 手动伸缩梯反馈修复（`creo_execute_ir(dry_run=true)`、`creo_new_sheetmetal(replace_if_exists=true)`、钣金尾随切除、圆边倒角、`revolve` 轴自动闭合、`audit_assembly_transforms_against_recipe`、`plan-assembly`）与 `channel.py` Windows `[WinError 5/32/33]` 退避重试。Creo 10 实机 `test_v0119_plan_v2_live.py` 4/4、`test_v0119_real_samples_live.py` 5/5 通过。
 
