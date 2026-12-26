@@ -4,7 +4,7 @@
 - 上一版本：0.117.0（Tag `v0.117.0`，Commit `0e645d1feb05e60bab79fae248de777d9de6e3d8`）
 - **发布日期**：2026-12-26
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.118.0
-- **远端核对状态**：发布后执行，当前未验证（发布后通过 `tools/check_release_assets.py --tag v0.118.0` 与 `tools/check_release_records.py --version 0.118.0 --post-release` 回填并核对，详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
+- **远端核对状态**：已验证（2026-12-26，Release `497887005`；`tools/check_release_assets.py --tag v0.118.0` 从远端逐个下载复核并退出码 0，输出 `v0.118.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`；详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版包含 C++ 原生源码变更（`native/ir_source_section.cpp`、`native/ir_source_export.cpp`），已在本机 Creo 10.0.0.0（`release_numeric=42`）重编 `build/creo_worker.exe`（本地 SHA256 `b3ee9947decec8fe2d1a8574a48e5bcc4e3a8649bffc72136f7276a51b38ca31`，`identity_status=verified`，不随源码包分发）。
 
 ## 四件发布附件
@@ -33,7 +33,7 @@
    - Case 4（阶段 4 参数化改参闭环）：带孔板 `d25` 改孔 `R=8→9→8 mm`（`bc437876`→`91b73ad4`→`bfb48816`），实测 `ΔV=-1068.1415022205329 mm³`（理论 `-1068.1415022205297`，误差 `3.2e-12 mm³`），恢复原值逐位一致 `75978.76140340505 mm³`。
    - Case 5（阶段 4 单文件 3 文档装配闭包）：`src_asm=22d879a6` → `export=fbf1818b` → 2 子件内嵌重建 → `rebuilt_asm=430675c0`，源/重建总体积均 `27141.592653589785 mm³`。
 2. **离线检查**：新增 `Stage1BAndStage2NativeShapesTests`，`ruff`/`clang-format`/`check_doc_links.py`/`check_doc_drift.py`/`check_backlog_counts.py` 均通过。
-3. **发版门禁**：全量 `tools/test_unit.py` 报告与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟在发布提交上实跑核验。
+3. **发版门禁**：全量 `tools/test_unit.py`（发布提交 `2735d07db1964ca3306bb2378277e80f9532b0de`，`run_id=aa0c2ed301d6412d94803530674ee41d`，源码指纹 `b0d944c95f9e9e72fc83fd27acfc6027e46cf67bbddb1d11abf1334a133cfa5f`，工作区因 10 项既有未跟踪 `.md` 文件标记 `dirty=true`，`6177` 项运行 / `14` 项跳过 / `0` 失败 / `0` 错误）与 `CLEAN_TREE_SMOKE_MODULES` 5 套件源码包解压冒烟（`tools/package.py` 内实跑）均已通过。
 
 ## 已知边界与未测范围
 
