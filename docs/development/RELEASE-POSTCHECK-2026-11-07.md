@@ -8,16 +8,20 @@
 
 - Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.120.0
 
-发布后执行，当前未验证。本段为打包前快照（`docs/releases/0.120.0.json` 中 `remote_verification="pending"`）；实际远端 Release ID、时间戳、附注标签哈希、四附件 API digest 与 `tools/check_release_assets.py --tag v0.120.0` 退出码 0 输出将在发布后回填到 `main`。
+2026-12-26（Release 创建于 `2026-12-26T07:29:13Z` / 北京时间 `2026-12-26T15:29:13+08:00`，发布于 `2026-12-26T07:29:38Z`）核对 GitHub Release（Release `498156252`，非草稿、非 Pre-release；附注标签 `v0.120.0` 的对象为 `7a16e3e799ddf6db8d96b988b5aa179d9bd6b150`，解引用为目标提交 `433a6faeefe6f250e08be096c788ee8a230f912f`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.120.0` 从远端逐个下载复核并退出码 0，输出 `v0.120.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
 
-| 附件 | 说明 |
-| --- | --- |
-| `MCP_CREO_MechDog-0.120.0-source.zip` | 源码包（摘要记在同名 `.sha256` sidecar 文件，不写入冻结源码包内） |
-| `MCP_CREO_MechDog-0.120.0-source.zip.sha256` | 源码包 SHA256 sidecar |
-| `MCP_CREO_MechDog-0.120.0-seed-library.zip` | 12 枚内置混合种子库（SHA256 `ee7108c6560be53883b39db3c488d45ead569d7df62f99de9a3e58c05e469e02`） |
-| `MCP_CREO_MechDog-0.120.0-seed-library.zip.sha256` | 种子库 SHA256 sidecar |
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.120.0-source.zip` | 6,359,314 | `65c35ba44e472b21f8f50041b0b9ac71ea7616f7a41b1d801677484012aa4493` |
+| `MCP_CREO_MechDog-0.120.0-source.zip.sha256` | 102 | `0585710387fd77dced1a99a702f78724effbc03d8c6349365cb0363f28e86e62` |
+| `MCP_CREO_MechDog-0.120.0-seed-library.zip` | 672,554 | `ee7108c6560be53883b39db3c488d45ead569d7df62f99de9a3e58c05e469e02` |
+| `MCP_CREO_MechDog-0.120.0-seed-library.zip.sha256` | 108 | `94df48fc6db01a57068f9e41b2a8cad3d9dad9f1749e24b911448b50a357142c` |
 
-本版包含 C++ 原生变更，升级须重编 `creo_worker.exe`；闭环归档 `BUG-369` 并交付 `FEAT-257` 工业件实机子项，零 SolidWorks 调用。
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `65c35ba4…4493`（对应 `MCP_CREO_MechDog-0.120.0-source.zip`），种子包 sidecar 记录 `ee7108c6…9e02`（对应 `MCP_CREO_MechDog-0.120.0-seed-library.zip`）。Release 正文只含两个 ZIP 的 64 位 SHA256 并声明摘要记在各自同名 sidecar 文件中，body 自证通过。
+
+发布提交 `433a6faeefe6f250e08be096c788ee8a230f912f` 上绑定 `tools/test_unit.py` 全量单测报告（`run_id=417e73335bf24ecc93b1417b51134e61`，源码指纹 `2e0ee0914e80e29a7c8091533058a6510b3b55d6fdf1487d4255ea82d53261d4`，工作区因既有未跟踪 `.md` 文件标记 `dirty=true`）共登记 6220 项，14 项跳过，失败与错误均为 0（耗时 `455.531s`）；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过（1407 文件）。本版包含 C++ 原生源码变更，已重编 `build/creo_worker.exe`（本地 SHA256 `00E9181EE3E06D2869966AC84BADBBDC36C28D83438ADE093761F80AFA555BE4`，不随源码包分发）；Creo 10.0.0.0 实机 `tools/live_tests/test_v0120_native_gaps_live.py`、`test_v0119_plan_v2_live.py` 4/4 与挖掘机履带底盘第 7 节（5/5 零件 `geometry_verified` + 单文件 6 文档 `exc_undercarriage_asm` 79/79 实例重开 `max_trans=0.0 mm`/`max_rot=2e-6°`、`vol_rel_err=3.59e-6`、`cg_err=0.00827 mm`）全部通过。闭环归档 `BUG-369` 并交付 `FEAT-257` 子项，零 SolidWorks 调用。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.119.0
 
