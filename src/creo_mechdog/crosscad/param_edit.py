@@ -9,15 +9,19 @@ ambiguous, semantically mismatched, or stale-revision target returns
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Mapping
 from typing import Any
 
 from creo_mechdog.crosscad.analysis_doc import (
+    _extract_parameters,
+    canonical_payload_sha256,
     evaluate_local_checks,
     resolve_graph_parameter_pointer,
     validate_creo_analysis_doc,
 )
+from creo_mechdog.crosscad.compiler import CrossCADCompilationError, compile_sw_graph
 from creo_mechdog.crosscad.units import is_finite_number, is_vec3
 
 _DIM_TYPE_RADIUS = 3
@@ -25,6 +29,128 @@ _DIM_TYPE_DIAMETER = 4
 _DIM_TYPE_LINEAR = 9
 _DIM_TYPE_ANGLE = 21
 _PRO_SRF_CYL = 36
+
+_SEMANTIC_DIM_TYPE_HINTS: dict[str, tuple[str, ...]] = {
+    "extrude_depth": ("linear", "unknown"),
+    "extrude_depth2": ("linear", "unknown"),
+    "revolve_angle": ("angle", "unknown"),
+    "fillet_radius": ("radius", "unknown"),
+    "chamfer_distance": ("linear", "unknown"),
+    "chamfer_distance2": ("linear", "unknown"),
+    "chamfer_angle": ("angle", "unknown"),
+    "linear_pattern_count": ("linear", "unknown"),
+    "linear_pattern_spacing": ("linear", "unknown"),
+    "circular_pattern_count": ("linear", "unknown"),
+    "circular_pattern_angle": ("angle", "unknown"),
+    "hole_diameter": ("diameter", "radius", "unknown"),
+    "hole_depth": ("linear", "unknown"),
+    "shell_thickness": ("linear", "unknown"),
+    "circle_radius": ("radius", "diameter", "unknown"),
+    "circle_diameter": ("diameter", "radius", "unknown"),
+    "sketch_length": ("linear", "unknown"),
+    "sketch_distance": ("linear", "unknown"),
+    "sketch_angle": ("angle", "unknown"),
+}
+
+
+def _validate_semantic_new_value(
+    semantic: str, new_value: Any
+) -> tuple[bool, str | None, str | None, float | int | None]:
+    """Validate a candidate parameter edit value strictly per semantic (fail-closed)."""
+    if isinstance(new_value, bool) or not is_finite_number(new_value):
+        return (
+            False,
+            "INVALID_POSITIVE_VALUE",
+            f"new_value must be a finite number (not bool), got {new_value!r}.",
+            None,
+        )
+    fval = float(new_value)
+    if semantic in ("linear_pattern_count", "circular_pattern_count"):
+        if abs(fval - round(fval)) > 1e-9:
+            return (
+                False,
+                "INVALID_PATTERN_COUNT",
+                f"Pattern count must be an integer, got {new_value!r}.",
+                None,
+            )
+        ival = int(round(fval))
+        if ival < 2 or ival > 500:
+            return (
+                False,
+                "INVALID_PATTERN_COUNT",
+                f"Pattern count must be in [2, 500], got {ival}.",
+                None,
+            )
+        return True, None, None, ival
+    if semantic == "chamfer_angle":
+        if not (0.0 < fval < 90.0):
+            return (
+                False,
+                "INVALID_ANGLE_VALUE",
+                f"chamfer_angle must be in (0, 90) degrees, got {fval}.",
+                None,
+            )
+        return True, None, None, fval
+    if semantic == "sketch_angle":
+        if not (0.0 < fval < 360.0):
+            return (
+                False,
+                "INVALID_ANGLE_VALUE",
+                f"sketch_angle must be in (0, 360) degrees, got {fval}.",
+                None,
+            )
+        return True, None, None, fval
+    if semantic in ("circular_pattern_angle", "revolve_angle"):
+        if not (0.0 < fval <= 360.0):
+            return (
+                False,
+                "INVALID_ANGLE_VALUE",
+                f"{semantic} must be in (0, 360] degrees, got {fval}.",
+                None,
+            )
+        return True, None, None, fval
+    if fval <= 0.0:
+        return (
+            False,
+            "INVALID_POSITIVE_VALUE",
+            f"new_value for {semantic or 'parameter'} must be positive finite, got {fval!r}.",
+            None,
+        )
+    return True, None, None, fval
+
+
+def _edge_matches_anchor(edges: list[Any], anchor_mm: list[float], *, tol_mm: float) -> bool:
+    for edge in edges:
+        if not isinstance(edge, Mapping):
+            continue
+        pts: list[list[float]] = []
+        for k in ("midpoint_mm", "midpoint", "center_mm", "start_mm", "end_mm", "start", "end"):
+            if is_vec3(edge.get(k)):
+                pts.append([float(c) for c in edge[k]])
+        if not pts:
+            continue
+        for p in pts:
+            dist = math.sqrt(sum((p[i] - anchor_mm[i]) ** 2 for i in range(3)))
+            if dist <= tol_mm:
+                return True
+        # Also test point-to-segment distance if both start and end exist
+        s_pt = edge.get("start_mm") if is_vec3(edge.get("start_mm")) else edge.get("start")
+        e_pt = edge.get("end_mm") if is_vec3(edge.get("end_mm")) else edge.get("end")
+        if is_vec3(s_pt) and is_vec3(e_pt):
+            sv = [float(c) for c in s_pt]
+            ev = [float(c) for c in e_pt]
+            dv = [ev[i] - sv[i] for i in range(3)]
+            d2 = sum(dv[i] * dv[i] for i in range(3))
+            if d2 > 1e-12:
+                t = max(
+                    0.0,
+                    min(1.0, sum((anchor_mm[i] - sv[i]) * dv[i] for i in range(3)) / d2),
+                )
+                proj = [sv[i] + t * dv[i] for i in range(3)]
+                dist = math.sqrt(sum((proj[i] - anchor_mm[i]) ** 2 for i in range(3)))
+                if dist <= tol_mm:
+                    return True
+    return False
 
 
 def _unwrap_inspection(raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -350,6 +476,149 @@ def resolve_rebuilt_parameter_target(
             )
         locator_verified = True
 
+    # Stage 4B semantic-specific fail-closed guards
+    if semantic in ("extrude_depth", "extrude_depth2") and locator is not None:
+        if locator.get("kind") == "extrude_depth_side":
+            ec = str(locator.get("end_condition") or "blind").lower()
+            if ec not in ("blind", "midplane", ""):
+                return _deny(
+                    "blocked",
+                    "DERIVED_OR_NON_BLIND_EXTRUDE",
+                    (
+                        f"Extrude parameter {param_id!r} uses non-blind end_condition={ec!r}; "
+                        "refusing direct depth write."
+                    ),
+                    param_id=param_id,
+                )
+            other_mm = locator.get("other_side_depth_mm")
+            if (
+                locator.get("both_sides") is True
+                and is_finite_number(other_mm)
+                and abs(float(other_mm) - target_val) <= value_tol
+            ):
+                return _deny(
+                    "ambiguous",
+                    "AMBIGUOUS_EXTRUDE_DEPTH_SIDES",
+                    (
+                        f"Dual-sided extrude {node_id!r} has equal side depths "
+                        f"({target_val} mm vs {other_mm} mm); refusing ambiguous write."
+                    ),
+                    param_id=param_id,
+                )
+    elif semantic in ("fillet_radius", "chamfer_distance", "chamfer_distance2", "chamfer_angle"):
+        insp_edges = insp.get("edges") if isinstance(insp.get("edges"), list) else []
+        anchors = (
+            locator.get("edge_anchors_mm")
+            if locator is not None and locator.get("kind") == "feature_edge_anchors"
+            else None
+        )
+        if isinstance(anchors, list) and anchors and insp_edges:
+            edge_tol = max(locator_tol_mm, 0.25)
+            for anc in anchors:
+                if not is_vec3(anc):
+                    return _deny(
+                        "mismatch",
+                        "EDGE_ANCHOR_MISMATCH",
+                        f"Invalid edge anchor {anc} for {param_id!r}.",
+                        param_id=param_id,
+                    )
+                anc_v = [float(c) for c in anc]
+                if _edge_matches_anchor(insp_edges, anc_v, tol_mm=edge_tol):
+                    continue
+                # On a post-fillet rebuilt model the original sharp corner edge is
+                # consumed by the fillet cylinder of radius R (axis lies <= R*sqrt(2)
+                # from the original sharp corner for a 90-deg blend).
+                cyl_near = False
+                if semantic == "fillet_radius" and surfaces:
+                    cyl_tol = target_val * math.sqrt(2.0) + max(locator_tol_mm, 0.5)
+                    for s in surfaces:
+                        if not isinstance(s, Mapping):
+                            continue
+                        if (
+                            s.get("type") != _PRO_SRF_CYL
+                            and str(s.get("surface_type") or "").upper() != "CYLINDER"
+                        ):
+                            continue
+                        if not (
+                            is_vec3(s.get("origin"))
+                            and is_vec3(s.get("axis"))
+                            and is_finite_number(s.get("radius"))
+                        ):
+                            continue
+                        if abs(float(s["radius"]) - target_val) > value_tol:
+                            continue
+                        dist = _point_to_line_dist(
+                            anc_v,
+                            [float(c) for c in s["origin"]],
+                            [float(c) for c in s["axis"]],
+                        )
+                        if dist <= cyl_tol:
+                            cyl_near = True
+                            break
+                if not cyl_near:
+                    return _deny(
+                        "mismatch",
+                        "EDGE_ANCHOR_MISMATCH",
+                        (
+                            f"Edge anchor {anc} for {param_id!r} not found in rebuilt edges "
+                            f"within {edge_tol} mm."
+                        ),
+                        param_id=param_id,
+                    )
+            locator_verified = True
+    elif semantic == "circular_pattern_angle" and locator is not None:
+        if locator.get("kind") == "pattern_spec" and locator.get("full_circle") is True:
+            return _deny(
+                "blocked",
+                "DERIVED_FULL_CIRCLE_ANGLE",
+                (
+                    f"Circular pattern {node_id!r} has full_circle=true; angle is fixed at 360 deg "
+                    "and cannot be edited directly."
+                ),
+                param_id=param_id,
+            )
+    elif semantic in ("sketch_length", "sketch_distance", "sketch_angle"):
+        if locator is None or locator.get("kind") != "sketch_dimension_refs":
+            return _deny(
+                "blocked",
+                "UNBOUND_OR_NON_DRIVING_SKETCH_DIM",
+                f"Sketch dimension {param_id!r} lacks sketch_dimension_refs locator.",
+                param_id=param_id,
+            )
+        if (
+            locator.get("driving_flag") is not True
+            or locator.get("refs_bound") is not True
+            or locator.get("has_conflict") is True
+        ):
+            return _deny(
+                "blocked",
+                "UNBOUND_OR_NON_DRIVING_SKETCH_DIM",
+                (
+                    f"Sketch dimension {param_id!r} is non-driving, unbound, or conflicting "
+                    f"(driving_flag={locator.get('driving_flag')}, "
+                    f"refs_bound={locator.get('refs_bound')}, "
+                    f"has_conflict={locator.get('has_conflict')})."
+                ),
+                param_id=param_id,
+            )
+        sk_node = ptr_res.get("node") or {}
+        known_eids = {
+            str(p["eid"])
+            for p in (sk_node.get("profile") or [])
+            if isinstance(p, Mapping) and p.get("eid") is not None
+        }
+        ent_ids = locator.get("entity_ids") or []
+        if not ent_ids or not all(str(eid) in known_eids for eid in ent_ids):
+            return _deny(
+                "blocked",
+                "UNBOUND_OR_NON_DRIVING_SKETCH_DIM",
+                (
+                    f"Sketch dimension {param_id!r} references missing profile entity id(s): "
+                    f"{ent_ids}."
+                ),
+                param_id=param_id,
+            )
+
     # Filter dimensions belonging to the target feature (or fail closed if no feature scope!)
     scoped_dims: list[dict[str, Any]] = []
     if allowed_labels:
@@ -415,13 +684,19 @@ def resolve_rebuilt_parameter_target(
         else:
             if abs(dv - target_val) > value_tol:
                 continue
-            if semantic == "revolve_angle" and dkind not in ("angle", "unknown"):
+            allowed_kinds = _SEMANTIC_DIM_TYPE_HINTS.get(semantic)
+            if allowed_kinds is not None and dkind not in allowed_kinds:
                 continue
             if semantic in (
                 "extrude_depth",
+                "extrude_depth2",
                 "chamfer_distance",
+                "chamfer_distance2",
                 "hole_depth",
                 "shell_thickness",
+                "linear_pattern_spacing",
+                "sketch_length",
+                "sketch_distance",
             ) and dkind in ("angle",):
                 continue
             native_sem, scale = dkind if dkind != "unknown" else semantic, 1.0
@@ -507,10 +782,12 @@ def build_dimension_edit_request(
             f"Refusing to build edit request: {resolved_target.get('error_code')}: "
             f"{resolved_target.get('message')}"
         )
-    if not is_finite_number(new_param_value) or float(new_param_value) <= 0.0:
-        raise ValueError(f"new_param_value must be positive finite, got {new_param_value!r}")
+    sem = str(resolved_target.get("semantic") or "")
+    ok_v, err_code, err_msg, clean_val = _validate_semantic_new_value(sem, new_param_value)
+    if not ok_v or clean_val is None:
+        raise ValueError(f"{err_code}: {err_msg}")
     scale = float(resolved_target.get("value_scale") or 1.0)
-    new_native = float(new_param_value) * scale
+    new_native = float(clean_val) * scale
     sel = dict(resolved_target["dimension_selector"])
     sel["value"] = new_native
     return {
@@ -518,6 +795,570 @@ def build_dimension_edit_request(
         "expected_revision": resolved_target["revision"],
         "values": [sel],
         "verify_mode": "final_reload",
+    }
+
+
+def _pt_close_2d(a: tuple[float, float], b: tuple[float, float], tol: float = 1e-6) -> bool:
+    return math.hypot(a[0] - b[0], a[1] - b[1]) <= tol
+
+
+def _line_endpoints_m(prim: Mapping[str, Any]) -> tuple[float, float, float, float] | None:
+    if prim.get("kind") != "line":
+        return None
+    keys = ("x1", "y1", "x2", "y2")
+    if not all(is_finite_number(prim.get(k)) for k in keys):
+        return None
+    return (float(prim["x1"]), float(prim["y1"]), float(prim["x2"]), float(prim["y2"]))
+
+
+def _sync_sketch_line_length_or_distance(
+    sk_node: dict[str, Any],
+    *,
+    semantic: str,
+    ref_eids: list[str],
+    new_value_m: float,
+    tol_m: float = 1e-6,
+) -> tuple[bool, str | None, str | None]:
+    """Deterministically sync axis-aligned 4-line rectangle (or single line) profile."""
+    profile = sk_node.get("profile")
+    if not isinstance(profile, list) or not profile:
+        return False, "SKETCH_GEOMETRY_SYNC_AMBIGUOUS", "Sketch profile is empty."
+    non_constr = [
+        (i, p)
+        for i, p in enumerate(profile)
+        if isinstance(p, dict) and p.get("construction") is not True
+    ]
+    by_eid = {str(p.get("eid")): p for _, p in non_constr if p.get("eid") is not None}
+    for eid in ref_eids:
+        if eid not in by_eid:
+            return (
+                False,
+                "UNBOUND_OR_NON_DRIVING_SKETCH_DIM",
+                f"Sketch entity eid {eid!r} missing from profile.",
+            )
+
+    if semantic == "sketch_length" and len(ref_eids) == 1:
+        target_p = by_eid[ref_eids[0]]
+        ep = _line_endpoints_m(target_p)
+        if ep is None:
+            return (
+                False,
+                "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+                "sketch_length sync only supports straight line entities.",
+            )
+        x1, y1, x2, y2 = ep
+        dx, dy = x2 - x1, y2 - y1
+        is_horiz = abs(dy) <= tol_m and abs(dx) > tol_m
+        is_vert = abs(dx) <= tol_m and abs(dy) > tol_m
+        if not (is_horiz or is_vert):
+            return (
+                False,
+                "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+                "Oblique sketch line sync is ambiguous; refusing partial mutation.",
+            )
+        # Standalone single open line
+        if len(non_constr) == 1:
+            if is_horiz:
+                if x2 >= x1:
+                    target_p["x2"] = x1 + new_value_m
+                else:
+                    target_p["x1"] = x2 + new_value_m
+            else:
+                if y2 >= y1:
+                    target_p["y2"] = y1 + new_value_m
+                else:
+                    target_p["y1"] = y2 + new_value_m
+            return True, None, None
+        # Closed 4-line axis-aligned rectangle
+        if len(non_constr) == 4 and all(_line_endpoints_m(p) is not None for _, p in non_constr):
+            return _sync_axis_aligned_rect(
+                [p for _, p in non_constr],
+                axis="x" if is_horiz else "y",
+                new_span_m=new_value_m,
+                tol_m=tol_m,
+            )
+        return (
+            False,
+            "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+            f"Unsupported profile topology ({len(non_constr)} entities) for sketch_length sync.",
+        )
+
+    if semantic == "sketch_distance" and len(ref_eids) == 2:
+        p_a = by_eid[ref_eids[0]]
+        p_b = by_eid[ref_eids[1]]
+        ep_a = _line_endpoints_m(p_a)
+        ep_b = _line_endpoints_m(p_b)
+        if ep_a is None or ep_b is None:
+            return (
+                False,
+                "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+                "sketch_distance sync only supports pairs of parallel axis-aligned lines.",
+            )
+        a_horiz = abs(ep_a[3] - ep_a[1]) <= tol_m and abs(ep_a[2] - ep_a[0]) > tol_m
+        b_horiz = abs(ep_b[3] - ep_b[1]) <= tol_m and abs(ep_b[2] - ep_b[0]) > tol_m
+        a_vert = abs(ep_a[2] - ep_a[0]) <= tol_m and abs(ep_a[3] - ep_a[1]) > tol_m
+        b_vert = abs(ep_b[2] - ep_b[0]) <= tol_m and abs(ep_b[3] - ep_b[1]) > tol_m
+        if not ((a_horiz and b_horiz) or (a_vert and b_vert)):
+            return (
+                False,
+                "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+                "Non-parallel or oblique line pair for sketch_distance sync.",
+            )
+        if len(non_constr) == 4 and all(_line_endpoints_m(p) is not None for _, p in non_constr):
+            return _sync_axis_aligned_rect(
+                [p for _, p in non_constr],
+                axis="y" if a_horiz else "x",
+                new_span_m=new_value_m,
+                tol_m=tol_m,
+            )
+        return (
+            False,
+            "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+            f"Unsupported profile topology ({len(non_constr)} entities) for sketch_distance sync.",
+        )
+
+    return (
+        False,
+        "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+        f"Geometry sync for {semantic!r} with refs={ref_eids!r} is ambiguous.",
+    )
+
+
+def _sync_axis_aligned_rect(
+    lines: list[dict[str, Any]], *, axis: str, new_span_m: float, tol_m: float = 1e-6
+) -> tuple[bool, str | None, str | None]:
+    xs: list[float] = []
+    ys: list[float] = []
+    endpoints: list[tuple[float, float]] = []
+    for p in lines:
+        ep = _line_endpoints_m(p)
+        if ep is None:
+            return False, "SKETCH_GEOMETRY_SYNC_AMBIGUOUS", "Non-line entity in rectangle."
+        x1, y1, x2, y2 = ep
+        if not (
+            (abs(y2 - y1) <= tol_m and abs(x2 - x1) > tol_m)
+            or (abs(x2 - x1) <= tol_m and abs(y2 - y1) > tol_m)
+        ):
+            return (
+                False,
+                "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+                "Rectangle contains oblique line; refusing sync.",
+            )
+        xs.extend([x1, x2])
+        ys.extend([y1, y2])
+        endpoints.extend([(x1, y1), (x2, y2)])
+    xmin, xmax = min(xs), max(xs)
+    ymin, ymax = min(ys), max(ys)
+    corners = [(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]
+    if xmax - xmin <= tol_m or ymax - ymin <= tol_m:
+        return False, "SKETCH_GEOMETRY_SYNC_AMBIGUOUS", "Degenerate rectangle."
+    for c in corners:
+        cnt = sum(1 for pt in endpoints if _pt_close_2d(pt, c, tol=tol_m))
+        if cnt != 2:
+            return (
+                False,
+                "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+                "4-line profile is not a closed axis-aligned rectangle.",
+            )
+    # Keep min coordinate anchored, shift max coordinate to min + new_span_m
+    if axis == "x":
+        new_max = xmin + new_span_m
+        for p in lines:
+            if abs(float(p["x1"]) - xmax) <= tol_m:
+                p["x1"] = new_max
+            if abs(float(p["x2"]) - xmax) <= tol_m:
+                p["x2"] = new_max
+    else:
+        new_max = ymin + new_span_m
+        for p in lines:
+            if abs(float(p["y1"]) - ymax) <= tol_m:
+                p["y1"] = new_max
+            if abs(float(p["y2"]) - ymax) <= tol_m:
+                p["y2"] = new_max
+    # Verify loop remains strictly closed (every corner still has degree 2)
+    new_pts: list[tuple[float, float]] = []
+    for p in lines:
+        new_pts.append((float(p["x1"]), float(p["y1"])))
+        new_pts.append((float(p["x2"]), float(p["y2"])))
+    new_corners = (
+        [(xmin, ymin), (xmin + new_span_m, ymin), (xmin + new_span_m, ymax), (xmin, ymax)]
+        if axis == "x"
+        else [(xmin, ymin), (xmax, ymin), (xmax, ymin + new_span_m), (xmin, ymin + new_span_m)]
+    )
+    for c in new_corners:
+        if sum(1 for pt in new_pts if _pt_close_2d(pt, c, tol=tol_m)) != 2:
+            return (
+                False,
+                "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+                "Loop closure check failed after sketch sync.",
+            )
+    return True, None, None
+
+
+def apply_graph_parameter_edit(
+    doc: dict[str, Any],
+    param_id: str,
+    new_value: float | int,
+    *,
+    doc_key: str | None = None,
+    run_compile_preflight: bool = True,
+) -> dict[str, Any]:
+    """Fail-closed RFC 6901 edit of a ``creo-analysis/1`` IR graph parameter.
+
+    Validates doc, binding, drivability, semantic bounds, syncs coupled sketch
+    geometry when unambiguous (rectangles / single lines / circles), runs
+    ``compile_sw_graph`` preflight, refreshes ``parameters[]``, and recomputes
+    ``integrity.payload_sha256``. Returns ``native_write_allowed=False`` with
+    zero partial mutation on any violation.
+    """
+    val = validate_creo_analysis_doc(doc, run_compile_preflight=False, require_baseline=False)
+    if val["errors"]:
+        return _deny(
+            "rejected",
+            val["errors"][0].get("code", "INVALID_ANALYSIS_DOC"),
+            val["errors"][0].get("message", "Invalid creo-analysis/1 document."),
+            param_id=param_id,
+        )
+    payload = doc.get("payload") or {}
+    docs = payload.get("documents") or {}
+    eff_key = doc_key or payload.get("root")
+    if eff_key not in docs:
+        return _deny(
+            "not_found", "DOC_KEY_NOT_FOUND", f"Document {eff_key!r} not found.", param_id=param_id
+        )
+    entry = docs[eff_key]
+    graph = (entry.get("ir") or {}).get("graph") if isinstance(entry.get("ir"), dict) else None
+    if not isinstance(graph, dict):
+        return _deny(
+            "blocked",
+            "ANALYSIS_ONLY_NO_GRAPH",
+            f"Document {eff_key!r} has ir.graph=null; cannot edit IR graph.",
+            param_id=param_id,
+        )
+
+    matches = [
+        p
+        for p in (entry.get("parameters") or [])
+        if isinstance(p, Mapping) and p.get("id") == param_id
+    ]
+    if not matches:
+        return _deny(
+            "not_found",
+            "PARAM_NOT_FOUND",
+            f"Parameter {param_id!r} not found in document {eff_key!r}.",
+            param_id=param_id,
+        )
+    if len(matches) > 1:
+        return _deny(
+            "ambiguous",
+            "DUPLICATE_PARAM_BINDING",
+            f"Parameter {param_id!r} appears {len(matches)} times in {eff_key!r}.",
+            param_id=param_id,
+        )
+    param = dict(matches[0])
+    if param.get("kind") == "derived" or param.get("driving") in (
+        "derived_only",
+        "blocked_non_drivable",
+    ):
+        return _deny(
+            "blocked",
+            "PARAM_NOT_DRIVABLE",
+            (
+                f"Parameter {param_id!r} (kind={param.get('kind')!r}, "
+                f"driving={param.get('driving')!r}) cannot be edited."
+            ),
+            param_id=param_id,
+        )
+    binding = param.get("binding")
+    if not isinstance(binding, str) or not binding:
+        return _deny(
+            "blocked",
+            "MISSING_PARAM_BINDING",
+            f"Parameter {param_id!r} lacks a valid RFC 6901 binding pointer.",
+            param_id=param_id,
+        )
+    semantic = str(param.get("semantic") or "")
+    ok_v, err_code, err_msg, clean_val = _validate_semantic_new_value(semantic, new_value)
+    if not ok_v or clean_val is None:
+        return _deny(
+            "rejected", err_code or "INVALID_VALUE", err_msg or "Invalid value.", param_id=param_id
+        )
+
+    locator = param.get("locator") if isinstance(param.get("locator"), Mapping) else None
+    if semantic in ("extrude_depth", "extrude_depth2") and locator is not None:
+        if locator.get("kind") == "extrude_depth_side":
+            ec = str(locator.get("end_condition") or "blind").lower()
+            if ec not in ("blind", "midplane", ""):
+                return _deny(
+                    "blocked",
+                    "DERIVED_OR_NON_BLIND_EXTRUDE",
+                    f"Extrude {param_id!r} uses non-blind end_condition={ec!r}.",
+                    param_id=param_id,
+                )
+    if semantic == "circular_pattern_angle" and locator is not None:
+        if locator.get("kind") == "pattern_spec" and locator.get("full_circle") is True:
+            return _deny(
+                "blocked",
+                "DERIVED_FULL_CIRCLE_ANGLE",
+                f"Circular pattern {param.get('node_id')!r} has full_circle=true.",
+                param_id=param_id,
+            )
+    if semantic in ("sketch_length", "sketch_distance", "sketch_angle"):
+        if (
+            locator is None
+            or locator.get("kind") != "sketch_dimension_refs"
+            or locator.get("driving_flag") is not True
+            or locator.get("refs_bound") is not True
+            or locator.get("has_conflict") is True
+        ):
+            return _deny(
+                "blocked",
+                "UNBOUND_OR_NON_DRIVING_SKETCH_DIM",
+                f"Sketch dimension {param_id!r} is non-driving, unbound, or conflicting.",
+                param_id=param_id,
+            )
+
+    new_doc = copy.deepcopy(doc)
+    new_entry = new_doc["payload"]["documents"][eff_key]
+    new_graph = new_entry["ir"]["graph"]
+    ptr_res = resolve_graph_parameter_pointer(
+        new_graph,
+        binding,
+        expected_node_id=param.get("node_id"),
+        expected_semantic=semantic or None,
+        expected_entity_id=param.get("entity_id"),
+    )
+    if not ptr_res["ok"]:
+        return _deny("mismatch", ptr_res["code"], ptr_res["message"], param_id=param_id)
+
+    canon_ptr = str(ptr_res["canonical_pointer"])
+    tokens = canon_ptr.lstrip("/").split("/")
+    node = new_graph["nodes"][int(tokens[1])]
+    field0 = tokens[2]
+    leaf = tokens[-1]
+    old_param_val = param.get("value")
+
+    # Convert new value back to IR graph units
+    unit = str(param.get("unit") or "").lower()
+    if semantic in ("linear_pattern_count", "circular_pattern_count"):
+        ir_val: Any = int(clean_val)
+    elif unit == "mm":
+        ir_val = float(clean_val) / 1000.0
+    elif unit == "deg" and leaf == "angle":
+        ir_val = math.radians(float(clean_val))
+    elif unit == "deg" and leaf == "angle_deg":
+        ir_val = float(clean_val)
+    elif unit == "deg" and field0 == "dimensions":
+        dim_idx = int(tokens[3])
+        dim_obj = node["dimensions"][dim_idx]
+        ir_val = (
+            float(clean_val)
+            if str(dim_obj.get("unit") or "").lower() == "deg"
+            else math.radians(float(clean_val))
+        )
+    else:
+        ir_val = float(clean_val)
+
+    # Apply mutation + coupled geometry sync
+    if semantic in ("circle_radius", "circle_diameter"):
+        if field0 == "dimensions":
+            dim_idx = int(tokens[3])
+            node["dimensions"][dim_idx]["value"] = ir_val
+        elif field0 == "profile":
+            p_idx = int(tokens[3])
+            node["profile"][p_idx][leaf] = ir_val
+        ent_id = param.get("entity_id")
+        if ent_id is not None:
+            for prim in node.get("profile") or []:
+                if isinstance(prim, dict) and str(prim.get("eid")) == str(ent_id):
+                    if prim.get("kind") == "circle":
+                        if "radius" in prim:
+                            prim["radius"] = ir_val if semantic == "circle_radius" else ir_val * 0.5
+                        if "diameter" in prim:
+                            prim["diameter"] = (
+                                ir_val * 2.0 if semantic == "circle_radius" else ir_val
+                            )
+    elif semantic in ("sketch_length", "sketch_distance", "sketch_angle"):
+        ref_eids = [str(eid) for eid in (locator.get("entity_ids") or [])]
+        ok_sync, s_code, s_msg = _sync_sketch_line_length_or_distance(
+            node,
+            semantic=semantic,
+            ref_eids=ref_eids,
+            new_value_m=float(clean_val) / 1000.0,
+        )
+        if not ok_sync:
+            return _deny(
+                "blocked",
+                s_code or "SKETCH_GEOMETRY_SYNC_AMBIGUOUS",
+                s_msg or "Sketch geometry sync failed.",
+                param_id=param_id,
+            )
+        dim_idx = int(tokens[3])
+        node["dimensions"][dim_idx]["value"] = ir_val
+    else:
+        # Scalar node field update
+        node[leaf] = ir_val
+
+    compile_summary: dict[str, Any] | None = None
+    if run_compile_preflight:
+        try:
+            comp = compile_sw_graph(new_graph)
+        except CrossCADCompilationError as exc:
+            return _deny(
+                "rejected",
+                "GRAPH_RECOMPILE_FAILED",
+                f"Edited graph failed offline compilation: {exc}",
+                param_id=param_id,
+            )
+        compile_summary = {
+            "operation_count": len(comp.operations),
+            "warning_count": len(comp.warnings),
+            "gap_count": 0,
+        }
+
+    # Refresh extracted parameters and integrity hash
+    baseline_obj = new_entry.get("baseline") if isinstance(new_entry.get("baseline"), dict) else {}
+    feat_map = (
+        new_entry.get("feature_map") if isinstance(new_entry.get("feature_map"), list) else None
+    )
+    new_entry["parameters"] = _extract_parameters(
+        new_graph, baseline_obj, feat_map, executable=True
+    )
+    new_doc.setdefault("integrity", {})["payload_sha256"] = canonical_payload_sha256(
+        new_doc["payload"]
+    )
+    return {
+        "ok": True,
+        "status": "edited",
+        "native_write_allowed": True,
+        "doc_key": eff_key,
+        "param_id": param_id,
+        "semantic": semantic,
+        "old_value": old_param_val,
+        "new_value": clean_val,
+        "canonical_pointer": canon_ptr,
+        "updated_doc": new_doc,
+        "updated_graph": new_graph,
+        "compile_summary": compile_summary,
+    }
+
+
+def _extract_bbox_span_mm(insp: Mapping[str, Any]) -> list[float] | None:
+    bb = insp.get("bounding_box_mm")
+    if isinstance(bb, Mapping):
+        if is_vec3(bb.get("min")) and is_vec3(bb.get("max")):
+            return [round(float(bb["max"][i]) - float(bb["min"][i]), 6) for i in range(3)]
+        if is_vec3(bb.get("size")):
+            return [round(float(bb["size"][i]), 6) for i in range(3)]
+    return None
+
+
+def _count_surfaces(insp: Mapping[str, Any]) -> tuple[int, int]:
+    surfs = insp.get("surfaces") if isinstance(insp.get("surfaces"), list) else []
+    total = len(surfs)
+    cyls = sum(
+        1
+        for s in surfs
+        if isinstance(s, Mapping)
+        and (
+            s.get("type") == _PRO_SRF_CYL or str(s.get("surface_type") or "").upper() == "CYLINDER"
+        )
+    )
+    return total, cyls
+
+
+def verify_pattern_edit_topology(
+    before_inspection: Mapping[str, Any],
+    after_inspection: Mapping[str, Any],
+    *,
+    semantic: str,
+    old_value: float | int,
+    new_value: float | int,
+    expected_bbox_span_delta_mm: list[float] | None = None,
+    expected_cylinder_count_delta: int | None = None,
+    expected_face_count_delta: int | None = None,
+    tol_mm: float = 0.25,
+) -> dict[str, Any]:
+    """Compare rebuilt bounding-box spans, cylinder counts, and face counts after pattern edit."""
+    before = _unwrap_inspection(before_inspection)
+    after = _unwrap_inspection(after_inspection)
+    b_span = _extract_bbox_span_mm(before)
+    a_span = _extract_bbox_span_mm(after)
+    b_faces, b_cyls = _count_surfaces(before)
+    a_faces, a_cyls = _count_surfaces(after)
+    span_delta = (
+        [round(a_span[i] - b_span[i], 6) for i in range(3)]
+        if b_span is not None and a_span is not None
+        else None
+    )
+    cyl_delta = a_cyls - b_cyls
+    face_delta = a_faces - b_faces
+    checks: list[dict[str, Any]] = []
+    failed: list[str] = []
+
+    if expected_bbox_span_delta_mm is not None:
+        if span_delta is None or len(expected_bbox_span_delta_mm) != 3:
+            checks.append({"check": "bbox_span_delta_mm", "passed": False, "reason": "missing"})
+            failed.append("bbox_span_delta_mm")
+        else:
+            max_err = max(
+                abs(span_delta[i] - float(expected_bbox_span_delta_mm[i])) for i in range(3)
+            )
+            ok_bb = max_err <= tol_mm
+            checks.append(
+                {
+                    "check": "bbox_span_delta_mm",
+                    "passed": ok_bb,
+                    "expected": expected_bbox_span_delta_mm,
+                    "actual": span_delta,
+                    "max_error_mm": max_err,
+                }
+            )
+            if not ok_bb:
+                failed.append("bbox_span_delta_mm")
+
+    if expected_cylinder_count_delta is not None:
+        ok_cyl = cyl_delta == int(expected_cylinder_count_delta)
+        checks.append(
+            {
+                "check": "cylinder_count_delta",
+                "passed": ok_cyl,
+                "expected": int(expected_cylinder_count_delta),
+                "actual": cyl_delta,
+            }
+        )
+        if not ok_cyl:
+            failed.append("cylinder_count_delta")
+
+    if expected_face_count_delta is not None:
+        ok_f = face_delta == int(expected_face_count_delta)
+        checks.append(
+            {
+                "check": "face_count_delta",
+                "passed": ok_f,
+                "expected": int(expected_face_count_delta),
+                "actual": face_delta,
+            }
+        )
+        if not ok_f:
+            failed.append("face_count_delta")
+
+    return {
+        "ok": not failed,
+        "semantic": semantic,
+        "old_value": old_value,
+        "new_value": new_value,
+        "checks": checks,
+        "failed_checks": failed,
+        "deltas": {
+            "bbox_span_delta_mm": span_delta,
+            "cylinder_count_delta": cyl_delta,
+            "face_count_delta": face_delta,
+            "before_faces": b_faces,
+            "after_faces": a_faces,
+            "before_cylinders": b_cyls,
+            "after_cylinders": a_cyls,
+        },
     }
 
 

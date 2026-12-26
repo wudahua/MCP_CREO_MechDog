@@ -80,20 +80,18 @@
 
 ## 4. `sheetmetal_flange` 嵌套字段速查（`miter_cuts` / `relief` / `corner_relief`）
 
-- **`miter_cuts`**（`FlangeMiterCuts`）：`{"width": <正数 mm>, "offset": <可选 >=0 mm>}`。附着边两端紧邻已有折弯时必须显式提供以通过 `adjacent_bend_ends` 护栏。
+可通过 `creo_capabilities(keyword="sheetmetal_flange")` 直接查看展开的 `nested_fields` 子字段 schema：
+
+- **`miter_cuts`**（`FlangeMiterCuts`）：`{"width": <正数 mm>, "offset": <可选 >=0 mm，默认等于 width>}`。附着边两端紧邻已有折弯时必须显式提供以通过 `adjacent_bend_ends` 护栏；未紧邻已有折弯时**省略或传 `null`** 即可不启用斜接。
 - **`relief`**（`FlangeRelief`，折弯端释放）：
   - `type`: `"none"` | `"rip"` | `"stretch"` | `"rectangular"` | `"obround"`（默认 `"none"`）
   - `ends`: `"both"` | `"side1"` | `"side2"`（仅非 `"none"` 时可选）
   - `width` / `depth`: 仅 `"rectangular"` / `"obround"` 必填（模型单位 mm）。
+  - 如需彻底关闭自动释放重建，传 `{"relief": {"type": "none"}, "auto_relief": false}`。
 - **`corner_relief`**（`FlangeCornerRelief`，角部释放，`FEAT-119`）：
   - `type`: `"none"` | `"v_notch"` | `"circular"` | `"rectangular"` | `"obround"` | `"square"` | `"normal"`（默认 `"circular"`）
-  - `width` / `depth`: 可选正数 mm。
+  - `width` / `depth`: 可选正数 mm；传 `{"type": "none"}` 关闭角部释放。
 
 ## 5. 闭合卷边（Hem）实体等效配方（原生 `hem` 不可用期间替代方案）
 
-Creo 原生 `hem` 特征当前不可用。跨软件源 JSON 含 180° 闭合卷边（例如 `thickness=t`, 内折弯半径 `ri`, `length=L`, `miter_gap=g`, `position="material_inside"`）时，可按以下高精度实体等效方案一次建完（实测 `ml_roof_cover`：`dV=+0.00425%`、`dA=+0.0100%`、`CG_z` 误差 `0.000058 mm`）：
-
-1. 同心折弯圆心高 `zc = ri`，内半径 `ri`（底切基板顶面 `z=0`），外半径 `ro = ri + t`（底切基板底面 `z=-t`，顶达 `z = zc + ro`）。
-2. 用 1 个基板拉伸 + 4 条独立卷边截面拉伸（各 `new_body=true`，外缘切线向内 `s_c = ro`，回折直段止于 `s_tip = L`）。
-3. 每条卷边用 45° 梯形棱柱（每边按 `c_half = g / sqrt(2)` 退让留斜接缝）执行 `boolean_bodies(intersect)` 单独裁斜接，避免误切底板与邻边。
-4. 最后对基板与 4 条已裁卷边执行一次 `boolean_bodies(union)` 合并为单实体（`connected_lumps=1`）。
+完整可复制的 `creo_execute_plan` JSON 与四边解析平面/体积锚点公式见独立配方 **`creo_get_recipe("sheetmetal_closed_hem")`**（要点：1 个基板拉伸 + 4 条独立 `new_body=true` 卷边体 + 45° 梯形棱柱 `boolean_bodies(method="intersect")` 按 `c_half = g / sqrt(2)` 退让留斜接缝 + 一次 `boolean_bodies(method="union")` 合并为单实体，历史 `ml_roof_cover` 实测 `dV=+0.00425%`、`dA=+0.0100%`、`CG_z` 误差 `0.000058 mm`）。

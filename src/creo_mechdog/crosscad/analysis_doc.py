@@ -271,14 +271,24 @@ def resolve_graph_parameter_pointer(
     if expected_semantic is not None:
         sem_map: dict[str, tuple[set[str], set[str]]] = {
             "extrude_depth": ({"extrude"}, {"depth", "depth2"}),
+            "extrude_depth2": ({"extrude"}, {"depth2"}),
             "revolve_angle": ({"revolve"}, {"angle"}),
             "fillet_radius": ({"fillet"}, {"radius"}),
-            "chamfer_distance": ({"chamfer"}, {"distance"}),
+            "chamfer_distance": ({"chamfer"}, {"distance", "distance2"}),
+            "chamfer_distance2": ({"chamfer"}, {"distance2"}),
+            "chamfer_angle": ({"chamfer"}, {"angle", "angle_deg"}),
+            "linear_pattern_count": ({"linear_pattern"}, {"count"}),
+            "linear_pattern_spacing": ({"linear_pattern"}, {"spacing"}),
+            "circular_pattern_count": ({"circular_pattern"}, {"count"}),
+            "circular_pattern_angle": ({"circular_pattern"}, {"angle_deg", "angle"}),
             "hole_diameter": ({"hole"}, {"diameter"}),
             "hole_depth": ({"hole"}, {"depth"}),
             "shell_thickness": ({"shell", "sheet_metal"}, {"thickness"}),
             "circle_radius": ({"sketch"}, {"value", "radius"}),
             "circle_diameter": ({"sketch"}, {"value", "diameter"}),
+            "sketch_length": ({"sketch"}, {"value"}),
+            "sketch_distance": ({"sketch"}, {"value"}),
+            "sketch_angle": ({"sketch"}, {"value"}),
         }
         rule = sem_map.get(expected_semantic)
         if rule is not None:
@@ -294,28 +304,28 @@ def resolve_graph_parameter_pointer(
                         f"field {leaf!r} at {binding!r}."
                     ),
                 }
-        if expected_semantic == "circle_radius" and field0 == "dimensions":
+        _dim_type_expected: dict[str, tuple[str, ...]] = {
+            "circle_radius": ("radius",),
+            "circle_diameter": ("diameter",),
+            "sketch_length": ("length",),
+            "sketch_distance": ("distance",),
+            "sketch_angle": ("angle",),
+        }
+        if expected_semantic in _dim_type_expected and field0 == "dimensions":
             dim_idx = int(tokens[3]) if len(tokens) > 3 and tokens[3].isdigit() else None
             if dim_idx is not None and isinstance(node.get("dimensions"), list):
                 dim_obj = node["dimensions"][dim_idx]
-                if isinstance(dim_obj, dict) and dim_obj.get("type") not in ("radius", None):
+                allowed_dim_types = _dim_type_expected[expected_semantic]
+                if isinstance(dim_obj, dict) and dim_obj.get("type") not in (
+                    *allowed_dim_types,
+                    None,
+                ):
                     return {
                         "ok": False,
                         "code": "POINTER_SEMANTIC_MISMATCH",
                         "message": (
-                            f"Expected radius dimension at {binding!r}, found {dim_obj.get('type')!r}."
-                        ),
-                    }
-        elif expected_semantic == "circle_diameter" and field0 == "dimensions":
-            dim_idx = int(tokens[3]) if len(tokens) > 3 and tokens[3].isdigit() else None
-            if dim_idx is not None and isinstance(node.get("dimensions"), list):
-                dim_obj = node["dimensions"][dim_idx]
-                if isinstance(dim_obj, dict) and dim_obj.get("type") not in ("diameter", None):
-                    return {
-                        "ok": False,
-                        "code": "POINTER_SEMANTIC_MISMATCH",
-                        "message": (
-                            f"Expected diameter dimension at {binding!r}, found {dim_obj.get('type')!r}."
+                            f"Expected {allowed_dim_types[0]} dimension at {binding!r}, "
+                            f"found {dim_obj.get('type')!r}."
                         ),
                     }
 
@@ -390,6 +400,46 @@ def _world_pt_mm(u_m: float, v_m: float, frame: dict[str, Any]) -> list[float] |
         round((float(orig[i]) + u_m * float(xd[i]) + v_m * float(yd[i])) * 1000.0, 6)
         for i in range(3)
     ]
+
+
+def _extract_edge_anchor_locator(node: dict[str, Any], nid: str) -> dict[str, Any]:
+    anchors_mm: list[list[float]] = []
+    raw_list = (
+        node.get("edge_anchors")
+        if isinstance(node.get("edge_anchors"), list)
+        else node.get("edges")
+        if isinstance(node.get("edges"), list)
+        else []
+    )
+    for item in raw_list:
+        pt: Any = None
+        if is_vec3(item):
+            pt = item
+        elif isinstance(item, dict):
+            for key in ("near", "midpoint", "point", "center"):
+                if is_vec3(item.get(key)):
+                    pt = item[key]
+                    break
+        if pt is not None:
+            anchors_mm.append([round(float(c) * 1000.0, 6) for c in pt])
+    return {
+        "kind": "feature_edge_anchors",
+        "feature_label": nid,
+        "edge_anchors_mm": anchors_mm,
+        "edge_count": len(raw_list),
+    }
+
+
+def _pattern_targets_list(node: dict[str, Any]) -> list[str]:
+    for key in ("targets", "features"):
+        val = node.get(key)
+        if isinstance(val, list):
+            return [str(x) for x in val if x is not None and str(x)]
+    for key in ("target", "feature"):
+        val = node.get(key)
+        if isinstance(val, str) and val:
+            return [val]
+    return []
 
 
 def _extract_parameters(
@@ -467,27 +517,56 @@ def _extract_parameters(
         nid = str(n.get("id") or "")
         ntype = n.get("type")
         if ntype == "extrude":
-            if is_finite_number(n.get("depth")):
+            ec1 = str(n.get("end_condition") or "blind").lower()
+            has_d1 = is_finite_number(n.get("depth"))
+            has_d2 = is_finite_number(n.get("depth2"))
+            both_sides = bool(n.get("both_sides")) or has_d2
+            d1_mm = round(float(n["depth"]) * 1000.0, 6) if has_d1 else None
+            d2_mm = round(float(n["depth2"]) * 1000.0, 6) if has_d2 else None
+            ec2 = str(n.get("end_condition2") or ("blind" if has_d2 else "")).lower() or None
+            if has_d1:
+                d1_driving = (
+                    "derived_only"
+                    if ec1 not in ("blind", "midplane", "", None)
+                    else default_driving
+                )
                 _add_bound(
                     param_id=f"{nid}_depth",
                     kind="observed",
-                    value=round(float(n["depth"]) * 1000.0, 6),
+                    value=d1_mm,
                     unit="mm",
                     pointer=f"/nodes/{node_idx}/depth",
                     node_id=nid,
                     node_index=node_idx,
                     semantic="extrude_depth",
+                    driving=d1_driving,
+                    locator={
+                        "kind": "extrude_depth_side",
+                        "side": 1,
+                        "end_condition": ec1,
+                        "both_sides": both_sides,
+                        "other_side_depth_mm": d2_mm,
+                    },
                 )
-            if is_finite_number(n.get("depth2")):
+            if has_d2:
+                d2_driving = "derived_only" if ec2 not in ("blind", "", None) else default_driving
                 _add_bound(
                     param_id=f"{nid}_depth2",
                     kind="observed",
-                    value=round(float(n["depth2"]) * 1000.0, 6),
+                    value=d2_mm,
                     unit="mm",
                     pointer=f"/nodes/{node_idx}/depth2",
                     node_id=nid,
                     node_index=node_idx,
-                    semantic="extrude_depth",
+                    semantic="extrude_depth2",
+                    driving=d2_driving,
+                    locator={
+                        "kind": "extrude_depth_side",
+                        "side": 2,
+                        "end_condition": ec2,
+                        "both_sides": True,
+                        "other_side_depth_mm": d1_mm,
+                    },
                 )
         elif ntype == "revolve":
             if is_finite_number(n.get("angle")):
@@ -511,18 +590,156 @@ def _extract_parameters(
                 node_id=nid,
                 node_index=node_idx,
                 semantic="fillet_radius",
+                locator=_extract_edge_anchor_locator(n, nid),
             )
-        elif ntype == "chamfer" and is_finite_number(n.get("distance")):
-            _add_bound(
-                param_id=f"{nid}_distance",
-                kind="observed",
-                value=round(float(n["distance"]) * 1000.0, 6),
-                unit="mm",
-                pointer=f"/nodes/{node_idx}/distance",
-                node_id=nid,
-                node_index=node_idx,
-                semantic="chamfer_distance",
+        elif ntype == "chamfer":
+            ch_loc = _extract_edge_anchor_locator(n, nid)
+            if is_finite_number(n.get("distance")):
+                _add_bound(
+                    param_id=f"{nid}_distance",
+                    kind="observed",
+                    value=round(float(n["distance"]) * 1000.0, 6),
+                    unit="mm",
+                    pointer=f"/nodes/{node_idx}/distance",
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic="chamfer_distance",
+                    locator=ch_loc,
+                )
+            if is_finite_number(n.get("distance2")):
+                _add_bound(
+                    param_id=f"{nid}_distance2",
+                    kind="observed",
+                    value=round(float(n["distance2"]) * 1000.0, 6),
+                    unit="mm",
+                    pointer=f"/nodes/{node_idx}/distance2",
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic="chamfer_distance2",
+                    locator=ch_loc,
+                )
+            if is_finite_number(n.get("angle_deg")):
+                _add_bound(
+                    param_id=f"{nid}_angle",
+                    kind="observed",
+                    value=round(float(n["angle_deg"]), 6),
+                    unit="deg",
+                    pointer=f"/nodes/{node_idx}/angle_deg",
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic="chamfer_angle",
+                    locator=ch_loc,
+                )
+            elif is_finite_number(n.get("angle")):
+                _add_bound(
+                    param_id=f"{nid}_angle",
+                    kind="observed",
+                    value=round(math.degrees(float(n["angle"])), 6),
+                    unit="deg",
+                    pointer=f"/nodes/{node_idx}/angle",
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic="chamfer_angle",
+                    locator=ch_loc,
+                )
+        elif ntype == "linear_pattern":
+            raw_cnt = n.get("count")
+            cnt_int = (
+                int(raw_cnt)
+                if not isinstance(raw_cnt, bool)
+                and is_finite_number(raw_cnt)
+                and abs(float(raw_cnt) - round(float(raw_cnt))) <= 1e-9
+                else None
             )
+            sp_mm = (
+                round(float(n["spacing"]) * 1000.0, 6)
+                if is_finite_number(n.get("spacing"))
+                else None
+            )
+            pat_loc = {
+                "kind": "pattern_spec",
+                "pattern_kind": "linear",
+                "targets": _pattern_targets_list(n),
+                "direction": n.get("direction"),
+                "count": cnt_int,
+                "spacing_mm": sp_mm,
+            }
+            if cnt_int is not None:
+                _add_bound(
+                    param_id=f"{nid}_count",
+                    kind="observed",
+                    value=cnt_int,
+                    unit="count",
+                    pointer=f"/nodes/{node_idx}/count",
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic="linear_pattern_count",
+                    locator=pat_loc,
+                )
+            if sp_mm is not None:
+                _add_bound(
+                    param_id=f"{nid}_spacing",
+                    kind="observed",
+                    value=sp_mm,
+                    unit="mm",
+                    pointer=f"/nodes/{node_idx}/spacing",
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic="linear_pattern_spacing",
+                    locator=pat_loc,
+                )
+        elif ntype == "circular_pattern":
+            raw_cnt = n.get("count")
+            cnt_int = (
+                int(raw_cnt)
+                if not isinstance(raw_cnt, bool)
+                and is_finite_number(raw_cnt)
+                and abs(float(raw_cnt) - round(float(raw_cnt))) <= 1e-9
+                else None
+            )
+            full_circle = bool(n.get("full_circle"))
+            ang_deg: float | None = None
+            ang_ptr: str | None = None
+            if is_finite_number(n.get("angle_deg")):
+                ang_deg = round(float(n["angle_deg"]), 6)
+                ang_ptr = f"/nodes/{node_idx}/angle_deg"
+            elif is_finite_number(n.get("angle")):
+                ang_deg = round(math.degrees(float(n["angle"])), 6)
+                ang_ptr = f"/nodes/{node_idx}/angle"
+            pat_loc = {
+                "kind": "pattern_spec",
+                "pattern_kind": "circular",
+                "targets": _pattern_targets_list(n),
+                "axis": n.get("axis"),
+                "full_circle": full_circle,
+                "count": cnt_int,
+                "angle_deg": ang_deg,
+            }
+            if cnt_int is not None:
+                _add_bound(
+                    param_id=f"{nid}_count",
+                    kind="observed",
+                    value=cnt_int,
+                    unit="count",
+                    pointer=f"/nodes/{node_idx}/count",
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic="circular_pattern_count",
+                    locator=pat_loc,
+                )
+            if ang_deg is not None and ang_ptr is not None:
+                _add_bound(
+                    param_id=f"{nid}_angle",
+                    kind="observed",
+                    value=ang_deg,
+                    unit="deg",
+                    pointer=ang_ptr,
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic="circular_pattern_angle",
+                    driving="derived_only" if full_circle else default_driving,
+                    locator=pat_loc,
+                )
         elif ntype == "hole":
             if is_finite_number(n.get("diameter")):
                 _add_bound(
@@ -676,6 +893,114 @@ def _extract_parameters(
                                 "driving": "unknown",
                             }
                         )
+            # FEAT-235 / FEAT-257 Stage 4B: explicit sketch driving dimensions
+            known_eids = {
+                str(p["eid"])
+                for p in (n.get("profile") or [])
+                if isinstance(p, dict) and p.get("eid") is not None
+            }
+            frame_origin_mm = (
+                [round(float(c) * 1000.0, 6) for c in frame["origin"]]
+                if is_vec3(frame.get("origin"))
+                else None
+            )
+            dim_ref_counts: dict[tuple[str, tuple[tuple[str, str], ...]], int] = {}
+            for d in dims:
+                if not isinstance(d, dict):
+                    continue
+                dtype = str(d.get("type") or "")
+                if dtype not in ("length", "distance", "angle"):
+                    continue
+                if (
+                    d.get("driving") is False
+                    or d.get("driven") is True
+                    or d.get("reference") is True
+                ):
+                    continue
+                refs = d.get("refs") if isinstance(d.get("refs"), list) else []
+                ref_key = tuple(
+                    sorted(
+                        (str(r.get("eid") or ""), str(r.get("role") or r.get("point") or ""))
+                        for r in refs
+                        if isinstance(r, dict)
+                    )
+                )
+                if ref_key:
+                    dim_ref_counts[(dtype, ref_key)] = dim_ref_counts.get((dtype, ref_key), 0) + 1
+            for d_idx, d in enumerate(dims):
+                if not isinstance(d, dict):
+                    continue
+                dtype = str(d.get("type") or "")
+                if dtype not in ("length", "distance", "angle"):
+                    continue
+                raw_val = d.get("value")
+                if not is_finite_number(raw_val):
+                    continue
+                refs = d.get("refs") if isinstance(d.get("refs"), list) else []
+                ref_key = tuple(
+                    sorted(
+                        (str(r.get("eid") or ""), str(r.get("role") or r.get("point") or ""))
+                        for r in refs
+                        if isinstance(r, dict)
+                    )
+                )
+                is_non_driving = (
+                    d.get("driving") is False
+                    or d.get("driven") is True
+                    or d.get("reference") is True
+                )
+                refs_valid = bool(refs) and all(
+                    isinstance(r, dict) and str(r.get("eid") or "") in known_eids for r in refs
+                )
+                has_conflict = (
+                    (not is_non_driving)
+                    and bool(ref_key)
+                    and dim_ref_counts.get((dtype, ref_key), 0) > 1
+                )
+                if is_non_driving:
+                    dim_driving = "derived_only"
+                elif (not refs_valid) or has_conflict or (not executable):
+                    dim_driving = "blocked_non_drivable"
+                else:
+                    dim_driving = default_driving
+                if dtype in ("length", "distance"):
+                    val_out = round(float(raw_val) * 1000.0, 6)
+                    unit_out = "mm"
+                    sem_out = f"sketch_{dtype}"
+                else:
+                    if str(d.get("unit") or "").lower() == "deg":
+                        val_out = round(float(raw_val), 6)
+                    else:
+                        val_out = round(math.degrees(float(raw_val)), 6)
+                    unit_out = "deg"
+                    sem_out = "sketch_angle"
+                _add_bound(
+                    param_id=f"{nid}_dim{d_idx}_{dtype}",
+                    kind="observed" if not is_non_driving else "derived",
+                    value=val_out,
+                    unit=unit_out,
+                    pointer=f"/nodes/{node_idx}/dimensions/{d_idx}/value",
+                    node_id=nid,
+                    node_index=node_idx,
+                    semantic=sem_out,
+                    driving=dim_driving,
+                    locator={
+                        "kind": "sketch_dimension_refs",
+                        "dim_type": dtype,
+                        "dim_index": d_idx,
+                        "refs": refs,
+                        "entity_ids": [
+                            str(r["eid"])
+                            for r in refs
+                            if isinstance(r, dict) and r.get("eid") is not None
+                        ],
+                        "frame_origin_mm": frame_origin_mm,
+                        "frame_normal": normal,
+                        "driving_flag": not is_non_driving,
+                        "refs_bound": refs_valid,
+                        "has_conflict": has_conflict,
+                    },
+                )
     return params
 
 

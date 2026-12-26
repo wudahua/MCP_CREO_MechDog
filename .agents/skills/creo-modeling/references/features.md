@@ -53,7 +53,8 @@
 
 ## 钣金与典型机械件边界
 
-- **钣金标准链**：`creo_new_sheetmetal(template="native_planar")` → `sheetmetal_planar_wall` → `sheetmetal_flange`（含 `bend_outside`、`y_factor`、`auto_relief`、`miter_cuts`）→ `sheetmetal_bend` / `sheetmetal_corner_relief` / `sheetmetal_rip` → 孔槽切除 → `sheetmetal_flat_pattern` / `sheetmetal_bend_back`。
+- **钣金标准链**：`creo_new_sheetmetal(template="native_planar")` → `sheetmetal_planar_wall` → `sheetmetal_flange`（含 `bend_outside`、`y_factor`、`auto_relief`、`miter_cuts`、`relief`、`corner_relief`；可用 `creo_capabilities(keyword="sheetmetal_flange")` 直接看展开的 `nested_fields`；无需斜接/释放时省略 `miter_cuts` 或传 `null` 并设 `relief={"type":"none"}`、`auto_relief=false`）→ `sheetmetal_bend` / `sheetmetal_corner_relief` / `sheetmetal_rip` → 孔槽切除 → `sheetmetal_flat_pattern` / `sheetmetal_bend_back`。
+- **180° 闭合卷边（Hem）**：Creo 原生 `hem` 不可用期间，直接读取配方 `creo_get_recipe("sheetmetal_closed_hem")` 按“基板 + 4 条独立 `new_body=true` 卷边体 + 45° 梯形棱柱 `intersect` 斜接裁切 + `union` 并集”实体等效方案构建。
 - **冲压成形（百叶窗/凸包/铰链成形）**：Creo Toolkit 无原生直接创建 API；遇到配电箱/机箱百叶窗等需在交付中声明，并用切口+薄壁凸台/折边近似或等待参考 UDF。
 - **齿轮/花键**：若规格书给出完整齿形坐标直接用闭合 `polyline`/`b_spline` 拉伸；若仅给出模数/齿数/压力角，在本地生成渐开线采样点（控制单草图或单齿 `extrude` + `axis_pattern(full_circle=true, count=Z)`）。
 - **弹簧与真实 3D 螺纹**：见配方 `creo_get_recipe("helical_spring_and_fastener")` 与 [sweep.md](sweep.md)。

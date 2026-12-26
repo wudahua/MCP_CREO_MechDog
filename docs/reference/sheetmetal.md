@@ -64,3 +64,51 @@ Creo 10 实测：120×120×2 壁 → `split_area`（X 40..80 矩形，位于板�
 ```
 
 2026-12-04 Creo 10 实测：200×100×1 壁 + 该 L 截面折后包络 `210×100×11 mm`、体积 `21871.238898 mm³`，`sheetmetal_flat_pattern` 展平 `218.14×100×1 mm`、体积 `21814.159265 mm³`，两次保存重载均通过。当前只准入线段截面；弧段（以及 hem/joggle、该路径上的 relief/miter）未实测，弧段在准入时拒绝。
+
+### `sheetmetal_flange` 嵌套字段结构（`FlangeMiterCuts` / `FlangeRelief` / `FlangeCornerRelief`）
+
+自 `0.121.0` 起，调用 `creo_capabilities(keyword="sheetmetal_flange")` 或 `creo_capabilities(category="sheetmetal")` 会直接展开以下嵌套 Pydantic 模型的 `nested_fields`（类型、默认值与说明）：
+
+#### `miter_cuts`（`FlangeMiterCuts`）
+
+| 子字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `width` | `float` | 是 | — | 斜接间隙宽度（模型单位 mm，`> 0`） |
+| `offset` | `float \| None` | 否 | 等于 `width` | 斜接偏移量（mm，`>= 0`） |
+
+#### `relief`（`FlangeRelief`，折弯端释放）
+
+| 子字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `type` | `"none" \| "rip" \| "stretch" \| "rectangular" \| "obround"` | 否 | `"none"` | 释放类型 |
+| `ends` | `"both" \| "side1" \| "side2"` | 否 | `"both"` | 仅非 `"none"` 时可选 |
+| `width` | `float \| None` | 条件 | `None` | 仅 `"rectangular"` / `"obround"` 必填（`> 0` mm） |
+| `depth` | `float \| None` | 条件 | `None` | 仅 `"rectangular"` / `"obround"` 必填（`>= 0` mm） |
+
+#### `corner_relief`（`FlangeCornerRelief`，角部释放）
+
+| 子字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `type` | `"none" \| "v_notch" \| "circular" \| "rectangular" \| "obround" \| "square" \| "normal"` | 否 | `"circular"` | 角部释放类型 |
+| `width` | `float \| None` | 否 | `None` | 可选正数 mm |
+| `depth` | `float \| None` | 否 | `None` | 可选正数 mm |
+
+#### 关闭默认斜接与自动释放示例
+
+```json
+{
+  "op": "sheetmetal_flange",
+  "label": "plain_lip",
+  "edge": {"kind": "edge_geometry", "endpoints_mm": [[-60, -30, 0], [-60, 30, 0]], "tolerance_mm": 0.05},
+  "height": 20,
+  "angle": 90,
+  "radius": 1.5,
+  "bend_position": "bend_outside",
+  "miter_cuts": null,
+  "relief": {"type": "none"},
+  "corner_relief": {"type": "none"},
+  "auto_relief": false
+}
+```
+
+> 若需要原生 `hem` 不可用时的 **180° 闭合卷边实体等效**标准方案（基板 + 4 条独立卷边体 + 45° 斜接交集裁切 + 并集），请读取配方 `creo_get_recipe("sheetmetal_closed_hem")`。

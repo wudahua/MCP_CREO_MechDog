@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.120.1**（2026-12-26 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python / Skill / 文档变更，无需重编 `creo_worker.exe`）。修复 PS5 `v0.120.0` 复核反馈快赢项 `BUG-371`（Q-04：`creo_execute_ir` `compact`/`summary`/`poll` 离线拒收聚合压缩与 `*.ir_skeleton.json` 骨架识别）与 `BUG-372`（Q-05：配方摘要、`SKILL.md`/`crosscad_interop.md`、`CAPABILITY_MATRIX.md` 对齐至 `0.120.1`、`compact` 更新检查提示修复及 `check_doc_drift.py` 防回归守卫），并清理 5 个已合入旧分支与 3 个旧 detached worktree（已移入[完成档案](BACKLOG_COMPLETED.md)）。开放台账维持 **3** 项（2 项受 PTC SDK 硬边界阻塞的保留项 `FEAT-123`、`FEAT-032`，以及 1 项部分交付项 `FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.121.0**（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python / Skill / 配方 / 文档变更，无需重编 `creo_worker.exe`）。扩展 `FEAT-257` 阶段 4B 参数联动（双侧拉伸 `depth`/`depth2`、圆角/倒角 `radius`/`distance`/`distance2`/`angle` 与消费角柱面回退校验、线性/圆周阵列 `count`/`spacing`/`angle` 及拓扑校验、草图显式驱动尺寸 `FEAT-235` 确定性同步与重放，Creo 10 实机 `test_v0121_feat257_param_edit_live.py` 4/4 全通过且 4 组恢复误差均为 `0.0 mm³`）；交付 `FEAT-258`（`sheetmetal_flange` 嵌套 `nested_fields` 展开、180° 闭合卷边实体等效配方 `sheetmetal_closed_hem` 及 **Creo 10 全量 56/56 公开 MCP 黑盒回归** `run_id=e21456`、`320.578s`，已移入[完成档案](BACKLOG_COMPLETED.md)）。开放台账维持 **3** 项（2 项受 PTC SDK 硬边界阻塞的保留项 `FEAT-123`、`FEAT-032`，以及 1 项部分交付项 `FEAT-257`，待独立机器 B / SW 消费端跨端复核）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
@@ -61,9 +61,11 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-257 | P1 | 已交付 0.120.0 子项；拉伸/圆角/阵列/约束参数联动扩展与独立机器 B 复核未排期 | 0.120.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口（多环 `region_anchors`、纯曲面 `quilts[]` 基准直出、异步回执自带 `inertia`）、临时副本阵列采集与局部孔检查误报修复，并通过 Creo 10 挖掘机底盘 5/5 零件 `geometry_verified` 与单文件 6 文档 `exc_undercarriage_asm` 79/79 实例重开验收（`max_trans=0.0 mm`、`max_rot=2e-6°`、`vol_err=3.59e-6`、`cg_err=0.00827 mm`）；待拉伸/圆角/阵列/显式约束参数联动扩展与独立机器 B / SW 消费端复核。 |
+| FEAT-257 | P1 | 已交付 0.121.0 子项（阶段 4B 参数联动扩展）；独立机器 B / SW 消费端跨端复核未排期 | 0.121.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动（双侧拉伸 `depth`/`depth2`、圆角/倒角 `radius`/`distance`/`distance2`/`angle` 与消费角柱面回退校验、线性/圆周阵列 `count`/`spacing`/`angle` 与 `verify_pattern_edit_topology`、草图显式驱动尺寸 `FEAT-235` 确定性同步与重放及 `apply_graph_parameter_edit`），Creo 10 实机 `test_v0121_feat257_param_edit_live.py` 4/4 全通过且 4 组恢复误差均为 `0.0 mm³`（全部 `saved_file_reloaded_and_verified=true`）；待独立机器 B / SW 消费端跨端复核。 |
 
 ## 近期动态
+
+- 2026-12-26（v0.121.0）：纯 Python / Skill / 配方 / 文档 MINOR 发布（无需重编 `creo_worker.exe`，零 SW 调用），扩展 `FEAT-257` 阶段 4B 参数联动并交付 `FEAT-258`（移入[完成档案](BACKLOG_COMPLETED.md)）：`crosscad/analysis_doc.py` + `param_edit.py` 扩展支持双侧拉伸 `depth`/`depth2`（含等深双侧与非盲深 Fail-Closed 拦截）、圆角/倒角 `radius`/`distance`/`distance2`/`angle`（含消费角柱面回退校验与错误角 Fail-Closed）、线性/圆周阵列 `count`/`spacing`/`angle`（含 `full_circle` 拦截与 `verify_pattern_edit_topology`）、草图显式驱动尺寸 `FEAT-235`（含非驱动/未绑定/冲突/斜线拦截与确定性矩形/单线同步），新增 `apply_graph_parameter_edit` 并通过 Creo 10 实机 `test_v0121_feat257_param_edit_live.py` 4/4（耗时 `88.99s`，全部 `saved_file_reloaded_and_verified=true`、4 组恢复误差 `0.0 mm³`）；`schemas/sheetmetal_ops.py` + `server_parts/tools_server.py` 展开 `sheetmetal_flange` 的 `FlangeMiterCuts`/`FlangeRelief`/`FlangeCornerRelief` 嵌套 `nested_fields`（`keyword="sheetmetal_flange"` `6,272 B`、`category="sheetmetal"` `28,475 B`）；新增 180° 闭合卷边实体等效配方 `sheetmetal_closed_hem`（内置配方增至 15 篇）；Creo 10 全量 **56/56** 公开 MCP 黑盒回归通过（`run_id=e21456`，耗时 `320.578s`，0 失败/0 跳过/0 错误）。
 
 - 2026-12-26（v0.120.1）：纯 Python / Skill / 文档 PATCH 发布（无需重编 `creo_worker.exe`，零 SW 调用），交付 `BUG-371` 与 `BUG-372`（均移入[完成档案](BACKLOG_COMPLETED.md)）：为 `creo_execute_ir` 的 `compact`/`summary`/`poll` 离线拒收分支增加 `error_summary`/`gap_summary`/`truncated_*_count` 聚合压缩（含 7,800 B 字节安全阀）与 `*.ir_skeleton.json` 骨架启发式识别（553 条错误样本回执 3,326 B，`full` 保持 162,260 B 完整明细）；修正 `recipes/index.json` 过期摘要、`SKILL.md`/`crosscad_interop.md` 基线与 §9.1/§5 矛盾、补充 `*.ir_skeleton.json` 止损规则；修复 `update_check.py` 在 `compact` 工具面下误引导调用未暴露 `creo_check_update(force=true)` 的提示；同步 `docs/CAPABILITY_MATRIX.md` 至 `0.120.1`（开放项修正为 `1 项`）；在 `tools/check_doc_drift.py` 增加配方摘要防回归守卫，并清理 5 个已合入旧本地分支与 3 个旧 detached worktree。
 
