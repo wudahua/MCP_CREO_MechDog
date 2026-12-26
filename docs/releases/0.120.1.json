@@ -4,7 +4,7 @@
   "previous_version": "0.120.0",
   "previous_release_tag": "v0.120.0",
   "previous_release_commit": "433a6faeefe6f250e08be096c788ee8a230f912f",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-371",
     "BUG-372"

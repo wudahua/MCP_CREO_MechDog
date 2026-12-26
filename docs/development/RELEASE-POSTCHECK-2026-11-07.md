@@ -8,16 +8,20 @@
 
 - Release: https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.120.1
 
-发布后执行，当前未验证。本段为打包前快照（DEV-083）：目标版本 `0.120.1`（PATCH，上一版本 `0.120.0`，标签 `v0.120.0`，提交 `433a6faeefe6f250e08be096c788ee8a230f912f`），纯 Python / Skill / 文档变更，无需重编 `creo_worker.exe`。交付 `BUG-371`（Q-04：`creo_execute_ir` `compact`/`summary`/`poll` 离线拒收压缩与骨架识别）与 `BUG-372`（Q-05：配方/Skill/提示/能力地图对齐与漂移守卫），并完成 5 个已合入旧分支与 3 个旧 detached worktree 清理。
+2026-12-26（Release 创建于 `2026-12-26T13:52:08Z` / 北京时间 `2026-12-26T21:52:08+08:00`，发布于 `2026-12-26T13:52:36Z` / 北京时间 `2026-12-26T21:52:36+08:00`）核对 GitHub Release（Release `498465719`，非草稿、非 Pre-release；附注标签 `v0.120.1` 的对象为 `f5c18f053c328dea0323e7e03175d541faa88af2`，解引用为目标提交 `2412bbd27277f6e06b7d981de8adf54e7776c76b`，与发布推送后、本回填提交前的远端 `refs/heads/main` 一致）：四附件与 Release 正文均已通过 `tools/check_release_assets.py --tag v0.120.1` 从远端逐个下载复核并退出码 0，输出 `v0.120.1: four assets downloaded and verified; both sidecars match; release body self-proof verified`。
 
-计划发布四件附件（两个 ZIP 的 SHA256 摘要记录在各自同名 `.zip.sha256` sidecar 文件中）：
+| 附件 | 字节数 | 远端 API SHA256 |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.120.1-source.zip` | 6,370,368 | `f147ab5d819b94c4b8acc8221c57dadefe72a9928b3ed92b4a2e2977ba9c07b5` |
+| `MCP_CREO_MechDog-0.120.1-source.zip.sha256` | 102 | `0ce025eed9effa72e4d8a339ffdd3633c598162f6c1188dad2b8ee39057ee783` |
+| `MCP_CREO_MechDog-0.120.1-seed-library.zip` | 672,554 | `221c87b15a3d8b5b3370359fed67108de6230611e63bb51be3c85441b91a5a48` |
+| `MCP_CREO_MechDog-0.120.1-seed-library.zip.sha256` | 108 | `dee3c7fa95fa853962a62dab6e11a9c539fe5fc3fad150005740d4f6549a3f02` |
 
-| 附件 | 预发布信息 |
-| --- | --- |
-| `MCP_CREO_MechDog-0.120.1-source.zip` | 正式源码包（摘要记录在同名 sidecar 文件中） |
-| `MCP_CREO_MechDog-0.120.1-source.zip.sha256` | 源码包 SHA256 sidecar 文件 |
-| `MCP_CREO_MechDog-0.120.1-seed-library.zip` | 内置种子包（SHA256 `221c87b15a3d8b5b3370359fed67108de6230611e63bb51be3c85441b91a5a48`） |
-| `MCP_CREO_MechDog-0.120.1-seed-library.zip.sha256` | 种子包 SHA256 sidecar 文件 |
+远端 API digest 与本地实算、两个 sidecar 文本内容三方一致；源码包 sidecar 记录 `f147ab5d…07b5`（对应 `MCP_CREO_MechDog-0.120.1-source.zip`），种子包 sidecar 记录 `221c87b1…5a48`（对应 `MCP_CREO_MechDog-0.120.1-seed-library.zip`）。Release 正文只含两个 ZIP 的 64 位 SHA256 并声明摘要记在各自同名 sidecar 文件中，body 自证通过。
+
+发布提交 `2412bbd27277f6e06b7d981de8adf54e7776c76b` 在干净隔离 worktree（独立 `.venv`，`dirty=false`）上绑定 `tools/test_unit.py` 全量单测报告（`run_id=3f7b15842d6e4660ba718165f19cd8be`，源码指纹 `993779d35e5472094efc7cbbc803703dea7ae9b91cdfbbf40c07c8677cd82b6a`，`source_file_count=1044`）共登记 6,220 项，22 项跳过，失败与错误均为 0（耗时 `493.625s`）；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟在 `tools/package.py` 内实跑通过（1,410 文件）。本版为纯 Python / Skill / 文档 PATCH（仅对 `v0.120.0` 遗留 4 个原生文件执行 `clang-format` 空白/换行对齐，零 C++ 逻辑变更），无需重编 `creo_worker.exe`；交付 `BUG-371`（Q-04：`creo_execute_ir` `compact`/`summary`/`poll` 离线拒收压缩与骨架识别，553 条错误样本 3,326 B）与 `BUG-372`（Q-05：配方/Skill/更新提示/能力地图对齐与漂移守卫），并清理 5 个已合入旧分支与 3 个旧 detached worktree。
+
+本段在 `main` 上回填；冻结源码包内的同版本段保持打包时点快照，不回改，已发布 Tag 与四附件不重传、不移动。
 
 ## v0.120.0
 
