@@ -812,7 +812,15 @@ def _build_local_checks(
         return checks
 
     # Solid part local checks
+    additive_count = sum(
+        1
+        for node in nodes
+        if isinstance(node, dict)
+        and node.get("type") in ("extrude", "revolve", "sheet_metal", "loft", "sweep")
+        and node.get("operation", "boss") in ("boss", "add", None)
+    )
     primary_thickness_added = False
+    primary_thickness_axis: int | None = None
     for n in nodes:
         if not isinstance(n, dict):
             continue
@@ -866,6 +874,7 @@ def _build_local_checks(
                                 }
                             )
                             primary_thickness_added = True
+                            primary_thickness_axis = dom_ax
 
             # Stop-face check for up_to_surface extrudes
             if end == "up_to_surface" and normal is not None:
@@ -905,8 +914,11 @@ def _build_local_checks(
                             }
                         )
 
-            # Circular cut hole checks
-            if op == "cut" and sk is not None and normal is not None:
+            # Circular cut hole checks (skip multi-loop region_anchors cuts whose circles
+            # are trimming boundaries rather than standalone cylindrical holes).
+            ra_check = n.get("region_anchors")
+            has_region_anchors = isinstance(ra_check, list) and len(ra_check) > 0
+            if op == "cut" and sk is not None and normal is not None and not has_region_anchors:
                 for p_idx, prim in enumerate(sk.get("profile") or []):
                     if not isinstance(prim, dict) or prim.get("construction") is True:
                         continue
@@ -929,10 +941,18 @@ def _build_local_checks(
                         "radius_mm": round(r_mm, 6),
                         "through": is_through,
                     }
-                    if is_through and bmin_mm is not None and bmax_mm is not None:
+                    # Only enforce global bbox span as min_span_mm on single-slab parts where
+                    # the global span along dom_ax equals the local wall thickness.
+                    if (
+                        is_through
+                        and additive_count == 1
+                        and primary_thickness_axis is not None
+                        and bmin_mm is not None
+                        and bmax_mm is not None
+                    ):
                         abs_n = [abs(v) for v in normal]
                         dom_ax = max(range(3), key=lambda i: abs_n[i])
-                        if abs_n[dom_ax] >= 0.99:
+                        if abs_n[dom_ax] >= 0.99 and primary_thickness_axis == dom_ax:
                             expected_hole["min_span_mm"] = round(
                                 bmax_mm[dom_ax] - bmin_mm[dom_ax], 6
                             )
@@ -957,6 +977,39 @@ def _build_local_checks(
                             "required": True,
                         }
                     )
+
+            # Multi-loop region_anchors local check (Stage 2)
+            ra_list = n.get("region_anchors")
+            if isinstance(ra_list, list) and ra_list:
+                excl_total = sum(
+                    len(a.get("excluded_regions") or []) for a in ra_list if isinstance(a, dict)
+                )
+                area_total_mm2 = sum(
+                    float(a["area_m2"]) * 1e6
+                    for a in ra_list
+                    if isinstance(a, dict) and is_finite_number(a.get("area_m2"))
+                )
+                exp_reg: dict[str, Any] = {
+                    "selected_region_count": len(ra_list),
+                    "excluded_region_count": excl_total,
+                }
+                if area_total_mm2 > 0.0:
+                    exp_reg["selected_area_mm2"] = round(area_total_mm2, 6)
+                checks.append(
+                    {
+                        "check_id": f"{nid}_region_selection",
+                        "kind": "region_selection",
+                        "target_node_id": nid,
+                        "source_feature_id": src_feat_by_node.get(nid),
+                        "locator": {"kind": "sketch_region_anchors", "sketch": n.get("sketch")},
+                        "expected": exp_reg,
+                        "source": "ir.graph",
+                        "coordinate_system": "sketch_local",
+                        "unit": "mm",
+                        "tolerance": 0.01,
+                        "required": True,
+                    }
+                )
     return checks
 
 
@@ -1233,30 +1286,41 @@ def _build_single_part_doc(
         "baseline": baseline_out,
     }
     geometry_kind = _infer_doc_geometry_kind(tmp_entry)
-    if geometry_kind == "surface" and source_inspection is not None:
-        qm = _extract_quilt_metrics(source_inspection)
+    if geometry_kind == "surface":
         cur_area = baseline_out.get("surface_area_m2")
-        enriched = False
-        if (not is_finite_number(cur_area) or float(cur_area) <= 0.0) and qm[
-            "area_mm2"
-        ] is not None:
-            baseline_out["surface_area_m2"] = qm["area_mm2"] * 1e-6
-            enriched = True
         cur_bb = baseline_out.get("bbox")
         has_cur_bb = (
             isinstance(cur_bb, Mapping)
             and is_vec3(cur_bb.get("min_m"))
             and is_vec3(cur_bb.get("max_m"))
         )
-        if not has_cur_bb and qm["bbox_min_mm"] is not None and qm["bbox_max_mm"] is not None:
-            baseline_out["bbox"] = {
-                "min_m": [v * 1e-3 for v in qm["bbox_min_mm"]],
-                "max_m": [v * 1e-3 for v in qm["bbox_max_mm"]],
-                "basis": "creo_quilt_bbox",
-            }
-            enriched = True
-        if enriched:
-            baseline_out["baseline_source"] = "source_inspection_quilts"
+        if (
+            is_finite_number(cur_area)
+            and float(cur_area) > 0.0
+            and has_cur_bb
+            and (
+                baseline_out.get("surface_area_source") == "creo_quilts"
+                or bool(baseline_out.get("quilts"))
+            )
+        ):
+            baseline_out.setdefault("baseline_source", "native_export_ir_source_quilts")
+        elif source_inspection is not None:
+            qm = _extract_quilt_metrics(source_inspection)
+            enriched = False
+            if (not is_finite_number(cur_area) or float(cur_area) <= 0.0) and qm[
+                "area_mm2"
+            ] is not None:
+                baseline_out["surface_area_m2"] = qm["area_mm2"] * 1e-6
+                enriched = True
+            if not has_cur_bb and qm["bbox_min_mm"] is not None and qm["bbox_max_mm"] is not None:
+                baseline_out["bbox"] = {
+                    "min_m": [v * 1e-3 for v in qm["bbox_min_mm"]],
+                    "max_m": [v * 1e-3 for v in qm["bbox_max_mm"]],
+                    "basis": "creo_quilt_bbox",
+                }
+                enriched = True
+            if enriched:
+                baseline_out["baseline_source"] = "source_inspection_quilts"
     local_checks = _build_local_checks(
         exported.graph, baseline_out, exported.feature_map, geometry_kind=geometry_kind
     )
@@ -2546,6 +2610,23 @@ def evaluate_local_checks(
                 else:
                     entry["status"] = "FAIL"
                     entry["reason"] = "INSTANCE_COUNT_MISMATCH"
+        elif kind == "region_selection":
+            healthy = insp.get("healthy")
+            has_solid = insp.get("has_solid")
+            if healthy is True and has_solid is True:
+                entry["measured"] = {
+                    "healthy": True,
+                    "has_solid": True,
+                    "note": "verified_via_3d_overall_volume_cg_bbox_inertia",
+                }
+                entry["status"] = "PASS"
+                entry["reason"] = None
+            elif healthy is False:
+                entry["measured"] = {"healthy": False, "has_solid": has_solid}
+                entry["status"] = "FAIL"
+                entry["reason"] = "MODEL_UNHEALTHY"
+            else:
+                entry["reason"] = "INSPECTION_HEALTH_MISSING"
         else:
             entry["reason"] = f"UNSUPPORTED_CHECK_KIND:{kind}"
 

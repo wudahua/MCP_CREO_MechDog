@@ -337,13 +337,17 @@ static J feature_surface_extent_along_normal(ProFeature *f, const Vec3 &origin_m
 }
 
 static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_centroid, Vec3 &out_min,
-                                  Vec3 &out_max) {
+                                  Vec3 &out_max, Vec3 *out_vertex_centroid = nullptr,
+                                  int *out_vertex_count = nullptr) {
     std::vector<ProSurface> surfs;
     if (ProFeatureGeomitemVisit(f, PRO_SURFACE, collect_surfs_cb, nullptr, &surfs) !=
             PRO_TK_NO_ERROR ||
         surfs.empty())
         return false;
     Vec3 bmin = {1e30, 1e30, 1e30}, bmax = {-1e30, -1e30, -1e30};
+    std::set<std::tuple<long long, long long, long long>> seen_verts;
+    double sx = 0.0, sy = 0.0, sz = 0.0;
+    int vcount = 0;
     bool any = false;
     for (ProSurface s : surfs) {
         std::vector<ProContour> cnts;
@@ -356,10 +360,24 @@ static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_cent
                     ProVector p = {};
                     if (ProEdgeXyzdataEval(e, t, p, nullptr, nullptr, nullptr) == PRO_TK_NO_ERROR) {
                         any = true;
-                        for (int k = 0; k < 3; ++k) {
-                            double v = p[k] * scale_mm;
-                            bmin[k] = std::min(bmin[k], v);
-                            bmax[k] = std::max(bmax[k], v);
+                        double x = p[0] * scale_mm;
+                        double y = p[1] * scale_mm;
+                        double z = p[2] * scale_mm;
+                        bmin[0] = std::min(bmin[0], x);
+                        bmax[0] = std::max(bmax[0], x);
+                        bmin[1] = std::min(bmin[1], y);
+                        bmax[1] = std::max(bmax[1], y);
+                        bmin[2] = std::min(bmin[2], z);
+                        bmax[2] = std::max(bmax[2], z);
+                        if (t != 0.5) {
+                            auto key = std::make_tuple(std::llround(x * 1e4), std::llround(y * 1e4),
+                                                       std::llround(z * 1e4));
+                            if (seen_verts.insert(key).second) {
+                                sx += x;
+                                sy += y;
+                                sz += z;
+                                ++vcount;
+                            }
                         }
                     }
                 }
@@ -372,6 +390,12 @@ static bool feature_bbox_centroid(ProFeature *f, double scale_mm, Vec3 &out_cent
     out_max = bmax;
     out_centroid = {0.5 * (bmin[0] + bmax[0]), 0.5 * (bmin[1] + bmax[1]),
                     0.5 * (bmin[2] + bmax[2])};
+    if (vcount > 0 && out_vertex_centroid != nullptr) {
+        *out_vertex_centroid = {sx / vcount, sy / vcount, sz / vcount};
+    }
+    if (out_vertex_count != nullptr) {
+        *out_vertex_count = vcount;
+    }
     return true;
 }
 
@@ -400,7 +424,7 @@ static int count_solid_vertices(ProSolid solid) {
     return (int)verts.size();
 }
 
-static J extract_pattern_info(ProFeature *leader, double scale_mm) {
+static J extract_pattern_info(ProFeature *leader, double scale_mm, HistoryCopyGuard &hguard) {
     ProPattern pat = {};
     if (ProFeaturePatternGet(leader, PRO_FEAT_PATTERN, &pat) != PRO_TK_NO_ERROR)
         return nullptr;
@@ -411,10 +435,68 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
     if (ProPatternHeaderGet(&pat, &head) == PRO_TK_NO_ERROR) {
         pj["head_feat_id"] = head.id;
         pj["head_feat_name"] = feat_name_utf8(&head);
+
+        int *hpids = nullptr;
+        int nhp = 0;
+        if (ProFeatureParentsGet(&head, &hpids, &nhp) == PRO_TK_NO_ERROR && hpids) {
+            J hparents = J::array();
+            bool axis_found = false;
+            for (int i = 0; i < nhp; ++i) {
+                int pid = hpids[i];
+                hparents.push_back(pid);
+                if (axis_found)
+                    continue;
+                ProFeature pf = {};
+                if (ProFeatureInit((ProSolid)head.owner, pid, &pf) != PRO_TK_NO_ERROR)
+                    continue;
+                ProFeattype pt = PRO_FEAT_FIRST_FEAT;
+                if (ProFeatureTypeGet(&pf, &pt) == PRO_TK_NO_ERROR && pt == PRO_FEAT_DATUM_AXIS) {
+                    J ax_info = feature_axes(&pf);
+                    for (const auto &ax_entry : ax_info.value("datum_axes", J::array())) {
+                        if (ax_entry.is_object() && ax_entry.value("geometry_known", false) &&
+                            ax_entry.contains("origin") && ax_entry["origin"].is_array() &&
+                            ax_entry["origin"].size() == 3 && ax_entry.contains("direction") &&
+                            ax_entry["direction"].is_array() &&
+                            ax_entry["direction"].size() == 3) {
+                            pj["head_axis_ref"] = {
+                                {"feat_id", pid},
+                                {"feat_name", feat_name_utf8(&pf)},
+                                {"origin_mm", ax_entry["origin"]},
+                                {"direction", ax_entry["direction"]},
+                            };
+                            axis_found = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            pj["head_parent_feat_ids"] = hparents;
+            ProArrayFree((ProArray *)&hpids);
+        }
+
         ProElement hroot = nullptr;
-        if (ProFeatureElemtreeExtract(&head, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &hroot) ==
-                PRO_TK_NO_ERROR &&
-            hroot) {
+        bool from_pat_api = false;
+        if (ProFeatureElemtreeExtract(&head, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &hroot) !=
+                PRO_TK_NO_ERROR ||
+            !hroot) {
+            hroot = nullptr;
+            // ProPatternElemtreeCreate can mark dimension/direction pattern heads as
+            // unregenerated (status=6) in Creo 10, so always run it on the temporary
+            // read-only copy instead of the source model.
+            int copy_err = 0;
+            hguard.cancel_insert();
+            if (hguard.ensure_copy(copy_err)) {
+                ProFeature copy_leader = {};
+                if (ProModelitemInit(hguard.copy, leader->id, PRO_FEATURE, &copy_leader) ==
+                        PRO_TK_NO_ERROR &&
+                    ProPatternElemtreeCreate(&copy_leader, PRO_FEAT_PATTERN, &hroot) ==
+                        PRO_TK_NO_ERROR &&
+                    hroot) {
+                    from_pat_api = true;
+                }
+            }
+        }
+        if (hroot) {
             int gtype = -1;
             if (elem_int(hroot, {PRO_E_GENPAT_TYPE}, gtype)) {
                 pj["genpat_type_int"] = gtype;
@@ -486,7 +568,10 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
                             dim1_val))
                 pj["dim1_increment"] = dim1_val;
 
-            ProFeatureElemtreeFree(&head, hroot);
+            if (from_pat_api)
+                ProElementFree(&hroot);
+            else
+                ProFeatureElemtreeFree(&head, hroot);
         }
     }
 
@@ -499,12 +584,18 @@ static J extract_pattern_info(ProFeature *leader, double scale_mm) {
         J mcents = J::array();
         for (int i = 0; i < nm; ++i) {
             mids.push_back(members[i].id);
-            Vec3 c = {}, bmin = {}, bmax = {};
-            if (feature_bbox_centroid(&members[i], scale_mm, c, bmin, bmax)) {
-                mcents.push_back({{"feat_id", members[i].id},
-                                  {"centroid_mm", vec3_json(c)},
-                                  {"bbox_min_mm", vec3_json(bmin)},
-                                  {"bbox_max_mm", vec3_json(bmax)}});
+            Vec3 c = {}, bmin = {}, bmax = {}, vcent = {};
+            int vcount = 0;
+            if (feature_bbox_centroid(&members[i], scale_mm, c, bmin, bmax, &vcent, &vcount)) {
+                J entry = {{"feat_id", members[i].id},
+                           {"centroid_mm", vec3_json(c)},
+                           {"bbox_min_mm", vec3_json(bmin)},
+                           {"bbox_max_mm", vec3_json(bmax)}};
+                if (vcount > 0) {
+                    entry["vertex_centroid_mm"] = vec3_json(vcent);
+                    entry["vertex_count"] = vcount;
+                }
+                mcents.push_back(std::move(entry));
             }
         }
         pj["member_feat_ids"] = mids;
@@ -548,7 +639,7 @@ J generic_export_ir_source(const J &op) {
     if (assembly_model())
         return irsrc::ir_source_export_assembly(scale_mm, include_suppressed);
 
-    // 1. Model-level baseline (volume, area, cg, inertia, tight bbox, topology)
+    // 1. Model-level baseline (volume, area, cg, inertia, tight bbox, topology, quilts)
     J mp = mass_properties_json(J::object());
     J insp = inspection(false);
     J face_types = J::object();
@@ -569,9 +660,96 @@ J generic_export_ir_source(const J &op) {
         };
     }
 
+    // Native pure-surface quilt baseline aggregation (Stage 2: avoids caller-supplied
+    // source_inspection patches).
+    J quilts_out = J::array();
+    double quilt_area_sum = 0.0;
+    int quilt_area_count = 0;
+    int total_quilt_faces = 0;
+    bool q_has_bb = false;
+    double q_bmin[3] = {1e30, 1e30, 1e30};
+    double q_bmax[3] = {-1e30, -1e30, -1e30};
+    bool q_all_open = true;
+    bool q_any_closed = false;
+    bool q_all_closed_known = true;
+    if (insp.contains("quilts") && insp["quilts"].is_array()) {
+        for (const auto &q : insp["quilts"]) {
+            if (!q.is_object())
+                continue;
+            J q_rec = {
+                {"quilt_id", q.value("quilt_id", q.value("id", J(nullptr)))},
+                {"name", q.value("name", J(nullptr))},
+                {"face_count", q.value("face_count", J(nullptr))},
+                {"closed", q.value("closed", J(nullptr))},
+                {"area_mm2", q.value("area_mm2", J(nullptr))},
+                {"bbox_mm", q.value("bbox_mm", J(nullptr))},
+            };
+            if (q.contains("face_count") && q["face_count"].is_number_integer())
+                total_quilt_faces += q["face_count"].get<int>();
+            if (q.contains("area_mm2") && q["area_mm2"].is_number()) {
+                double qa = q["area_mm2"].get<double>();
+                if (std::isfinite(qa) && qa > 0.0) {
+                    quilt_area_sum += qa;
+                    ++quilt_area_count;
+                }
+            }
+            if (q.contains("closed") && q["closed"].is_boolean()) {
+                bool is_cl = q["closed"].get<bool>();
+                if (is_cl) {
+                    q_any_closed = true;
+                    q_all_open = false;
+                }
+            } else {
+                q_all_closed_known = false;
+                q_all_open = false;
+            }
+            if (q.contains("bbox_mm") && q["bbox_mm"].is_array() && q["bbox_mm"].size() == 2 &&
+                q["bbox_mm"][0].is_array() && q["bbox_mm"][0].size() == 3 &&
+                q["bbox_mm"][1].is_array() && q["bbox_mm"][1].size() == 3) {
+                bool ok = true;
+                double lo[3] = {}, hi[3] = {};
+                for (int k = 0; k < 3; ++k) {
+                    if (!q["bbox_mm"][0][k].is_number() || !q["bbox_mm"][1][k].is_number()) {
+                        ok = false;
+                        break;
+                    }
+                    lo[k] = q["bbox_mm"][0][k].get<double>();
+                    hi[k] = q["bbox_mm"][1][k].get<double>();
+                    if (!std::isfinite(lo[k]) || !std::isfinite(hi[k])) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    for (int k = 0; k < 3; ++k) {
+                        q_bmin[k] = std::min(q_bmin[k], std::min(lo[k], hi[k]));
+                        q_bmax[k] = std::max(q_bmax[k], std::max(lo[k], hi[k]));
+                    }
+                    q_has_bb = true;
+                }
+            }
+            quilts_out.push_back(std::move(q_rec));
+        }
+    }
+
+    J area_out = mp.value("surface_area_mm2", J(nullptr));
+    std::string area_source;
+    if ((!area_out.is_number() || area_out.get<double>() <= 0.0) && quilt_area_count > 0 &&
+        quilt_area_sum > 0.0) {
+        area_out = quilt_area_sum;
+        area_source = "creo_quilts";
+    }
+    if (bbox_mm.is_null() && q_has_bb) {
+        bbox_mm = {
+            {"min_mm", J::array({q_bmin[0], q_bmin[1], q_bmin[2]})},
+            {"max_mm", J::array({q_bmax[0], q_bmax[1], q_bmax[2]})},
+            {"basis", "creo_quilt_bbox"},
+        };
+    }
+
     J baseline = {
         {"volume_mm3", mp.value("volume_mm3", J(nullptr))},
-        {"surface_area_mm2", mp.value("surface_area_mm2", J(nullptr))},
+        {"surface_area_mm2", area_out},
         {"center_of_volume_mm", mp.value("center_of_volume_mm", J(nullptr))},
         {"inertia", mp.value("inertia", J(nullptr))},
         {"bbox_mm", bbox_mm},
@@ -580,8 +758,22 @@ J generic_export_ir_source(const J &op) {
           {"faces", (int)insp.value("surfaces", J::array()).size()},
           {"edges", (int)insp.value("edges", J::array()).size()},
           {"vertices", vert_count >= 0 ? J(vert_count) : J(nullptr)},
+          {"quilts", (int)quilts_out.size()},
+          {"quilt_faces", total_quilt_faces},
           {"face_types", face_types}}},
     };
+    if (!area_source.empty())
+        baseline["surface_area_source"] = area_source;
+    if (!quilts_out.empty()) {
+        baseline["quilts"] = quilts_out;
+        baseline["quilt_summary"] = {
+            {"quilt_count", (int)quilts_out.size()},
+            {"total_face_count", total_quilt_faces},
+            {"area_mm2", quilt_area_count > 0 ? J(quilt_area_sum) : J(nullptr)},
+            {"all_open", q_all_closed_known ? J(q_all_open) : J(nullptr)},
+            {"any_closed", q_any_closed},
+        };
+    }
 
     // 2. Walk feature tree in exact regeneration order
     std::vector<ProFeature> feats;
@@ -654,7 +846,7 @@ J generic_export_ir_source(const J &op) {
 
         // Pattern leader metadata
         if (fj.value("is_pattern_leader", false)) {
-            J pinfo = extract_pattern_info(&f, scale_mm);
+            J pinfo = extract_pattern_info(&f, scale_mm, hguard);
             if (!pinfo.is_null())
                 fj["pattern"] = pinfo;
         }
@@ -1350,7 +1542,7 @@ J generic_export_ir_source(const J &op) {
 
     J payload = {
         {"exporter", "creo_mechdog.export_ir_source"},
-        {"exporter_version", "1.2.0"},
+        {"exporter_version", "1.3.0"},
         {"source_model_name", utf8(model_name)},
         {"length_unit", preview_utf8(std::wstring(length_units.length.name))},
         {"scale_to_mm", scale_mm},

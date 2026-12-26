@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.119.0（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python / Skill / 文档与测试变更，无需重编 `creo_worker.exe`）。交付 `BUG-369`、`FEAT-257` 的 `PLAN.md` V2 阶段 3B/4B/4C 严格闭环与阶段 2 实机子项、2026-12-26 手动伸缩梯反馈修复（`dry_run=true`、`replace_if_exists=true`、`unavailable_exact_match`、钣金尾随切除、圆边倒角、`revolve` 轴自动闭合、`up_to_surface` 基准面停止面自动生成、装配 CG 审计、`plan-assembly`）及 `channel.py` Windows 锁退避重试。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.119.0.md)与[发布记录](../validation/RELEASE-0.119.0.md)。
+当前版本为 0.120.0（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-369`（已关闭）与 `FEAT-257` 工业件实机子项：完成 3 项 C++ 原生缺口（多环/交叠 `region_anchors`、纯曲面 `quilts[]` 基准直出、异步回执自带 `inertia`）、临时副本 `ProPatternElemtreeCreate`（不污染源件）+ 顶点质心/轴引用阵列推断、`analysis_doc.py` 局部孔检查误报修复，并通过 Creo 10.0.0.0 挖掘机履带底盘 5/5 零件 `geometry_verified` 与单文件 6 文档 `exc_undercarriage_asm` 79/79 实例重开位姿验收（零手改 JSON、零 SW 调用）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.120.0.md)与[发布记录](../validation/RELEASE-0.120.0.md)。
+
+此前的 0.119.0（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，纯 Python / Skill / 文档与测试变更，无需重编 `creo_worker.exe`）。交付 `BUG-369`、`FEAT-257` 的 `PLAN.md` V2 阶段 3B/4B/4C 严格闭环与阶段 2 实机子项、2026-12-26 手动伸缩梯反馈修复（`dry_run=true`、`replace_if_exists=true`、`unavailable_exact_match`、钣金尾随切除、圆边倒角、`revolve` 轴自动闭合、`up_to_surface` 基准面停止面自动生成、装配 CG 审计、`plan-assembly`）及 `channel.py` Windows 锁退避重试。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.119.0.md)与[发布记录](../validation/RELEASE-0.119.0.md)。
 
 此前的 0.118.0（2026-12-26 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，重编 `creo_worker.exe`）。交付 `BUG-369`、`FEAT-257` 的阶段 1B/2/3/4 C++ 原生与 Creo 10 实机子项并闭环归档 `BUG-370`（`export_ir_source` `1.2.0` 原生系统轴/草图引用/历史态优先采样/`up_to_surface`/`full_round`/`mirror`，修复 `analysis_doc.py` 大小写子件查找与 `assembly_map.py` `source.doc_key` 支持，Creo 10 实机 5/5 场景通过）。版本说明与证据见[版本说明](../release-notes/RELEASE_NOTES_0.118.0.md)与[发布记录](../validation/RELEASE-0.118.0.md)。
 

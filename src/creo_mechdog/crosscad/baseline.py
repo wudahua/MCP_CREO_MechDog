@@ -892,6 +892,8 @@ def extract_creo_measurement(
         bbox_basis = str(insp["bounding_box_source"]).strip() or None
 
     tensor_m5, evals, evecs, inertia_reason = _extract_creo_inertia(mp)
+    if evals is None and isinstance(insp.get("inertia"), dict):
+        tensor_m5, evals, evecs, inertia_reason = _extract_creo_inertia(insp)
 
     counts = insp.get("counts") if isinstance(insp.get("counts"), dict) else {}
     bodies_val = _to_int(insp.get("body_count"))

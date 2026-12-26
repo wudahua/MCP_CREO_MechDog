@@ -1021,10 +1021,51 @@ def build_creo_external_baseline(
     b = raw.get("baseline") or {}
     vol_mm3 = b.get("volume_mm3")
     area_mm2 = b.get("surface_area_mm2")
+    area_source = b.get("surface_area_source")
     cg_mm = b.get("center_of_volume_mm")
     bb_raw = b.get("bbox_mm")
     inertia_raw = b.get("inertia")
     topo_raw = b.get("topology") or {}
+    quilts_raw = b.get("quilts") if isinstance(b.get("quilts"), list) else []
+    quilt_summary_raw = b.get("quilt_summary") if isinstance(b.get("quilt_summary"), dict) else None
+
+    if (not is_finite_number(area_mm2) or float(area_mm2) <= 0.0) and quilts_raw:
+        q_sum = 0.0
+        q_cnt = 0
+        for q in quilts_raw:
+            if isinstance(q, dict) and is_finite_number(q.get("area_mm2")):
+                qa = float(q["area_mm2"])
+                if qa > 0.0:
+                    q_sum += qa
+                    q_cnt += 1
+        if q_cnt > 0 and q_sum > 0.0:
+            area_mm2 = q_sum
+            area_source = area_source or "creo_quilts"
+
+    if (
+        not (
+            isinstance(bb_raw, dict)
+            and is_vec3(bb_raw.get("min_mm"))
+            and is_vec3(bb_raw.get("max_mm"))
+        )
+        and quilts_raw
+    ):
+        qmin: list[float] | None = None
+        qmax: list[float] | None = None
+        for q in quilts_raw:
+            if not isinstance(q, dict):
+                continue
+            qbb = q.get("bbox_mm")
+            if isinstance(qbb, list) and len(qbb) == 2 and is_vec3(qbb[0]) and is_vec3(qbb[1]):
+                lo = [min(float(qbb[0][k]), float(qbb[1][k])) for k in range(3)]
+                hi = [max(float(qbb[0][k]), float(qbb[1][k])) for k in range(3)]
+                if qmin is None or qmax is None:
+                    qmin, qmax = lo, hi
+                else:
+                    qmin = [min(qmin[k], lo[k]) for k in range(3)]
+                    qmax = [max(qmax[k], hi[k]) for k in range(3)]
+        if qmin is not None and qmax is not None:
+            bb_raw = {"min_mm": qmin, "max_mm": qmax, "basis": "creo_quilt_bbox"}
 
     vol_m3 = float(vol_mm3) * 1e-9 if is_finite_number(vol_mm3) else None
     area_m2 = float(area_mm2) * 1e-6 if is_finite_number(area_mm2) else None
@@ -1084,8 +1125,12 @@ def build_creo_external_baseline(
         "vertices": topo_raw.get("vertices"),
         "face_types": dict(topo_raw.get("face_types") or {}),
     }
+    if "quilts" in topo_raw:
+        topology["quilts"] = topo_raw.get("quilts")
+    if "quilt_faces" in topo_raw:
+        topology["quilt_faces"] = topo_raw.get("quilt_faces")
 
-    return {
+    out_baseline: dict[str, Any] = {
         "mode": "external_baseline",
         "source_cad": "creo",
         "source_model_name": raw.get("source_model_name"),
@@ -1104,6 +1149,13 @@ def build_creo_external_baseline(
         "topology": topology,
         "tolerance_tier": "core",
     }
+    if area_source:
+        out_baseline["surface_area_source"] = str(area_source)
+    if quilts_raw:
+        out_baseline["quilts"] = list(quilts_raw)
+    if quilt_summary_raw is not None:
+        out_baseline["quilt_summary"] = dict(quilt_summary_raw)
+    return out_baseline
 
 
 def creo_baseline_to_geometric(baseline: dict[str, Any]) -> GeometricBaseline:
@@ -1192,70 +1244,159 @@ def _derive_pattern_direction(
     return None, None, flip
 
 
+def _member_points_mm(pat: dict[str, Any]) -> tuple[list[list[float]], bool]:
+    """Return member 3D reference points in mm, preferring rotation-invariant vertex centroids."""
+    raw = pat.get("member_centroids") or []
+    entries = [m for m in raw if isinstance(m, dict)]
+    if entries and all(is_vec3(m.get("vertex_centroid_mm")) for m in entries):
+        return ([[float(c) for c in m["vertex_centroid_mm"]] for m in entries], True)
+    pts = [[float(c) for c in m["centroid_mm"]] for m in entries if is_vec3(m.get("centroid_mm"))]
+    return (pts, False)
+
+
+def _uniform_circular_step(angs: list[float], n: int) -> float | None:
+    """Return uniform positive step magnitude in radians across CCW or CW order, or None."""
+    if len(angs) < 2:
+        return None
+    two_pi = 2.0 * math.pi
+    steps_ccw = [(angs[k] - angs[k - 1]) % two_pi for k in range(1, len(angs))]
+    steps_cw = [(angs[k - 1] - angs[k]) % two_pi for k in range(1, len(angs))]
+    # Prefer whichever direction has the smaller initial positive step magnitude.
+    candidates = sorted(
+        [(steps_ccw[0], steps_ccw), (steps_cw[0], steps_cw)],
+        key=lambda item: item[0],
+    )
+    for step0, steps in candidates:
+        if not (1e-6 < step0 < two_pi - 1e-6):
+            continue
+        if all(abs(d - step0) <= 1e-3 for d in steps):
+            return step0
+    return None
+
+
+def _azimuth_angles_about_axis(
+    cents: list[list[float]], ax_vec: list[float]
+) -> tuple[list[float], list[float]] | None:
+    """Project member points perpendicular to ``ax_vec`` and return ``(angles_rad, radii_mm)``."""
+    rad = []
+    for c in cents:
+        along = vec_dot(c, ax_vec)
+        rad.append([c[i] - along * ax_vec[i] for i in range(3)])
+    radii = [vec_norm(r) for r in rad]
+    if radii[0] < 1e-6:
+        return None
+    t = [rad[0][i] / radii[0] for i in range(3)]
+    w = vec_cross(ax_vec, t)
+    angs = [math.atan2(vec_dot(r, w), vec_dot(r, t)) for r in rad]
+    return angs, radii
+
+
 def _infer_pattern_from_centroids(
     pat: dict[str, Any],
 ) -> tuple[str, dict[str, Any]] | None:
     """Infer a linear or circular pattern from member centroids (D12 equivalence)."""
-    cents = [
-        [float(c) for c in m["centroid_mm"]]
-        for m in (pat.get("member_centroids") or [])
-        if isinstance(m, dict) and is_vec3(m.get("centroid_mm"))
-    ]
+    cents, _used_vertex_cent = _member_points_mm(pat)
     n = len(cents)
     if n < 2:
         return None
-    d0 = [cents[1][i] - cents[0][i] for i in range(3)]
-    dist = vec_norm(d0)
-    if dist > 1e-6:
-        u = [c / dist for c in d0]
-        for ax_name, ax_vec in _WORLD_AXIS_VECS.items():
-            dd = vec_dot(u, ax_vec)
-            if abs(dd) >= 1.0 - 1e-6:
-                ok = True
-                for k in range(1, n):
-                    step = [cents[k][i] - cents[k - 1][i] for i in range(3)]
-                    if vec_norm([step[i] - d0[i] for i in range(3)]) > 1e-3:
-                        ok = False
-                        break
-                if ok:
+    two_pi = 2.0 * math.pi
+
+    # Priority 1: Authoritative Creo pattern head datum axis ref (tolerates trimmed leader AABB).
+    ax_ref = pat.get("head_axis_ref") or pat.get("axis_ref")
+    if (
+        isinstance(ax_ref, dict)
+        and is_vec3(ax_ref.get("origin_mm"))
+        and is_vec3(ax_ref.get("direction"))
+    ):
+        world_ax = _match_world_axis(
+            _pt_mm_to_m([float(c) for c in ax_ref["origin_mm"]]),
+            [float(c) for c in ax_ref["direction"]],
+        )
+        if world_ax is not None:
+            ax_vec = _WORLD_AXIS_VECS[world_ax]
+            proj = _azimuth_angles_about_axis(cents, ax_vec)
+            if proj is not None:
+                angs, radii = proj
+                if all(r > 1e-3 for r in radii):
+                    step0 = _uniform_circular_step(angs, n)
+                    if step0 is not None:
+                        if abs(step0 * n - two_pi) <= 1e-3:
+                            return "circular", {"axis": world_ax, "count": n, "angle_deg": 360.0}
+                        return "circular", {
+                            "axis": world_ax,
+                            "count": n,
+                            "angle_deg": math.degrees(step0) * (n - 1),
+                        }
+
+    # Priority 2: Linear pattern (exact for n==2; outlier-tolerant for at most 1 clipped member).
+    steps = [[cents[k][i] - cents[k - 1][i] for i in range(3)] for k in range(1, n)]
+    if n == 2:
+        d0 = steps[0]
+        dist = vec_norm(d0)
+        if dist > 1e-6:
+            u = [c / dist for c in d0]
+            for ax_name, ax_vec in _WORLD_AXIS_VECS.items():
+                dd = vec_dot(u, ax_vec)
+                if abs(dd) >= 1.0 - 1e-6:
                     return "linear", {
                         "axis": ax_name,
                         "spacing_m": _mm_to_m(dist),
                         "count": n,
                         "flip": dd < 0.0,
                     }
+    else:
+        d_med = [sorted(s[i] for s in steps)[len(steps) // 2] for i in range(3)]
+        dist = vec_norm(d_med)
+        if dist > 1e-6:
+            u = [c / dist for c in d_med]
+            for ax_name, ax_vec in _WORLD_AXIS_VECS.items():
+                dd = vec_dot(u, ax_vec)
+                if abs(dd) >= 1.0 - 1e-6:
+                    exact_idx = [
+                        k
+                        for k in range(1, n)
+                        if vec_norm([steps[k - 1][i] - d_med[i] for i in range(3)]) <= 1e-3
+                    ]
+                    if len(exact_idx) >= max(2, n - 2):
+                        k_ref = exact_idx[0] - 1
+                        max_outlier = min(5.0, 0.25 * dist)
+                        all_close = True
+                        for k in range(n):
+                            expected = [cents[k_ref][i] + (k - k_ref) * d_med[i] for i in range(3)]
+                            if (
+                                vec_norm([cents[k][i] - expected[i] for i in range(3)])
+                                > max_outlier
+                            ):
+                                all_close = False
+                                break
+                        if all_close:
+                            return "linear", {
+                                "axis": ax_name,
+                                "spacing_m": _mm_to_m(dist),
+                                "count": n,
+                                "flip": dd < 0.0,
+                            }
+
+    # Priority 3: General circular fallback without head_axis_ref (prefers vertex_centroid_mm).
     for ax_name, ax_vec in _WORLD_AXIS_VECS.items():
-        rad = []
-        for c in cents:
-            along = vec_dot(c, ax_vec)
-            rad.append([c[i] - along * ax_vec[i] for i in range(3)])
-        r0 = vec_norm(rad[0])
-        if r0 < 1e-6:
+        proj = _azimuth_angles_about_axis(cents, ax_vec)
+        if proj is None:
             continue
-        if any(abs(vec_norm(r) - r0) > 1e-3 for r in rad):
+        angs, radii = proj
+        r0 = radii[0]
+        if any(abs(r - r0) > 1e-3 for r in radii):
             continue
         if any(abs(vec_dot(c, ax_vec) - vec_dot(cents[0], ax_vec)) > 1e-3 for c in cents):
             continue
-        t = [rad[0][i] / r0 for i in range(3)]
-        w = vec_cross(ax_vec, t)
-        angs = [math.atan2(vec_dot(r, w), vec_dot(r, t)) for r in rad]
-        step = (angs[1] - angs[0] + math.pi) % (2.0 * math.pi) - math.pi
-        if abs(step) < 1e-6:
+        step0 = _uniform_circular_step(angs, n)
+        if step0 is None:
             continue
-        good = True
-        for k in range(1, n):
-            d = (angs[k] - angs[k - 1] + math.pi) % (2.0 * math.pi) - math.pi
-            if abs(d - step) > 1e-4:
-                good = False
-                break
-        if not good:
-            continue
-        if abs(abs(step) * n - 2.0 * math.pi) <= 1e-3:
+        if abs(step0 * n - two_pi) <= 1e-3:
             return "circular", {"axis": ax_name, "count": n, "angle_deg": 360.0}
         return "circular", {
             "axis": ax_name,
             "count": n,
-            "angle_deg": math.degrees(abs(step)) * (n - 1),
+            "angle_deg": math.degrees(step0) * (n - 1),
         }
     return None
 
@@ -1924,6 +2065,83 @@ def normalize_creo_ir_source(
                     "operation": "cut" if is_cut else "boss",
                     "end": end,
                 }
+                raw_reg_anchors = sec.get("region_anchors")
+                if isinstance(raw_reg_anchors, list) and raw_reg_anchors:
+                    conv_anchors: list[dict[str, Any]] = []
+                    for ra in raw_reg_anchors:
+                        if not isinstance(ra, dict):
+                            continue
+                        item: dict[str, Any] = {}
+                        p2_mm = ra.get("point_2d_mm")
+                        if (
+                            isinstance(p2_mm, list)
+                            and len(p2_mm) == 2
+                            and is_finite_number(p2_mm[0])
+                            and is_finite_number(p2_mm[1])
+                        ):
+                            item["point_2d"] = [
+                                _mm_to_m(float(p2_mm[0])),
+                                _mm_to_m(float(p2_mm[1])),
+                            ]
+                        p3_mm = ra.get("point_3d_mm")
+                        if is_vec3(p3_mm):
+                            p3_m = _pt_mm_to_m([float(c) for c in p3_mm])
+                            item["point_3d"] = p3_m
+                            item["near"] = p3_m
+                        if "point_2d" not in item and "point_3d" not in item:
+                            continue
+                        item["sketch_frame"] = frame
+                        if is_finite_number(ra.get("boundary_clearance_mm")):
+                            item["boundary_clearance_m"] = _mm_to_m(
+                                float(ra["boundary_clearance_mm"])
+                            )
+                        if is_finite_number(ra.get("area_mm2")):
+                            item["area_m2"] = float(ra["area_mm2"]) * 1e-6
+                        if is_finite_number(ra.get("outer_perimeter_mm")):
+                            item["outer_perimeter_m"] = _mm_to_m(float(ra["outer_perimeter_mm"]))
+                        if isinstance(ra.get("outer_edge_count"), int):
+                            item["outer_edge_count"] = ra["outer_edge_count"]
+                        excl_raw = ra.get("excluded_regions")
+                        if isinstance(excl_raw, list) and excl_raw:
+                            excl_out: list[dict[str, Any]] = []
+                            for ex in excl_raw:
+                                if not isinstance(ex, dict):
+                                    continue
+                                ex_item: dict[str, Any] = {}
+                                ep2 = ex.get("point_2d_mm")
+                                if (
+                                    isinstance(ep2, list)
+                                    and len(ep2) == 2
+                                    and is_finite_number(ep2[0])
+                                    and is_finite_number(ep2[1])
+                                ):
+                                    ex_item["point_2d"] = [
+                                        _mm_to_m(float(ep2[0])),
+                                        _mm_to_m(float(ep2[1])),
+                                    ]
+                                ep3 = ex.get("point_3d_mm")
+                                if is_vec3(ep3):
+                                    ep3_m = _pt_mm_to_m([float(c) for c in ep3])
+                                    ex_item["point_3d"] = ep3_m
+                                    ex_item["near"] = ep3_m
+                                if "point_2d" not in ex_item and "point_3d" not in ex_item:
+                                    continue
+                                if is_finite_number(ex.get("boundary_clearance_mm")):
+                                    ex_item["boundary_clearance_m"] = _mm_to_m(
+                                        float(ex["boundary_clearance_mm"])
+                                    )
+                                if is_finite_number(ex.get("area_mm2")):
+                                    ex_item["area_m2"] = float(ex["area_mm2"]) * 1e-6
+                                if is_finite_number(ex.get("perimeter_mm")):
+                                    ex_item["perimeter_m"] = _mm_to_m(float(ex["perimeter_mm"]))
+                                if isinstance(ex.get("edge_count"), int):
+                                    ex_item["edge_count"] = ex["edge_count"]
+                                excl_out.append(ex_item)
+                            if excl_out:
+                                item["excluded_regions"] = excl_out
+                        conv_anchors.append(item)
+                    if conv_anchors:
+                        ext_node["region_anchors"] = conv_anchors
                 if end == "up_to_surface" and isinstance(ext.get("depth_to_ref"), dict):
                     up_to_anc = _safe_face_anchor(ext["depth_to_ref"])
                     if up_to_anc is not None:
