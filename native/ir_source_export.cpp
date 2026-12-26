@@ -548,7 +548,7 @@ J generic_export_ir_source(const J &op) {
     if (assembly_model())
         return irsrc::ir_source_export_assembly(scale_mm, include_suppressed);
 
-    // 1. Model-level baseline (volume, area, cg, inertia, tight bbox, topology)
+    // 1. Model-level baseline (volume, area, cg, inertia, tight bbox, topology, quilts)
     J mp = mass_properties_json(J::object());
     J insp = inspection(false);
     J face_types = J::object();
@@ -569,9 +569,96 @@ J generic_export_ir_source(const J &op) {
         };
     }
 
+    // Native pure-surface quilt baseline aggregation (Stage 2: avoids caller-supplied
+    // source_inspection patches).
+    J quilts_out = J::array();
+    double quilt_area_sum = 0.0;
+    int quilt_area_count = 0;
+    int total_quilt_faces = 0;
+    bool q_has_bb = false;
+    double q_bmin[3] = {1e30, 1e30, 1e30};
+    double q_bmax[3] = {-1e30, -1e30, -1e30};
+    bool q_all_open = true;
+    bool q_any_closed = false;
+    bool q_all_closed_known = true;
+    if (insp.contains("quilts") && insp["quilts"].is_array()) {
+        for (const auto &q : insp["quilts"]) {
+            if (!q.is_object())
+                continue;
+            J q_rec = {
+                {"quilt_id", q.value("quilt_id", q.value("id", J(nullptr)))},
+                {"name", q.value("name", J(nullptr))},
+                {"face_count", q.value("face_count", J(nullptr))},
+                {"closed", q.value("closed", J(nullptr))},
+                {"area_mm2", q.value("area_mm2", J(nullptr))},
+                {"bbox_mm", q.value("bbox_mm", J(nullptr))},
+            };
+            if (q.contains("face_count") && q["face_count"].is_number_integer())
+                total_quilt_faces += q["face_count"].get<int>();
+            if (q.contains("area_mm2") && q["area_mm2"].is_number()) {
+                double qa = q["area_mm2"].get<double>();
+                if (std::isfinite(qa) && qa > 0.0) {
+                    quilt_area_sum += qa;
+                    ++quilt_area_count;
+                }
+            }
+            if (q.contains("closed") && q["closed"].is_boolean()) {
+                bool is_cl = q["closed"].get<bool>();
+                if (is_cl) {
+                    q_any_closed = true;
+                    q_all_open = false;
+                }
+            } else {
+                q_all_closed_known = false;
+                q_all_open = false;
+            }
+            if (q.contains("bbox_mm") && q["bbox_mm"].is_array() && q["bbox_mm"].size() == 2 &&
+                q["bbox_mm"][0].is_array() && q["bbox_mm"][0].size() == 3 &&
+                q["bbox_mm"][1].is_array() && q["bbox_mm"][1].size() == 3) {
+                bool ok = true;
+                double lo[3] = {}, hi[3] = {};
+                for (int k = 0; k < 3; ++k) {
+                    if (!q["bbox_mm"][0][k].is_number() || !q["bbox_mm"][1][k].is_number()) {
+                        ok = false;
+                        break;
+                    }
+                    lo[k] = q["bbox_mm"][0][k].get<double>();
+                    hi[k] = q["bbox_mm"][1][k].get<double>();
+                    if (!std::isfinite(lo[k]) || !std::isfinite(hi[k])) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    for (int k = 0; k < 3; ++k) {
+                        q_bmin[k] = std::min(q_bmin[k], std::min(lo[k], hi[k]));
+                        q_bmax[k] = std::max(q_bmax[k], std::max(lo[k], hi[k]));
+                    }
+                    q_has_bb = true;
+                }
+            }
+            quilts_out.push_back(std::move(q_rec));
+        }
+    }
+
+    J area_out = mp.value("surface_area_mm2", J(nullptr));
+    std::string area_source;
+    if ((!area_out.is_number() || area_out.get<double>() <= 0.0) && quilt_area_count > 0 &&
+        quilt_area_sum > 0.0) {
+        area_out = quilt_area_sum;
+        area_source = "creo_quilts";
+    }
+    if (bbox_mm.is_null() && q_has_bb) {
+        bbox_mm = {
+            {"min_mm", J::array({q_bmin[0], q_bmin[1], q_bmin[2]})},
+            {"max_mm", J::array({q_bmax[0], q_bmax[1], q_bmax[2]})},
+            {"basis", "creo_quilt_bbox"},
+        };
+    }
+
     J baseline = {
         {"volume_mm3", mp.value("volume_mm3", J(nullptr))},
-        {"surface_area_mm2", mp.value("surface_area_mm2", J(nullptr))},
+        {"surface_area_mm2", area_out},
         {"center_of_volume_mm", mp.value("center_of_volume_mm", J(nullptr))},
         {"inertia", mp.value("inertia", J(nullptr))},
         {"bbox_mm", bbox_mm},
@@ -580,8 +667,22 @@ J generic_export_ir_source(const J &op) {
           {"faces", (int)insp.value("surfaces", J::array()).size()},
           {"edges", (int)insp.value("edges", J::array()).size()},
           {"vertices", vert_count >= 0 ? J(vert_count) : J(nullptr)},
+          {"quilts", (int)quilts_out.size()},
+          {"quilt_faces", total_quilt_faces},
           {"face_types", face_types}}},
     };
+    if (!area_source.empty())
+        baseline["surface_area_source"] = area_source;
+    if (!quilts_out.empty()) {
+        baseline["quilts"] = quilts_out;
+        baseline["quilt_summary"] = {
+            {"quilt_count", (int)quilts_out.size()},
+            {"total_face_count", total_quilt_faces},
+            {"area_mm2", quilt_area_count > 0 ? J(quilt_area_sum) : J(nullptr)},
+            {"all_open", q_all_closed_known ? J(q_all_open) : J(nullptr)},
+            {"any_closed", q_any_closed},
+        };
+    }
 
     // 2. Walk feature tree in exact regeneration order
     std::vector<ProFeature> feats;
@@ -1350,7 +1451,7 @@ J generic_export_ir_source(const J &op) {
 
     J payload = {
         {"exporter", "creo_mechdog.export_ir_source"},
-        {"exporter_version", "1.2.0"},
+        {"exporter_version", "1.3.0"},
         {"source_model_name", utf8(model_name)},
         {"length_unit", preview_utf8(std::wstring(length_units.length.name))},
         {"scale_to_mm", scale_mm},

@@ -953,6 +953,50 @@ static void scan_assembly_materials(ProSolid owner, const std::vector<int> &path
         scan.visit_codes.push_back((int)visit_code);
 }
 
+static J build_inertia_json(const ProMassProperty &mp, double scale, const char *unit,
+                            const char *source) {
+    if (!std::isfinite(scale) || scale <= 0.0)
+        return nullptr;
+    auto finite_tensor = [](const double t[3][3]) -> bool {
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                if (!std::isfinite(t[r][c]))
+                    return false;
+        return true;
+    };
+    if (!finite_tensor(mp.cg_inertia_tensor) || !finite_tensor(mp.coor_sys_inertia_tensor) ||
+        !finite_tensor(mp.principal_axes))
+        return nullptr;
+    for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(mp.principal_moments[i]))
+            return nullptr;
+    auto tensor_block = [&](const double t[3][3]) -> J {
+        return {{"ixx", t[0][0] * scale},
+                {"iyy", t[1][1] * scale},
+                {"izz", t[2][2] * scale},
+                {"ixy", t[0][1] * scale},
+                {"ixz", t[0][2] * scale},
+                {"iyz", t[1][2] * scale},
+                {"tensor", J::array({J::array({t[0][0] * scale, t[0][1] * scale, t[0][2] * scale}),
+                                     J::array({t[1][0] * scale, t[1][1] * scale, t[1][2] * scale}),
+                                     J::array({t[2][0] * scale, t[2][1] * scale,
+                                               t[2][2] * scale})})}};
+    };
+    return {{"unit", unit},
+            {"source", source},
+            {"about_cg", tensor_block(mp.cg_inertia_tensor)},
+            {"about_csys", tensor_block(mp.coor_sys_inertia_tensor)},
+            {"principal_moments",
+             J::array({mp.principal_moments[0] * scale, mp.principal_moments[1] * scale,
+                       mp.principal_moments[2] * scale})},
+            {"principal_axes", J::array({J::array({mp.principal_axes[0][0], mp.principal_axes[0][1],
+                                                   mp.principal_axes[0][2]}),
+                                         J::array({mp.principal_axes[1][0], mp.principal_axes[1][1],
+                                                   mp.principal_axes[1][2]}),
+                                         J::array({mp.principal_axes[2][0], mp.principal_axes[2][1],
+                                                   mp.principal_axes[2][2]})})}};
+}
+
 J mass_properties_json(const J &op) {
     const bool assembly = assembly_model();
     J out = {{"volume_mm3", nullptr},
@@ -989,35 +1033,6 @@ J mass_properties_json(const J &op) {
             out[mm_key] = J::array({mp.center_of_gravity[0] * length_scale.scale,
                                     mp.center_of_gravity[1] * length_scale.scale,
                                     mp.center_of_gravity[2] * length_scale.scale});
-    };
-    auto build_inertia_json = [&](const ProMassProperty &mp, double scale, const char *unit,
-                                  const char *source) -> J {
-        auto tensor_block = [&](const double t[3][3]) -> J {
-            return {{"ixx", t[0][0] * scale},
-                    {"iyy", t[1][1] * scale},
-                    {"izz", t[2][2] * scale},
-                    {"ixy", t[0][1] * scale},
-                    {"ixz", t[0][2] * scale},
-                    {"iyz", t[1][2] * scale},
-                    {"tensor",
-                     J::array({J::array({t[0][0] * scale, t[0][1] * scale, t[0][2] * scale}),
-                               J::array({t[1][0] * scale, t[1][1] * scale, t[1][2] * scale}),
-                               J::array({t[2][0] * scale, t[2][1] * scale, t[2][2] * scale})})}};
-        };
-        return {
-            {"unit", unit},
-            {"source", source},
-            {"about_cg", tensor_block(mp.cg_inertia_tensor)},
-            {"about_csys", tensor_block(mp.coor_sys_inertia_tensor)},
-            {"principal_moments",
-             J::array({mp.principal_moments[0] * scale, mp.principal_moments[1] * scale,
-                       mp.principal_moments[2] * scale})},
-            {"principal_axes", J::array({J::array({mp.principal_axes[0][0], mp.principal_axes[0][1],
-                                                   mp.principal_axes[0][2]}),
-                                         J::array({mp.principal_axes[1][0], mp.principal_axes[1][1],
-                                                   mp.principal_axes[1][2]}),
-                                         J::array({mp.principal_axes[2][0], mp.principal_axes[2][1],
-                                                   mp.principal_axes[2][2]})})}};
     };
     ProMassProperty unit_density{};
     ProError volume_code = PRO_TK_NO_ERROR;
@@ -1743,6 +1758,7 @@ J inspection(bool require_healthy) {
                 {"length_unit", length_unit},
                 {"has_solid", solid},
                 {"center_of_gravity", nullptr},
+                {"inertia", nullptr},
                 {"volume_query_code", nullptr},
                 {"volume_mm3", nullptr},
                 {"total_surface_area_mm2", nullptr},
@@ -1792,6 +1808,12 @@ J inspection(bool require_healthy) {
             auto surface_area = length_units.area_mm2(mp.surface_area);
             if (surface_area && std::isfinite(*surface_area) && *surface_area >= 0.0)
                 result["total_surface_area_mm2"] = *surface_area;
+            if (length_scale.known) {
+                J in = build_inertia_json(mp, std::pow(length_scale.scale, 5), "mm^5",
+                                          "unit_density_geometric");
+                if (!in.is_null())
+                    result["inertia"] = std::move(in);
+            }
         }
     }
     solid_bounds::inspect((ProSolid)board, isasm, length_scale, result);

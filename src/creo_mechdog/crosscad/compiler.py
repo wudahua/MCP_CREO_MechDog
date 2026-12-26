@@ -2011,16 +2011,18 @@ def _on_prism_boundary(nodes: list[dict[str, Any]], pos: int) -> bool:
 
 
 def _selected_circle_profile(sketch: dict[str, Any], anchors: Any) -> list[dict[str, Any]]:
-    """Resolve R6 SW boundary midpoints in the sketch frame. Copy exact disjoint loops."""
+    """Resolve interior-point or legacy SW boundary-midpoint anchors in the sketch frame."""
     frame = _sketch_local_frame_mm(sketch)
     if not frame or not isinstance(anchors, list) or not anchors:
         raise ValueError("region_anchors and a sketch frame are required")
+    from creo_mechdog.crosscad.regions import _is_interior_anchor, select_regions
+
+    if any(_is_interior_anchor(a) for a in anchors):
+        return select_regions(sketch["profile"], anchors, frame)
     origin, u, v = frame
     normal = vec_cross(u, v)
     circles = [e for e in sketch["profile"] if not e.get("construction")]
     if not circles or any(e["kind"] != "circle" for e in circles):
-        from creo_mechdog.crosscad.regions import select_regions
-
         return select_regions(sketch["profile"], anchors, frame)
     centers = [[m_to_mm(e.get(k, 0)) for k in ("cx", "cy")] for e in circles]
     radii = [
@@ -2206,20 +2208,25 @@ def _compile_node(
                 if node.get("region_indices") is not None:
                     raise ValueError("region_indices are not portable between CAD kernels")
                 sketch = sketch_nodes[node["sketch"]]
+                from creo_mechdog.crosscad.regions import profile_has_overlapping_regions
+
+                has_overlap = profile_has_overlapping_regions(sketch["profile"])
                 selected = _selected_circle_profile(sketch, node["region_anchors"])
-                if selected != sketch["profile"]:
+                if selected != sketch["profile"] or has_overlap:
                     selected_label = make_unique_label(
                         node_id, "_region", used_labels | set(nodes_order)
                     )
                     used_labels.add(selected_label)
                     entities, issues, _ = map_sketch_profile(selected, node_id=selected_label)
                     if issues:
-                        raise ValueError("selected circle mapping failed")
+                        raise ValueError("selected region mapping failed")
                     ops.append(
                         {
                             "op": "sketch",
                             "label": selected_label,
                             "dimensioning": "coordinates",
+                            "endpoint_policy": "weld",
+                            "max_endpoint_move_mm": 0.01,
                             "plane": frame_to_analytic_plane(
                                 sketch.get("frame") or sketch["ref"]["frame"]
                             ),
@@ -2236,6 +2243,25 @@ def _compile_node(
                     code="GAP_UNSUPPORTED_SUBMODE",
                     message=f"extrude region selection: {exc}",
                     hint="Provide unique geometric anchors or isolate the selected contours.",
+                )
+                return ops, op_nodes, produced
+        elif node.get("sketch") in sketch_nodes:
+            from creo_mechdog.crosscad.regions import profile_has_overlapping_regions
+
+            if profile_has_overlapping_regions(sketch_nodes[node["sketch"]]["profile"]):
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_UNSUPPORTED_SUBMODE",
+                    message=(
+                        f"extrude '{node_id}' references an overlapping multi-region sketch "
+                        "without region_anchors."
+                    ),
+                    hint=(
+                        "Provide explicit geometric region_anchors (point_2d/point_3d inside "
+                        "the intended region) or split the sketch into non-overlapping loops."
+                    ),
                 )
                 return ops, op_nodes, produced
 

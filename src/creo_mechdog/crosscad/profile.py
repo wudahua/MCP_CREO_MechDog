@@ -1591,7 +1591,85 @@ def validate_profile(
                 )
             if isinstance(node.get("region_anchors"), list):
                 for ai, ra in enumerate(node["region_anchors"]):
-                    if isinstance(ra, dict):
+                    if not isinstance(ra, dict):
+                        _issue(
+                            errors,
+                            code="INVALID_FIELD_TYPE",
+                            path=f"{npath}.region_anchors[{ai}]",
+                            node_id=nid_key,
+                            message="region_anchors entry must be an object.",
+                        )
+                        continue
+                    is_interior = any(k in ra for k in ("point_2d", "point_3d", "near")) and not (
+                        "center" in ra and "edge_count" in ra and "perimeter" in ra
+                    )
+                    if is_interior:
+                        if "point_2d" in ra and ra["point_2d"] is not None:
+                            p2 = ra["point_2d"]
+                            if not (
+                                isinstance(p2, list)
+                                and len(p2) == 2
+                                and is_finite_number(p2[0])
+                                and is_finite_number(p2[1])
+                            ):
+                                _issue(
+                                    errors,
+                                    code="INVALID_NUMBER",
+                                    path=f"{npath}.region_anchors[{ai}].point_2d",
+                                    node_id=nid_key,
+                                    message="region_anchor 'point_2d' must be 2 finite numbers.",
+                                )
+                        for p3k in ("point_3d", "near"):
+                            if p3k in ra and ra[p3k] is not None and not is_vec3(ra[p3k]):
+                                _issue(
+                                    errors,
+                                    code="INVALID_NUMBER",
+                                    path=f"{npath}.region_anchors[{ai}].{p3k}",
+                                    node_id=nid_key,
+                                    message=f"region_anchor '{p3k}' must be 3 finite numbers.",
+                                )
+                        if isinstance(ra.get("excluded_regions"), list):
+                            for ei, ex in enumerate(ra["excluded_regions"]):
+                                if not isinstance(ex, dict):
+                                    _issue(
+                                        errors,
+                                        code="INVALID_FIELD_TYPE",
+                                        path=f"{npath}.region_anchors[{ai}].excluded_regions[{ei}]",
+                                        node_id=nid_key,
+                                        message="excluded_regions entry must be an object.",
+                                    )
+                                    continue
+                                if "point_2d" in ex and ex["point_2d"] is not None:
+                                    ep2 = ex["point_2d"]
+                                    if not (
+                                        isinstance(ep2, list)
+                                        and len(ep2) == 2
+                                        and is_finite_number(ep2[0])
+                                        and is_finite_number(ep2[1])
+                                    ):
+                                        _issue(
+                                            errors,
+                                            code="INVALID_NUMBER",
+                                            path=(
+                                                f"{npath}.region_anchors[{ai}]"
+                                                f".excluded_regions[{ei}].point_2d"
+                                            ),
+                                            node_id=nid_key,
+                                            message="excluded point_2d must be 2 finite numbers.",
+                                        )
+                                for p3k in ("point_3d", "near"):
+                                    if p3k in ex and ex[p3k] is not None and not is_vec3(ex[p3k]):
+                                        _issue(
+                                            errors,
+                                            code="INVALID_NUMBER",
+                                            path=(
+                                                f"{npath}.region_anchors[{ai}]"
+                                                f".excluded_regions[{ei}].{p3k}"
+                                            ),
+                                            node_id=nid_key,
+                                            message=f"excluded '{p3k}' must be 3 finite numbers.",
+                                        )
+                    else:
                         ck = "center" if "center" in ra else "near"
                         _check_anchor(
                             ra,

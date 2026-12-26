@@ -227,8 +227,8 @@ def _case1_stage3b_consistency_and_isolation() -> dict[str, Any]:
         jid = reb_job["job_id"]
 
         # Read async views across all 4 detail modes.
-        # Job receipts omit mass_properties.inertia, so async views strictly report
-        # built_unverified (missing_metrics=['principal_inertia']) while ALL local checks PASS.
+        # Job receipts natively carry inspection.inertia, so all 4 async views converge
+        # directly to geometry_verified while ALL local checks PASS.
         async_statuses: dict[str, Any] = {}
         async_local_pass: dict[str, Any] = {}
         for mode in ("full", "compact", "poll", "summary"):
@@ -245,7 +245,7 @@ def _case1_stage3b_consistency_and_isolation() -> dict[str, Any]:
                     if isinstance(lcs, dict)
                     else (lc_full.get("all_required_passed") if isinstance(lc_full, dict) else None)
                 )
-        assert len(set(async_statuses.values())) == 1, async_statuses
+        assert set(async_statuses.values()) == {"geometry_verified"}, async_statuses
         assert all(v is True for v in async_local_pass.values()), async_local_pass
 
         # CLI verify with real mass_properties + full inspection + persisted job receipt
@@ -660,12 +660,10 @@ def _case3_stage2_geometry_fidelity() -> dict[str, Any]:
         sr_info: dict[str, Any] = {"src_status": sr_src.get("status")}
         if sr_src.get("status") == "succeeded":
             sr_raw = _export_ir_source(sr_src["model_id"], sr_src["revision"])
-            sr_src_insp = _inspect_full(sr_src["model_id"])
             sr_doc = build_creo_analysis_doc(
                 sr_raw,
                 doc_key="srev_part",
                 schema_version="crosscad-ir/1.1",
-                source_inspection=sr_src_insp,
             )
             sr_vrep = validate_creo_analysis_doc(sr_doc, run_compile_preflight=True)
             sr_info["validate_ok"] = sr_vrep["ok"]

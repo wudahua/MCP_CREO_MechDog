@@ -1021,10 +1021,51 @@ def build_creo_external_baseline(
     b = raw.get("baseline") or {}
     vol_mm3 = b.get("volume_mm3")
     area_mm2 = b.get("surface_area_mm2")
+    area_source = b.get("surface_area_source")
     cg_mm = b.get("center_of_volume_mm")
     bb_raw = b.get("bbox_mm")
     inertia_raw = b.get("inertia")
     topo_raw = b.get("topology") or {}
+    quilts_raw = b.get("quilts") if isinstance(b.get("quilts"), list) else []
+    quilt_summary_raw = b.get("quilt_summary") if isinstance(b.get("quilt_summary"), dict) else None
+
+    if (not is_finite_number(area_mm2) or float(area_mm2) <= 0.0) and quilts_raw:
+        q_sum = 0.0
+        q_cnt = 0
+        for q in quilts_raw:
+            if isinstance(q, dict) and is_finite_number(q.get("area_mm2")):
+                qa = float(q["area_mm2"])
+                if qa > 0.0:
+                    q_sum += qa
+                    q_cnt += 1
+        if q_cnt > 0 and q_sum > 0.0:
+            area_mm2 = q_sum
+            area_source = area_source or "creo_quilts"
+
+    if (
+        not (
+            isinstance(bb_raw, dict)
+            and is_vec3(bb_raw.get("min_mm"))
+            and is_vec3(bb_raw.get("max_mm"))
+        )
+        and quilts_raw
+    ):
+        qmin: list[float] | None = None
+        qmax: list[float] | None = None
+        for q in quilts_raw:
+            if not isinstance(q, dict):
+                continue
+            qbb = q.get("bbox_mm")
+            if isinstance(qbb, list) and len(qbb) == 2 and is_vec3(qbb[0]) and is_vec3(qbb[1]):
+                lo = [min(float(qbb[0][k]), float(qbb[1][k])) for k in range(3)]
+                hi = [max(float(qbb[0][k]), float(qbb[1][k])) for k in range(3)]
+                if qmin is None or qmax is None:
+                    qmin, qmax = lo, hi
+                else:
+                    qmin = [min(qmin[k], lo[k]) for k in range(3)]
+                    qmax = [max(qmax[k], hi[k]) for k in range(3)]
+        if qmin is not None and qmax is not None:
+            bb_raw = {"min_mm": qmin, "max_mm": qmax, "basis": "creo_quilt_bbox"}
 
     vol_m3 = float(vol_mm3) * 1e-9 if is_finite_number(vol_mm3) else None
     area_m2 = float(area_mm2) * 1e-6 if is_finite_number(area_mm2) else None
@@ -1084,8 +1125,12 @@ def build_creo_external_baseline(
         "vertices": topo_raw.get("vertices"),
         "face_types": dict(topo_raw.get("face_types") or {}),
     }
+    if "quilts" in topo_raw:
+        topology["quilts"] = topo_raw.get("quilts")
+    if "quilt_faces" in topo_raw:
+        topology["quilt_faces"] = topo_raw.get("quilt_faces")
 
-    return {
+    out_baseline: dict[str, Any] = {
         "mode": "external_baseline",
         "source_cad": "creo",
         "source_model_name": raw.get("source_model_name"),
@@ -1104,6 +1149,13 @@ def build_creo_external_baseline(
         "topology": topology,
         "tolerance_tier": "core",
     }
+    if area_source:
+        out_baseline["surface_area_source"] = str(area_source)
+    if quilts_raw:
+        out_baseline["quilts"] = list(quilts_raw)
+    if quilt_summary_raw is not None:
+        out_baseline["quilt_summary"] = dict(quilt_summary_raw)
+    return out_baseline
 
 
 def creo_baseline_to_geometric(baseline: dict[str, Any]) -> GeometricBaseline:
@@ -1924,6 +1976,83 @@ def normalize_creo_ir_source(
                     "operation": "cut" if is_cut else "boss",
                     "end": end,
                 }
+                raw_reg_anchors = sec.get("region_anchors")
+                if isinstance(raw_reg_anchors, list) and raw_reg_anchors:
+                    conv_anchors: list[dict[str, Any]] = []
+                    for ra in raw_reg_anchors:
+                        if not isinstance(ra, dict):
+                            continue
+                        item: dict[str, Any] = {}
+                        p2_mm = ra.get("point_2d_mm")
+                        if (
+                            isinstance(p2_mm, list)
+                            and len(p2_mm) == 2
+                            and is_finite_number(p2_mm[0])
+                            and is_finite_number(p2_mm[1])
+                        ):
+                            item["point_2d"] = [
+                                _mm_to_m(float(p2_mm[0])),
+                                _mm_to_m(float(p2_mm[1])),
+                            ]
+                        p3_mm = ra.get("point_3d_mm")
+                        if is_vec3(p3_mm):
+                            p3_m = _pt_mm_to_m([float(c) for c in p3_mm])
+                            item["point_3d"] = p3_m
+                            item["near"] = p3_m
+                        if "point_2d" not in item and "point_3d" not in item:
+                            continue
+                        item["sketch_frame"] = frame
+                        if is_finite_number(ra.get("boundary_clearance_mm")):
+                            item["boundary_clearance_m"] = _mm_to_m(
+                                float(ra["boundary_clearance_mm"])
+                            )
+                        if is_finite_number(ra.get("area_mm2")):
+                            item["area_m2"] = float(ra["area_mm2"]) * 1e-6
+                        if is_finite_number(ra.get("outer_perimeter_mm")):
+                            item["outer_perimeter_m"] = _mm_to_m(float(ra["outer_perimeter_mm"]))
+                        if isinstance(ra.get("outer_edge_count"), int):
+                            item["outer_edge_count"] = ra["outer_edge_count"]
+                        excl_raw = ra.get("excluded_regions")
+                        if isinstance(excl_raw, list) and excl_raw:
+                            excl_out: list[dict[str, Any]] = []
+                            for ex in excl_raw:
+                                if not isinstance(ex, dict):
+                                    continue
+                                ex_item: dict[str, Any] = {}
+                                ep2 = ex.get("point_2d_mm")
+                                if (
+                                    isinstance(ep2, list)
+                                    and len(ep2) == 2
+                                    and is_finite_number(ep2[0])
+                                    and is_finite_number(ep2[1])
+                                ):
+                                    ex_item["point_2d"] = [
+                                        _mm_to_m(float(ep2[0])),
+                                        _mm_to_m(float(ep2[1])),
+                                    ]
+                                ep3 = ex.get("point_3d_mm")
+                                if is_vec3(ep3):
+                                    ep3_m = _pt_mm_to_m([float(c) for c in ep3])
+                                    ex_item["point_3d"] = ep3_m
+                                    ex_item["near"] = ep3_m
+                                if "point_2d" not in ex_item and "point_3d" not in ex_item:
+                                    continue
+                                if is_finite_number(ex.get("boundary_clearance_mm")):
+                                    ex_item["boundary_clearance_m"] = _mm_to_m(
+                                        float(ex["boundary_clearance_mm"])
+                                    )
+                                if is_finite_number(ex.get("area_mm2")):
+                                    ex_item["area_m2"] = float(ex["area_mm2"]) * 1e-6
+                                if is_finite_number(ex.get("perimeter_mm")):
+                                    ex_item["perimeter_m"] = _mm_to_m(float(ex["perimeter_mm"]))
+                                if isinstance(ex.get("edge_count"), int):
+                                    ex_item["edge_count"] = ex["edge_count"]
+                                excl_out.append(ex_item)
+                            if excl_out:
+                                item["excluded_regions"] = excl_out
+                        conv_anchors.append(item)
+                    if conv_anchors:
+                        ext_node["region_anchors"] = conv_anchors
                 if end == "up_to_surface" and isinstance(ext.get("depth_to_ref"), dict):
                     up_to_anc = _safe_face_anchor(ext["depth_to_ref"])
                     if up_to_anc is not None:
