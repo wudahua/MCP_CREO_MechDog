@@ -528,13 +528,35 @@ class SheetmetalFlangeOp(StrictModel):
         ),
     )
     y_factor: Annotated[float, Field(gt=0, le=1)] = 0.5
-    relief: FlangeRelief | None = None
+    relief: FlangeRelief | None = Field(
+        default=None,
+        description=(
+            "Optional bend-end relief (FlangeRelief): {type:'none'|'rip'|'stretch'|'rectangular'|"
+            "'obround', ends:'both'|'side1'|'side2', width?:>0 mm, depth?:>=0 mm}. "
+            "Pass {type:'none'} to explicitly disable relief (and set auto_relief=false to skip "
+            "automatic rip rebuild)."
+        ),
+    )
     # FEAT-014: optional native miter cuts on the same flange feature. An explicit
     # request is the only way a wall whose attachment-edge ends abut existing
     # bends passes the adjacent_bend_ends guard; omitting it keeps the previous
     # refusal exactly. relief and miter_cuts are orthogonal and may be combined.
-    miter_cuts: FlangeMiterCuts | None = None
-    corner_relief: FlangeCornerRelief | None = None
+    miter_cuts: FlangeMiterCuts | None = Field(
+        default=None,
+        description=(
+            "Optional native miter cuts (FlangeMiterCuts): {width:>0 mm, offset?:>=0 mm "
+            "(defaults to width)}. Omit miter_cuts (or pass null) when not abutting existing "
+            "bends; required to pass adjacent_bend_ends guard when ends meet existing bends."
+        ),
+    )
+    corner_relief: FlangeCornerRelief | None = Field(
+        default=None,
+        description=(
+            "Optional corner relief (FlangeCornerRelief): {type:'none'|'v_notch'|'circular'|"
+            "'rectangular'|'obround'|'square'|'normal', width?:>0 mm, depth?:>0 mm}. "
+            "Pass {type:'none'} to disable corner relief."
+        ),
+    )
     # DEV-051 T05 third-wall contrast: shorten the wall at both chain ends by this
     # absolute model-unit length (both depth sides become blind with this offset).
     # Omitting it keeps the previous full-edge tree. Whether Creo measures the blind

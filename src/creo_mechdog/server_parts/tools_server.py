@@ -250,6 +250,53 @@ def _format_field_type(annotation: Any) -> str:
     return text
 
 
+def _nested_model_fields(annotation: Any) -> dict[str, dict[str, Any]] | None:
+    """Expand subfields of small nested Pydantic BaseModel field annotations."""
+    from pydantic import BaseModel
+    from pydantic_core import PydanticUndefined
+
+    def _unwrap(ann: Any) -> type[BaseModel] | None:
+        origin = get_origin(ann)
+        if origin is Annotated:
+            args = get_args(ann)
+            return _unwrap(args[0]) if args else None
+        if origin is Union or isinstance(ann, types.UnionType):
+            for arg in get_args(ann):
+                if arg is type(None):
+                    continue
+                found = _unwrap(arg)
+                if found is not None:
+                    return found
+            return None
+        if isinstance(ann, type) and issubclass(ann, BaseModel):
+            return ann
+        return None
+
+    model_cls = _unwrap(annotation)
+    if model_cls is None:
+        return None
+    mfields = getattr(model_cls, "model_fields", None)
+    if not mfields or len(mfields) > 12:
+        return None
+    out: dict[str, dict[str, Any]] = {}
+    for subname, subinfo in mfields.items():
+        entry: dict[str, Any] = {
+            "required": subinfo.is_required(),
+            "type": _format_field_type(subinfo.annotation),
+        }
+        if (
+            not subinfo.is_required()
+            and subinfo.default is not PydanticUndefined
+            and subinfo.default_factory is None
+        ):
+            entry["default"] = subinfo.default
+        desc_line = _one_line_summary(subinfo.description, limit=120)
+        if desc_line:
+            entry["description"] = desc_line
+        out[subname] = entry
+    return out
+
+
 def _one_line_summary(text: str | None, *, limit: int = 150) -> str:
     if not isinstance(text, str):
         return ""
@@ -344,6 +391,7 @@ def _enforce_capabilities_query_budget(result: dict[str, Any]) -> dict[str, Any]
                 for field in fields.values():
                     if isinstance(field, dict):
                         field.pop("description", None)
+                        field.pop("nested_fields", None)
     result["truncation_note"] = (
         "Query trimmed verbose family/tool/recipe summaries and field descriptions to fit the 32 KiB budget."
     )
@@ -584,6 +632,9 @@ def _category_capabilities_response(
             desc_line = _one_line_summary(finfo.description, limit=140)
             if desc_line:
                 fields_summary[fname]["description"] = desc_line
+            nested = _nested_model_fields(finfo.annotation)
+            if nested:
+                fields_summary[fname]["nested_fields"] = nested
         entry: dict[str, Any] = {
             "op": op_name,
             "category": _infer_op_category(op_name),
@@ -616,6 +667,9 @@ def _category_capabilities_response(
                 desc_line = _one_line_summary(finfo.description, limit=140)
                 if desc_line:
                     fields_summary[fname]["description"] = desc_line
+                nested = _nested_model_fields(finfo.annotation)
+                if nested:
+                    fields_summary[fname]["nested_fields"] = nested
             actual_cat = _infer_op_category(op_name)
             entry = {
                 "op": op_name,

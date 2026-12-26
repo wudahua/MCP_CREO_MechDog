@@ -69,9 +69,11 @@ from creo_mechdog.crosscad.mate_map import (
     validate_mate_anchor,
 )
 from creo_mechdog.crosscad.param_edit import (
+    apply_graph_parameter_edit,
     build_dimension_edit_request,
     resolve_rebuilt_parameter_target,
     verify_parameter_edit_roundtrip,
+    verify_pattern_edit_topology,
 )
 from creo_mechdog.crosscad.profile import (
     ALLOWED_SCHEMA_VERSIONS,
@@ -107,6 +109,7 @@ __all__ = [
     "ParsedTransform",
     "ProfileReport",
     "ToleranceProfile",
+    "apply_graph_parameter_edit",
     "audit_assembly_transforms_against_recipe",
     "build_creo_analysis_doc",
     "build_creo_external_baseline",
@@ -148,6 +151,7 @@ __all__ = [
     "verify_analysis_baseline",
     "verify_embedded_baseline_from_job_result",
     "verify_parameter_edit_roundtrip",
+    "verify_pattern_edit_topology",
     "verify_reopened_assembly_instances",
     "verify_sw_analysis_job_result",
 ]

@@ -68,8 +68,15 @@
       "topic": "sheetmetal_bent_bracket",
       "file": "sheetmetal_bent_bracket.md",
       "title": "Sheetmetal Bent Bracket (planar wall + flange + bend)",
-      "summary": "Sheetmetal bracket family: creo_new_sheetmetal native_planar template, sheetmetal_planar_wall origin/gauging, sheetmetal_flange on free outer edge via edge_geometry, bend_outside/y_factor/auto_relief, sheetmetal_bend height route, flat pattern and volume checks.",
+      "summary": "Sheetmetal bracket family: creo_new_sheetmetal native_planar template, sheetmetal_planar_wall origin/gauging, sheetmetal_flange on free outer edge via edge_geometry, nested miter_cuts/relief/corner_relief fields, bend_outside/y_factor/auto_relief, sheetmetal_bend height route, flat pattern and volume checks.",
       "applies_to_tools": ["creo_new_sheetmetal", "creo_execute_plan", "creo_sheetmetal_planar_wall", "creo_sheetmetal_flange", "creo_sheetmetal_bend", "creo_sheetmetal_flat_pattern"]
+    },
+    {
+      "topic": "sheetmetal_closed_hem",
+      "file": "sheetmetal_closed_hem.md",
+      "title": "180° Closed Hem Solid-Equivalent Workflow (miter trim + boolean union)",
+      "summary": "Solid-equivalent fallback when native hem is unavailable: base plate extrude, four independent new_body=true 180-deg hem strips on analytic planes, 45-deg trapezoid intersect miter trim with c_half=g/sqrt(2) gap, and single boolean_bodies union to a manifold solid.",
+      "applies_to_tools": ["creo_new_part", "creo_execute_plan", "creo_inspect_model"]
     },
     {
       "topic": "assembly_and_interference",
