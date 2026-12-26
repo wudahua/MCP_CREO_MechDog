@@ -4,19 +4,19 @@
 - 上一版本：0.120.1（Tag `v0.120.1`，Commit `2412bbd27277f6e06b7d981de8adf54e7776c76b`）
 - **发布日期**：2026-12-26
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.121.0
-- **远端核对状态**：发布后执行，当前未验证（将在发布完成后通过 `tools/check_release_assets.py --tag v0.121.0` 下载四件附件核对并回填）。
+- **远端核对状态**：已核对通过（2026-12-26，`tools/check_release_assets.py --tag v0.121.0` 退出码 0；Release ID `498520801`，`createdAt=2026-12-26T14:49:27Z`，`publishedAt=2026-12-26T14:49:46Z`，附注标签 `be0588febdcb8d64f9a44ed5792b6f102353a5cf`，目标提交 `bdfbdc0f5c5e1eddf9c886752d1d393df6fefd54`，详情见 `docs/development/RELEASE-POSTCHECK-2026-11-07.md`）。
 - **原生构建**：本版无 C++ 源码改动，无需重编 `creo_worker.exe`。
 
 ## 四件发布附件
 
-`MCP_CREO_MechDog-0.121.0-source.zip` 的 SHA256 摘要记在同目录 sidecar 文件 `MCP_CREO_MechDog-0.121.0-source.zip.sha256` 中（随打包提交生成，发布后核对远端 API digest 并回填）。种子包已确定性重建并核验：`MCP_CREO_MechDog-0.121.0-seed-library.zip` SHA256 为 `6ce3e5c4b18d3a6b9f118981d553550f244d3c189422a26edd8bd81f4818f435`（同步记入 `MCP_CREO_MechDog-0.121.0-seed-library.zip.sha256` 与 `docs/seed_package.json`）。
-
-| 附件 | 字节数 | SHA256 / 来源说明 |
+| 附件 | 字节数 | 远端 API SHA256 |
 | --- | ---: | --- |
-| `MCP_CREO_MechDog-0.121.0-source.zip` | 打包后记录 | 摘要记在同名 sidecar `MCP_CREO_MechDog-0.121.0-source.zip.sha256` |
-| `MCP_CREO_MechDog-0.121.0-source.zip.sha256` | 102 | 随 `package.py` 生成 |
-| `MCP_CREO_MechDog-0.121.0-seed-library.zip` | 确定性归档 | `6ce3e5c4b18d3a6b9f118981d553550f244d3c189422a26edd8bd81f4818f435` |
-| `MCP_CREO_MechDog-0.121.0-seed-library.zip.sha256` | 108 | 随 `package_seeds.py` 生成 |
+| `MCP_CREO_MechDog-0.121.0-source.zip` | 6,407,934 | `d6f6428c6a9d70d6fd356090f460f4feb2a3dfe625bfbf6326ca52ab217769bc` |
+| `MCP_CREO_MechDog-0.121.0-source.zip.sha256` | 102 | `7f9b9c666f258ea5fd4961cb294208eb90eb4b33a9b8efe7913b36523cded73a` |
+| `MCP_CREO_MechDog-0.121.0-seed-library.zip` | 672,554 | `6ce3e5c4b18d3a6b9f118981d553550f244d3c189422a26edd8bd81f4818f435` |
+| `MCP_CREO_MechDog-0.121.0-seed-library.zip.sha256` | 108 | `4d5a3820ce384beb510491d07a8cb09660134112e96c75ab00206d2b2e57720f` |
+
+`MCP_CREO_MechDog-0.121.0-source.zip` 的 SHA256 摘要同时记在同名 sidecar 文件 `MCP_CREO_MechDog-0.121.0-source.zip.sha256` 中；`MCP_CREO_MechDog-0.121.0-seed-library.zip` 的 SHA256 摘要同时记在同名 sidecar 文件 `MCP_CREO_MechDog-0.121.0-seed-library.zip.sha256` 与 `docs/seed_package.json` 中。
 
 ## 逐 ID 状态核对
 
@@ -45,7 +45,8 @@
 ## 离线门禁
 
 - 定向单测：`tests/unit/test_v0121_feat257_param_edit.py`、`tests/unit/test_v0121_sheetmetal_capabilities_and_hem_recipe.py`、`test_recipes_v089`、`test_recipe_loader`、`test_feat180_chamfer_coplanar_and_capabilities` 全通过。
-- 样式与文档门禁：`ruff check` 0 错误、`ruff format --check` 881 文件干净、`clang-format` 130 C++ 文件干净、`check_backlog_counts.py`、`check_doc_links.py`（339 链接 0 失效）与 `check_doc_drift.py` 均通过；合入 `main` 后绑定 `tools/test_unit.py` 全量报告并执行打包与远端核验。
+- 样式与文档门禁：`ruff check` 0 错误、`ruff format --check` 881 文件干净、`clang-format` 130 C++ 文件干净、`check_backlog_counts.py`、`check_doc_links.py`（339 链接 0 失效）与 `check_doc_drift.py` 均通过。
+- 全量单元测试报告（在干净隔离 worktree `bdfbdc0f5c5e1eddf9c886752d1d393df6fefd54` 独立 `.venv` 实跑，`dirty=false`，`run_id=be61866557d04571b933b6b405c76f0e`，源码指纹 `1d7895c41cf94f09dfb7aaedd72242696505bdfd33210f839e4455505ba4893f`，`source_file_count=1047`）：**6,246 项通过，0 失败，0 错误，14 跳过**（耗时 `454.797s`）；`tools/package.py` 内 `CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟通过（1,417 文件）；`tools/check_release_assets.py --tag v0.121.0` 退出码 0（`v0.121.0: four assets downloaded and verified; both sidecars match; release body self-proof verified`）。
 
 ## 未测范围
 

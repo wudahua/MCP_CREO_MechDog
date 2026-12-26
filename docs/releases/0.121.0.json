@@ -4,7 +4,7 @@
   "previous_version": "0.120.1",
   "previous_release_tag": "v0.120.1",
   "previous_release_commit": "2412bbd27277f6e06b7d981de8adf54e7776c76b",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "FEAT-257",
     "FEAT-258"
