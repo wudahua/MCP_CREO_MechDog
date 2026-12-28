@@ -192,6 +192,118 @@ class CrossCadIrContractAndConformanceTests(unittest.TestCase):
         self.assertEqual(report["discrepancy_count"], 0)
         self.assertGreaterEqual(report["builtin_checked"], 5)
 
+    def test_conformance_adapter_l2_compiles_non_adjacent_sweep_bug388(self) -> None:
+        graph = {
+            "schema_version": "crosscad-ir/1.0",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "profile_sk",
+                    "type": "sketch",
+                    "frame": {
+                        "origin": [0.0, 0.0, 0.0],
+                        "xdir": [1.0, 0.0, 0.0],
+                        "ydir": [0.0, 1.0, 0.0],
+                    },
+                    "profile": [{"kind": "circle", "cx": 0.0, "cy": 0.0, "diameter": 0.01}],
+                },
+                {
+                    "id": "path_sk",
+                    "type": "sketch",
+                    "frame": {
+                        "origin": [0.0, 0.0, 0.0],
+                        "xdir": [1.0, 0.0, 0.0],
+                        "ydir": [0.0, 0.0, 1.0],
+                    },
+                    "profile": [{"kind": "line", "x1": 0.0, "y1": 0.0, "x2": 0.0, "y2": 0.05}],
+                },
+                {
+                    "id": "sw1",
+                    "type": "sweep",
+                    "sketch": "profile_sk",
+                    "path": "path_sk",
+                    "operation": "boss",
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            in_path = Path(tmp) / "sweep.json"
+            out_path = Path(tmp) / "out.json"
+            in_path.write_text(json.dumps(graph), encoding="utf-8")
+            rc = crosscad_cli_main(
+                [
+                    "conformance-adapter",
+                    "--level",
+                    "L2",
+                    "--in",
+                    str(in_path),
+                    "--out",
+                    str(out_path),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            res = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertIs(res["native_called"], False)
+            self.assertTrue(res["accepted"])
+            self.assertTrue(res["compiled"])
+            self.assertEqual(res["gaps"], [])
+
+    def test_conformance_adapter_l1_l2_compiles_fixed_assembly_dev145(self) -> None:
+        graph = {
+            "schema_version": "crosscad-ir/1.2",
+            "units": "meters",
+            "source_cad": "catia",
+            "extrude_direction_basis": "sketch_frame",
+            "extensions_used": ["catia"],
+            "extensions_required": [],
+            "nodes": [
+                {
+                    "id": "comp_bracket_1",
+                    "type": "component",
+                    "source": {"path": "parts/bracket.ir.json"},
+                    "placement": "fixed",
+                    "transform": [
+                        0.0,
+                        -1.0,
+                        0.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0,
+                        0.12,
+                        0.05,
+                        0.0,
+                        1.0,
+                    ],
+                    "extensions": {"catia": {"part_number_override": "BRK-001"}},
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            in_path = Path(tmp) / "asm.json"
+            out_l1 = Path(tmp) / "l1.json"
+            out_l2 = Path(tmp) / "l2.json"
+            in_path.write_text(json.dumps(graph), encoding="utf-8")
+            rc1 = crosscad_cli_main(
+                ["conformance-adapter", "--level", "L1", "--in", str(in_path), "--out", str(out_l1)]
+            )
+            rc2 = crosscad_cli_main(
+                ["conformance-adapter", "--level", "L2", "--in", str(in_path), "--out", str(out_l2)]
+            )
+            self.assertEqual(rc1, 0)
+            self.assertEqual(rc2, 0)
+            r1 = json.loads(out_l1.read_text(encoding="utf-8"))
+            r2 = json.loads(out_l2.read_text(encoding="utf-8"))
+            self.assertIs(r1["native_called"], False)
+            self.assertTrue(r1["accepted"])
+            self.assertFalse(r1["compiled"])
+            self.assertIs(r2["native_called"], False)
+            self.assertTrue(r2["accepted"])
+            self.assertTrue(r2["compiled"])
+            self.assertEqual(r2["gaps"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

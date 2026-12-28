@@ -1845,14 +1845,14 @@ def _compile_sweep_into(
                 hint="Reference an earlier sketch node id in sweep.sketch.",
             )
             return
-        if sk_id == path_id or nodes_order.get(sk_id) != pos - 1:
+        if sk_id == path_id or nodes_order.get(sk_id, pos) >= pos:
             _add_gap(
                 gaps,
                 node_id=node_id,
                 node_type="sweep",
                 code=_SWEEP_GAP_CODE,
-                message=f"sweep.sketch '{sk_id}' must immediately precede sweep and differ from path '{path_id}'.",
-                hint="Place the profile sketch node immediately before the sweep node.",
+                message=f"sweep.sketch '{sk_id}' must precede sweep and differ from path '{path_id}'.",
+                hint="Declare the profile sketch node before the sweep node and use a distinct path node.",
             )
             return
         prof_sk = sketch_nodes[sk_id]
@@ -3815,7 +3815,7 @@ def _compile_node(
         )
         angle_deg = float(node["angle_deg"])
         count = int(node["count"])
-        equal_spacing = bool(node.get("equal_spacing", False))
+        equal_spacing = bool(node.get("equal_spacing", True))
         op_dict = {
             "op": "axis_pattern",
             "label": node_id,

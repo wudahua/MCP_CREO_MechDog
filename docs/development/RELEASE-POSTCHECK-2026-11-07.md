@@ -2,6 +2,16 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.128.1
+
+### v0.128.1 发布后核对
+
+- 预发布准备（2026-12-28）：待提交、打标签 `v0.128.1`、上传四附件并运行 `tools/check_release_assets.py --tag v0.128.1` 后回填 Release ID、发布时间与远端资产 SHA256。
+- Release URL 模板：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.1
+- 四个发布附件名：`MCP_CREO_MechDog-0.128.1-source.zip`、`MCP_CREO_MechDog-0.128.1-source.zip.sha256`、`MCP_CREO_MechDog-0.128.1-seed-library.zip`、`MCP_CREO_MechDog-0.128.1-seed-library.zip.sha256`。两份 sidecar 文件各自记录对应 ZIP 文件的完整 SHA256 摘要（包内不记录 `source.zip` 自身摘要）。
+- 种子库确定性 SHA256：`9d7755e1d420038c2b8d91f1b8e4f54b957757a3ebf81ba78f836056bb37abf0`（已回填 `docs/seed_package.json`）。
+- 交付范围：`BUG-387`、`BUG-388`、`DEV-145`（纯 Python 变更，无需重编 `creo_worker.exe`）。开放台账维持 `FEAT-123`、`FEAT-032`、`FEAT-257` 共 3 项。
+
 ## v0.128.0
 
 ### v0.128.0 发布后核对

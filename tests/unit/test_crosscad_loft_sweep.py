@@ -348,7 +348,7 @@ class CrossCADSweepCompileTests(unittest.TestCase):
         del missing["nodes"][-1]["sketch"]
         self.assert_gap(missing, "GAP_EXT_PRECONDITION_FAILED")
 
-    def test_sweep_non_adjacent_profile_sketch_fails_closed(self) -> None:
+    def test_sweep_non_adjacent_profile_sketch_compiles_bug388(self) -> None:
         g = _sweep_graph()
         g["nodes"].insert(
             2,
@@ -359,7 +359,24 @@ class CrossCADSweepCompileTests(unittest.TestCase):
                 "profile": [{"kind": "circle", "cx": 0, "cy": 0, "diameter": 0.01}],
             },
         )
-        self.assert_gap(g, "GAP_EXT_PRECONDITION_FAILED")
+        compiled = compile_sw_graph(g)
+        self.assertTrue(any(op.get("op") == "sweep" for op in compiled.raw_operations))
+
+        same_ref = _sweep_graph(sketch="path_sk")
+        self.assert_gap(same_ref, "GAP_EXT_PRECONDITION_FAILED")
+
+        fwd_ref = _sweep_graph()
+        prof_node = fwd_ref["nodes"].pop(1)
+        fwd_ref["nodes"].append(prof_node)
+        with self.assertRaises(CrossCADCompilationError) as ctx:
+            compile_sw_graph(fwd_ref)
+        codes = {e["code"] for e in ctx.exception.payload.get("errors") or []} | {
+            gap["code"] for gap in ctx.exception.payload.get("gaps") or []
+        }
+        self.assertTrue(
+            bool(codes & {"FORWARD_OR_UNKNOWN_REF", "GAP_EXT_PRECONDITION_FAILED"}),
+            codes,
+        )
 
     def test_sweep_non_sketch_or_missing_path_fails_closed(self) -> None:
         g = _sweep_graph(path="nope")

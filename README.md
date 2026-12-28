@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.128.0
+# MCP_CREO_MechDog 0.128.1
 
-![version](https://img.shields.io/badge/version-0.128.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.128.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.128.0**（2026-12-27 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；修改原生预览 `native/preview.h`/`generic_dispatch.cpp` 并已重编 `creo_worker.exe`）。交付 `BUG-380`–`BUG-386` 运动眼镜 IR 直通与预览反馈修复：`trim_surface` C1 补 `surface_bodies` 并按存活未消耗曲面片解析目标、自由曲面经草图帘面直裁与 NURBS `knots` 优先（BUG-380），`mirror_body` 支持 `combine`/cut 别名账本追踪与独立对称 `thicken` 草图/曲面 op 确定性镜像重放（BUG-381），明确 IR `thicken` `side='both'` 为单侧半厚 T（总壁厚 `2T`）并警示 `README_REBUILD.md` 模板措辞（BUG-382），建模手册区分数据/格式 GAP 与 C1 子集 GAP、禁止篡改节点几何凑 C1 并新增 `crosscad-package/1` 原生 `.stages.json` 内联串行 `creo_execute_plan` 配方与包路由提示（BUG-383），清除 `mirror(scope='part')`/`kind='body'` 手册误导（BUG-384），修复 `combine` cut 标签误报实体不独立与 compact ≤8 GAP 完整 `message` 保留（BUG-385），JPEG `fit='tight'` 默认按实体紧包络取景并导出前隐藏草图/曲线后精确恢复（BUG-386）。Creo 10.0.0.0 实机 5/5 场景全部通过且 `saved_file_reloaded_and_verified=true`，服务声明保持 `"L2"`。开放台账维持 **3** 项（`FEAT-123`/`FEAT-032` SDK 边界保留项 + 部分交付项 `FEAT-257`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.128.0.md) · [发布记录](docs/validation/RELEASE-0.128.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.0) · [上一版 0.127.0](docs/release-notes/RELEASE_NOTES_0.127.0.md)
+当前正式版 **0.128.1**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；纯 Python 变更，无需重编 `creo_worker.exe`）。修复 CrossCAD-IR 官方合规与跨端回放 3 项前置小缺口：`BUG-387`（`circular_pattern.equal_spacing` 缺省值由 `false` 改为 `true`，对齐 4 孔 360° 均布编译）、`BUG-388`（放开 `sweep.sketch` 必须紧邻 `sweep` 的旧检查，与 `crosscad-ir` v1.1.2+ 契约一致）与 `DEV-145`（`conformance-adapter --level L2` 支持纯固定位姿装配图离线编译路由，无文件时使用确定性占位注册表验证）。服务声明保持 `"L2"`。开放台账维持 **3** 项（`FEAT-123`/`FEAT-032` SDK 边界保留项 + 部分交付项 `FEAT-257`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.128.1.md) · [发布记录](docs/validation/RELEASE-0.128.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.1) · [上一版 0.128.0](docs/release-notes/RELEASE_NOTES_0.128.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
