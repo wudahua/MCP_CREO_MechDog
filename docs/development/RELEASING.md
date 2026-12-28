@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.128.3（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。升锁 `crosscad-ir@v1.2.1`，并交付 PR #25 CATIA 交接包（含首个纯 Layer 1 装配样板）3 项适配：`BUG-392`（`loft` 截面中心支持 `ellipse` 与 `cx`/`cy` `rectangle`）、`BUG-393`（`rib` `symmetric` 别名与法向筋转薄壁 `extrude(depth_type="to_next")`）与 `DEV-146`（`enrich_cylinder_anchors_from_inspections` 圆柱面锚点补全辅助函数），服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.3.md)与[发布记录](../validation/RELEASE-0.128.3.md)。
+当前版本为 0.128.4（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `DEV-147`：`enrich_mate_anchors_from_inspections` 同时补全圆柱与平面配合锚点，支撑 2 套纯 Layer 1 SolidWorks 装配包（含 6 类配合 `sw_multi_mate_bracket_assembly`）在 Creo 10 实机闭环（`PASS_CORE_STRICT`），服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.4.md)与[发布记录](../validation/RELEASE-0.128.4.md)。
+
+此前的 0.128.3（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。升锁 `crosscad-ir@v1.2.1`，并交付 PR #25 CATIA 交接包（含首个纯 Layer 1 装配样板）3 项适配：`BUG-392`（`loft` 截面中心支持 `ellipse` 与 `cx`/`cy` `rectangle`）、`BUG-393`（`rib` `symmetric` 别名与法向筋转薄壁 `extrude(depth_type="to_next")`）与 `DEV-146`（`enrich_cylinder_anchors_from_inspections` 圆柱面锚点补全辅助函数），服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.3.md)与[发布记录](../validation/RELEASE-0.128.3.md)。
 
 此前的 0.128.2（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。修复 CrossCAD-IR 跨端实机回放 3 项编译映射缺陷：`BUG-389`（SolidWorks 点轴通孔 `into_material=true`）、`BUG-390`（`var_fillet` 3D `control_points[].point` 先建 `datum_points`）与 `BUG-391`（`kind="circle"`+`near` 转 `edge_filter`），Creo 10 实机 7/7 全部 `PASS_CORE_STRICT`，服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.2.md)与[发布记录](../validation/RELEASE-0.128.2.md)。
 
