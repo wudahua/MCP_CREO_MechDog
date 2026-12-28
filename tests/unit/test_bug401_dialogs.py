@@ -1,9 +1,18 @@
 import unittest
+from unittest.mock import Mock
+
+from creo_mechdog.creo_startup import CreoStartup
 
 from creo_mechdog.window_observations import connection_guidance, dialog_kind
 
 
 class DialogTests(unittest.TestCase):
+    def test_stop_even_with_cached_connection(self):
+        coordinator = Mock()
+        coordinator.status.return_value = {"connected": True, "session_stop_required": True}
+        with self.assertRaisesRegex(RuntimeError, "IPC -97"):
+            CreoStartup.require_ready(coordinator)
+
     def test_allowlist(self):
         self.assertIsNone(dialog_kind("UNNAMED"))
         self.assertIsNone(dialog_kind("retrieve.prt"))

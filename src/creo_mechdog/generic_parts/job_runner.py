@@ -924,6 +924,18 @@ def run_generic_job(job_id: str, manifest: dict):
                             # stage and session release behind it.
                             result["native_message"] = result.get("message")
                             result["message"] = seed_compatibility.load_failure_message(result)
+                    if -97 in (
+                        result.get("toolkit_code"),
+                        result.get("disconnect_code"),
+                        result.get("rollback_code"),
+                    ):
+                        result["session_stop_required"] = True
+                        _gb().bridge.record_channel_health(
+                            False,
+                            toolkit_code=-97,
+                            connection_state="communication_failure",
+                            job_id=job_id,
+                        )
                     if result.get("panel_execution_unconfirmed") is True:
                         # BUG-120: a panel can exit without confirming the
                         # requested operation, even if transport and save
@@ -951,7 +963,8 @@ def run_generic_job(job_id: str, manifest: dict):
                             note="panel_execution_unconfirmed",
                         )
                     elif (
-                        result.get("disconnect_code") not in (None, 0)
+                        result.get("session_stop_required") is True
+                        or result.get("disconnect_code") not in (None, 0)
                         or result.get("delivery_complete") is False
                     ):
                         manifest.update(

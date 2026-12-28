@@ -79,8 +79,7 @@ def window_observations(pids: set[int]) -> dict[int, dict]:
             "possible_dialogs": sorted({r[3] for r in rows if r[0] == pid and len(r) > 3 and r[3]}),
             "window_title": None,
             "window_title_unavailable_reason": (
-                "Window contents are not read. Only known caption categories are retained "
-                "and must not activate windows or send messages."
+                "Window contents are not read. Only known caption categories are retained."
             ),
             "scope": "current Windows desktop; window absence does not prove process failure",
         }

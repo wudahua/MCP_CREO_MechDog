@@ -1024,6 +1024,13 @@ class CreoStartup(CreoStartupRunnerMixin):
                 or (self._force_ready and not identity_conflict)
                 or (recent_probe.get("available") and not identity_conflict)
             )
+            if health.get("toolkit_code") == -97 and bridge.connection_failure_invalidates(
+                health, verified_at
+            ):
+                value["session_stop_required"] = True
+                admission_open = False
+            else:
+                value.pop("session_stop_required", None)
             value["admission_open"] = admission_open
             if current_state in ACTIVE:
                 est_rem = value.get("phase_remaining_budget_seconds")
@@ -1238,6 +1245,11 @@ class CreoStartup(CreoStartupRunnerMixin):
 
     def require_ready(self) -> None:
         value = self.status()
+        if value.get("session_stop_required"):
+            raise RuntimeError(
+                "Creo IPC -97. Stop submissions and preserve PID, trail, traceback and worker logs. "
+                "Verify session health before reconnecting."
+            )
         if value["connected"]:
             return
         identity_conflict = value["state"] == "selection_required"
