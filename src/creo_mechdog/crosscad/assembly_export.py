@@ -49,6 +49,32 @@ def _normalize_vec(v: list[float]) -> list[float] | None:
     return [float(v[0]) / n, float(v[1]) / n, float(v[2]) / n]
 
 
+def _canonicalize_undirected_axis(v: list[float]) -> list[float]:
+    """Map an undirected unit axis to the positive half-space without '-0.0'."""
+    negate = False
+    for c in v:
+        if abs(c) > 1e-9:
+            negate = c < 0.0
+            break
+    out: list[float] = []
+    for c in v:
+        val = -float(c) if negate else float(c)
+        out.append(0.0 if abs(val) <= 1e-15 else val)
+    return out
+
+
+def _mate_side_kind(sw_mtype: str, anchor: dict[str, Any]) -> str:
+    """Return Layer 1 mate side kind matching CrossCAD-IR assembly conventions."""
+    if sw_mtype == "concentric":
+        return "axis"
+    akind = str(anchor.get("kind") or "")
+    if akind in ("plane", "cylinder", "cone", "sphere"):
+        return "face"
+    if akind in ("line", "circle"):
+        return "edge"
+    return "face"
+
+
 def _parse_component_transform_13(
     comp: dict[str, Any],
 ) -> tuple[list[float] | None, str | None]:
@@ -353,6 +379,8 @@ def normalize_assembly_level(
                         point = [center[i] + t * axis[i] for i in range(3)]
                         if vec_norm(point) > 1e-12:
                             anchor["near"] = point
+                    if is_vec3(axis):
+                        anchor["dir"] = _canonicalize_undirected_axis(axis)
 
             owner_fid = aref.get("owner_feature_id") if isinstance(aref, dict) else -1
             if owner_fid == -1 or owner_fid is None:
@@ -373,16 +401,26 @@ def normalize_assembly_level(
                 continue
 
             mid = next_id()
+            side0: dict[str, Any] = {"component": other_comp, "anchor": a_anc}
+            side1: dict[str, Any] = {"component": cid, "anchor": c_anc}
+            if layer12:
+                side0 = {
+                    "component": other_comp,
+                    "kind": _mate_side_kind(sw_mtype, a_anc),
+                    "anchor": a_anc,
+                }
+                side1 = {
+                    "component": cid,
+                    "kind": _mate_side_kind(sw_mtype, c_anc),
+                    "anchor": c_anc,
+                }
             mnode: dict[str, Any] = {
                 "id": mid,
                 "type": "mate",
                 "mate_type": sw_mtype,
-                "sides": [
-                    {"component": other_comp, "anchor": a_anc},
-                    {"component": cid, "anchor": c_anc},
-                ],
+                "sides": [side0, side1],
             }
-            if sw_mtype in ("coincident", "distance", "concentric", "parallel"):
+            if sw_mtype in ("coincident", "distance", "parallel"):
                 mnode["alignment"] = _inverse_d8_alignment(
                     cname,
                     str(constr.get("assembly_side") or "none"),

@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| BUG-395 | P1 | 已完成（0.128.6 交付） | 0.128.6 | 修复 CrossCAD-IR 1.2 装配导出平面外法向朝向符号（`native/ir_source_section.cpp` 输出 `surface_orient` 并按 `PRO_SURF_ORIENT_IN` 取反法向）、`concentric` 省略 `alignment` 并归一化无向圆柱轴至正半空间，以及补齐 `sides[].kind`（`"axis"` / `"face"`）。Creo 10 重导出并自回放 `PASS_CORE_STRICT` 6/6 零偏差。见[发布记录](validation/RELEASE-0.128.6.md)。 |
 | BUG-394 | P1 | 已完成（0.128.5 交付） | 0.128.5 | 修复 CrossCAD-IR 1.2 装配导出。显式写出装配类型、行主序和固定配合，支持按原模型名绑定包内路径，按圆柱轴线定位同轴配合，统一浮点零的符号。 |
 | DEV-147 | P1 | 已完成（0.128.4 交付） | 0.128.4 | `src/creo_mechdog/crosscad/mate_map.py` 新增并导出 `enrich_mate_anchors_from_inspections`，同时补全 `cylinder` 锚点（`radius`/`dir`）与 `plane` 锚点（`normal`），`enrich_cylinder_anchors_from_inspections` 保持向后兼容封装。打通 `sw_multi_mate_bracket_assembly`（3 组件 / 7 配合 / 6 类配合：`lock`/`concentric`/`coincident`/`distance`/`parallel`/`perpendicular`）与 `sw_flanged_bushing_assembly`（2 组件 / 3 配合），Creo 10 实机预跑均 `PASS_CORE_STRICT`（`volume_rel=1.25e-8` / `2.65e-12`）。见[发布记录](validation/RELEASE-0.128.4.md)。 |
 | BUG-392 | P1 | 已完成（0.128.3 交付） | 0.128.3 | `src/creo_mechdog/crosscad/compiler.py` 的 `_profile_local_center_2d` 补齐 `ellipse` 与 `cx`/`cy` 形式 `rectangle` 的局部中心提取，打通 `catia_loft_combine_adapter` 离线编译且消除 `CROSSCAD_BODY_LABEL_NOT_INDEPENDENT` 误告警。Creo 10 预跑免回调种子放样路线 `PASS_CORE_STRICT`（`volume_rel=2.25e-6`）。见[发布记录](validation/RELEASE-0.128.3.md)。 |

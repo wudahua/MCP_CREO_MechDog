@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.128.5（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `BUG-394`，修复 CrossCAD-IR 1.2 装配导出。显式写出装配类型、行主序和固定配合，支持按原模型名绑定包内路径，按圆柱轴线定位同轴配合，统一浮点零的符号。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.5.md)与[发布记录](../validation/RELEASE-0.128.5.md)。
+当前版本为 0.128.6（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-395`，修复 CrossCAD-IR 1.2 装配导出平面外法向朝向符号、`concentric` 省略 `alignment` 与轴向正半空间归一化，并补齐 `sides[].kind`（`"axis"` / `"face"`）。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.6.md)与[发布记录](../validation/RELEASE-0.128.6.md)。
+
+此前的 0.128.5（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `BUG-394`，修复 CrossCAD-IR 1.2 装配导出。显式写出装配类型、行主序和固定配合，支持按原模型名绑定包内路径，按圆柱轴线定位同轴配合，统一浮点零的符号。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.5.md)与[发布记录](../validation/RELEASE-0.128.5.md)。
 
 此前的 0.128.4（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `DEV-147`：`enrich_mate_anchors_from_inspections` 同时补全圆柱与平面配合锚点，支撑 2 套纯 Layer 1 SolidWorks 装配包（含 6 类配合 `sw_multi_mate_bracket_assembly`）在 Creo 10 实机闭环（`PASS_CORE_STRICT`），服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.4.md)与[发布记录](../validation/RELEASE-0.128.4.md)。
 

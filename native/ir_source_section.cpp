@@ -683,12 +683,20 @@ J sample_surface(ProSurface surface, int surface_id, double scale_mm) {
         auto *sdata = sd->data.p_surface_data;
         sj["surface_type"] = srf_type_name(sdata->type);
         sj["surface_type_int"] = (int)sdata->type;
+        const char *orient_name = "none";
+        if (sdata->orient == PRO_SURF_ORIENT_OUT)
+            orient_name = "out";
+        else if (sdata->orient == PRO_SURF_ORIENT_IN)
+            orient_name = "in";
+        sj["surface_orient"] = orient_name;
+        const double orient_sign = (sdata->orient == PRO_SURF_ORIENT_IN) ? -1.0 : 1.0;
         if (sdata->type == PRO_SRF_PLANE) {
             const auto &pl = sdata->srf_shape.plane;
             sj["origin_mm"] = J::array(
                 {pl.origin[0] * scale_mm, pl.origin[1] * scale_mm, pl.origin[2] * scale_mm});
             Vec3 n = {};
-            if (v_normalize({pl.e3[0], pl.e3[1], pl.e3[2]}, n))
+            if (v_normalize(
+                    {pl.e3[0] * orient_sign, pl.e3[1] * orient_sign, pl.e3[2] * orient_sign}, n))
                 sj["normal"] = vec3_json(n);
             Vec3 u = {};
             if (v_normalize({pl.e1[0], pl.e1[1], pl.e1[2]}, u))
@@ -728,7 +736,8 @@ J sample_surface(ProSurface surface, int surface_id, double scale_mm) {
                     if (v_normalize(v_cross({deriv1[0][0], deriv1[0][1], deriv1[0][2]},
                                             {deriv1[1][0], deriv1[1][1], deriv1[1][2]}),
                                     n))
-                        sj["normal"] = vec3_json(n);
+                        sj["normal"] =
+                            vec3_json({n[0] * orient_sign, n[1] * orient_sign, n[2] * orient_sign});
                 }
             }
         }
