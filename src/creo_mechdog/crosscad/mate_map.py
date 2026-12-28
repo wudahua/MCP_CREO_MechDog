@@ -132,6 +132,160 @@ def _validate_side_name(val: Any, default: str = "yellow") -> str:
     return default
 
 
+def _infer_origin_datum_from_dir(anchor: dict[str, Any]) -> tuple[str | None, int]:
+    """Infer canonical datum name and sign from a unit principal ``dir`` on an origin datum."""
+    near = anchor.get("near")
+    if near is not None:
+        if (
+            not is_vec3(near)
+            or vec_norm([float(c) for c in near]) > ZERO_ANCHOR_EPS
+            or anchor.get("origin_anchor_verified") is not True
+        ):
+            return None, 1
+    raw_dir = anchor.get("dir")
+    if raw_dir is None:
+        raw_dir = anchor.get("normal") or anchor.get("axis")
+    if not is_vec3(raw_dir):
+        return None, 1
+    unit = normalize_vec3([float(c) for c in raw_dir])
+    if unit is None:
+        return None, 1
+    axis_tol = 1.0 - 1e-6
+    if abs(unit[0]) >= axis_tol:
+        return "right", (1 if unit[0] > 0.0 else -1)
+    if abs(unit[1]) >= axis_tol:
+        return "top", (1 if unit[1] > 0.0 else -1)
+    if abs(unit[2]) >= axis_tol:
+        return "front", (1 if unit[2] > 0.0 else -1)
+    return None, 1
+
+
+def _extract_ir_rotation_translation(
+    node: dict[str, Any],
+) -> tuple[list[list[float]], list[float]] | None:
+    """Return ``(R_col_vec, t_m)`` from a CrossCAD-IR component node transform."""
+    raw = node.get("transform")
+    if not isinstance(raw, list) or len(raw) not in (12, 13):
+        return None
+    if not all(is_finite_number(v) for v in raw):
+        return None
+    vals = [float(v) for v in raw]
+    order = str(node.get("rotation_order") or "row_major").lower()
+    if order == "column_major":
+        r = [
+            [vals[0], vals[3], vals[6]],
+            [vals[1], vals[4], vals[7]],
+            [vals[2], vals[5], vals[8]],
+        ]
+    else:
+        r = [
+            [vals[0], vals[1], vals[2]],
+            [vals[3], vals[4], vals[5]],
+            [vals[6], vals[7], vals[8]],
+        ]
+    return r, [vals[9], vals[10], vals[11]]
+
+
+def _mat_mul3(a: list[list[float]], b: list[list[float]]) -> list[list[float]]:
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def _resolve_nested_mate_side(
+    side: dict[str, Any],
+    rank: dict[str, int],
+    plan_by_label: dict[str, dict[str, Any]],
+    subassembly_graphs: dict[str, dict[str, Any]] | None,
+) -> dict[str, Any]:
+    """Rewrite a nested ``sub/leaf`` origin datum mate side into ``sub``'s own datum plane."""
+    comp = side.get("component")
+    if not isinstance(comp, str) or comp in rank or comp == "@assembly" or "/" not in comp:
+        return side
+    if not subassembly_graphs:
+        return side
+    parts = comp.split("/")
+    top_comp, leaf_path = parts[0], parts[1:]
+    if top_comp not in rank or not all(leaf_path):
+        return side
+    entry = plan_by_label.get(top_comp) or {}
+    sub_graph = None
+    for key in (top_comp, entry.get("source_path"), entry.get("part_key")):
+        if isinstance(key, str) and key in subassembly_graphs:
+            sub_graph = subassembly_graphs[key]
+            break
+    if not isinstance(sub_graph, dict):
+        return side
+    anchor = side.get("anchor")
+    if not isinstance(anchor, dict):
+        return side
+    kind = str(anchor.get("kind") or "").lower()
+    if kind not in ("datum_plane", "datum"):
+        return side
+
+    # Determine leaf datum normal in the leaf component frame.
+    raw_name = str(anchor.get("datum") or anchor.get("name") or "").lower()
+    canonical = _SUPPORTED_DATUM_MAP.get(raw_name)
+    if canonical is not None:
+        n_leaf = list(DATUM_TO_NORMAL_VEC[canonical])
+    else:
+        inferred, sign = _infer_origin_datum_from_dir(anchor)
+        if inferred is None:
+            return side
+        n_leaf = [c * sign for c in DATUM_TO_NORMAL_VEC[inferred]]
+
+    # Compose transforms down leaf_path into top_comp's local frame.
+    r_acc = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    t_acc = [0.0, 0.0, 0.0]
+    cur_graph = sub_graph
+    for step_idx, seg in enumerate(leaf_path):
+        comp_node = next(
+            (
+                n
+                for n in (cur_graph.get("nodes") or [])
+                if isinstance(n, dict) and n.get("type") == "component" and n.get("id") == seg
+            ),
+            None,
+        )
+        if comp_node is None:
+            return side
+        rt = _extract_ir_rotation_translation(comp_node)
+        if rt is None:
+            return side
+        r_step, t_step = rt
+        rt_step = _matvec3(r_acc, t_step)
+        t_acc = [t_acc[i] + rt_step[i] for i in range(3)]
+        r_acc = _mat_mul3(r_acc, r_step)
+        if step_idx + 1 < len(leaf_path):
+            src = comp_node.get("source") if isinstance(comp_node.get("source"), dict) else {}
+            src_path = src.get("path")
+            next_graph = None
+            for k in (seg, src_path):
+                if isinstance(k, str) and k in subassembly_graphs:
+                    next_graph = subassembly_graphs[k]
+                    break
+            if not isinstance(next_graph, dict):
+                return side
+            cur_graph = next_graph
+
+    n_top = normalize_vec3(_matvec3(r_acc, n_leaf))
+    if n_top is None:
+        return side
+    # The transformed plane must pass through top_comp's origin and align with a principal axis.
+    if abs(_dot3(t_acc, n_top)) > 1e-6:
+        return side
+    axis_tol = 1.0 - 1e-6
+    if max(abs(n_top[0]), abs(n_top[1]), abs(n_top[2])) < axis_tol:
+        return side
+    rewritten = copy.deepcopy(side)
+    rewritten["component"] = top_comp
+    rewritten["anchor"] = {
+        "kind": "datum_plane",
+        "near": [0.0, 0.0, 0.0],
+        "dir": n_top,
+        "origin_anchor_verified": True,
+    }
+    return rewritten
+
+
 def validate_mate_anchor(
     anchor: Any,
     *,
@@ -187,6 +341,9 @@ def validate_mate_anchor(
             )
         raw_name = str(anchor.get("datum") or anchor.get("name") or "").lower()
         canonical = _SUPPORTED_DATUM_MAP.get(raw_name)
+        dir_sign = 1
+        if canonical is None and not raw_name:
+            canonical, dir_sign = _infer_origin_datum_from_dir(anchor)
         if canonical is None:
             return (
                 None,
@@ -199,7 +356,7 @@ def validate_mate_anchor(
                 ),
             )
         axis_char = DATUM_TO_NORMAL_AXIS[canonical]
-        normal_vec = list(DATUM_TO_NORMAL_VEC[canonical])
+        normal_vec = [c * dir_sign for c in DATUM_TO_NORMAL_VEC[canonical]]
         return (
             {"kind": "datum_plane", "axis": axis_char},
             {
@@ -208,6 +365,7 @@ def validate_mate_anchor(
                 "point_mm": [0.0, 0.0, 0.0],
                 "normal": normal_vec,
                 "datum": canonical,
+                "dir_flipped": (dir_sign < 0),
             },
             None,
         )
@@ -321,10 +479,14 @@ def validate_mate_anchor(
             }
         else:
             # D8 live proof: tangent forbids coaxial='any'; use points_mm + radius_mm + axis.
+            # When an upstream axis-center anchor is enriched with a verified wall point,
+            # use that wall point so geometry_selector hits the cylindrical surface, not end caps.
+            wall_pt = anchor.get("surface_point")
+            sel_pt_mm = pt3_m_to_mm([float(c) for c in wall_pt]) if is_vec3(wall_pt) else near_mm
             sel = {
                 "kind": "geometry_selector",
                 "target": "surface",
-                "points_mm": [near_mm],
+                "points_mm": [sel_pt_mm],
                 "axis": unit_dir,
                 "radius_mm": radius_mm,
                 "tolerance_mm": tol_mm,
@@ -480,10 +642,12 @@ def _resolve_alignment(
     return False
 
 
-def _datum_default_side(is_datum: bool, requested: Any) -> str:
+def _datum_default_side(is_datum: bool, requested: Any, *, flipped: bool = False) -> str:
+    if requested is None and is_datum and flipped:
+        return "red"
     val = _validate_side_name(requested, default="yellow")
     if is_datum and val == "none":
-        return "yellow"
+        return "red" if flipped else "yellow"
     return val
 
 
@@ -497,6 +661,7 @@ def compile_assembly_mates(
     component_plan: list[dict[str, Any]],
     *,
     grounded_components: set[str] | None = None,
+    subassembly_graphs: dict[str, dict[str, Any]] | None = None,
 ) -> MateMappingResult:
     """Compile all SW ``mate`` nodes in ``graph`` into staged Creo operations."""
     plan_by_label: dict[str, dict[str, Any]] = {}
@@ -755,9 +920,11 @@ def compile_assembly_mates(
             )
             continue
 
+        resolved_s0 = _resolve_nested_mate_side(sides[0], rank, plan_by_label, subassembly_graphs)
+        resolved_s1 = _resolve_nested_mate_side(sides[1], rank, plan_by_label, subassembly_graphs)
         (asm_comp, asm_side), (mov_comp, mov_side), role_gap = _resolve_pair_roles(
-            sides[0],
-            sides[1],
+            resolved_s0,
+            resolved_s1,
             rank=rank,
             grounded=grounded,
             node_id=node_id,
@@ -827,10 +994,14 @@ def compile_assembly_mates(
                 "assembly_reference": a_ref,
                 "component_reference": b_ref,
                 "assembly_side": _datum_default_side(
-                    bool(a_meta.get("is_datum")), node.get("assembly_side")
+                    bool(a_meta.get("is_datum")),
+                    node.get("assembly_side"),
+                    flipped=bool(a_meta.get("dir_flipped")),
                 ),
                 "component_side": _datum_default_side(
-                    bool(b_meta.get("is_datum")), node.get("component_side")
+                    bool(b_meta.get("is_datum")),
+                    node.get("component_side"),
+                    flipped=bool(b_meta.get("dir_flipped")),
                 ),
                 "offset": 0.0,
             }
@@ -878,10 +1049,14 @@ def compile_assembly_mates(
                 "assembly_reference": a_ref,
                 "component_reference": b_ref,
                 "assembly_side": _datum_default_side(
-                    bool(a_meta.get("is_datum")), node.get("assembly_side")
+                    bool(a_meta.get("is_datum")),
+                    node.get("assembly_side"),
+                    flipped=bool(a_meta.get("dir_flipped")),
                 ),
                 "component_side": _datum_default_side(
-                    bool(b_meta.get("is_datum")), node.get("component_side")
+                    bool(b_meta.get("is_datum")),
+                    node.get("component_side"),
+                    flipped=bool(b_meta.get("dir_flipped")),
                 ),
                 "offset": signed_mm,
             }
@@ -1012,6 +1187,8 @@ def compile_assembly_mates(
             if (
                 a_gap
                 or b_gap
+                or a_ref is None
+                or b_ref is None
                 or not a_meta
                 or not b_meta
                 or not is_finite_number(val_rad)
@@ -1031,24 +1208,26 @@ def compile_assembly_mates(
                     )
                 )
                 continue
-            mate_gaps.append(
-                _make_gap(
-                    node_id=node_id,
-                    mate_type="angle",
-                    stage=4,
-                    reason_code="ANGLE_READBACK_UNVERIFIED_IN_CREO10",
-                    message=(
-                        f"Angle mate ({math.degrees(float(val_rad)):.3f} deg) blocked fail-closed: "
-                        "Creo 10 PRO_ASM_ALIGN_ANG_OFF fails native readback verification when "
-                        "paired with planar constraints (see MATE_ALIGNMENT_CALIBRATION.md)."
-                    ),
-                    components=[c for c in (asm_comp, mov_comp) if c],
-                    extra={
-                        "angle_deg": round(math.degrees(float(val_rad)), 6),
-                        "fallback": "fixed",
-                    },
-                )
-            )
+            angle_deg = round(math.degrees(float(val_rad)), 6)
+            constr = {
+                "type": "angle",
+                "assembly_reference": a_ref,
+                "component_reference": b_ref,
+                "assembly_side": _datum_default_side(
+                    bool(a_meta.get("is_datum")),
+                    node.get("assembly_side"),
+                    flipped=bool(a_meta.get("dir_flipped")),
+                ),
+                "component_side": _datum_default_side(
+                    bool(b_meta.get("is_datum")),
+                    node.get("component_side"),
+                    flipped=bool(b_meta.get("dir_flipped")),
+                ),
+                "offset": angle_deg,
+            }
+            if asm_comp is not None:
+                constr["assembly_component"] = asm_comp
+            _add(4, mov_comp, constr, node_id, mate_type, [asm_side, mov_side])
             continue
 
         if mate_type == "tangent":
@@ -1254,7 +1433,7 @@ def enrich_mate_anchors_from_inspections(
                 if has_radius and has_dir:
                     continue
 
-                candidates: list[tuple[float, int, float, list[float]]] = []
+                candidates: list[tuple[float, int, float, list[float], list[float], Any]] = []
                 for surf in surfaces:
                     if not isinstance(surf, dict):
                         continue
@@ -1298,16 +1477,89 @@ def enrich_mate_anchors_from_inspections(
                         if isinstance(raw_id, int) and not isinstance(raw_id, bool)
                         else 2**31 - 1
                     )
-                    candidates.append((dist_mm, surf_id, radius_mm, unit_axis))
+                    candidates.append(
+                        (dist_mm, surf_id, radius_mm, unit_axis, axis_origin_mm, bbox)
+                    )
 
                 if not candidates:
                     continue
                 candidates.sort(key=lambda item: (round(item[0], 9), item[1]))
-                _, _, best_radius_mm, best_axis = candidates[0]
+                _, _, best_radius_mm, best_axis, best_origin_mm, best_bbox = candidates[0]
                 if not has_radius:
                     anchor["radius"] = best_radius_mm / 1000.0
                 if not has_dir:
                     anchor["dir"] = best_axis
+                # For tangent mates whose upstream anchor lies on the cylinder axis,
+                # derive a deterministic point strictly on the matched cylindrical wall,
+                # maximizing separation from any sibling coaxial half-cylinder bbox.
+                if str(node.get("mate_type") or "").lower() == "tangent" and not is_vec3(
+                    anchor.get("surface_point")
+                ):
+                    seed = [1.0, 0.0, 0.0] if abs(best_axis[0]) < 0.9 else [0.0, 1.0, 0.0]
+                    ux = normalize_vec3(
+                        [
+                            best_axis[1] * seed[2] - best_axis[2] * seed[1],
+                            best_axis[2] * seed[0] - best_axis[0] * seed[2],
+                            best_axis[0] * seed[1] - best_axis[1] * seed[0],
+                        ]
+                    )
+                    if ux is not None:
+                        vx = normalize_vec3(
+                            [
+                                best_axis[1] * ux[2] - best_axis[2] * ux[1],
+                                best_axis[2] * ux[0] - best_axis[0] * ux[2],
+                                best_axis[0] * ux[1] - best_axis[1] * ux[0],
+                            ]
+                        )
+                        dirs = [ux, [-c for c in ux]]
+                        if vx is not None:
+                            dirs.extend([vx, [-c for c in vx]])
+                        _, best_sid, _, _, _, _ = candidates[0]
+                        sibling_bboxes = [
+                            c[5]
+                            for c in candidates
+                            if c[1] != best_sid
+                            and isinstance(c[5], list)
+                            and len(c[5]) == 2
+                            and is_vec3(c[5][0])
+                            and is_vec3(c[5][1])
+                        ]
+
+                        def _pt_to_bbox_dist(pt: list[float], box: list[Any]) -> float:
+                            sq = 0.0
+                            for i in range(3):
+                                lo_i = float(box[0][i]) * mm_scale
+                                hi_i = float(box[1][i]) * mm_scale
+                                if pt[i] < lo_i:
+                                    sq += (lo_i - pt[i]) ** 2
+                                elif pt[i] > hi_i:
+                                    sq += (pt[i] - hi_i) ** 2
+                            return math.sqrt(sq)
+
+                        best_wall = None
+                        best_sep = -1.0
+                        for dvec in dirs:
+                            wp = [best_origin_mm[i] + best_radius_mm * dvec[i] for i in range(3)]
+                            if (
+                                isinstance(best_bbox, list)
+                                and len(best_bbox) == 2
+                                and is_vec3(best_bbox[0])
+                                and is_vec3(best_bbox[1])
+                            ):
+                                lo_w = [float(c) * mm_scale - 1e-6 for c in best_bbox[0]]
+                                hi_w = [float(c) * mm_scale + 1e-6 for c in best_bbox[1]]
+                                if not all(lo_w[i] <= wp[i] <= hi_w[i] for i in range(3)):
+                                    continue
+                            sep = (
+                                min(_pt_to_bbox_dist(wp, sb) for sb in sibling_bboxes)
+                                if sibling_bboxes
+                                else best_radius_mm
+                            )
+                            if sep > best_sep:
+                                best_sep = sep
+                                best_wall = wp
+                        if best_wall is not None:
+                            anchor["surface_point"] = [best_wall[i] / 1000.0 for i in range(3)]
                 continue
 
             # kind == "plane": fill missing normal from nearest PRO_SRF_PLANE surface.

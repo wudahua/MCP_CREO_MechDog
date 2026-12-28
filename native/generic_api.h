@@ -100,6 +100,7 @@ struct PendingConstraintPlacement {
     int operation_index;
     J expected;
     std::vector<int> planar_slots;
+    std::vector<int> angle_slots;
 };
 
 // --- generic.cpp helpers reused by domain translation units -----------------

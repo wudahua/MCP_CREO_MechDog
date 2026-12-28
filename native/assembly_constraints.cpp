@@ -309,6 +309,11 @@ static mechdog_constraints::PlacementPlane constraint_plane(const J &reference, 
     return result;
 }
 
+static bool is_angle_constraint_type(int type) {
+    return type == PRO_ASM_ALIGN_NODEP_ANGLE || type == PRO_ASM_MATE_NODEP_ANGLE ||
+           type == PRO_ASM_ALIGN_ANG_OFF || type == PRO_ASM_MATE_ANG_OFF;
+}
+
 static bool constraint_readback_matches(const J &expected, const J &actual, double owner_scale) {
     if (!actual.is_object() || expected.at("type") != actual.value("type", -1))
         return false;
@@ -317,6 +322,12 @@ static bool constraint_readback_matches(const J &expected, const J &actual, doub
         if (expected.at(field) != actual.value(field, J(nullptr)))
             return false;
     const int type = expected.at("type").get<int>();
+    if (is_angle_constraint_type(type)) {
+        const double angle_deg = actual.value("offset", std::numeric_limits<double>::quiet_NaN());
+        return std::isfinite(angle_deg) &&
+               std::abs(expected.at("offset_mm").get<double>() - angle_deg) <=
+                   mechdog_constraints::plane_angle_tolerance_deg;
+    }
     if (type != PRO_ASM_MATE_OFF && type != PRO_ASM_ALIGN_OFF)
         return true;
     const double offset = actual.value("offset", std::numeric_limits<double>::quiet_NaN());
@@ -353,7 +364,9 @@ void verify_constraint_placement(ProAsmcomp *component, const PendingConstraintP
             last_constraint_failure.type = pending.expected[i].at("type_name").get<std::string>();
             last_constraint_failure.reason = "constraint_readback_mismatch";
             throw std::runtime_error("Stored constraint type, reference, side or offset differs "
-                                     "from the requested group");
+                                     "from the requested group (slot " +
+                                     std::to_string(i) + " expected=" + pending.expected[i].dump() +
+                                     " actual=" + actual[i].dump() + ")");
         }
     }
     ProMatrix transform = {};
@@ -389,6 +402,39 @@ void verify_constraint_placement(ProAsmcomp *component, const PendingConstraintP
         evidence["max_distance_error_mm"] = max_distance;
         evidence["max_angle_error_deg"] = max_angle;
         if (!residual.matches() && failed < 0)
+            failed = index;
+    }
+    for (int index : pending.angle_slots) {
+        const J &row = actual.at(index);
+        const J &input = pending.expected.at(index);
+        const std::string type = input.at("type_name").get<std::string>();
+        last_constraint_failure.index = index;
+        last_constraint_failure.type = type;
+        const auto a =
+            constraint_plane(row.at("assembly_reference"),
+                             (ProDatumside)row.at("assembly_side").get<int>(), owner_scale.scale);
+        const auto b =
+            constraint_plane(row.at("component_reference"),
+                             (ProDatumside)row.at("component_side").get<int>(), owner_scale.scale);
+        const double cosine =
+            a.normal[0] * b.normal[0] + a.normal[1] * b.normal[1] + a.normal[2] * b.normal[2];
+        const double sine = std::hypot(a.normal[1] * b.normal[2] - a.normal[2] * b.normal[1],
+                                       a.normal[2] * b.normal[0] - a.normal[0] * b.normal[2],
+                                       a.normal[0] * b.normal[1] - a.normal[1] * b.normal[0]);
+        const double measured_deg = std::atan2(sine, cosine) * 180.0 / std::acos(-1.0);
+        const double target_deg = std::abs(input.at("offset_mm").get<double>());
+        const double err_deg = std::abs(measured_deg - target_deg);
+        if (!std::isfinite(err_deg))
+            throw std::runtime_error("Angle constraint residual is not finite");
+        max_angle = std::max(max_angle, err_deg);
+        evidence["residuals"].push_back({{"index", index},
+                                         {"type", type},
+                                         {"measured_angle_deg", measured_deg},
+                                         {"target_angle_deg", target_deg},
+                                         {"angle_error_deg", err_deg}});
+        evidence["measured_count"] = evidence["residuals"].size();
+        evidence["max_angle_error_deg"] = max_angle;
+        if (err_deg > plane_angle_tolerance_deg && failed < 0)
             failed = index;
     }
     evidence["placement_matches_constraints"] = failed < 0;
@@ -430,14 +476,14 @@ static J component_constraints(ProAsmcomp *c, const J &constraints,
         CK(ProAsmcompconstraintTypeSet(fix_entry, PRO_ASM_FIX));
         has_fix = true;
     }
-    PendingConstraintPlacement pending{operation_position, J::array(), {}};
+    PendingConstraintPlacement pending{operation_position, J::array(), {}, {}};
     std::map<std::string, ProAsmcompConstrType> types = {{"mate", PRO_ASM_MATE},
                                                          {"align", PRO_ASM_ALIGN},
                                                          {"mate_offset", PRO_ASM_MATE_OFF},
                                                          {"align_offset", PRO_ASM_ALIGN_OFF},
                                                          {"insert", PRO_ASM_INSERT},
                                                          {"csys", PRO_ASM_CSYS},
-                                                         {"angle", PRO_ASM_ALIGN_ANG_OFF},
+                                                         {"angle", PRO_ASM_ALIGN_NODEP_ANGLE},
                                                          {"tangent", PRO_ASM_TANGENT},
                                                          {"perpendicular", PRO_ASM_LINE_NORMAL}};
     for (size_t i = 0; i < constraints.size(); i++) {
@@ -488,8 +534,8 @@ static J component_constraints(ProAsmcomp *c, const J &constraints,
         // coaxial. The old code checked "type == mate" here, so every mate_offset
         // was validated as if it needed a cylinder and a rejected mate_offset was
         // reported with the concentric/insert wording.
-        const bool plane_required =
-            type == "mate" || type == "mate_offset" || type == "align" || type == "align_offset";
+        const bool plane_required = type == "mate" || type == "mate_offset" || type == "align" ||
+                                    type == "align_offset" || type == "angle";
         const bool cylinder_required = type == "insert";
         if (plane_required || cylinder_required) {
             if (spec["assembly_reference"].value("kind", std::string()) == "geometry_selector")
@@ -499,8 +545,11 @@ static J component_constraints(ProAsmcomp *c, const J &constraints,
                 require_constraint_surface_type(b.value, "component_reference", plane_required,
                                                 spec["component_reference"], type);
         }
-        if (plane_required && planar_constraint_reference(a.value) &&
+        if (type == "angle" && planar_constraint_reference(a.value) &&
             planar_constraint_reference(b.value))
+            pending.angle_slots.push_back((int)i);
+        else if (plane_required && planar_constraint_reference(a.value) &&
+                 planar_constraint_reference(b.value))
             pending.planar_slots.push_back((int)i);
         last_constraint_failure.stage = "side";
         const ProDatumside assembly_side = constraint_side(spec, "assembly_side");
@@ -540,7 +589,7 @@ static J component_constraints(ProAsmcomp *c, const J &constraints,
         }
         return receipt;
     }
-    if (pending.planar_slots.empty())
+    if (pending.planar_slots.empty() && pending.angle_slots.empty())
         return nullptr;
     constraint_placement_failure = nullptr;
     verify_constraint_placement(c, pending, "after_write", constraint_placement_failure);

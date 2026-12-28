@@ -87,6 +87,14 @@ inline const char *assembly_constraint_type_name(int type) {
         return "fix";
     case PRO_ASM_AUTO:
         return "auto";
+    case PRO_ASM_ALIGN_ANG_OFF:
+        return "align_ang_off";
+    case PRO_ASM_MATE_ANG_OFF:
+        return "mate_ang_off";
+    case PRO_ASM_ALIGN_NODEP_ANGLE:
+        return "align_nodep_angle";
+    case PRO_ASM_MATE_NODEP_ANGLE:
+        return "mate_nodep_angle";
     default:
         return nullptr;
     }

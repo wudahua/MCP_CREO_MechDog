@@ -396,15 +396,18 @@ class TestCompileAssemblyMates(unittest.TestCase):
         gap_codes = {g["node_id"]: g["reason_code"] for g in res.mate_gaps}
         self.assertEqual(gap_codes["m_width_fb"], "WIDTH_MATE_APPROXIMATED_AS_FIXED")
         self.assertEqual(gap_codes["m_gear"], "GEAR_MATE_GAP_V1")
-        self.assertEqual(gap_codes["m_angle"], "ANGLE_READBACK_UNVERIFIED_IN_CREO10")
+        self.assertNotIn("m_angle", gap_codes)
         self.assertEqual(gap_codes["m_tan_bad"], "TANGENT_WHITELIST_UNMET")
 
-        # Verify lock sets preserve_fixed_pose=True & tangent omits coaxial='any'.
+        # Verify lock sets preserve_fixed_pose=True, tangent omits coaxial='any',
+        # and angle emits PRO_ASM_ALIGN_NODEP_ANGLE degrees without readback block.
         cap_batch = [b for b in res.staged_operations if b["component"] == "c_cap"][0]
         self.assertTrue(cap_batch["operation"].get("preserve_fixed_pose"))
         mid_batch = [b for b in res.staged_operations if b["component"] == "c_mid"][0]
         tan_c = [c for c in mid_batch["operation"]["constraints"] if c["type"] == "tangent"][0]
         self.assertNotIn("coaxial", tan_c["component_reference"])
+        ang_c = [c for c in mid_batch["operation"]["constraints"] if c["type"] == "angle"][0]
+        self.assertAlmostEqual(ang_c["offset"], 45.0, places=6)
 
     def test_datum_red_side_and_self_mate_rejected(self) -> None:
         graph = {

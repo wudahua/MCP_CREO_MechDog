@@ -37,7 +37,7 @@
 | `parallel` | `anti_aligned`（`n_a · n_b < 0`） | `mate_offset` | `yellow` / `yellow` | `measured_gap_mm`（由 M3 固定基线计算） | **PASS**（实机从 `170°` 精确收束到 `180°`，`R0=[-1,0,0]`） |
 | `tangent` | 平面–圆柱 | `tangent` | `yellow` / `yellow`（**禁止** `coaxial="any"`） | `0.0` | **PASS**（实机 `T=[50.000, 0, 20.000]`，精确等于 `40 + 10`） |
 | `perpendicular` | 平面–平面（`PRO_ASM_LINE_NORMAL`） | `perpendicular` | `yellow` / `yellow` | `0.0` | **受限 PASS**：写入并保存成功；但在 10° 初始偏角下未自动拉回 0°（`nx=0.985`），仅适合基线已正交时保留语义 |
-| `angle` | 平面–平面（`PRO_ASM_ALIGN_ANG_OFF`） | `angle` | — | — | **GAP（实机拦截）**：与 `mate` 同组时回读校验报错 `Stored constraint type, reference, side or offset differs from the requested group`；暂输出 `ANGLE_READBACK_UNVERIFIED_IN_CREO10` |
+| `angle` | 平面–平面（`PRO_ASM_ALIGN_NODEP_ANGLE`） | `angle` | `yellow` / `yellow`（或对齐基准面侧） | 角度（°） | **PASS（FEAT-262 / v0.128.8 解除拦截）**：改用 `PRO_ASM_ALIGN_NODEP_ANGLE`（type 30），Creo 10 `final_reload` 实测 `30.000°` 误差 `3.55e-15°` |
 | `lock` | 刚性锁死 | `lock`（FEAT-225 → `PRO_ASM_FIX`） | 无需参考面 | `0.0` | **PASS**（标注 `semantic_lock_as_fixed`，不能独立解锁） |
 | `width` | 对称居中 | 对称 `mate_offset`/`align_offset` 或 `fixed` 回退 | 实体面或无 | 实测半间隙 | 显式标注 `approximated_mate`，禁止静默丢失 |
 | `gear` | 传动比运动关系 | 无原生映射 | — | — | **GAP-v1**：保留 `fixed`，显式输出 `GEAR_MATE_GAP_V1` |

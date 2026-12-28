@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-262 | P1 | 已完成（0.128.8 交付） | 0.128.8 | 适配 CrossCAD-IR PR #40 两套 CATIA 二期进阶装配包：新增方向推断原点 `datum_plane`、`subassembly_graphs` 嵌套 `sub/leaf` 原点基准路径重写、`tangent` 柱面轴心锚点避缝壁点派生，并将原生 `angle` 切至 `PRO_ASM_ALIGN_NODEP_ANGLE`（type 30，含度制回读与二面角校验）。Creo 10 `final_reload` 实测 `catia_nested_subasm_datum_assembly` 与 `catia_tangent_angle_assembly` 均 `PASS_CORE_STRICT`（`angle` 误差 `3.55e-15°`）。见[发布记录](validation/RELEASE-0.128.8.md)。 |
 | BUG-396 | P0 | 已完成（0.128.7 交付） | 0.128.7 | STL 发布前核对最终网格与 Creo 内核体积，超限拒绝发布。未采样偏差返回空值。 |
 | BUG-397 | P0 | 已完成（0.128.7 交付） | 0.128.7 | 放样在准入阶段被拒时按原生证据释放面板保护，compact 增加受控对账工具。 |
 | BUG-398 | P0 | 已完成（0.128.7 交付） | 0.128.7 | 周期样条端点和轮廓预检移出全局锁，使用空间索引与计算预算，统一全 1 权重行为。 |
