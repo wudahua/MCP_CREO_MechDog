@@ -93,3 +93,39 @@ class CatiaSourceTest(unittest.TestCase):
         self.assertFalse(
             compile_sw_graph(dict(graph, source_cad="creo")).operations[-1]["into_material"]
         )
+
+    def test_catia_vertical_rib_lowers_to_thin_extrude_and_from_side_stays_rib(self):
+        base = flipped_graph()
+        base["nodes"].append(
+            {
+                "id": "sk_rib",
+                "type": "sketch",
+                "ref": {"datum": "front", "offset": 0.012},
+                "frame": {
+                    "origin": [0.0, 0.0, 0.012],
+                    "xdir": [1.0, 0.0, 0.0],
+                    "ydir": [0.0, 1.0, 0.0],
+                },
+                "profile": [{"kind": "line", "x1": 0.0, "y1": -0.017, "x2": 0.0, "y2": 0.017}],
+            }
+        )
+        catia_rib = {
+            "id": "rib_3",
+            "type": "rib",
+            "sketch": "sk_rib",
+            "thickness": 0.003,
+            "symmetric": True,
+        }
+        g_norm = dict(base, nodes=[*base["nodes"], catia_rib])
+        op = compile_sw_graph(g_norm).operations[-1]
+        self.assertEqual(op["op"], "extrude")
+        self.assertEqual(op["depth_type"], "to_next")
+        self.assertEqual(op["direction"], "negative")
+        self.assertAlmostEqual(op["thin"], 3.0)
+        self.assertEqual(op["thin_side"], "both")
+
+        g_side = dict(base, nodes=[*base["nodes"], dict(catia_rib, mode="from_side")])
+        op_side = compile_sw_graph(g_side).operations[-1]
+        self.assertEqual(op_side["op"], "rib")
+        self.assertEqual(op_side["side"], "symmetric")
+        self.assertAlmostEqual(op_side["thickness"], 3.0)

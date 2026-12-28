@@ -19,6 +19,7 @@ Enforces MECHDOG_EXCHANGE_PROFILE §5 anchor rules on every side:
 
 from __future__ import annotations
 
+import copy
 import math
 from dataclasses import dataclass, field
 from typing import Any
@@ -1167,3 +1168,132 @@ def compile_assembly_mates(
         mate_gaps=mate_gaps,
         warnings=warnings,
     )
+
+
+_PRO_SRF_CYL = 36
+
+
+def _point_to_axis_dist(point: list[float], origin: list[float], unit_axis: list[float]) -> float:
+    rel = [point[i] - origin[i] for i in range(3)]
+    proj = rel[0] * unit_axis[0] + rel[1] * unit_axis[1] + rel[2] * unit_axis[2]
+    perp = [rel[i] - proj * unit_axis[i] for i in range(3)]
+    return math.sqrt(perp[0] * perp[0] + perp[1] * perp[1] + perp[2] * perp[2])
+
+
+def enrich_cylinder_anchors_from_inspections(
+    graph: dict[str, Any],
+    component_inspections: dict[str, dict[str, Any]],
+    *,
+    tolerance_mm: float = 0.5,
+) -> dict[str, Any]:
+    """Return a copy of ``graph`` with incomplete cylinder mate anchors enriched.
+
+    For each ``mate`` node side whose ``anchor.kind == "cylinder"`` carries a
+    3D ``near`` point (meters) but omits ``radius`` or ``dir``/``axis``, match
+    the nearest cylindrical surface (``type == "cylinder"`` or ``PRO_SRF_CYL``
+    = 36) in ``component_inspections[component]["surfaces"]`` whose axis lies
+    within ``tolerance_mm`` of ``near`` (and within the surface ``bbox`` padded
+    by ``tolerance_mm`` when ``bbox`` is present). Ties on coaxial cylinder
+    halves break deterministically by lowest surface ``id``.
+    """
+    out = copy.deepcopy(graph)
+    nodes = out.get("nodes")
+    if not isinstance(nodes, list):
+        return out
+
+    tol = float(tolerance_mm)
+    for node in nodes:
+        if not isinstance(node, dict) or node.get("type") != "mate":
+            continue
+        sides = node.get("sides")
+        if not isinstance(sides, list):
+            continue
+        for side in sides:
+            if not isinstance(side, dict):
+                continue
+            comp = side.get("component")
+            anchor = side.get("anchor")
+            if not isinstance(comp, str) or not isinstance(anchor, dict):
+                continue
+            if str(anchor.get("kind") or "").lower() != "cylinder":
+                continue
+            near = anchor.get("near")
+            if not is_vec3(near):
+                continue
+            has_radius = is_finite_number(anchor.get("radius")) and float(anchor["radius"]) > 0.0
+            raw_dir = anchor.get("dir")
+            if raw_dir is None:
+                raw_dir = anchor.get("axis") or anchor.get("normal")
+            has_dir = is_vec3(raw_dir) and normalize_vec3([float(c) for c in raw_dir]) is not None
+            if has_radius and has_dir:
+                continue
+
+            insp = component_inspections.get(comp)
+            if not isinstance(insp, dict):
+                continue
+            surfaces = insp.get("surfaces")
+            if not isinstance(surfaces, list):
+                continue
+            mm_scale_raw = insp.get("mm_scale")
+            mm_scale = (
+                float(mm_scale_raw)
+                if is_finite_number(mm_scale_raw) and float(mm_scale_raw) > 0.0
+                else 1.0
+            )
+            near_mm = pt3_m_to_mm([float(c) for c in near])
+
+            candidates: list[tuple[float, int, float, list[float]]] = []
+            for surf in surfaces:
+                if not isinstance(surf, dict):
+                    continue
+                stype = surf.get("type")
+                if stype != _PRO_SRF_CYL and str(stype or "").lower() != "cylinder":
+                    continue
+                raw_axis = surf.get("axis")
+                raw_radius = surf.get("radius")
+                if not is_vec3(raw_axis) or not is_finite_number(raw_radius):
+                    continue
+                unit_axis = normalize_vec3([float(c) for c in raw_axis])
+                radius_mm = float(raw_radius) * mm_scale
+                if unit_axis is None or radius_mm <= 0.0:
+                    continue
+
+                if is_vec3(surf.get("axis_midpoint_mm")):
+                    axis_origin_mm = [float(c) for c in surf["axis_midpoint_mm"]]
+                elif is_vec3(surf.get("origin")):
+                    axis_origin_mm = [float(c) * mm_scale for c in surf["origin"]]
+                else:
+                    continue
+
+                bbox = surf.get("bbox")
+                if (
+                    isinstance(bbox, list)
+                    and len(bbox) == 2
+                    and is_vec3(bbox[0])
+                    and is_vec3(bbox[1])
+                ):
+                    lo = [float(c) * mm_scale - tol for c in bbox[0]]
+                    hi = [float(c) * mm_scale + tol for c in bbox[1]]
+                    if not all(lo[i] <= near_mm[i] <= hi[i] for i in range(3)):
+                        continue
+
+                dist_mm = _point_to_axis_dist(near_mm, axis_origin_mm, unit_axis)
+                if dist_mm > tol:
+                    continue
+                raw_id = surf.get("id")
+                surf_id = (
+                    int(raw_id)
+                    if isinstance(raw_id, int) and not isinstance(raw_id, bool)
+                    else 2**31 - 1
+                )
+                candidates.append((dist_mm, surf_id, radius_mm, unit_axis))
+
+            if not candidates:
+                continue
+            candidates.sort(key=lambda item: (round(item[0], 9), item[1]))
+            _, _, best_radius_mm, best_axis = candidates[0]
+            if not has_radius:
+                anchor["radius"] = best_radius_mm / 1000.0
+            if not has_dir:
+                anchor["dir"] = best_axis
+    return out

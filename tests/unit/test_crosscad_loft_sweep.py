@@ -425,6 +425,79 @@ class CrossCADSweepCompileTests(unittest.TestCase):
         g["nodes"][1]["frame"] = _frame([0, 0, 0], [1, 0, 0], [0, 1, 0])
         self.assert_gap(g, "GAP_EXT_PRECONDITION_FAILED")
 
+    def test_ellipse_to_circle_loft_and_combine_subtract_zero_warnings(self) -> None:
+        g = {
+            "schema_version": "crosscad-ir/1.2",
+            "units": "meters",
+            "source_cad": "catia",
+            "extrude_direction_basis": "sketch_frame",
+            "nodes": [
+                {
+                    "id": "sk_base",
+                    "type": "sketch",
+                    "ref": {"datum": "front"},
+                    "frame": _frame([0, 0, 0], [1, 0, 0], [0, 1, 0]),
+                    "profile": [
+                        {
+                            "kind": "ellipse",
+                            "cx": 0.0,
+                            "cy": 0.0,
+                            "x1": 0.022,
+                            "y1": 0.0,
+                            "x2": 0.0,
+                            "y2": 0.014,
+                        }
+                    ],
+                },
+                {
+                    "id": "sk_top",
+                    "type": "sketch",
+                    "ref": {"datum": "front", "offset": 0.03},
+                    "frame": _frame([0, 0, 0.03], [1, 0, 0], [0, 1, 0]),
+                    "profile": [{"kind": "circle", "cx": 0.0, "cy": 0.0, "radius": 0.012}],
+                },
+                {"id": "loft_body", "type": "loft", "profiles": ["sk_base", "sk_top"]},
+                {
+                    "id": "sk_tool",
+                    "type": "sketch",
+                    "ref": {"datum": "front"},
+                    "frame": _frame([0, 0, 0], [1, 0, 0], [0, 1, 0]),
+                    "profile": [
+                        {
+                            "kind": "rectangle",
+                            "cx": 0.0,
+                            "cy": 0.0,
+                            "width": 0.008,
+                            "height": 0.008,
+                        }
+                    ],
+                },
+                {
+                    "id": "pad_1",
+                    "type": "extrude",
+                    "sketch": "sk_tool",
+                    "operation": "boss",
+                    "end": "blind",
+                    "reversed": False,
+                    "depth": 0.035,
+                    "merge_result": False,
+                },
+                {
+                    "id": "comb_2",
+                    "type": "combine",
+                    "main_body": "loft_body",
+                    "tool_bodies": ["pad_1"],
+                    "combine_type": "subtract",
+                },
+            ],
+        }
+        compiled = compile_sw_graph(g)
+        self.assertEqual(compiled.warnings, [])
+        self.assertEqual(
+            [op["op"] for op in compiled.operations if op["op"] == "loft"],
+            ["loft"],
+        )
+
     def test_invalid_inputs_never_raise_unhandled_key_errors(self) -> None:
         weird = _loft_graph()
         weird["nodes"][-1]["profiles"] = "not_a_list"

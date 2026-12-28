@@ -5,7 +5,11 @@ from __future__ import annotations
 import math
 import unittest
 
-from creo_mechdog.crosscad.mate_map import compile_assembly_mates, validate_mate_anchor
+from creo_mechdog.crosscad.mate_map import (
+    compile_assembly_mates,
+    enrich_cylinder_anchors_from_inspections,
+    validate_mate_anchor,
+)
 from creo_mechdog.schema import validate_operations
 
 
@@ -449,6 +453,90 @@ class TestCompileAssemblyMates(unittest.TestCase):
         self.assertEqual(c["type"], "align_offset")
         self.assertEqual(c["assembly_side"], "red")
         self.assertAlmostEqual(c["offset"], 10.0)
+
+    def test_enrich_cylinder_anchors_from_inspections(self) -> None:
+        graph = {
+            "schema_version": "crosscad-ir/1.2",
+            "document_type": "assembly",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "mate_conc",
+                    "type": "mate",
+                    "mate_type": "concentric",
+                    "sides": [
+                        {
+                            "component": "block_1",
+                            "kind": "axis",
+                            "anchor": {"near": [0.0, 0.0, 0.01], "kind": "cylinder"},
+                        },
+                        {
+                            "component": "pin_1",
+                            "kind": "axis",
+                            "anchor": {"near": [0.0, 0.0, 0.02], "kind": "cylinder"},
+                        },
+                    ],
+                }
+            ],
+        }
+        inspections = {
+            "block_1": {
+                "surfaces": [
+                    {
+                        "id": 99,
+                        "type": 34,
+                        "normal": [0.0, 0.0, 1.0],
+                        "origin": [0.0, 0.0, 0.0],
+                    },
+                    {
+                        "id": 42,
+                        "type": 36,
+                        "radius": 6.0,
+                        "axis": [0.0, 0.0, 1.0],
+                        "axis_midpoint_mm": [0.0, 0.0, 10.0],
+                        "bbox": [[-6.0, -6.0, 0.0], [6.0, 6.0, 20.0]],
+                    },
+                    {
+                        "id": 40,
+                        "type": 36,
+                        "radius": 6.0,
+                        "axis": [0.0, 0.0, 1.0],
+                        "axis_midpoint_mm": [0.0, 0.0, 10.0],
+                        "bbox": [[-6.0, -6.0, 0.0], [6.0, 6.0, 20.0]],
+                    },
+                ]
+            },
+            "pin_1": {
+                "surfaces": [
+                    {
+                        "id": 12,
+                        "type": "cylinder",
+                        "radius": 6.0,
+                        "axis": [0.0, 0.0, -1.0],
+                        "origin": [0.0, 0.0, 0.0],
+                        "bbox": [[-6.0, -6.0, 0.0], [6.0, 6.0, 40.0]],
+                    }
+                ]
+            },
+        }
+        enriched = enrich_cylinder_anchors_from_inspections(graph, inspections)
+        # Original graph untouched
+        self.assertNotIn("radius", graph["nodes"][0]["sides"][0]["anchor"])
+        b_anchor = enriched["nodes"][0]["sides"][0]["anchor"]
+        p_anchor = enriched["nodes"][0]["sides"][1]["anchor"]
+        self.assertAlmostEqual(b_anchor["radius"], 0.006)
+        self.assertEqual(b_anchor["dir"], [0.0, 0.0, 1.0])
+        self.assertAlmostEqual(p_anchor["radius"], 0.006)
+        self.assertEqual(p_anchor["dir"], [0.0, 0.0, -1.0])
+        res = compile_assembly_mates(
+            enriched,
+            [
+                {"label": "block_1", "node_id": "block_1", "translation": [0.0, 0.0, 0.0]},
+                {"label": "pin_1", "node_id": "pin_1", "translation": [0.0, 0.0, 20.0]},
+            ],
+        )
+        self.assertEqual(res.mate_gaps, [])
+        self.assertEqual(res.staged_operations[0]["operation"]["constraints"][0]["type"], "insert")
 
 
 if __name__ == "__main__":
