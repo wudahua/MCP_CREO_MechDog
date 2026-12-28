@@ -440,6 +440,66 @@ class CrossCADCompilerCoreNodesTests(unittest.TestCase):
         self.assertAlmostEqual(raw_by_label["cpat_exp_false"]["increment_deg"], 45.0)
         self.assertNotIn("full_circle", raw_by_label["cpat_exp_false"])
 
+    def test_var_fillet_3d_control_points_emit_datum_points_bug390(self) -> None:
+        graph = {
+            "schema_version": "crosscad-ir/1.2",
+            "units": "meters",
+            "source_cad": "catia",
+            "extrude_direction_basis": "sketch_frame",
+            "nodes": [
+                _rect_sketch("sk_base", 0.08, 0.06, 0.0),
+                {
+                    "id": "pad_1",
+                    "type": "extrude",
+                    "sketch": "sk_base",
+                    "operation": "boss",
+                    "end": "blind",
+                    "reversed": False,
+                    "depth": 0.02,
+                },
+                {
+                    "id": "var_fillet_2",
+                    "type": "var_fillet",
+                    "edges": [{"near": [0.04, 0.03, 0.01]}],
+                    "control_points": [
+                        {"radius": 0.001, "point": [0.04, 0.03, 0.0]},
+                        {"radius": 0.003, "point": [0.04, 0.03, 0.02]},
+                    ],
+                },
+            ],
+        }
+        compiled = compile_sw_graph(graph)
+        dp_ops = [op for op in compiled.raw_operations if op.get("op") == "datum_points"]
+        self.assertEqual(len(dp_ops), 2)
+        self.assertEqual(dp_ops[0]["points"][0]["position"], [40.0, 30.0, 0.0])
+        self.assertEqual(dp_ops[1]["points"][0]["position"], [40.0, 30.0, 20.0])
+        round_op = next(op for op in compiled.raw_operations if op.get("op") == "round")
+        self.assertEqual(
+            round_op["variable_radii"][0]["point"],
+            {"kind": "datum_point_feature", "label": dp_ops[0]["label"]},
+        )
+        self.assertEqual(
+            round_op["variable_radii"][1]["point"],
+            {"kind": "datum_point_feature", "label": dp_ops[1]["label"]},
+        )
+        # Ensure datum_points ops precede the round op
+        raw = compiled.raw_operations
+        self.assertLess(raw.index(dp_ops[0]), raw.index(round_op))
+        self.assertLess(raw.index(dp_ops[1]), raw.index(round_op))
+
+    def test_circle_near_edge_anchor_emits_edge_filter_bug391(self) -> None:
+        from creo_mechdog.crosscad.refs_map import edge_anchor_to_ref
+
+        ref = edge_anchor_to_ref({"near": [0.012, 0.0, 0.012], "kind": "circle"})
+        self.assertIn("edge", ref)
+        ef = ref["edge"]
+        self.assertEqual(ef["kind"], "edge_filter")
+        self.assertEqual(ef["curve_type"], "circle")
+        self.assertEqual(ef["near_point_mm"], [12.0, 0.0, 12.0])
+        self.assertEqual(ef["expected_count"], 1)
+        self.assertEqual(ef["expected_count_mode"], "closest")
+        self.assertIs(ef["merge_same_circle"], True)
+
     def test_surfaces_knit_thicken_combine_and_move_copy(self) -> None:
         nodes = [
             _rect_sketch("sk_s1", 0.04, 0.04, 0.0),
