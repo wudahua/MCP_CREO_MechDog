@@ -6,16 +6,21 @@
 
 ### v0.128.6 发布后核对
 
-发布后执行，当前未验证。
+Release `500563906`，Tag `v0.128.6`（附注标签对象 `681bd49fd43e540d1d83e1936c8561920529014c`）指向 `ea28c483c66786d8075d969ea233df49489d6347`，发布时间 `2026-12-28T08:32:40Z`。
 
 https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.6
 
-种子 SHA256 `0b09c32cc91e41edecfd972a312b43bd8a56f5666d5195b81e90a614b6c64529`。源码摘要见 sidecar。
+- `MCP_CREO_MechDog-0.128.6-seed-library.zip`（资产 ID `957212310`，大小 672554 字节）
+- `MCP_CREO_MechDog-0.128.6-seed-library.zip.sha256`（资产 ID `957212307`，大小 108 字节）
+- `MCP_CREO_MechDog-0.128.6-source.zip`（资产 ID `957212320`，大小 6809594 字节）
+- `MCP_CREO_MechDog-0.128.6-source.zip.sha256`（资产 ID `957212327`，大小 102 字节）
 
-- `MCP_CREO_MechDog-0.128.6-seed-library.zip`
-- `MCP_CREO_MechDog-0.128.6-seed-library.zip.sha256`
-- `MCP_CREO_MechDog-0.128.6-source.zip`
-- `MCP_CREO_MechDog-0.128.6-source.zip.sha256`
+- `MCP_CREO_MechDog-0.128.6-seed-library.zip` SHA256 `0b09c32cc91e41edecfd972a312b43bd8a56f5666d5195b81e90a614b6c64529`（附 `MCP_CREO_MechDog-0.128.6-seed-library.zip.sha256`）
+- `MCP_CREO_MechDog-0.128.6-source.zip` SHA256 `e386e90e652ae8cfbefc24f50a0afe23d615c05f8831b73c93fa5c20f9c58c27`（附 `MCP_CREO_MechDog-0.128.6-source.zip.sha256`）
+
+`python tools/check_release_assets.py --tag v0.128.6` 退出码 0（四附件下载核验通过，两个 ZIP 的 SHA256 与各自的 sidecar 和发布正文一致）。
+
+全量单测通过，6347 项，失败 0，错误 0，跳过 22。源码包解压后通过 5 组冒烟测试（1480 文件）。报告 `run_id=6661af10d56a45ada1118cd877ac49c3`，`source_fingerprint=fe91218e8c5072a7173cd58abbc80ab46899cf41bf1cae5f940fd18fea4923f9`。
 
 ## v0.128.5
 
