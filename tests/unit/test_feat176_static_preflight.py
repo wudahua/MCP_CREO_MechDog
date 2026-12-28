@@ -480,6 +480,9 @@ class TestSubmitRejectsBeforeChannel(unittest.TestCase):
             (template_dir / "mmns_part_solid_abs.prt").write_bytes(b"")
             (template_dir / "mmns_sheetmetal_abs.prt").write_bytes(b"")
             with (
+                # Keep the real lock implementation, scoped to this temporary
+                # fixture so a live Creo prompt cannot block the offline test.
+                mock.patch.object(generic_bridge.bridge, "ROOT", root),
                 mock.patch.object(
                     generic_bridge.bridge,
                     "config",

@@ -238,14 +238,12 @@ async def creo_surface_loft(
         ),
     ] = None,
 ) -> dict[str, Any]:
-    """Create a native boundary-blend surface quilt from 2-32 sections and optional 2-8 guides.
+    """Create a boundary blend from 2-32 sections and optional 2-8 guides.
 
-    Supports sketches, curve/edge refs, optional end convergence points, tangent boundary_conditions
-    (element_tree), resident_panel routing (required on Creo 10), and offline mode='preflight_references'.
-    Panel sections and guides accept {feature_id:97, open_confirmed:true} or
-    {label:"outline", open_confirmed:true}. IDs refer to this model's curve or
-    sketch features, not curve geometry IDs. Numeric labels remain feature IDs.
-    Call creo_get_recipe(topic='boundary_blend') before calling for full mesh, tangent, and version rules.
+    Creo 10 requires resident_panel. Use {feature_id:97, open_confirmed:true} or
+    {label:"outline", open_confirmed:true} for an open sketch or curve. Numeric
+    labels are local feature IDs. For element_tree, boundary_conditions, point
+    ends and mode='preflight_references' see creo_get_recipe(topic='boundary_blend').
     """
     if mode != "create" or reference_snapshot is not None:
         if mode != "preflight_references" or reference_snapshot is None:
