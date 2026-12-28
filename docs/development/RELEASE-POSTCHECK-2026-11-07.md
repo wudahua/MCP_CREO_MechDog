@@ -6,12 +6,17 @@
 
 ### v0.128.3 发布后核对
 
-- 发布后执行，当前未验证（Release URL：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.3 ；发布后执行 `tools/check_release_assets.py --tag v0.128.3` 并回填 Release ID、Tag 对象与四附件 ID/大小）。
-- 预期四附件：
-  - `MCP_CREO_MechDog-0.128.3-source.zip`
-  - `MCP_CREO_MechDog-0.128.3-source.zip.sha256`
-  - `MCP_CREO_MechDog-0.128.3-seed-library.zip`（确定性 SHA256 `65014f1d1884a6fa995f05e250c08bfd971c24d023aaf0f492818b87c802c1ea`）
-  - `MCP_CREO_MechDog-0.128.3-seed-library.zip.sha256`
+- GitHub Release 已发布并完成远端核对：Release `500333452`，Tag `v0.128.3`（附注 tag 对象 `f8eec5a6755478b6f6b0083a0cc192176c6a1e52` 指向发布提交 `7751b07a16f929900587fc6049affa2221a11f8b`），`publishedAt=2026-12-28T04:05:41Z`，`targetCommitish=main`，Release URL：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.3 。
+- 四附件已逐个上传到远端资产列表（共 4 项，状态均为 `uploaded`）：
+  - `MCP_CREO_MechDog-0.128.3-seed-library.zip`（资产 ID `956103648`，大小 672554 字节）
+  - `MCP_CREO_MechDog-0.128.3-seed-library.zip.sha256`（资产 ID `956103665`，大小 108 字节）
+  - `MCP_CREO_MechDog-0.128.3-source.zip`（资产 ID `956103659`，大小 6793858 字节）
+  - `MCP_CREO_MechDog-0.128.3-source.zip.sha256`（资产 ID `956103687`，大小 102 字节）
+- ZIP 本体 SHA256（由同名 sidecar 文件记录并与本地下载复核一致）：
+  - `MCP_CREO_MechDog-0.128.3-source.zip`：`beed135af7bd4f9fe25b109afbd64baa5fdcb7cec05bd8e9f5d3ad8eb2cb81c3`（sidecar `MCP_CREO_MechDog-0.128.3-source.zip.sha256`）
+  - `MCP_CREO_MechDog-0.128.3-seed-library.zip`：`65014f1d1884a6fa995f05e250c08bfd971c24d023aaf0f492818b87c802c1ea`（sidecar `MCP_CREO_MechDog-0.128.3-seed-library.zip.sha256`）
+- 远端门禁执行：`python tools/check_release_assets.py --tag v0.128.3` 退出码 0（`exit 0`），四附件齐全、两个 sidecar 摘要与 Release 正文摘要全部一致（首次正文使用英文 sidecar 措辞未命中正则，仅 via `gh release edit` 修订为中文标准措辞，未动冻结标签与四附件）。
+- 绑定全量单测报告（隔离工作树 `7751b07a`）：`run_id=230c4431628c4472a5ccf23a7356c29f`，`tests_run=6345`，`failures=0`，`errors=0`，`skipped=22`，`success=true`；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟通过（1,470 文件）。
 - 前版基线：上一版本 `0.128.2`（`v0.128.2`）。台账：`BUG-392`、`BUG-393`、`DEV-146` 已移入 `docs/BACKLOG_COMPLETED.md`，开放台账维持 `FEAT-123`、`FEAT-032`、`FEAT-257` 共 3 项。
 
 ## v0.128.2
