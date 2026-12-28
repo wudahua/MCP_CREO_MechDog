@@ -1300,6 +1300,11 @@ class CreoStartup(CreoStartupRunnerMixin):
         return {
             "selection": selection,
             "candidates": session_candidates.build(observed, selection, evidence),
+            "dialog_guidance": connection_guidance(observed)
+            if any(
+                p.get("windows", {}).get("possible_dialogs") for p in observed.get("processes", [])
+            )
+            else None,
         }
 
     def session_keys(self, snapshot: dict | None = None) -> dict:
@@ -1307,6 +1312,11 @@ class CreoStartup(CreoStartupRunnerMixin):
         return {
             "session_selection": report["selection"],
             "session_candidates": report["candidates"],
+            **(
+                {"dialog_guidance": report["dialog_guidance"]}
+                if report.get("dialog_guidance")
+                else {}
+            ),
         }
 
     def _publish_panel_lock(self, exc: panel_session_guard.PanelSessionLocked) -> dict:

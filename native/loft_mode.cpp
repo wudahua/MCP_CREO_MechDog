@@ -7,18 +7,38 @@
 // trace_blend_call() is a small template shared with loft_seed.cpp and
 // blend_create.cpp; it is defined in generic_api.h.
 
+J blend_window_state() {
+    ProMdl current = nullptr;
+    ProMdlName name{};
+    const int code = ProMdlCurrentGet(&current);
+    J active = nullptr;
+    if (!code && current && !ProMdlMdlnameGet(current, name))
+        active = utf8(name);
+    return {{"target_model", utf8(model_name)}, {"active_model", active},
+            {"current_code", code}, {"is_current", code ? J(nullptr) : J(current == board)}};
+}
+
 void activate_blend_context() {
     // Creo 10 can reject edit-reference queries on a valid but undisplayed model.
     // Feature-info output also needs the target current, including after reload.
     log("PHASE=activate_blend_context\n");
     // Reuse the current/base window. ObjectwindowCreate would accumulate windows
     // during repeated jobs; PTC recommends Display for a single target model.
-    CK(trace_blend_call("blend_model_display", [] { return ProMdlDisplay(board); }));
+    const auto existing = ProMdlWindowGet(board, &win);
+    if (existing == PRO_TK_E_NOT_FOUND)
+        CK(trace_blend_call("blend_model_display", [] { return ProMdlDisplay(board); }));
+    else
+        check(existing, "ProMdlWindowGet(Blend existing)");
     CK(trace_blend_call("blend_window_get", [] { return ProMdlWindowGet(board, &win); }));
     CK(trace_blend_call("blend_window_current_set", [] { return ProWindowCurrentSet(win); }));
+    ProMdl shown = nullptr;
+    CK(ProWindowMdlGet(win, &shown));
+    if (shown != board)
+        throw std::runtime_error("Blend window no longer contains the target model");
     // CurrentSet only changes Toolkit's graphics context, not the active model.
     // Activate is supported by this asynchronous worker and must precede queries.
     CK(trace_blend_call("blend_window_activate", [] { return ProWindowActivate(win); }));
+    Sleep(50); // Allow the asynchronous activation to complete before querying.
     const auto start_tick = GetTickCount64();
     const auto deadline = start_tick + 5000;
     auto next_nudge = start_tick + 500;
@@ -37,9 +57,11 @@ void activate_blend_context() {
                                      std::to_string(code) +
                                      ". Finish any modal Creo command before retrying.");
         if (now >= next_nudge) {
-            ProWindowCurrentSet(win);
-            ProWindowActivate(win);
-            ProWindowRefresh(win);
+            CK(ProWindowMdlGet(win, &shown));
+            if (shown != board)
+                throw std::runtime_error("Blend window target changed during activation");
+            CK(ProWindowCurrentSet(win));
+            CK(ProWindowActivate(win));
             next_nudge = now + 500;
         }
         Sleep(25);

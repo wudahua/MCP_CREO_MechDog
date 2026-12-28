@@ -83,6 +83,8 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
     J request;
     ProProcessHandle process = {};
     bool connected = false, mutated = false;
+    bool clean_checkpoint = false;
+    panel_activation_pending = false;
     bool guard_lock_acquired = false, guard_lock_abandoned = false;
     mechdog::guard::GuardSnapshot guard_snapshot;
     std::unique_ptr<mechdog::guard::NativeExecutionMutex> exec_mutex;
@@ -341,6 +343,9 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                     CK(ProMdlFiletypeLoad(file, PRO_MDLFILE_UNUSED, PRO_B_FALSE, &board));
                 } else
                     check(found, "FindOwnedModel");
+                ProBoolean dirty = PRO_B_TRUE;
+                clean_checkpoint = !checkpoint.empty() && model.value("verify_mode", "") != "memory" &&
+                    ProMdlModificationVerify(board, &dirty) == PRO_TK_NO_ERROR && dirty == PRO_B_FALSE;
                 const bool memory_session_model =
                     (model.value("verify_mode", "") == "memory" && found == PRO_TK_NO_ERROR);
                 if (checkpoint.empty() && !request.value("readonly", false) &&
@@ -707,6 +712,8 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                 preview_file = preview_written(preview) ? J(utf8(preview.path)) : J(nullptr);
                 log("PREVIEW=%s\n", preview_json.dump().c_str());
             }
+            if (report.value("saved_file_reloaded_and_verified", false))
+                report["post_reload_window"] = blend_window_state();
             preview_elapsed_ms = GetTickCount64() - t_prev;
             finalize_operation_results(request, true, false, request.value("readonly", false),
                                        false);
@@ -786,6 +793,17 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
         // was created). A failure with no dispatch left the registered model
         // exactly as it was, whatever the stage, so publish that evidence for
         // the registry to keep the model ready instead of unrecoverable.
+        if (failure_pro_error == PRO_TK_APP_COMM_FAILURE) {
+            connected = false;
+            report["session_stop_required"] = true;
+        }
+        if (panel_activation_pending && connected) {
+            report["activation_failure"] = blend_window_state();
+            if (!new_model_evidence.created && operation_index == 0)
+                mutated = false;
+        }
+        report["mutation_state"] = !mutated ? "unchanged" :
+            (operation_index > 0 || new_model_evidence.created ? "changed_or_partial" : "unknown");
         if (!mutated)
             report["model_unchanged"] = true;
         report["failed_stage"] = generic_phase;
@@ -827,6 +845,9 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
         J rollback_restored = nullptr;
         try {
             const bool assembly = request["model"].value("model_type", "part") == "assembly";
+            if (!clean_checkpoint || (request.contains("panel_guard") && !panel_activation_pending))
+                throw std::runtime_error("Automatic erase refused: unsaved or unverified baseline "
+                                         "or unresolved panel action. Inspect the session first.");
             reload_managed_checkpoint(checkpoint, assembly ? PRO_MDL_ASSEMBLY : PRO_MDL_PART);
             // Restore the model-level feature registries from the request
             // before verifying the restored state: a partially executed

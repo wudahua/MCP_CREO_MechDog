@@ -243,6 +243,7 @@ template <typename Call> ProError trace_blend_call(const char *name, Call call) 
     log("TK_CALL_END name=%s code=%d elapsed_ms=%llu\n", name, code, GetTickCount64() - started);
     return code;
 }
+J blend_window_state();
 void activate_blend_context();
 J read_blend_setting(int feature_id, const std::wstring &phase);
 J verify_loft_settings(const std::wstring &phase);

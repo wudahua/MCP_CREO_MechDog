@@ -268,6 +268,8 @@ inline std::string panel_required_string(const J &panel, const char *key) {
     return value;
 }
 
+inline thread_local bool panel_activation_pending = false;
+
 inline void generic_surface_loft_panel(const J &op) {
     // BUG-120 task 2: a refusal inside the worker before the dialog exists is not a
     // panel run whose exit is unknown. The attestation is staged before anything
@@ -812,7 +814,12 @@ inline void generic_surface_loft_panel(const J &op) {
                 "opened.");
     }
 
+    panel_preopen["phase"] = "activate_target";
+    panel_preopen["before_activation"] = blend_window_state();
+    stage_preopen();
+    panel_activation_pending = true;
     activate_blend_context();
+    panel_activation_pending = false;
     CK(ProSelbufferClear());
     const std::string token = "MechDogPanel_" + std::to_string(GetCurrentProcessId()) + "_" +
                               std::to_string(GetTickCount64());

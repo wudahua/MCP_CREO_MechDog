@@ -6,7 +6,18 @@ import ctypes
 from ctypes import wintypes
 
 
-def _enumerate_windows(pids: set[int]) -> list[tuple[int, bool, bool]]:
+def dialog_kind(title: str) -> str | None:
+    return {
+        "安全警告": "security_warning",
+        "security warning": "security_warning",
+        "检索": "retrieve_or_recovery",
+        "retrieve": "retrieve_or_recovery",
+        "自动回溯信息": "crash_traceback",
+        "automatic traceback information": "crash_traceback",
+    }.get(title.strip().casefold())
+
+
+def _enumerate_windows(pids: set[int]) -> list[tuple[int, bool, bool, str | None]]:
     user = ctypes.WinDLL("user32", use_last_error=True)
     callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     enumerate_windows = user.EnumWindows
@@ -21,13 +32,19 @@ def _enumerate_windows(pids: set[int]) -> list[tuple[int, bool, bool]]:
     hung = user.IsHungAppWindow
     hung.argtypes = (wintypes.HWND,)
     hung.restype = wintypes.BOOL
+    caption = user.GetWindowTextW
+    caption.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    caption.restype = ctypes.c_int
     rows = []
 
     @callback_type
     def observe(handle: int, parameter: int) -> bool:
         pid = wintypes.DWORD()
         if process_id(handle, ctypes.byref(pid)) and pid.value in pids:
-            rows.append((pid.value, bool(visible(handle)), bool(hung(handle))))
+            shown = bool(visible(handle))
+            buf = ctypes.create_unicode_buffer(96)
+            kind = dialog_kind(buf.value) if shown and caption(handle, buf, len(buf)) else None
+            rows.append((pid.value, shown, bool(hung(handle)), kind))
         return True
 
     if not enumerate_windows(observe, 0):
@@ -36,7 +53,7 @@ def _enumerate_windows(pids: set[int]) -> list[tuple[int, bool, bool]]:
 
 
 def window_observations(pids: set[int]) -> dict[int, dict]:
-    """Inspect this desktop only; don't activate windows, read titles, or send messages."""
+    """Inspect this desktop only; retain only allowlisted dialog categories."""
     if not pids:
         return {}
     try:
@@ -48,7 +65,7 @@ def window_observations(pids: set[int]) -> dict[int, dict]:
         }
     result = {}
     for pid in pids:
-        owned = [(visible, hung) for owner, visible, hung in rows if owner == pid]
+        owned = [(visible, hung) for owner, visible, hung, *_ in rows if owner == pid]
         count = sum(visible for visible, _ in owned)
         hung = any(value for _, value in owned)
         visible_hung = any(visible and value for visible, value in owned)
@@ -59,9 +76,10 @@ def window_observations(pids: set[int]) -> dict[int, dict]:
             "hung_window_observed": hung,
             "visible_hung_window_observed": visible_hung,
             "hung_implies_modal": False,
+            "possible_dialogs": sorted({r[3] for r in rows if r[0] == pid and len(r) > 3 and r[3]}),
             "window_title": None,
             "window_title_unavailable_reason": (
-                "Window titles are not read: this observation stays read-only and bounded "
+                "Window contents are not read. Only known caption categories are retained "
                 "and must not activate windows or send messages."
             ),
             "scope": "current Windows desktop; window absence does not prove process failure",
@@ -92,6 +110,13 @@ _OPERATOR_ONLY_ENDING = (
 def connection_guidance(snapshot: dict) -> str:
     matching = [p for p in snapshot.get("processes", []) if p.get("matches")]
     windows = [p.get("windows", {}) for p in matching]
+    dialogs = {d for w in windows for d in w.get("possible_dialogs", [])}
+    if dialogs:
+        return (
+            f"Possible Creo dialog(s) {sorted(dialogs)}. Stop submissions. "
+            "The operator decides security warnings and recovery prompts. "
+            "For a traceback preserve PID, trail, traceback and worker timeline. " + _PRECHECKS
+        )
     states = [w.get("state", "unknown") for w in windows]
     if any(w.get("visible_hung_window_observed") for w in windows):
         return (

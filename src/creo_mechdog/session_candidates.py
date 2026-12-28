@@ -212,6 +212,7 @@ def build(snapshot: dict, selection: dict, evidence: dict | None = None) -> dict
                 "name": row.get("name"),
                 "created_at": row.get("created_at"),
                 "matches_configured_installation": row.get("matches"),
+                "possible_dialogs": windows.get("possible_dialogs", []),
                 "window_state": windows.get("state", "unknown"),
                 "hung_window_observed": bool(windows.get("hung_window_observed", False)),
                 "visible_hung_window_observed": bool(

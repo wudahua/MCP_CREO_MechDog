@@ -539,17 +539,24 @@ std::wstring latest_model_file(bool required) {
 void reload_managed_checkpoint(const std::wstring &checkpoint_file, ProMdlType type,
                                bool report_substages) {
     if (board) {
-        CK(ProMdlErase(board));
+        const auto erased = ProMdlErase(board);
+        log("CHECKPOINT_ERASE_CODE=%d\n", erased);
+        if (erased != PRO_TK_GENERAL_ERROR)
+            check(erased, "ProMdlErase(checkpoint)");
+        // An ambiguous -1 is never retried. Only proven absence permits a load.
         board = nullptr;
+        Sleep(50);
     }
     ProName name;
     wcscpy_s(name, model_name.c_str());
-    const auto deadline = GetTickCount64() + 1000;
+    const auto deadline = GetTickCount64() + 5000;
     for (;;) {
         ProMdl resident = nullptr;
         ProError found = ProMdlInit(name, type, &resident);
-        if (found == PRO_TK_E_NOT_FOUND)
+        if (found == PRO_TK_E_NOT_FOUND) {
+            log("CHECKPOINT_RELEASE_CONFIRMED=1\n");
             break;
+        }
         check(found, "ProMdlInit(checkpoint absence)");
         if (GetTickCount64() >= deadline)
             throw std::runtime_error(
