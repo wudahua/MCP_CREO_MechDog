@@ -13,7 +13,7 @@ What this module may report is bounded by what is actually observable:
   ``ProCore.h`` declares ``ProProcessHandle`` as ``PeerIdx`` and
   ``ProEngineerConnectIdGet`` only answers for a connection this worker already
   owns, so there is no PID -> session id mapping to publish.
-* Window titles, and therefore model names, are deliberately not read.
+* Visible captions are classified locally. Raw captions are never published.
 
 A candidate is therefore ``identified`` only when the caller already holds the
 id and its fingerprint matches recorded evidence; otherwise it is listed with
@@ -161,6 +161,7 @@ def _group_session_candidates(candidates: list[dict[str, Any]]) -> list[dict[str
                         "pid": r.get("pid"),
                         "name": r.get("name"),
                         "window_state": r.get("window_state"),
+                        "possible_dialogs": r.get("possible_dialogs", []),
                         "visible_hung_window_observed": bool(r.get("visible_hung_window_observed")),
                     }
                     for r in rows
@@ -294,9 +295,15 @@ def build(snapshot: dict, selection: dict, evidence: dict | None = None) -> dict
                 "Creo 10 ProCore.h declares ProProcessHandle as PeerIdx; a session id is "
                 "available only through an existing Toolkit connection"
             ),
-            "window_titles_read": False,
+            "window_titles_read": any(
+                isinstance(row, dict)
+                and isinstance(row.get("windows"), dict)
+                and "possible_dialogs" in row["windows"]
+                and row["windows"].get("visible_count", 0) > 0
+                for row in rows
+            ),
             "window_title_unavailable_reason": (
-                "Candidates stay read-only; window titles and model names are not read"
+                "Visible captions are matched locally to known dialog names. No titles are returned."
             ),
             "recorded_session_fingerprint": evidence or None,
             "selected_fingerprint_matches_recorded": (

@@ -407,7 +407,8 @@ inline void generic_surface_loft_panel(const J &op) {
             want.feature_id = feature_id(want.label);
         for (const auto &prior : wants)
             if (prior.feature_id == want.feature_id)
-                throw std::runtime_error("PANEL_DUPLICATE_FEATURE: section and guide positions must resolve to distinct features in this model");
+                throw std::runtime_error("PANEL_DUPLICATE_FEATURE: section and guide positions "
+                                         "must resolve to distinct features in this model");
         intent_labels.push_back(want.label);
         wants.push_back(want);
     };

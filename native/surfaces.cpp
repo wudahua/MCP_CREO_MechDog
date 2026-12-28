@@ -190,7 +190,8 @@ void generic_fill(const J &op) {
     details["quilt_id"] = quilt_id;
     stage_operation_result(details);
     if (status != PRO_FEAT_ACTIVE || quilt_id < 0)
-        throw std::runtime_error("SURFACE_FILL_NO_GEOMETRY: expected an active feature with one quilt");
+        throw std::runtime_error(
+            "SURFACE_FILL_NO_GEOMETRY: expected an active feature with one quilt");
     ProQuilt quilt = nullptr;
     CK(ProQuiltInit((ProSolid)board, quilt_id, &quilt));
     const auto measured = quilt_area_native(quilt);

@@ -2,7 +2,6 @@ import unittest
 from unittest.mock import Mock
 
 from creo_mechdog.creo_startup import CreoStartup
-
 from creo_mechdog.window_observations import connection_guidance, dialog_kind
 
 

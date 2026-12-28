@@ -32,11 +32,12 @@ async def main():
     from mcp import Client
     from mcp.client.stdio import StdioServerParameters
     from test_surface_chain import merged_closed_plan
+
     from tools.live_tests.test_surface_loft_multisection import (
+        operation_of,
+        saved_verified,
         submit,
         wait_ready,
-        saved_verified,
-        operation_of,
     )
 
     async with Client(

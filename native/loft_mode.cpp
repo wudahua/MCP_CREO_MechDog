@@ -14,8 +14,10 @@ J blend_window_state() {
     J active = nullptr;
     if (!code && current && !ProMdlMdlnameGet(current, name))
         active = utf8(name);
-    return {{"target_model", utf8(model_name)}, {"active_model", active},
-            {"current_code", code}, {"is_current", code ? J(nullptr) : J(current == board)}};
+    return {{"target_model", utf8(model_name)},
+            {"active_model", active},
+            {"current_code", code},
+            {"is_current", code ? J(nullptr) : J(current == board)}};
 }
 
 void activate_blend_context() {

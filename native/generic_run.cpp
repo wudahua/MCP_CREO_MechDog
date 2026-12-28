@@ -335,19 +335,27 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                         "import_geometry creates its own new part and cannot be appended to an "
                         "existing model; submit it as the only operation of a new plan");
                 const bool exporting = request.value("readonly", false) &&
-                    request.at("operations").size() == 1 && request["operations"][0].value("op", "") == "export";
+                                       request.at("operations").size() == 1 &&
+                                       request["operations"][0].value("op", "") == "export";
                 const bool memory_revision = model.value("verify_mode", "") == "memory";
                 if (memory_revision && found == PRO_TK_E_NOT_FOUND)
-                    throw std::runtime_error("MEMORY_REVISION_UNAVAILABLE: the session model is missing; refusing to load an older saved revision");
+                    throw std::runtime_error("MEMORY_REVISION_UNAVAILABLE: the session model is "
+                                             "missing; refusing to load an older saved revision");
                 if (exporting) {
-                    const bool bundle = request["operations"][0].value("format", "") == "native_bundle";
+                    const bool bundle =
+                        request["operations"][0].value("format", "") == "native_bundle";
                     if (bundle && memory_revision)
-                        throw std::runtime_error("A native bundle needs an explicitly saved assembly revision");
+                        throw std::runtime_error(
+                            "A native bundle needs an explicitly saved assembly revision");
                     report["export_source"] = {
-                        {"model_id", model.at("model_id")}, {"revision", model.at("revision")},
+                        {"model_id", model.at("model_id")},
+                        {"revision", model.at("revision")},
                         {"verify_mode", model.value("verify_mode", "unknown")},
-                        {"source", bundle ? "native_bundle_disk" : found == PRO_TK_NO_ERROR ? "session" : "checkpoint"},
-                        {"saved_by_export", false}, {"baseline_verified", false}};
+                        {"source", bundle                     ? "native_bundle_disk"
+                                   : found == PRO_TK_NO_ERROR ? "session"
+                                                              : "checkpoint"},
+                        {"saved_by_export", false},
+                        {"baseline_verified", false}};
                     if (!model.contains("inspection") && !model.contains("inspection_ref"))
                         throw std::runtime_error("Export requires a verified model inspection");
                 }
@@ -361,8 +369,10 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                 } else
                     check(found, "FindOwnedModel");
                 ProBoolean dirty = PRO_B_TRUE;
-                clean_checkpoint = !checkpoint.empty() && model.value("verify_mode", "") != "memory" &&
-                    ProMdlModificationVerify(board, &dirty) == PRO_TK_NO_ERROR && dirty == PRO_B_FALSE;
+                clean_checkpoint = !checkpoint.empty() &&
+                                   model.value("verify_mode", "") != "memory" &&
+                                   ProMdlModificationVerify(board, &dirty) == PRO_TK_NO_ERROR &&
+                                   dirty == PRO_B_FALSE;
                 const bool memory_session_model =
                     (model.value("verify_mode", "") == "memory" && found == PRO_TK_NO_ERROR);
                 if (checkpoint.empty() && !request.value("readonly", false) &&
@@ -821,8 +831,10 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
             if (!new_model_evidence.created && operation_index == 0)
                 mutated = false;
         }
-        report["mutation_state"] = !mutated ? "unchanged" :
-            (operation_index > 0 || new_model_evidence.created ? "changed_or_partial" : "unknown");
+        report["mutation_state"] =
+            !mutated ? "unchanged"
+                     : (operation_index > 0 || new_model_evidence.created ? "changed_or_partial"
+                                                                          : "unknown");
         if (!mutated)
             report["model_unchanged"] = true;
         report["failed_stage"] = generic_phase;

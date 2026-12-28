@@ -1126,11 +1126,15 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         J coordinate_plan;
         J solving_op = op;
         const J &profile = op.at("entities").front();
-        const bool single_profile = op.at("entities").size() == 1 && !profile.value("construction", false);
-        const bool closed_bs = single_profile && profile["type"] == "b_spline" &&
-            profile.contains("control_points") && profile["control_points"].front() == profile["control_points"].back();
-        const bool closed_chain = single_profile && profile["type"] == "polyline" && profile.value("closed", false);
-        const bool require_loop = closed_bs || closed_chain ||
+        const bool single_profile =
+            op.at("entities").size() == 1 && !profile.value("construction", false);
+        const bool closed_bs =
+            single_profile && profile["type"] == "b_spline" && profile.contains("control_points") &&
+            profile["control_points"].front() == profile["control_points"].back();
+        const bool closed_chain =
+            single_profile && profile["type"] == "polyline" && profile.value("closed", false);
+        const bool require_loop =
+            closed_bs || closed_chain ||
             (single_profile && profile["type"] == "spline" && profile.value("closed", false));
         const bool trace_loop = require_loop || (single_profile && profile["type"] == "circle");
         J loop_stages = J::object();
@@ -1139,9 +1143,10 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 return;
             const auto points = section_target_snapshot(current, entities);
             log("LOOP_STAGE=%s POINTS=%s\n", phase, points.dump().c_str());
-            loop_stages[phase] = {{"closed_contours", summary.value("closed_contours", -1)},
-                                  {"open_ends", summary.value("open_ends", -1)},
-                                  {"area_mm2", summary.value("solved_section_area_mm2", J(nullptr))}};
+            loop_stages[phase] = {
+                {"closed_contours", summary.value("closed_contours", -1)},
+                {"open_ends", summary.value("open_ends", -1)},
+                {"area_mm2", summary.value("solved_section_area_mm2", J(nullptr))}};
         };
         if (trace_loop)
             record_loop(section, "entity_add", section_profile_summary(section, "entity_add"));
@@ -1154,7 +1159,8 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
             last_sketch_solver_info = profile_dimensioning_choice(op);
         }
         if ((closed_chain || closed_bs) && op.value("dimensions", J::array()).empty() &&
-            op.value("constraints", J::array()).empty() && last_sketch_solver_info["used"] == "autodim") {
+            op.value("constraints", J::array()).empty() &&
+            last_sketch_solver_info["used"] == "autodim") {
             last_sketch_solver_info["used"] = "coordinates";
             last_sketch_solver_info["selection_reason"] = "pin_closed_profile_vertices";
         }
@@ -1546,9 +1552,12 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         if (require_loop) {
             solver_info["loop_stages"] = loop_stages;
             if (native_section.value("closed_contours", 0) != 1 ||
-                native_section.value("open_ends", -1) != 0 || native_section.value("branched_points", -1) != 0) {
-                stage_operation_result({{"native_section", native_section}, {"solver", solver_info}});
-                throw std::runtime_error("SKETCH_CLOSURE_UNVERIFIED: expected one closed contour after regeneration");
+                native_section.value("open_ends", -1) != 0 ||
+                native_section.value("branched_points", -1) != 0) {
+                stage_operation_result(
+                    {{"native_section", native_section}, {"solver", solver_info}});
+                throw std::runtime_error(
+                    "SKETCH_CLOSURE_UNVERIFIED: expected one closed contour after regeneration");
             }
         }
         // FEAT-010/BUG-049: publish the two-stage fidelity report on the

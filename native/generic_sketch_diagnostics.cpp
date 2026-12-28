@@ -167,16 +167,21 @@ J section_profile_summary(ProSection section, const char *phase) {
                 unsupported++;
             else if (spline->tangency_type == PRO_2D_SPLINE_TAN_PERIODIC &&
                      hypot(spline->point_arr[0][0] - spline->point_arr[spline->n_points - 1][0],
-                           spline->point_arr[0][1] - spline->point_arr[spline->n_points - 1][1]) <= tolerance) {
+                           spline->point_arr[0][1] - spline->point_arr[spline->n_points - 1][1]) <=
+                         tolerance) {
                 standalone++;
                 std::vector<std::array<double, 2>> poly;
-                if (!sample_section_entity_2d(section, entity, intermediate ? 512 : std::max(512, (int)spline->n_points * 64), poly))
+                if (!sample_section_entity_2d(
+                        section, entity,
+                        intermediate ? 512 : std::max(512, (int)spline->n_points * 64), poly))
                     area_available = false;
                 else
                     closed_geom.push_back({poly, fabs(polygon_signed_area_2d(poly))});
             } else {
                 std::vector<std::array<double, 2>> samples;
-                if (!sample_section_entity_2d(section, entity, intermediate ? 512 : std::max(512, (int)spline->n_points * 64), samples))
+                if (!sample_section_entity_2d(
+                        section, entity,
+                        intermediate ? 512 : std::max(512, (int)spline->n_points * 64), samples))
                     area_available = false;
                 edge(entity, {spline->point_arr[0][0], spline->point_arr[0][1]},
                      {spline->point_arr[spline->n_points - 1][0],
