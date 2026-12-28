@@ -41,10 +41,11 @@ enum class StlExportMethod {
 struct StlExportOptions {
     double chord_height_mm = 0.05;
     double angle_control = 0.1;
-    // BUG-130: per-surface export is the default because the official
-    // file exporter did not finish within the job budget on the 14m models.
-    // The official path stays available for explicit diagnostics.
-    StlExportMethod method = StlExportMethod::per_surface;
+    // BUG-400: official file export is the default for standard models so
+    // Creo's B-rep edge-shared tessellator handles orientation, inner loops,
+    // and cross-face seams. write_stl() switches to per_surface for extreme
+    // scale/chord ratios (e.g. 14m models) or MECHDOG_STL_PER_SURFACE=1.
+    StlExportMethod method = StlExportMethod::official_file;
     bool stitch_seams = true;
     // BUG-130: the SDK stops refining a surface near 204k facets, so the
     // requested chord height is not reached on very large faces. Surfaces at

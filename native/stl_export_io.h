@@ -169,21 +169,32 @@ inline ProError surface_callback(ProSurface surface, ProError status, ProAppData
         return fail(context, surface_id, "mesh_check", check.reason, PRO_TK_GENERAL_ERROR);
     }
     // Work on a copy: the SDK arrays stay borrowed, and the winding decided
-    // from the SDK vertex normals is settled before refinement so every split
-    // triangle inherits its parent's orientation.
+    // from the SDK vertex normals (scaled by B-rep face orientation) is settled
+    // before refinement so every split triangle inherits its parent's outward orientation.
     std::vector<StlPoint> points(reinterpret_cast<const StlPoint *>(vertices),
                                  reinterpret_cast<const StlPoint *>(vertices) + vertex_count);
     std::vector<StlTriangle> faces(reinterpret_cast<const StlTriangle *>(facets),
                                    reinterpret_cast<const StlTriangle *>(facets) + facet_count);
+    // BUG-400 (E1): respect B-rep face orientation (PRO_SURF_ORIENT_IN vs OUT).
+    double orient_sign = 1.0;
+    ProGeomitemdata *surf_data = nullptr;
+    if (ProSurfaceDataGet(surface, &surf_data) == PRO_TK_NO_ERROR && surf_data) {
+        if (surf_data->data.p_surface_data &&
+            surf_data->data.p_surface_data->orient == PRO_SURF_ORIENT_IN) {
+            orient_sign = -1.0;
+        }
+        ProGeomitemdataFree(&surf_data);
+    }
     if (surface_normals) {
         for (StlTriangle &face : faces) {
             const StlPoint &a = points[face[0]];
             const StlPoint &b = points[face[1]];
             const StlPoint &c = points[face[2]];
             const std::array<double, 3> normal = safe_normal(a, b, c);
-            const double sum[3] = {normals[face[0]][0] + normals[face[1]][0] + normals[face[2]][0],
-                                   normals[face[0]][1] + normals[face[1]][1] + normals[face[2]][1],
-                                   normals[face[0]][2] + normals[face[1]][2] + normals[face[2]][2]};
+            const double sum[3] = {
+                orient_sign * (normals[face[0]][0] + normals[face[1]][0] + normals[face[2]][0]),
+                orient_sign * (normals[face[0]][1] + normals[face[1]][1] + normals[face[2]][1]),
+                orient_sign * (normals[face[0]][2] + normals[face[1]][2] + normals[face[2]][2])};
             const double length = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
             if (length > 0.0 &&
                 (normal[0] * sum[0] + normal[1] * sum[1] + normal[2] * sum[2]) < 0.0) {
@@ -470,6 +481,42 @@ inline ProError stitch_boundaries(Context &context) {
                 centroid[axis] += context.welded_points[vertex][axis];
         for (int axis = 0; axis < 3; ++axis)
             centroid[axis] /= static_cast<double>(cycle_vertices.size());
+        // BUG-400 (E2): refuse to fan-cap macroscopic open loops (e.g. bore rims).
+        // Compute loop perimeter and Newell fan area to estimate hydraulic width.
+        double perimeter = 0.0;
+        std::array<double, 3> area_vec = {0.0, 0.0, 0.0};
+        for (std::size_t edge_index : cycle_edges) {
+            const BoundaryEdge &edge = boundary[edge_index];
+            const std::array<double, 3> &p0 = context.welded_points[edge.first];
+            const std::array<double, 3> &p1 = context.welded_points[edge.second];
+            const double dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+            perimeter += std::sqrt(dx * dx + dy * dy + dz * dz);
+            const double a0 = p0[0] - centroid[0], a1 = p0[1] - centroid[1],
+                         a2 = p0[2] - centroid[2];
+            const double b0 = p1[0] - centroid[0], b1 = p1[1] - centroid[1],
+                         b2 = p1[2] - centroid[2];
+            area_vec[0] += 0.5 * (a1 * b2 - a2 * b1);
+            area_vec[1] += 0.5 * (a2 * b0 - a0 * b2);
+            area_vec[2] += 0.5 * (a0 * b1 - a1 * b0);
+        }
+        const double fan_area = std::sqrt(area_vec[0] * area_vec[0] + area_vec[1] * area_vec[1] +
+                                          area_vec[2] * area_vec[2]);
+        const double eff_width = (perimeter > 0.0) ? (2.0 * fan_area / perimeter) : 0.0;
+        const double max_seam_width =
+            std::max(4.0 * context.chord_height_native, 4.0 * context.weld_tolerance);
+        if (eff_width > max_seam_width) {
+            char err_buf[384];
+            std::snprintf(
+                err_buf, sizeof(err_buf),
+                "stitch: refusing to cap macroscopic boundary loop (open_boundary_edges=%zu, "
+                "cycle_edges=%zu, eff_width=%.4f, max_seam=%.4f, anchor_mm=[%.3f, %.3f, %.3f])",
+                boundary.size(), cycle_edges.size(), eff_width, max_seam_width, centroid[0],
+                centroid[1], centroid[2]);
+            context.failed_stage = "stitch";
+            context.failed_code = PRO_TK_GENERAL_ERROR;
+            context.error = err_buf;
+            return PRO_TK_GENERAL_ERROR;
+        }
         // Keep each fan vertex distinct under the same welding tolerance used
         // by analysis tools; two coincident centroids would create a
         // non-manifold edge after welding.
@@ -531,7 +578,8 @@ inline bool read_coordinates(const char *text, const char *end, std::array<doubl
 
 inline bool fix_staged_winding(const std::filesystem::path &file, double tolerance,
                                std::string &error, std::uint64_t &flipped_faces,
-                               std::uint64_t &conflicts, double &volume, bool &global_flipped) {
+                               std::uint64_t &conflicts, double &volume, bool &global_flipped,
+                               bool trust_brep_normals = false) {
     std::ifstream input(file, std::ios::binary);
     if (!input) {
         error = "cannot reopen the staged STL for winding repair";
@@ -612,9 +660,17 @@ inline bool fix_staged_winding(const std::filesystem::path &file, double toleran
             continue;
         flip[start] = 0;
         pending.push(start);
+        std::vector<int> component;
+        std::uint64_t votes_keep = 0;
+        std::uint64_t votes_flip = 0;
         while (!pending.empty()) {
             const int face = pending.front();
             pending.pop();
+            component.push_back(face);
+            if (flip[face] == 0)
+                ++votes_keep;
+            else
+                ++votes_flip;
             for (int pair = 0; pair < 3; ++pair) {
                 const int first = faces[face][pair];
                 const int second = faces[face][(pair + 1) % 3];
@@ -636,6 +692,13 @@ inline bool fix_staged_winding(const std::filesystem::path &file, double toleran
                 }
             }
         }
+        // BUG-400 (E3): when every surface was oriented from B-rep data,
+        // align each connected component with its majority orientation rather
+        // than an arbitrary BFS seed (preserving internal cavity normals).
+        if (trust_brep_normals && votes_flip > votes_keep) {
+            for (int face : component)
+                flip[face] ^= 1;
+        }
     }
     flipped_faces = 0;
     volume = 0.0;
@@ -654,7 +717,7 @@ inline bool fix_staged_winding(const std::filesystem::path &file, double toleran
                    a[2] * (b[0] * c[1] - b[1] * c[0])) /
                   6.0;
     }
-    global_flipped = volume < 0.0;
+    global_flipped = (!trust_brep_normals && volume < 0.0);
     if (global_flipped) {
         volume = -volume;
         for (std::size_t index = 0; index < faces.size(); ++index) {
@@ -1025,10 +1088,12 @@ inline StlPerSurfaceReport write_stl_per_surface(ProMdl model,
     // of this model, so this tolerance has a decade of room above it and
     // stays far below the 5e-4 mm separation that has to survive.
     constexpr double winding_weld_tolerance = 1.0e-9;
+    const bool trust_brep_normals =
+        (context.surface_count > 0 && context.normal_surfaces == context.surface_count);
     options.stage("stl_repair_winding");
     if (!fix_staged_winding(staging_file, winding_weld_tolerance, winding_error,
                             report.winding_flipped_facets, report.winding_conflicts, fixed_volume,
-                            global_flipped)) {
+                            global_flipped, trust_brep_normals)) {
         report.error = winding_error;
         return report;
     }

@@ -73,6 +73,8 @@ static ProVector *fake_normals = nullptr;
 static ProUvParam *fake_params = nullptr;
 static int fake_vertex_count = 3;
 static int fake_facet_count = 1;
+static ProSurfaceOrient fake_surface_orient = PRO_SURF_ORIENT_OUT;
+static int surface_data_frees = 0;
 
 // Parameter-space refinement fixture: a 5x5 UV grid over a curved surface.
 // The vertices sit exactly on that surface, so the UV round-trip self-check
@@ -200,6 +202,30 @@ ProError ProSolidBodySurfaceVisit(ProSolidBody *,
 
 ProError ProSurfaceIdGet(ProSurface, int *id) {
     *id = surface_id_value;
+    return PRO_TK_NO_ERROR;
+}
+
+ProError ProSurfaceDataGet(ProSurface, ProGeomitemdata **data) {
+    auto *geom = static_cast<ProGeomitemdata *>(std::calloc(1, sizeof(ProGeomitemdata)));
+    auto *sdata = static_cast<ProSurfacedata *>(std::calloc(1, sizeof(ProSurfacedata)));
+    if (!geom || !sdata) {
+        std::free(geom);
+        std::free(sdata);
+        return PRO_TK_OUT_OF_MEMORY;
+    }
+    sdata->orient = fake_surface_orient;
+    geom->data.p_surface_data = sdata;
+    *data = geom;
+    return PRO_TK_NO_ERROR;
+}
+
+ProError ProGeomitemdataFree(ProGeomitemdata **data) {
+    if (data && *data) {
+        ++surface_data_frees;
+        std::free((*data)->data.p_surface_data);
+        std::free(*data);
+        *data = nullptr;
+    }
     return PRO_TK_NO_ERROR;
 }
 
@@ -450,6 +476,8 @@ static void reset() {
     fake_params = nullptr;
     fake_vertex_count = 3;
     fake_facet_count = 1;
+    fake_surface_orient = PRO_SURF_ORIENT_OUT;
+    surface_data_frees = 0;
     grid_mesh = false;
     surface_curvature = 0.0;
     uv_projection_sets = 0;
@@ -910,7 +938,99 @@ int main() {
         assert(frees == 5);
     }
 
+    // BUG-400 (E1): PRO_SURF_ORIENT_IN flips winding relative to vertex normal.
+    reset();
+    fs::remove(destination);
+    fake_surface_orient = PRO_SURF_ORIENT_IN;
+    {
+        StlExportOptions in_opts;
+        in_opts.method = StlExportMethod::per_surface;
+        in_opts.stitch_seams = false;
+        in_opts.refine_capped_surfaces = false;
+        // Raw triangle (0,0,0),(1,0,0),(0,1,0) has +Z normal; vertex normal is +Z.
+        // With PRO_SURF_ORIENT_IN, orient_sign=-1 flips it so normal_flipped_facets == 1.
+        surface_report =
+            write_stl_per_surface(nullptr, destination, staging, L"in_0.stl", in_opts, 1.0);
+        assert(surface_report.success && surface_data_frees == 1);
+        assert(surface_report.normal_flipped_facets == 1);
+    }
+
+    // BUG-400 (E2): stitch_boundaries refuses macroscopic open loop (R=8 bore rim)
+    // while still closing a narrow seam sliver.
+    {
+        stl_surface_detail::Context ctx_hole;
+        ctx_hole.chord_height_native = 0.05;
+        ctx_hole.weld_tolerance = 0.001;
+        std::ostringstream hole_out;
+        std::ofstream null_out(root / "hole_stitch.stl", std::ios::binary);
+        ctx_hole.out = &null_out;
+        const int n_seg = 16;
+        constexpr double kPi = 3.14159265358979323846;
+        for (int i = 0; i < n_seg; ++i) {
+            const double a = 2.0 * kPi * i / n_seg;
+            ctx_hole.welded_points.push_back({8.0 * std::cos(a), 8.0 * std::sin(a), 0.0});
+        }
+        for (int i = 0; i < n_seg; ++i) {
+            const int j = (i + 1) % n_seg;
+            stl_surface_detail::BoundaryEdge e;
+            e.count = 1;
+            e.first = i;
+            e.second = j;
+            e.normal = {0.0, 0.0, 1.0};
+            ctx_hole.edges.emplace(stl_surface_detail::edge_key(i, j), e);
+        }
+        const ProError rc_hole = stl_surface_detail::stitch_boundaries(ctx_hole);
+        assert(rc_hole != PRO_TK_NO_ERROR);
+        assert(ctx_hole.failed_stage == "stitch");
+        assert(ctx_hole.error.find("macroscopic boundary loop") != std::string::npos);
+        assert(ctx_hole.error.find("open_boundary_edges=") != std::string::npos);
+        assert(ctx_hole.error.find("anchor_mm=") != std::string::npos);
+        assert(ctx_hole.stitched_triangles == 0);
+
+        // Narrow sliver (width = 0.02 << 4 * 0.05 = 0.20) is stitched normally.
+        stl_surface_detail::Context ctx_seam;
+        ctx_seam.chord_height_native = 0.05;
+        ctx_seam.weld_tolerance = 0.001;
+        std::ofstream seam_out(root / "seam_stitch.stl", std::ios::binary);
+        ctx_seam.out = &seam_out;
+        ctx_seam.welded_points = {
+            {0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {1.0, 0.02, 0.0}, {0.0, 0.02, 0.0}};
+        for (int i = 0; i < 4; ++i) {
+            const int j = (i + 1) % 4;
+            stl_surface_detail::BoundaryEdge e;
+            e.count = 1;
+            e.first = i;
+            e.second = j;
+            e.normal = {0.0, 0.0, 1.0};
+            ctx_seam.edges.emplace(stl_surface_detail::edge_key(i, j), e);
+        }
+        const ProError rc_seam = stl_surface_detail::stitch_boundaries(ctx_seam);
+        assert(rc_seam == PRO_TK_NO_ERROR && ctx_seam.stitched_triangles == 4);
+    }
+
+    // BUG-400 (Layer 3): topology audit on watertight tetrahedron vs open triangle.
+    {
+        const fs::path tet_path = root / "tet.stl";
+        std::ofstream(tet_path) << tetrahedron;
+        const StlFileStats tet_stats = validate_ascii_stl(tet_path);
+        assert(tet_stats.topology_checked && tet_stats.is_watertight);
+        assert(tet_stats.vertex_count == 4 && tet_stats.edge_count == 6 &&
+               tet_stats.facet_count == 4 && tet_stats.euler_number == 2);
+        assert(tet_stats.open_boundary_edges == 0 && tet_stats.non_manifold_edges == 0);
+
+        const fs::path open_path = root / "open.stl";
+        std::ofstream(open_path) << "solid open\n"
+                                 << " facet normal 0 0 1\n  outer loop\n   vertex 0 0 0\n   vertex "
+                                    "1 0 0\n   vertex 0 1 0\n  endloop\n endfacet\n"
+                                 << "endsolid open\n";
+        const StlFileStats open_stats = validate_ascii_stl(open_path);
+        assert(open_stats.topology_checked && !open_stats.is_watertight);
+        assert(open_stats.vertex_count == 3 && open_stats.edge_count == 3 &&
+               open_stats.facet_count == 1 && open_stats.euler_number == 1);
+        assert(open_stats.open_boundary_edges == 3 && open_stats.non_manifold_edges == 0);
+    }
+
     fs::remove_all(root, ignored);
-    std::puts("STL_EXPORT_OK cases=27; substituted SDK calls; no Toolkit connection");
+    std::puts("STL_EXPORT_OK cases=31; substituted SDK calls; no Toolkit connection");
     return 0;
 }

@@ -243,5 +243,39 @@ class ArchivedEvidenceTests(unittest.TestCase):
         self.assertGreater(summary["stl_total_bytes"], 0)
 
 
+class Bug400StlSafetyWiringTests(unittest.TestCase):
+    """BUG-400: official routing, B-rep orientation, hole-cap guard, topology audit."""
+
+    def test_bug400_native_guards_present(self):
+        stl_export_h = read_native("stl_export.h")
+        stl_io_h = read_native("stl_export_io.h")
+        stl_check_h = read_native("stl_file_check.h")
+        shell_export_cpp = read_native("generic_shell_export.cpp")
+
+        self.assertIn("StlExportMethod::official_file", stl_export_h)
+        self.assertIn("ProSolidOutlineGet", shell_export_cpp)
+        self.assertIn("MECHDOG_STL_PER_SURFACE", shell_export_cpp)
+        self.assertIn("stl_file_stats_json", shell_export_cpp)
+
+        self.assertIn("PRO_SURF_ORIENT_IN", stl_io_h)
+        self.assertIn("macroscopic boundary loop", stl_io_h)
+        self.assertIn("open_boundary_edges=", stl_io_h)
+        self.assertIn("anchor_mm=", stl_io_h)
+        self.assertIn("trust_brep_normals", stl_io_h)
+
+        for field in (
+            "topology_checked",
+            "vertex_count",
+            "edge_count",
+            "open_boundary_edges",
+            "non_manifold_edges",
+            "euler_number",
+            "is_watertight",
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, stl_check_h)
+                self.assertIn(field, shell_export_cpp)
+
+
 if __name__ == "__main__":
     unittest.main()

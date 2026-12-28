@@ -8,15 +8,16 @@
 
 #include <array>
 #include <cmath>
-#include <optional>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // Volumes here use the coordinates written to the STL (model units).
@@ -46,6 +47,14 @@ struct StlFileStats {
     std::array<double, 3> max = {-std::numeric_limits<double>::infinity(),
                                  -std::numeric_limits<double>::infinity(),
                                  -std::numeric_limits<double>::infinity()};
+    // Lightweight welded topology audit (computed when facet_count <= 250000).
+    bool topology_checked = false;
+    std::uint64_t vertex_count = 0;
+    std::uint64_t edge_count = 0;
+    std::uint64_t open_boundary_edges = 0;
+    std::uint64_t non_manifold_edges = 0;
+    std::int64_t euler_number = 0;
+    bool is_watertight = false;
 };
 
 class StlFileError : public std::runtime_error {
@@ -103,6 +112,28 @@ inline void observe_bounds(StlFileStats &stats, const double vertex[3]) {
     }
 }
 
+struct TopoVertexKey {
+    std::int64_t x = 0, y = 0, z = 0;
+    bool operator==(const TopoVertexKey &other) const {
+        return x == other.x && y == other.y && z == other.z;
+    }
+};
+
+struct TopoVertexKeyHash {
+    std::size_t operator()(const TopoVertexKey &k) const {
+        std::size_t h = static_cast<std::size_t>(k.x) * 73856093u;
+        h ^= static_cast<std::size_t>(k.y) * 19349663u;
+        h ^= static_cast<std::size_t>(k.z) * 83492791u;
+        return h;
+    }
+};
+
+inline std::uint64_t topo_edge_key(std::uint32_t a, std::uint32_t b) {
+    const std::uint64_t lo = static_cast<std::uint64_t>(a < b ? a : b);
+    const std::uint64_t hi = static_cast<std::uint64_t>(a < b ? b : a);
+    return (lo << 32) | hi;
+}
+
 } // namespace stl_file_check_detail
 
 // Streams a complete ASCII STL and reports facet count, bytes and bounds.
@@ -143,6 +174,13 @@ inline StlFileStats validate_ascii_stl(const std::filesystem::path &file,
     std::uint64_t line_number = 0;
     StlFileStats stats;
     stats.bytes = static_cast<std::uint64_t>(size);
+    constexpr std::uint64_t kMaxTopoFacets = 250000;
+    constexpr double kTopoWeldTol = 1.0e-6;
+    bool track_topo = true;
+    std::unordered_map<TopoVertexKey, std::uint32_t, TopoVertexKeyHash> topo_verts;
+    std::unordered_map<std::uint64_t, std::uint32_t> topo_edges;
+    std::uint32_t tri_ids[3] = {0, 0, 0};
+
     std::string line;
     while (std::getline(input, line)) {
         ++line_number;
@@ -185,6 +223,20 @@ inline StlFileStats validate_ascii_stl(const std::filesystem::path &file,
                 for (int axis = 0; axis < 3; ++axis)
                     vertex[axis] = coordinate(parts[axis + 1], line_number);
                 observe_bounds(stats, vertex);
+                if (track_topo) {
+                    const TopoVertexKey vk{
+                        static_cast<std::int64_t>(std::llround(vertex[0] / kTopoWeldTol)),
+                        static_cast<std::int64_t>(std::llround(vertex[1] / kTopoWeldTol)),
+                        static_cast<std::int64_t>(std::llround(vertex[2] / kTopoWeldTol))};
+                    auto it = topo_verts.find(vk);
+                    if (it == topo_verts.end()) {
+                        const std::uint32_t id = static_cast<std::uint32_t>(topo_verts.size());
+                        topo_verts.emplace(vk, id);
+                        tri_ids[vertices] = id;
+                    } else {
+                        tri_ids[vertices] = it->second;
+                    }
+                }
                 // Translate around a mesh vertex to avoid cancellation far from the origin.
                 for (int axis = 0; axis < 3; ++axis) {
                     if (!stats.facet_count && !vertices)
@@ -192,6 +244,11 @@ inline StlFileStats validate_ascii_stl(const std::filesystem::path &file,
                     triangle[vertices][axis] = vertex[axis] - origin[axis];
                 }
                 if (vertices == 2) {
+                    if (track_topo) {
+                        ++topo_edges[topo_edge_key(tri_ids[0], tri_ids[1])];
+                        ++topo_edges[topo_edge_key(tri_ids[1], tri_ids[2])];
+                        ++topo_edges[topo_edge_key(tri_ids[2], tri_ids[0])];
+                    }
                     const auto &[a, b, c] = triangle;
                     const double term =
                         (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) +
@@ -220,6 +277,11 @@ inline StlFileStats validate_ascii_stl(const std::filesystem::path &file,
                 throw StlFileError(StlFileError::Reason::too_many_facets,
                                    "STL exceeds the facet budget: " +
                                        std::to_string(stats.facet_count));
+            if (track_topo && stats.facet_count > kMaxTopoFacets) {
+                track_topo = false;
+                topo_verts.clear();
+                topo_edges.clear();
+            }
             phase = Phase::Facet;
             break;
         case Phase::Done:
@@ -234,5 +296,20 @@ inline StlFileStats validate_ascii_stl(const std::filesystem::path &file,
                            "STL ended before endsolid at line " + std::to_string(line_number));
     if (stats.facet_count == 0)
         throw StlFileError(StlFileError::Reason::empty, "STL contains no facets");
+    if (track_topo) {
+        stats.topology_checked = true;
+        stats.vertex_count = static_cast<std::uint64_t>(topo_verts.size());
+        stats.edge_count = static_cast<std::uint64_t>(topo_edges.size());
+        for (const auto &entry : topo_edges) {
+            if (entry.second == 1)
+                ++stats.open_boundary_edges;
+            else if (entry.second > 2)
+                ++stats.non_manifold_edges;
+        }
+        stats.euler_number = static_cast<std::int64_t>(stats.vertex_count) -
+                             static_cast<std::int64_t>(stats.edge_count) +
+                             static_cast<std::int64_t>(stats.facet_count);
+        stats.is_watertight = (stats.open_boundary_edges == 0 && stats.non_manifold_edges == 0);
+    }
     return stats;
 }

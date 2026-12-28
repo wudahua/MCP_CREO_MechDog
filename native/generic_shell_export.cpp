@@ -216,6 +216,23 @@ static void write_stl_tessellated(const std::wstring &file) {
     CK(free_stl_tessellation(&surfaces));
 }
 
+static J stl_file_stats_json(const StlFileStats &file) {
+    J out = {{"facet_count", file.facet_count},
+             {"bytes", file.bytes},
+             {"min", file.min},
+             {"max", file.max},
+             {"topology_checked", file.topology_checked}};
+    if (file.topology_checked) {
+        out["vertex_count"] = file.vertex_count;
+        out["edge_count"] = file.edge_count;
+        out["open_boundary_edges"] = file.open_boundary_edges;
+        out["non_manifold_edges"] = file.non_manifold_edges;
+        out["euler_number"] = file.euler_number;
+        out["is_watertight"] = file.is_watertight;
+    }
+    return out;
+}
+
 static J stl_export_report_json(const StlExportReport &report) {
     J result = J::object();
     result["method"] = report.method;
@@ -239,10 +256,7 @@ static J stl_export_report_json(const StlExportReport &report) {
         result["error"] = report.error;
     if (!report.file_error.empty())
         result["file_error"] = report.file_error;
-    result["file"] = {{"facet_count", report.file.facet_count},
-                      {"bytes", report.file.bytes},
-                      {"min", report.file.min},
-                      {"max", report.file.max}};
+    result["file"] = stl_file_stats_json(report.file);
     return result;
 }
 
@@ -331,14 +345,11 @@ static J stl_per_surface_report_json(const StlPerSurfaceReport &report) {
         result["error"] = report.error;
     if (!report.file_error.empty())
         result["file_error"] = report.file_error;
-    result["file"] = {{"facet_count", report.file.facet_count},
-                      {"bytes", report.file.bytes},
-                      {"min", report.file.min},
-                      {"max", report.file.max}};
+    result["file"] = stl_file_stats_json(report.file);
     return result;
 }
 
-// BUG-130: official file export or the bounded per-surface candidate. Creo
+// BUG-130 / BUG-400: official file export is the default for standard models
 // writes the official file itself; the per-surface path only borrows one
 // surface at a time and streams its facets, so the worker never walks the
 // nested ProSurfaceTessellationData array that crashed the old path.
@@ -408,8 +419,31 @@ J write_stl(ProMdl model, const std::wstring &destination, const StlExportOption
     if (trace_probe && *trace_probe == '1')
         stl_surface_detail::trace_hook = [](const char *text) { log("STL_TRACE %s\n", text); };
     const char *official_probe = std::getenv("MECHDOG_STL_OFFICIAL_FILE");
-    if (official_probe && *official_probe == '1')
+    const char *per_surface_probe = std::getenv("MECHDOG_STL_PER_SURFACE");
+    if (official_probe && *official_probe == '1') {
         effective.method = StlExportMethod::official_file;
+    } else if (per_surface_probe && *per_surface_probe == '1') {
+        effective.method = StlExportMethod::per_surface;
+    } else {
+        // BUG-400 (Layer 1): default to Creo's native edge-shared STL exporter
+        // for standard models; switch to bounded per-surface export only for
+        // extreme scale/chord ratios (e.g. 14 m hulls at fine chord height).
+        effective.method = StlExportMethod::official_file;
+        const double chord_native =
+            (scale.known && scale.scale > 0.0) ? (effective.chord_height_mm / scale.scale) : 0.0;
+        Pro3dPnt outline[2] = {};
+        if (chord_native > 0.0 && ProSolidOutlineGet((ProSolid)model, outline) == PRO_TK_NO_ERROR) {
+            const double dx = outline[1][0] - outline[0][0];
+            const double dy = outline[1][1] - outline[0][1];
+            const double dz = outline[1][2] - outline[0][2];
+            const double diag = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (std::isfinite(diag) && diag / chord_native > 50000.0) {
+                effective.method = StlExportMethod::per_surface;
+                log("STL_AUTO_ROUTE=per_surface diag=%g chord_native=%g ratio=%g\n", diag,
+                    chord_native, diag / chord_native);
+            }
+        }
+    }
     J result;
     std::string failure;
     // BUG-396: compare the final serialized triangles against the same live solid.
