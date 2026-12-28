@@ -3,7 +3,7 @@
 - **版本**：`0.128.1`（PATCH）- 上一版本：`0.128.0`（Tag `v0.128.0`，Commit `e9bf064d3658bd2687c0536161280fc0c2513d8b`）
 - **发布日期**：2026-12-28
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.1
-- **远端核对状态**：待发布后回填（预发布阶段；Release ID 与发布时间在 `gh release create` 并运行 `tools/check_release_assets.py --tag v0.128.1` 通过后回填至 [POSTCHECK](../development/RELEASE-POSTCHECK-2026-11-07.md) 的 `### v0.128.1 发布后核对`）。
+- **远端核对状态**：发布后执行，当前未验证（Release ID 与发布时间在 `gh release create` 并运行 `tools/check_release_assets.py --tag v0.128.1` 通过后回填至 [POSTCHECK](../development/RELEASE-POSTCHECK-2026-11-07.md) 的 `### v0.128.1 发布后核对`）。
 - **原生构建**：纯 Python / 测试 / 文档变更，无需重编 `creo_worker.exe`。
 - **服务声明**：`creo_server_info.crosscad` 保持 `conformance_level="L2"`、Profile `1.2.0`（`crosscad-ir@v1.2.0`）。
 
