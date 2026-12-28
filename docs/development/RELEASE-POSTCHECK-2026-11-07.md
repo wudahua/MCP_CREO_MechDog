@@ -6,11 +6,18 @@
 
 ### v0.128.1 发布后核对
 
-- 预发布准备（2026-12-28）：待提交、打标签 `v0.128.1`、上传四附件并运行 `tools/check_release_assets.py --tag v0.128.1` 后回填 Release ID、发布时间与远端资产 SHA256。
-- Release URL 模板：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.1
-- 四个发布附件名：`MCP_CREO_MechDog-0.128.1-source.zip`、`MCP_CREO_MechDog-0.128.1-source.zip.sha256`、`MCP_CREO_MechDog-0.128.1-seed-library.zip`、`MCP_CREO_MechDog-0.128.1-seed-library.zip.sha256`。两份 sidecar 文件各自记录对应 ZIP 文件的完整 SHA256 摘要（包内不记录 `source.zip` 自身摘要）。
-- 种子库确定性 SHA256：`9d7755e1d420038c2b8d91f1b8e4f54b957757a3ebf81ba78f836056bb37abf0`（已回填 `docs/seed_package.json`）。
-- 交付范围：`BUG-387`、`BUG-388`、`DEV-145`（纯 Python 变更，无需重编 `creo_worker.exe`）。开放台账维持 `FEAT-123`、`FEAT-032`、`FEAT-257` 共 3 项。
+- GitHub Release 已发布并完成远端核对：Release `500238105`，Tag `v0.128.1`（附注 tag 对象 `5debc346654e5d6a0650c41b47adf4854d5d7ed9` 指向发布提交 `282de09daabd2a0c304bbc3976c20553f9f499ef`），`publishedAt=2026-12-28T02:03:11Z`，`targetCommitish=main`，Release URL：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.1 。
+- 四附件已逐个上传到远端资产列表（共 4 项，状态均为 `uploaded`）：
+  - `MCP_CREO_MechDog-0.128.1-seed-library.zip`（资产 ID `955620309`，大小 672554 字节）
+  - `MCP_CREO_MechDog-0.128.1-seed-library.zip.sha256`（资产 ID `955620328`，大小 108 字节）
+  - `MCP_CREO_MechDog-0.128.1-source.zip`（资产 ID `955620322`，大小 6778358 字节）
+  - `MCP_CREO_MechDog-0.128.1-source.zip.sha256`（资产 ID `955620329`，大小 102 字节）
+- ZIP 本体 SHA256（由同名 sidecar 文件记录并与本地下载复核一致）：
+  - `MCP_CREO_MechDog-0.128.1-source.zip`：`6085cc903229eae0175a40abe7e57256cc637d975e930fa980acebf6adc130b3`（sidecar `MCP_CREO_MechDog-0.128.1-source.zip.sha256`）
+  - `MCP_CREO_MechDog-0.128.1-seed-library.zip`：`9d7755e1d420038c2b8d91f1b8e4f54b957757a3ebf81ba78f836056bb37abf0`（sidecar `MCP_CREO_MechDog-0.128.1-seed-library.zip.sha256`）
+- 远端门禁执行：`python tools/check_release_assets.py --tag v0.128.1` 退出码 0（`exit 0`），四附件齐全、两个 sidecar 摘要与 Release 正文摘要全部一致（首次正文漏写 source sidecar 声明短语，仅 via `gh release edit` 修订正文，未动冻结标签与四附件）。
+- 绑定全量单测报告（隔离工作树 `282de09d`）：`run_id=2b903f1254ba49e8b516ff34faf269fb`，`tests_run=6340`，`failures=0`，`errors=0`，`skipped=22`，`success=true`；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟通过（1,464 文件）。
+- 前版基线：上一版本 `0.128.0`（`v0.128.0`）。台账：`BUG-387`、`BUG-388`、`DEV-145` 已移入 `docs/BACKLOG_COMPLETED.md`，开放台账维持 `FEAT-123`、`FEAT-032`、`FEAT-257` 共 3 项。
 
 ## v0.128.0
 
