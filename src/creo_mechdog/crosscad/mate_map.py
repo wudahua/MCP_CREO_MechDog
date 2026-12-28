@@ -1170,6 +1170,7 @@ def compile_assembly_mates(
     )
 
 
+_PRO_SRF_PLANE = 34
 _PRO_SRF_CYL = 36
 
 
@@ -1180,21 +1181,26 @@ def _point_to_axis_dist(point: list[float], origin: list[float], unit_axis: list
     return math.sqrt(perp[0] * perp[0] + perp[1] * perp[1] + perp[2] * perp[2])
 
 
-def enrich_cylinder_anchors_from_inspections(
+def enrich_mate_anchors_from_inspections(
     graph: dict[str, Any],
     component_inspections: dict[str, dict[str, Any]],
     *,
     tolerance_mm: float = 0.5,
 ) -> dict[str, Any]:
-    """Return a copy of ``graph`` with incomplete cylinder mate anchors enriched.
+    """Return a copy of ``graph`` with incomplete cylinder & plane mate anchors enriched.
 
-    For each ``mate`` node side whose ``anchor.kind == "cylinder"`` carries a
-    3D ``near`` point (meters) but omits ``radius`` or ``dir``/``axis``, match
-    the nearest cylindrical surface (``type == "cylinder"`` or ``PRO_SRF_CYL``
-    = 36) in ``component_inspections[component]["surfaces"]`` whose axis lies
-    within ``tolerance_mm`` of ``near`` (and within the surface ``bbox`` padded
-    by ``tolerance_mm`` when ``bbox`` is present). Ties on coaxial cylinder
-    halves break deterministically by lowest surface ``id``.
+    - ``anchor.kind == "cylinder"`` carrying 3D ``near`` (meters) but missing
+      ``radius`` or ``dir``/``axis``: matches the nearest ``PRO_SRF_CYL`` (36 /
+      ``"cylinder"``) surface in ``component_inspections[component]["surfaces"]``
+      whose axis lies within ``tolerance_mm`` of ``near`` (and within ``bbox``
+      padded by ``tolerance_mm`` when present).
+    - ``anchor.kind == "plane"`` carrying 3D ``near`` (meters) but missing
+      ``normal``/``dir``/``axis``: matches the nearest ``PRO_SRF_PLANE`` (34 /
+      ``"plane"``) surface whose unbounded plane distance from ``near`` is
+      within ``tolerance_mm`` (and within ``bbox`` padded by ``tolerance_mm``
+      when present), filling ``anchor["normal"]``.
+
+    Ties break deterministically by ``(round(dist_mm, 9), surface_id)``.
     """
     out = copy.deepcopy(graph)
     nodes = out.get("nodes")
@@ -1215,19 +1221,12 @@ def enrich_cylinder_anchors_from_inspections(
             anchor = side.get("anchor")
             if not isinstance(comp, str) or not isinstance(anchor, dict):
                 continue
-            if str(anchor.get("kind") or "").lower() != "cylinder":
+            kind = str(anchor.get("kind") or "").lower()
+            if kind not in ("cylinder", "plane"):
                 continue
             near = anchor.get("near")
             if not is_vec3(near):
                 continue
-            has_radius = is_finite_number(anchor.get("radius")) and float(anchor["radius"]) > 0.0
-            raw_dir = anchor.get("dir")
-            if raw_dir is None:
-                raw_dir = anchor.get("axis") or anchor.get("normal")
-            has_dir = is_vec3(raw_dir) and normalize_vec3([float(c) for c in raw_dir]) is not None
-            if has_radius and has_dir:
-                continue
-
             insp = component_inspections.get(comp)
             if not isinstance(insp, dict):
                 continue
@@ -1242,29 +1241,97 @@ def enrich_cylinder_anchors_from_inspections(
             )
             near_mm = pt3_m_to_mm([float(c) for c in near])
 
-            candidates: list[tuple[float, int, float, list[float]]] = []
+            if kind == "cylinder":
+                has_radius = (
+                    is_finite_number(anchor.get("radius")) and float(anchor["radius"]) > 0.0
+                )
+                raw_dir = anchor.get("dir")
+                if raw_dir is None:
+                    raw_dir = anchor.get("axis") or anchor.get("normal")
+                has_dir = (
+                    is_vec3(raw_dir) and normalize_vec3([float(c) for c in raw_dir]) is not None
+                )
+                if has_radius and has_dir:
+                    continue
+
+                candidates: list[tuple[float, int, float, list[float]]] = []
+                for surf in surfaces:
+                    if not isinstance(surf, dict):
+                        continue
+                    stype = surf.get("type")
+                    if stype != _PRO_SRF_CYL and str(stype or "").lower() != "cylinder":
+                        continue
+                    raw_axis = surf.get("axis")
+                    raw_radius = surf.get("radius")
+                    if not is_vec3(raw_axis) or not is_finite_number(raw_radius):
+                        continue
+                    unit_axis = normalize_vec3([float(c) for c in raw_axis])
+                    radius_mm = float(raw_radius) * mm_scale
+                    if unit_axis is None or radius_mm <= 0.0:
+                        continue
+
+                    if is_vec3(surf.get("axis_midpoint_mm")):
+                        axis_origin_mm = [float(c) for c in surf["axis_midpoint_mm"]]
+                    elif is_vec3(surf.get("origin")):
+                        axis_origin_mm = [float(c) * mm_scale for c in surf["origin"]]
+                    else:
+                        continue
+
+                    bbox = surf.get("bbox")
+                    if (
+                        isinstance(bbox, list)
+                        and len(bbox) == 2
+                        and is_vec3(bbox[0])
+                        and is_vec3(bbox[1])
+                    ):
+                        lo = [float(c) * mm_scale - tol for c in bbox[0]]
+                        hi = [float(c) * mm_scale + tol for c in bbox[1]]
+                        if not all(lo[i] <= near_mm[i] <= hi[i] for i in range(3)):
+                            continue
+
+                    dist_mm = _point_to_axis_dist(near_mm, axis_origin_mm, unit_axis)
+                    if dist_mm > tol:
+                        continue
+                    raw_id = surf.get("id")
+                    surf_id = (
+                        int(raw_id)
+                        if isinstance(raw_id, int) and not isinstance(raw_id, bool)
+                        else 2**31 - 1
+                    )
+                    candidates.append((dist_mm, surf_id, radius_mm, unit_axis))
+
+                if not candidates:
+                    continue
+                candidates.sort(key=lambda item: (round(item[0], 9), item[1]))
+                _, _, best_radius_mm, best_axis = candidates[0]
+                if not has_radius:
+                    anchor["radius"] = best_radius_mm / 1000.0
+                if not has_dir:
+                    anchor["dir"] = best_axis
+                continue
+
+            # kind == "plane": fill missing normal from nearest PRO_SRF_PLANE surface.
+            raw_norm = anchor.get("normal")
+            if raw_norm is None:
+                raw_norm = anchor.get("dir") or anchor.get("axis")
+            if is_vec3(raw_norm) and normalize_vec3([float(c) for c in raw_norm]) is not None:
+                continue
+
+            plane_candidates: list[tuple[float, int, list[float]]] = []
             for surf in surfaces:
                 if not isinstance(surf, dict):
                     continue
                 stype = surf.get("type")
-                if stype != _PRO_SRF_CYL and str(stype or "").lower() != "cylinder":
+                if stype != _PRO_SRF_PLANE and str(stype or "").lower() != "plane":
                     continue
-                raw_axis = surf.get("axis")
-                raw_radius = surf.get("radius")
-                if not is_vec3(raw_axis) or not is_finite_number(raw_radius):
+                raw_sn = surf.get("normal")
+                raw_origin = surf.get("origin")
+                if not is_vec3(raw_sn) or not is_vec3(raw_origin):
                     continue
-                unit_axis = normalize_vec3([float(c) for c in raw_axis])
-                radius_mm = float(raw_radius) * mm_scale
-                if unit_axis is None or radius_mm <= 0.0:
+                unit_norm = normalize_vec3([float(c) for c in raw_sn])
+                if unit_norm is None:
                     continue
-
-                if is_vec3(surf.get("axis_midpoint_mm")):
-                    axis_origin_mm = [float(c) for c in surf["axis_midpoint_mm"]]
-                elif is_vec3(surf.get("origin")):
-                    axis_origin_mm = [float(c) * mm_scale for c in surf["origin"]]
-                else:
-                    continue
-
+                origin_mm = [float(c) * mm_scale for c in raw_origin]
                 bbox = surf.get("bbox")
                 if (
                     isinstance(bbox, list)
@@ -1276,8 +1343,7 @@ def enrich_cylinder_anchors_from_inspections(
                     hi = [float(c) * mm_scale + tol for c in bbox[1]]
                     if not all(lo[i] <= near_mm[i] <= hi[i] for i in range(3)):
                         continue
-
-                dist_mm = _point_to_axis_dist(near_mm, axis_origin_mm, unit_axis)
+                dist_mm = abs(sum((near_mm[i] - origin_mm[i]) * unit_norm[i] for i in range(3)))
                 if dist_mm > tol:
                     continue
                 raw_id = surf.get("id")
@@ -1286,14 +1352,22 @@ def enrich_cylinder_anchors_from_inspections(
                     if isinstance(raw_id, int) and not isinstance(raw_id, bool)
                     else 2**31 - 1
                 )
-                candidates.append((dist_mm, surf_id, radius_mm, unit_axis))
+                plane_candidates.append((dist_mm, surf_id, unit_norm))
 
-            if not candidates:
+            if not plane_candidates:
                 continue
-            candidates.sort(key=lambda item: (round(item[0], 9), item[1]))
-            _, _, best_radius_mm, best_axis = candidates[0]
-            if not has_radius:
-                anchor["radius"] = best_radius_mm / 1000.0
-            if not has_dir:
-                anchor["dir"] = best_axis
+            plane_candidates.sort(key=lambda item: (round(item[0], 9), item[1]))
+            anchor["normal"] = plane_candidates[0][2]
     return out
+
+
+def enrich_cylinder_anchors_from_inspections(
+    graph: dict[str, Any],
+    component_inspections: dict[str, dict[str, Any]],
+    *,
+    tolerance_mm: float = 0.5,
+) -> dict[str, Any]:
+    """Backward-compatible wrapper around :func:`enrich_mate_anchors_from_inspections`."""
+    return enrich_mate_anchors_from_inspections(
+        graph, component_inspections, tolerance_mm=tolerance_mm
+    )

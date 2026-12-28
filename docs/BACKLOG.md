@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.128.3**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；纯 Python 变更，无需重编 `creo_worker.exe`）。升锁 `crosscad-ir@v1.2.1`，并交付 `BUG-392`（`loft` 截面中心支持 `ellipse` 与 `cx`/`cy` `rectangle`）、`BUG-393`（`rib` 支持 `symmetric` 别名并将法向/CATIA 默认垂直筋降级为原生薄壁 `extrude(depth_type="to_next")`）与 `DEV-146`（`enrich_cylinder_anchors_from_inspections` 圆柱面锚点补全辅助函数），并已移入[完成档案](BACKLOG_COMPLETED.md)。服务声明保持 `"L2"`。开放台账维持 **3** 项（`FEAT-123`、`FEAT-032`、`FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.128.4**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `DEV-147`（`enrich_mate_anchors_from_inspections` 同时补全圆柱与平面配合锚点，`sw_flanged_bushing_assembly` 与 `sw_multi_mate_bracket_assembly` 6 类配合均 Creo 10 实机 `PASS_CORE_STRICT`），并已移入[完成档案](BACKLOG_COMPLETED.md)。服务声明保持 `"L2"`。开放台账维持 **3** 项（`FEAT-123`、`FEAT-032`、`FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。

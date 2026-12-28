@@ -8,6 +8,7 @@ import unittest
 from creo_mechdog.crosscad.mate_map import (
     compile_assembly_mates,
     enrich_cylinder_anchors_from_inspections,
+    enrich_mate_anchors_from_inspections,
     validate_mate_anchor,
 )
 from creo_mechdog.schema import validate_operations
@@ -537,6 +538,83 @@ class TestCompileAssemblyMates(unittest.TestCase):
         )
         self.assertEqual(res.mate_gaps, [])
         self.assertEqual(res.staged_operations[0]["operation"]["constraints"][0]["type"], "insert")
+
+    def test_enrich_mate_anchors_populates_plane_normal_for_parallel(self) -> None:
+        graph = {
+            "schema_version": "crosscad-ir/1.2",
+            "document_type": "assembly",
+            "units": "meters",
+            "nodes": [
+                {
+                    "id": "mate_par",
+                    "type": "mate",
+                    "mate_type": "parallel",
+                    "alignment": "aligned",
+                    "sides": [
+                        {
+                            "component": "base_1",
+                            "kind": "face",
+                            "anchor": {"near": [0.05, 0.0, 0.0075], "kind": "plane"},
+                        },
+                        {
+                            "component": "spacer_1",
+                            "kind": "face",
+                            "anchor": {"near": [0.02, 0.0, 0.01], "kind": "plane"},
+                        },
+                    ],
+                }
+            ],
+        }
+        inspections = {
+            "base_1": {
+                "surfaces": [
+                    {
+                        "id": 10,
+                        "type": 34,
+                        "normal": [1.0, 0.0, 0.0],
+                        "origin": [50.0, 0.0, 7.5],
+                        "bbox": [[50.0, -30.0, 0.0], [50.0, 30.0, 15.0]],
+                    }
+                ]
+            },
+            "spacer_1": {
+                "surfaces": [
+                    {
+                        "id": 20,
+                        "type": "plane",
+                        "normal": [1.0, 0.0, 0.0],
+                        "origin": [20.0, 0.0, 10.0],
+                        "bbox": [[20.0, -20.0, 0.0], [20.0, 20.0, 20.0]],
+                    }
+                ]
+            },
+        }
+        enriched = enrich_mate_anchors_from_inspections(graph, inspections)
+        self.assertNotIn("normal", graph["nodes"][0]["sides"][0]["anchor"])
+        self.assertEqual(enriched["nodes"][0]["sides"][0]["anchor"]["normal"], [1.0, 0.0, 0.0])
+        self.assertEqual(enriched["nodes"][0]["sides"][1]["anchor"]["normal"], [1.0, 0.0, 0.0])
+        ident = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+        res = compile_assembly_mates(
+            enriched,
+            [
+                {
+                    "label": "base_1",
+                    "node_id": "base_1",
+                    "rotation_matrix_col_vec": ident,
+                    "translation_mm": [0.0, 0.0, 0.0],
+                },
+                {
+                    "label": "spacer_1",
+                    "node_id": "spacer_1",
+                    "rotation_matrix_col_vec": ident,
+                    "translation_mm": [0.0, 0.0, 25.0],
+                },
+            ],
+        )
+        self.assertEqual(res.mate_gaps, [])
+        constr = res.staged_operations[0]["operation"]["constraints"][0]
+        self.assertEqual(constr["type"], "align_offset")
+        self.assertAlmostEqual(constr["offset"], -30.0)
 
 
 if __name__ == "__main__":
