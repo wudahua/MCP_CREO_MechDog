@@ -3,7 +3,7 @@
 - **版本**：`0.128.8`（PATCH）- 上一版本：`0.128.7`（Tag `v0.128.7`，Commit `7df6f045c755f82671c8b878aef6e32dc6407185`）
 - **发布日期**：2026-12-28
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.8
-- **远端核对状态**：发布后执行，当前未验证。
+- **远端核对状态**：Release `500825882`，Tag `v0.128.8`（附注标签对象 `a064de9dceedd1a7c319aa6b575ba621128a5534`）指向 `10c0ef7b42fa190ac76ea47f71dded8bb9588db3`，发布时间 `2026-12-28T12:13:13Z`。四附件核验通过（`tools/check_release_assets.py --tag v0.128.8` exit 0），见 [POSTCHECK](../development/RELEASE-POSTCHECK-2026-11-07.md)。
 - **原生构建**：Creo 10 SDK，修改 `native/assembly_constraints.cpp`、`native/constraint_names.h`、`native/generic_api.h`，已重编 `creo_worker.exe`（SHA256 `6a1082f4029b0e55909277def4350fdc621c78040874d35140aec1f711aab625`）。
 - **服务声明**：`creo_server_info.crosscad` 保持 `conformance_level="L2"`、Profile `1.2.0`（`crosscad-ir@v1.2.1`）。
 
@@ -34,6 +34,6 @@
 
 ## 门禁绑定与未测范围
 
-发布条件为全量单测通过，打包工具强制核验报告与源码指纹并执行解压冒烟。
+全量单测通过，6366 项，失败 0，错误 0，跳过 14，耗时 `431.078s`。源码包解压后通过 5 组冒烟测试（1489 文件）。绑定报告 `run_id=e2f958587fac41db9da46e697c20ac42`，`source_fingerprint=ca82b79e7155bee0b380a3b69bc75892a2c3fff47deacf4d3c0cea3385dcc38f`。
 
 未测 Creo 9/12、SolidWorks 和 CATIA。
