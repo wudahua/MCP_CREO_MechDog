@@ -832,7 +832,7 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                 mutated = false;
         }
         report["mutation_state"] =
-            !mutated ? "unchanged"
+            !mutated ? "not_modified"
                      : (operation_index > 0 || new_model_evidence.created ? "changed_or_partial"
                                                                           : "unknown");
         if (!mutated)
