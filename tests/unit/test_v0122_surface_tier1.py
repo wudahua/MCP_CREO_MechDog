@@ -369,7 +369,13 @@ class CrossCADProfile120Tests(unittest.TestCase):
                 blend.update(fields)
                 ops = compile_sw_graph(graph).operations
                 radii = next(o for o in ops if o.get("label") == "vf1")["variable_radii"]
-                first = {"ratio": 0.0} if "start_radius" in fields else {"point": [40.0, 30.0, 0.0]}
+                if "start_radius" in fields:
+                    first = {"ratio": 0.0}
+                else:
+                    # BUG-390: 3D point lowers to preceding datum_points + datum_point_feature ref.
+                    dp = next(o for o in ops if o.get("op") == "datum_points")
+                    self.assertEqual(dp["points"][0]["position"], [40.0, 30.0, 0.0])
+                    first = {"point": {"kind": "datum_point_feature", "label": dp["label"]}}
                 self.assertEqual(radii, [dict(first, radius=1.0), {"ratio": 1.0, "radius": 3.0}])
         for fields in (
             {},
