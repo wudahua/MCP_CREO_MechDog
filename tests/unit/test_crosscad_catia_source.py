@@ -87,6 +87,9 @@ class CatiaSourceTest(unittest.TestCase):
             )
         )
         self.assertTrue(compile_sw_graph(graph).operations[-1]["into_material"])
+        self.assertTrue(
+            compile_sw_graph(dict(graph, source_cad="solidworks")).operations[-1]["into_material"]
+        )
         self.assertFalse(
             compile_sw_graph(dict(graph, source_cad="creo")).operations[-1]["into_material"]
         )

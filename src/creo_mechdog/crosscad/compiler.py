@@ -2570,6 +2570,7 @@ def _compile_node(
     skip_sw_datum_flip: bool = False,
     canonical_datum: bool = False,
     catia_source: bool = False,
+    point_hole_into_material: bool = False,
     prior_compiled_ops: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     """Compile one validated SW graph node to Creo operation dicts."""
@@ -3265,8 +3266,9 @@ def _compile_node(
             }
             if node.get("through") is True:
                 ext_op["depth_type"] = "through_all"
-                # CATIA point/axis holes can start on either face with an inward axis.
-                if catia_source:
+                # CATIA and SolidWorks point/axis through-holes can start on either face
+                # with an inward axis (BUG-389).
+                if catia_source or point_hole_into_material:
                     ext_op["into_material"] = True
             else:
                 ext_op["depth_type"] = "blind"
@@ -4041,12 +4043,31 @@ def _compile_node(
         raw_pts = node.get("control_points")
         var_radii: list[dict[str, Any]] = []
         if isinstance(raw_pts, list) and len(raw_pts) >= 2:
-            for pt in raw_pts:
+            for idx, pt in enumerate(raw_pts):
                 entry: dict[str, Any] = {"radius": m_to_mm(pt["radius"])}
                 if "ratio" in pt and pt["ratio"] is not None:
                     entry["ratio"] = float(pt["ratio"])
                 elif "point" in pt and is_vec3(pt["point"]):
-                    entry["point"] = [m_to_mm(c) for c in pt["point"]]
+                    # BUG-390: native generic_round.cpp expects a ProSelection object
+                    # for variable_radii[].point, not a raw [x, y, z] list. Emit a
+                    # datum_points op first and pass datum_point_feature.
+                    pt_lbl = make_unique_label(node_id, f"_p{idx}", used_labels)
+                    ops.append(
+                        {
+                            "op": "datum_points",
+                            "label": pt_lbl,
+                            "points": [
+                                {
+                                    "name": pt_lbl,
+                                    "position": [m_to_mm(c) for c in pt["point"]],
+                                }
+                            ],
+                        }
+                    )
+                    op_nodes.append(node_id)
+                    produced.append(pt_lbl)
+                    used_labels.add(pt_lbl)
+                    entry["point"] = {"kind": "datum_point_feature", "label": pt_lbl}
                 var_radii.append(entry)
         else:
             var_radii = [
@@ -4482,6 +4503,8 @@ def compile_sw_graph(
                             skip_sw_datum_flip=skip_sw_datum_flip,
                             canonical_datum=direction_basis == "canonical_datum",
                             catia_source=effective_source_cad == "catia",
+                            point_hole_into_material=effective_source_cad
+                            in ("catia", "solidworks"),
                             prior_compiled_ops=operations,
                         )
                         node_gaps = gaps[gap_before:]
@@ -4535,6 +4558,7 @@ def compile_sw_graph(
                 skip_sw_datum_flip=skip_sw_datum_flip,
                 canonical_datum=direction_basis == "canonical_datum",
                 catia_source=effective_source_cad == "catia",
+                point_hole_into_material=effective_source_cad in ("catia", "solidworks"),
                 prior_compiled_ops=operations,
             )
             node_gaps = gaps[gap_before:]

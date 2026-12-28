@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.128.1**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `BUG-387`（`circular_pattern.equal_spacing` 缺省值改为 `true`）、`BUG-388`（放开 `sweep.sketch` 紧邻约束允许非紧邻前序草图）与 `DEV-145`（`conformance-adapter --level L2` 支持纯固定位姿装配离线编译路由），并已移入[完成档案](BACKLOG_COMPLETED.md)。服务声明保持 `"L2"`。开放台账维持 **3** 项（`FEAT-123`、`FEAT-032`、`FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.128.2**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `BUG-389`（SolidWorks 点轴通孔 `into_material=true`）、`BUG-390`（`var_fillet` 3D `control_points[].point` 先建 `datum_points` 再传 `datum_point_feature`）与 `BUG-391`（`kind="circle"`+`near` 转 `edge_filter`），并已移入[完成档案](BACKLOG_COMPLETED.md)。服务声明保持 `"L2"`。开放台账维持 **3** 项（`FEAT-123`、`FEAT-032`、`FEAT-257`）。历史交付详情见[完成档案](BACKLOG_COMPLETED.md)。
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
@@ -63,6 +63,8 @@
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
 
 ## 近期动态
+
+- 2026-12-28（v0.128.2）：纯 Python PATCH 修复 CrossCAD-IR 跨端实机回放发现的 3 项编译映射缺陷（无需重编 `creo_worker.exe`，开放台账维持 3 项）：`BUG-389` 让 `solidworks` 来源的点轴通孔同 `catia` 一样设置 `into_material=true` 消除双重取反；`BUG-390` 将 `var_fillet` 3D `control_points[].point` 坐标阵转为前置 `datum_points` + `datum_point_feature` 对象；`BUG-391` 将 `kind="circle"`+`near` 边锚点映射为 `edge: {kind: "edge_filter", curve_type: "circle", merge_same_circle: true}` 避开回转接缝线歧义。Creo 10 实机 7/7 跨端目标全部 `PASS_CORE_STRICT`。
 
 - 2026-12-28（v0.128.1）：纯 Python PATCH 修复 CrossCAD-IR 官方合规认证与跨端回放 3 项前置小缺口（无需重编 `creo_worker.exe`，开放台账维持 3 项）：`BUG-387` 将 `circular_pattern.equal_spacing` 缺省值由 `False` 改为 `True`（显式 `false` 仍走 `increment_deg`），修复 4 孔 360° 均布编译；`BUG-388` 放开 `compiler.py` `_compile_sweep_into` 残留的 `sweep.sketch` 紧邻约束，与 `crosscad-ir` v1.1.2+ 规范对齐；`DEV-145` 优化 `conformance-adapter --level L2` 对纯固定位姿装配图的路由（调用 `compile_assembly_fixed` + 确定性占位注册表，保持单件 `compile_sw_graph` FEAT-250 拒收口径不变）。`core_surface_1_1_revolve` 因缺少显式 `axis` 继续诚实报 `GAP_EXT_PRECONDITION_FAILED`。
 

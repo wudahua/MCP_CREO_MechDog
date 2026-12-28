@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.128.1（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。修复 `BUG-387`（`circular_pattern.equal_spacing` 缺省值改为 `true`）、`BUG-388`（放开 `sweep.sketch` 紧邻约束允许非紧邻前序草图）与 `DEV-145`（`conformance-adapter --level L2` 支持纯固定位姿装配离线编译路由），服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.1.md)与[发布记录](../validation/RELEASE-0.128.1.md)。
+当前版本为 0.128.2（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。修复 CrossCAD-IR 跨端实机回放 3 项编译映射缺陷：`BUG-389`（SolidWorks 点轴通孔 `into_material=true`）、`BUG-390`（`var_fillet` 3D `control_points[].point` 先建 `datum_points`）与 `BUG-391`（`kind="circle"`+`near` 转 `edge_filter`），Creo 10 实机 7/7 全部 `PASS_CORE_STRICT`，服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.2.md)与[发布记录](../validation/RELEASE-0.128.2.md)。
+
+此前的 0.128.1（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。修复 `BUG-387`（`circular_pattern.equal_spacing` 缺省值改为 `true`）、`BUG-388`（放开 `sweep.sketch` 紧邻约束允许非紧邻前序草图）与 `DEV-145`（`conformance-adapter --level L2` 支持纯固定位姿装配离线编译路由），服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.1.md)与[发布记录](../validation/RELEASE-0.128.1.md)。
 
 此前的 0.128.0（2026-12-27 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，重编 `creo_worker.exe`）。交付 `BUG-380`–`BUG-386` 运动眼镜 IR 直通与预览反馈修复：`trim_surface` C1 `surface_bodies`/存活片解析与草图帘面直裁、NURBS `knots` 优先（BUG-380），`mirror_body` `combine`/cut 别名账本追踪与独立对称 `thicken` 确定性重放（BUG-381），`thicken` 单侧/总壁厚口径与 `crosscad-package/1` 原生阶段串行配方及手册勘误（BUG-382~BUG-384），`combine` cut 标签误告警消除与 compact GAP `message` 保留（BUG-385），JPEG `fit_scope` 实体紧包络取景与草图/曲线隐藏恢复（BUG-386）。Creo 10 实机 5/5 场景通过且保存重载核验通过，服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.0.md)与[发布记录](../validation/RELEASE-0.128.0.md)。
 

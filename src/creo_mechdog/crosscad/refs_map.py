@@ -162,6 +162,20 @@ def edge_anchor_to_ref(anchor: dict[str, Any]) -> dict[str, Any]:
         if policy in ("all_matching", "single", "nearest"):
             selector["circle_policy"] = policy
         return {"edge": selector}
+    if anchor.get("kind") == "circle":
+        # BUG-391: revolved seam vertices meet 2 half-circle arcs + 1 straight seam line;
+        # filter to curve_type='circle' and merge complementary half-arcs deterministically.
+        return {
+            "edge": {
+                "kind": "edge_filter",
+                "curve_type": "circle",
+                "near_point_mm": pt3_m_to_mm(anchor["near"]),
+                "tolerance_mm": tol_mm,
+                "expected_count": 1,
+                "expected_count_mode": "closest",
+                "merge_same_circle": True,
+            }
+        }
     return {
         "edge": {
             "kind": "geometry_selector",
