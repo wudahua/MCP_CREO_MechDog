@@ -4,7 +4,7 @@
   "previous_version": "0.128.4",
   "previous_release_tag": "v0.128.4",
   "previous_release_commit": "8b07641389b92e749b02e374bce4d60fec5c9f5b",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-394"
   ],
