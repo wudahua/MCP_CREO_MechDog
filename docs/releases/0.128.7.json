@@ -4,7 +4,7 @@
   "previous_version": "0.128.6",
   "previous_release_tag": "v0.128.6",
   "previous_release_commit": "ea28c483c66786d8075d969ea233df49489d6347",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-396",
     "BUG-397",
