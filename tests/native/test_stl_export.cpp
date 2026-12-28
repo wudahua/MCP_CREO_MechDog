@@ -466,9 +466,24 @@ int main() {
     const fs::path destination = root / "output" / "part.stl";
     const fs::path staging = root / "staging";
 
+    // BUG-396: a syntactically valid mesh may still be the wrong solid.
+    const StlVolumeCheck flange{72760.54181755737, 0.02};
+    assert(!flange.accepts(84785.20280901906));
+    assert(flange.accepts(72753.2372));
+    assert(!flange.accepts(-72753.2372));
+    assert(!flange.accepts(std::numeric_limits<double>::quiet_NaN()));
+    StlOutputLimits guarded;
+    guarded.volume_check = flange;
     reset();
-    StlExportReport report =
-        write_stl_file(nullptr, destination, staging, L"stl_0.stl", StlExportOptions{}, 1.0);
+    auto rejected = write_stl_file(nullptr, destination, staging, L"reject.stl", StlExportOptions{},
+                                   1.0, guarded);
+    assert(!rejected.success && !rejected.published && !fs::exists(destination));
+    assert(std::abs(rejected.file.signed_volume - 1.0 / 6) < 1e-12);
+    assert(rejected.error.find("volume consistency") != std::string::npos);
+    guarded.volume_check = StlVolumeCheck{1.0 / 6, 0.005};
+    reset();
+    StlExportReport report = write_stl_file(nullptr, destination, staging, L"stl_0.stl",
+                                            StlExportOptions{}, 1.0, guarded);
     assert(report.success && report.published);
     assert(report.file.facet_count == 4 && report.file.bytes > 0);
     assert(allocations == 1 && frees == 1);
@@ -609,6 +624,11 @@ int main() {
     StlExportOptions per_surface;
     per_surface.method = StlExportMethod::per_surface;
     per_surface.stitch_seams = false;
+    auto refused = write_stl_per_surface(nullptr, destination, staging, L"refused.stl", per_surface,
+                                         1.0, guarded);
+    assert(!refused.success && !refused.published && !fs::exists(destination));
+    assert(refused.error.find("volume consistency") != std::string::npos);
+    reset();
     StlPerSurfaceReport surface_report =
         write_stl_per_surface(nullptr, destination, staging, L"ps_0.stl", per_surface, 1.0);
     assert(surface_report.success && surface_report.published);

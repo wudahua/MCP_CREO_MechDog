@@ -87,6 +87,8 @@
 
 ## 8. 工程图、检测与视觉预览
 
+- BUG-396：STL 发布前按同一模型的内核体积复核最终文件有符号体积。相对误差限按弦高 × 表面积 / 体积取 0.5%～2%，缺基准或超限拒绝发布。体积通过不保证孔洞拓扑正确。偏差仅覆盖补片前表面采样，未测量时 `deviation_measured=false`。
+
 - **核心能力与代表工具**：`creo_inspect_model`（含紧凑单块包络与圆柱 `radius_mm`、`recommended_envelope_key`、全负坐标六向极值）、`creo_get_mass_properties`（含 `set_material` 快速材质与惯量张量、what-if 密度计算）、`creo_probe_points`（内外点与射线材料区间）、`creo_export_model`（STEP/IGES/STL/JPEG/PDF 预览：`fit=tight`、正交视角与自定义 3×3 视图矩阵、隐匿基准显示并恢复；0.106.0 起栅格化期间额外 `ProModelitemHide` 可见基准轴并在出图后恢复）、工程图创建视图/投影/剖视图（`section`）/局部放大图（`detail`）/装配自动 BOM 表（`drawing_table.bom_model`）/注解/几何公差/粗糙度（`s56`）。
 - **已知边界**：局部放大图自动继承父视图显示样式；复杂自定义 BOM 模板与多级展开明细按需通过自定义表行构建。
 - **黑盒回归（`s12`、`s14`、`s37`、`s43`、`s44`、`s54`、`s56`）**：

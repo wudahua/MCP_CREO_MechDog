@@ -1037,6 +1037,12 @@ inline StlPerSurfaceReport write_stl_per_surface(ProMdl model,
     options.stage("stl_validate_mesh");
     try {
         report.file = validate_ascii_stl(staging_file, limits);
+        if (limits.volume_check && !limits.volume_check->accepts(report.file.signed_volume)) {
+            report.error = "STL volume consistency failed before publication: mesh=" +
+                           std::to_string(report.file.signed_volume) + ", kernel=" +
+                           std::to_string(limits.volume_check->kernel) + " (model units cubed)";
+            return report;
+        }
     } catch (const StlFileError &error) {
         report.file_error = error.what();
         return report;

@@ -7,6 +7,8 @@
 #pragma once
 
 #include <array>
+#include <cmath>
+#include <optional>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -17,12 +19,25 @@
 #include <string>
 #include <vector>
 
+// Volumes here use the coordinates written to the STL (model units).
+struct StlVolumeCheck {
+    double kernel;
+    double tolerance;
+
+    bool accepts(double mesh) const {
+        return std::isfinite(kernel) && kernel > 0 && std::isfinite(mesh) && mesh > 0 &&
+               std::abs(mesh - kernel) <= tolerance * kernel;
+    }
+};
+
 struct StlOutputLimits {
     std::uint64_t max_facets = 2000000;
     std::uint64_t max_bytes = 512ull * 1024 * 1024;
+    std::optional<StlVolumeCheck> volume_check;
 };
 
 struct StlFileStats {
+    double signed_volume = 0;
     std::uint64_t facet_count = 0;
     std::uint64_t bytes = 0;
     std::array<double, 3> min = {std::numeric_limits<double>::infinity(),
@@ -123,6 +138,8 @@ inline StlFileStats validate_ascii_stl(const std::filesystem::path &file,
     };
     Phase phase = Phase::Header;
     int vertices = 0;
+    double origin[3] = {}, triangle[3][3] = {};
+    double compensation = 0;
     std::uint64_t line_number = 0;
     StlFileStats stats;
     stats.bytes = static_cast<std::uint64_t>(size);
@@ -168,6 +185,23 @@ inline StlFileStats validate_ascii_stl(const std::filesystem::path &file,
                 for (int axis = 0; axis < 3; ++axis)
                     vertex[axis] = coordinate(parts[axis + 1], line_number);
                 observe_bounds(stats, vertex);
+                // Translate around a mesh vertex to avoid cancellation far from the origin.
+                for (int axis = 0; axis < 3; ++axis) {
+                    if (!stats.facet_count && !vertices)
+                        origin[axis] = vertex[axis];
+                    triangle[vertices][axis] = vertex[axis] - origin[axis];
+                }
+                if (vertices == 2) {
+                    const auto &[a, b, c] = triangle;
+                    const double term =
+                        (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) +
+                         a[2] * (b[0] * c[1] - b[1] * c[0])) /
+                        6.0;
+                    const double delta = term - compensation;
+                    const double next = stats.signed_volume + delta;
+                    compensation = (next - stats.signed_volume) - delta;
+                    stats.signed_volume = next;
+                }
             }
             if (++vertices == 3)
                 phase = Phase::EndLoop;

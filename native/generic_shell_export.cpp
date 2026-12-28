@@ -266,17 +266,25 @@ static J stl_per_surface_report_json(const StlPerSurfaceReport &report) {
     result["signed_volume_mm3"] = report.signed_volume_mm3;
     result["global_flipped"] = report.global_flipped;
     result["deviation_requested"] = report.deviation_requested;
+    result["deviation_measured"] = report.deviation_samples > 0;
+    result["deviation_scope"] = "pre_stitch_surface_samples";
     result["deviation_samples"] = report.deviation_samples;
     result["deviation_failed"] = report.deviation_failed;
-    result["deviation_max_mm"] = report.deviation_max_mm;
-    result["deviation_mean_mm"] = report.deviation_mean_mm;
-    result["deviation_p99_mm"] = report.deviation_p99_mm;
+    result["deviation_max_mm"] = report.deviation_samples ? J(report.deviation_max_mm) : J(nullptr);
+    result["deviation_mean_mm"] =
+        report.deviation_samples ? J(report.deviation_mean_mm) : J(nullptr);
+    result["deviation_p99_mm"] = report.deviation_samples ? J(report.deviation_p99_mm) : J(nullptr);
     result["deviation_vertex_samples"] = report.deviation_vertex_samples;
-    result["deviation_vertex_max_mm"] = report.deviation_vertex_max_mm;
+    result["deviation_vertex_max_mm"] =
+        report.deviation_vertex_samples ? J(report.deviation_vertex_max_mm) : J(nullptr);
     result["deviation_worst_surface_id"] = report.deviation_worst_surface_id;
     result["deviation_worst_point"] = {report.deviation_worst_point[0],
                                        report.deviation_worst_point[1],
                                        report.deviation_worst_point[2]};
+    if (!report.deviation_samples) {
+        result["deviation_worst_surface_id"] = nullptr;
+        result["deviation_worst_point"] = nullptr;
+    }
     // Parameter-space refinement of surfaces the SDK tessellated coarser than
     // the requested chord height (see native/stl_export.h).
     result["refine"] = {{"enabled", report.refine_enabled},
@@ -336,11 +344,6 @@ static J stl_per_surface_report_json(const StlPerSurfaceReport &report) {
 // nested ProSurfaceTessellationData array that crashed the old path.
 J write_stl(ProMdl model, const std::wstring &destination, const StlExportOptions &options) {
     const char *legacy_probe = std::getenv("MECHDOG_STL_LEGACY_TESSELLATE");
-    if (legacy_probe && *legacy_probe == '1') {
-        log("STL_LEGACY_PROBE=1\n");
-        write_stl_tessellated(destination);
-        return {{"method", "ProPartTessellate legacy diagnostic"}, {"success", true}};
-    }
     const InspectionLengthUnits units = inspect_length_units(model);
     const MillimeterScale scale = length_scale_to_mm(model, units);
     log("STL_EXPORT_PARAMS requested_chord_mm=%g requested_angle=%g scale_known=%d scale=%g\n",
@@ -409,12 +412,42 @@ J write_stl(ProMdl model, const std::wstring &destination, const StlExportOption
         effective.method = StlExportMethod::official_file;
     J result;
     std::string failure;
-    if (effective.method == StlExportMethod::per_surface) {
+    // BUG-396: compare the final serialized triangles against the same live solid.
+    ProMassProperty mass = {};
+    const ProError mass_code = ProSolidMassPropertyGet((ProSolid)model, nullptr, &mass);
+    const bool known = mass_code == PRO_TK_NO_ERROR && std::isfinite(mass.volume) &&
+                       mass.volume > 0 && scale.known && scale.scale > 0;
+    // A chord-height shell bounds the scale of discretization error. Never allow
+    // coarse requests or thin walls to relax the gate past two percent.
+    const double tolerance =
+        known && std::isfinite(mass.surface_area)
+            ? std::clamp(effective.chord_height_mm / scale.scale * mass.surface_area / mass.volume,
+                         0.005, 0.02)
+            : 0.005;
+    StlOutputLimits limits;
+    limits.volume_check = StlVolumeCheck{known ? mass.volume : 0.0, tolerance};
+    double mesh_volume = 0;
+    if (legacy_probe && *legacy_probe == '1') {
+        const auto staged = std::filesystem::path(generic_job) / L"staging" / staging_name;
+        std::filesystem::create_directories(staged.parent_path());
+        write_stl_tessellated(staged.wstring());
+        mesh_volume = validate_ascii_stl(staged, limits).signed_volume;
+        if (!limits.volume_check->accepts(mesh_volume))
+            failure = "STL volume consistency failed before publication";
+        else {
+            std::filesystem::create_directories(std::filesystem::path(destination).parent_path());
+            failure = stl_export_detail::publish(staged, destination);
+        }
+        result = {{"method", "ProPartTessellate legacy diagnostic"},
+                  {"success", failure.empty()},
+                  {"published", failure.empty()}};
+    } else if (effective.method == StlExportMethod::per_surface) {
         log("STL_EXPORT_METHOD=per_surface\n");
         const StlPerSurfaceReport report =
             write_stl_per_surface(model, std::filesystem::path(destination),
                                   std::filesystem::path(generic_job + L"\\staging"), staging_name,
-                                  effective, scale.known ? scale.scale : 0.0);
+                                  effective, scale.known ? scale.scale : 0.0, limits);
+        mesh_volume = report.file.signed_volume;
         result = stl_per_surface_report_json(report);
         if (!report.success) {
             failure = "STL export failed";
@@ -436,7 +469,8 @@ J write_stl(ProMdl model, const std::wstring &destination, const StlExportOption
         const StlExportReport report =
             write_stl_file(model, std::filesystem::path(destination),
                            std::filesystem::path(generic_job + L"\\staging"), staging_name,
-                           effective, scale.known ? scale.scale : 0.0);
+                           effective, scale.known ? scale.scale : 0.0, limits);
+        mesh_volume = report.file.signed_volume;
         result = stl_export_report_json(report);
         if (!report.success) {
             failure = "STL export failed";
@@ -452,6 +486,15 @@ J write_stl(ProMdl model, const std::wstring &destination, const StlExportOption
                 static_cast<unsigned long long>(report.file.bytes));
         }
     }
+    const double cube = scale.scale * scale.scale * scale.scale;
+    result["kernel_volume_mm3"] = known ? J(mass.volume * cube) : J(nullptr);
+    result["signed_volume_mm3"] = scale.known ? J(mesh_volume * cube) : J(nullptr);
+    result["volume_relative_error"] =
+        known ? J(std::abs(mesh_volume / mass.volume - 1)) : J(nullptr);
+    result["volume_relative_limit"] = tolerance;
+    result["volume_check"] = !known                                      ? "reference_unavailable"
+                             : limits.volume_check->accepts(mesh_volume) ? "passed"
+                                                                         : "failed";
     result["length_unit"] = length_unit_json(units, scale);
     log("STL_EXPORT_REPORT=%s\n", result.dump().c_str());
     if (!failure.empty()) {
