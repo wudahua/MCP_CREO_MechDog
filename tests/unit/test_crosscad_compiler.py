@@ -660,7 +660,7 @@ class ExecuteIRDispatchAndCLITests(unittest.TestCase):
         with patch.dict(os.environ, {"CREO_MCP_TOOL_PROFILE": "compact"}):
             tools = asyncio.run(server.mcp.list_tools())
         self.assertEqual({t.name for t in tools}, md_config.COMPACT_TOOL_SET)
-        self.assertEqual(len(tools), 20)
+        self.assertEqual(len(tools), 21)
 
     def test_cli_compile_success_and_gap_rejection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

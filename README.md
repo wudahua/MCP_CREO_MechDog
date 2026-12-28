@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.128.6
+# MCP_CREO_MechDog 0.128.7
 
-![version](https://img.shields.io/badge/version-0.128.6-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.128.7-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.128.6**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-395`，修复 CrossCAD-IR 1.2 装配导出平面外法向朝向符号、`concentric` 省略 `alignment` 与轴向正半空间归一化，并补齐 `sides[].kind`（`"axis"` / `"face"`）。服务声明保持 L2。开放台账维持 **3** 项。[版本说明](docs/release-notes/RELEASE_NOTES_0.128.6.md) · [发布记录](docs/validation/RELEASE-0.128.6.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.6) · [上一版 0.128.5](docs/release-notes/RELEASE_NOTES_0.128.5.md)
+当前正式版 **0.128.7**（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-396`、`BUG-397`、`BUG-398`，补齐 STL 体积检查、放样预检恢复和周期样条预检性能保护。服务声明保持 L2。开放台账维持 **3** 项。[版本说明](docs/release-notes/RELEASE_NOTES_0.128.7.md) · [发布记录](docs/validation/RELEASE-0.128.7.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.7) · [上一版 0.128.6](docs/release-notes/RELEASE_NOTES_0.128.6.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

@@ -414,7 +414,9 @@ J write_stl(ProMdl model, const std::wstring &destination, const StlExportOption
     std::string failure;
     // BUG-396: compare the final serialized triangles against the same live solid.
     ProMassProperty mass = {};
-    const ProError mass_code = ProSolidMassPropertyGet((ProSolid)model, nullptr, &mass);
+    // Unit density works on fresh parts without an assigned material, matching inspection().
+    const ProError mass_code = ProSolidMassPropertyWithDensityGet(
+        (ProSolid)model, nullptr, PRO_MP_DENS_USE_ALWAYS, 1.0, &mass);
     const bool known = mass_code == PRO_TK_NO_ERROR && std::isfinite(mass.volume) &&
                        mass.volume > 0 && scale.known && scale.scale > 0;
     // A chord-height shell bounds the scale of discretization error. Never allow
@@ -487,6 +489,7 @@ J write_stl(ProMdl model, const std::wstring &destination, const StlExportOption
         }
     }
     const double cube = scale.scale * scale.scale * scale.scale;
+    result["volume_reference_code"] = static_cast<int>(mass_code);
     result["kernel_volume_mm3"] = known ? J(mass.volume * cube) : J(nullptr);
     result["signed_volume_mm3"] = scale.known ? J(mesh_volume * cube) : J(nullptr);
     result["volume_relative_error"] =

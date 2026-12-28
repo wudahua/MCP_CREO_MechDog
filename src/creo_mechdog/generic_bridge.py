@@ -299,20 +299,6 @@ def submit(
     detail = submission_receipts.normalize_detail(response_detail)
     verify_mode = _schema.normalize_verify_mode(verify_mode)
     timeout_seconds = validate_executor_timeout(timeout_seconds)
-    # Do not spend a dense sketch preflight behind an already busy channel.
-    # Release this non-blocking probe immediately. Real admission checks again.
-    if (
-        (bridge.toolkit_owner() or bridge.channel_claim())
-        and isinstance(operations, list)
-        and any(
-            isinstance(op, dict) and op.get("op") in ("sketch", "update_sketch_geometry")
-            for op in operations
-        )
-    ):
-        with bridge.toolkit_lock(operation="preflight_probe", model_id=model_id):
-            holder = bridge.admission_holder()
-            if holder:
-                raise bridge.ToolkitBusy(holder=holder)
     # BUG-234: record the caller's raw operation count before any plan expansion
     # (region / b_spline_cut / mirror_plane) so submission receipts always show
     # operations_received beside operation_count.
@@ -519,6 +505,26 @@ def submit(
     ):
         readonly = True
         readonly_source = "inspection_only_plan"
+    # Do not spend a dense sketch preflight behind an already busy channel.
+    # Release this non-blocking probe immediately. Real admission checks again.
+    if (
+        (bridge.toolkit_owner() or bridge.channel_claim())
+        and isinstance(operations, list)
+        and any(
+            isinstance(op, dict)
+            and op.get("op") in ("sketch", "update_sketch_geometry")
+            and isinstance(op.get("entities"), list)
+            and any(
+                isinstance(entity, dict) and entity.get("type") == "b_spline"
+                for entity in op["entities"]
+            )
+            for op in operations
+        )
+    ):
+        with bridge.toolkit_lock(operation="preflight_probe", model_id=model_id):
+            holder = bridge.admission_holder()
+            if holder:
+                raise bridge.ToolkitBusy(holder=holder)
     # BUG-398: only profile geometry is frozen here. The remaining adaptations
     # under the lock affect component bindings, appearance and hole metadata.
     from creo_mechdog import airfoil, endpoint_welding
