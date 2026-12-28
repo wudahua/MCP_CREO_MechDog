@@ -6,7 +6,14 @@
 
 ### v0.128.9 发布后核对
 
-待发布与远端核对（`BUG-399` / `BUG-400`）。
+待发布与远端核对（`BUG-399` / `BUG-400`），目标 Release：
+
+https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.9
+
+- `MCP_CREO_MechDog-0.128.9-seed-library.zip`：`68162f2f79ec61bb9437df4234dbad4d7e16b53d758c084528ef872bcffd147b`
+- `MCP_CREO_MechDog-0.128.9-seed-library.zip.sha256`
+- `MCP_CREO_MechDog-0.128.9-source.zip`（发布前生成并回填）
+- `MCP_CREO_MechDog-0.128.9-source.zip.sha256`
 
 ## v0.128.8
 
