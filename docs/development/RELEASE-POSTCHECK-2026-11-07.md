@@ -6,11 +6,18 @@
 
 ### v0.128.2 发布后核对
 
-- 预发布准备（2026-12-28）：待提交、打标签 `v0.128.2`、上传四附件并运行 `tools/check_release_assets.py --tag v0.128.2` 后回填 Release ID、发布时间与远端资产 SHA256。
-- Release URL 模板：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.2
-- 四个发布附件名：`MCP_CREO_MechDog-0.128.2-source.zip`、`MCP_CREO_MechDog-0.128.2-source.zip.sha256`、`MCP_CREO_MechDog-0.128.2-seed-library.zip`、`MCP_CREO_MechDog-0.128.2-seed-library.zip.sha256`。
-- 种子库确定性 SHA256：`86399c61248d00d00a668cfd6852824998c9d1f5f6fde68374138e4f6a614a03`（已回填 `docs/seed_package.json`）。
-- 交付范围：`BUG-389`、`BUG-390`、`BUG-391`（纯 Python 变更，无需重编 `creo_worker.exe`）。开放台账维持 `FEAT-123`、`FEAT-032`、`FEAT-257` 共 3 项。
+- GitHub Release 已发布并完成远端核对：Release `500258396`，Tag `v0.128.2`（附注 tag 对象 `a26208881676134bf4fb68fa749dcb9f2ac9e946` 指向发布提交 `dffd7e95574e7901829c83a8c281c4c5c3728ccf`），`publishedAt=2026-12-28T02:29:33Z`，`targetCommitish=main`，Release URL：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.2 。
+- 四附件已逐个上传到远端资产列表（共 4 项，状态均为 `uploaded`）：
+  - `MCP_CREO_MechDog-0.128.2-seed-library.zip`（资产 ID `955729746`，大小 672554 字节）
+  - `MCP_CREO_MechDog-0.128.2-seed-library.zip.sha256`（资产 ID `955729751`，大小 108 字节）
+  - `MCP_CREO_MechDog-0.128.2-source.zip`（资产 ID `955729783`，大小 6785274 字节）
+  - `MCP_CREO_MechDog-0.128.2-source.zip.sha256`（资产 ID `955729754`，大小 102 字节）
+- ZIP 本体 SHA256（由同名 sidecar 文件记录并与本地下载复核一致）：
+  - `MCP_CREO_MechDog-0.128.2-source.zip`：`691b793df271fc3c79b5249a30ad565dfc6d0a6253b1b5380f3a4c973732e0e7`（sidecar `MCP_CREO_MechDog-0.128.2-source.zip.sha256`）
+  - `MCP_CREO_MechDog-0.128.2-seed-library.zip`：`86399c61248d00d00a668cfd6852824998c9d1f5f6fde68374138e4f6a614a03`（sidecar `MCP_CREO_MechDog-0.128.2-seed-library.zip.sha256`）
+- 远端门禁执行：`python tools/check_release_assets.py --tag v0.128.2` 退出码 0（`exit 0`），四附件齐全、两个 sidecar 摘要与 Release 正文摘要全部一致。
+- 绑定全量单测报告（隔离工作树 `dffd7e95`）：`run_id=def0b1f9206d4bb0b243ef3b8a731715`，`tests_run=6342`，`failures=0`，`errors=0`，`skipped=22`，`success=true`；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟通过（1,467 文件）。
+- 前版基线：上一版本 `0.128.1`（`v0.128.1`）。台账：`BUG-389`、`BUG-390`、`BUG-391` 已移入 `docs/BACKLOG_COMPLETED.md`，开放台账维持 `FEAT-123`、`FEAT-032`、`FEAT-257` 共 3 项。
 
 ## v0.128.1
 

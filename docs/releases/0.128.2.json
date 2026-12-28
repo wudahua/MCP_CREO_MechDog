@@ -4,7 +4,7 @@
   "previous_version": "0.128.1",
   "previous_release_tag": "v0.128.1",
   "previous_release_commit": "282de09daabd2a0c304bbc3976c20553f9f499ef",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-389",
     "BUG-390",
