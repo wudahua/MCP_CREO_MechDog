@@ -3,13 +3,13 @@
 - **版本**：`0.128.9`（PATCH）- 上一版本：`0.128.8`（Tag `v0.128.8`，Commit `10c0ef7b42fa190ac76ea47f71dded8bb9588db3`）
 - **发布日期**：2026-12-28
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.9
-- **远端核对状态**：发布后执行，当前未验证。
+- **远端核对状态**：已验证（`2026-12-28T13:17:21Z`，Release `500902248`，Tag `v0.128.9` -> `09c48f97773c22a836a51c7aaeb9fcfea5bde8c7`，`tools/check_release_assets.py --tag v0.128.9` 返回 `exit 0`）。
 - **原生构建**：Creo 10 SDK，修改 `native/spatial_curve.cpp`、`native/spatial_curve_math.h`、`native/stl_export.h`、`native/stl_export_io.h`、`native/stl_file_check.h`、`native/generic_shell_export.cpp`，已重编 `creo_worker.exe`（SHA256 `e2dcea254fe1216c4a090e6eeee494083ca72971bdd9227ce327dbf72ca3c1ca`）。
 - **服务声明**：`creo_server_info.crosscad` 保持 `conformance_level="L2"`、Profile `1.2.0`（`crosscad-ir@v1.2.1`）。
 
 ## 四件发布附件
 
-- 源码归档：`MCP_CREO_MechDog-0.128.9-source.zip` 的 SHA256 摘要记在同名 sidecar 文件 `MCP_CREO_MechDog-0.128.9-source.zip.sha256` 中（包内不记录自身 SHA256）。
+- 源码归档：`MCP_CREO_MechDog-0.128.9-source.zip`（SHA256 `37bed8d0fe3feb46612ef15c21e1fe3466e1b797e02b3de26d3bdb7b7bb58dff`）的 SHA256 摘要记在同名 sidecar 文件 `MCP_CREO_MechDog-0.128.9-source.zip.sha256` 中（包内不记录自身 SHA256）。
 - 种子库归档：`MCP_CREO_MechDog-0.128.9-seed-library.zip`（确定性 SHA256 `68162f2f79ec61bb9437df4234dbad4d7e16b53d758c084528ef872bcffd147b`，两次构建一致并已回填 `docs/seed_package.json`）的 SHA256 摘要记在同名 sidecar 文件 `MCP_CREO_MechDog-0.128.9-seed-library.zip.sha256` 与 `docs/seed_package.json` 中。
 
 ## 逐 ID 状态核对

@@ -6,13 +6,15 @@
 
 ### v0.128.9 发布后核对
 
-待发布与远端核对（`BUG-399` / `BUG-400`），目标 Release：
+Release `500902248` 已于 `2026-12-28T13:17:21Z` 发布，Tag `v0.128.9`（附注标签对象 `ab8b260be3e183b9f24b2ab05885253a06c69b5b`）指向 `09c48f97773c22a836a51c7aaeb9fcfea5bde8c7`。
 
 https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.9
 
+`tools/check_release_assets.py --tag v0.128.9` 返回 `exit 0`（四附件下载校验一致、两个 sidecar 匹配、Release body 自证通过）。
+
 - `MCP_CREO_MechDog-0.128.9-seed-library.zip`：`68162f2f79ec61bb9437df4234dbad4d7e16b53d758c084528ef872bcffd147b`
 - `MCP_CREO_MechDog-0.128.9-seed-library.zip.sha256`
-- `MCP_CREO_MechDog-0.128.9-source.zip`（发布前生成并回填）
+- `MCP_CREO_MechDog-0.128.9-source.zip`：`37bed8d0fe3feb46612ef15c21e1fe3466e1b797e02b3de26d3bdb7b7bb58dff`
 - `MCP_CREO_MechDog-0.128.9-source.zip.sha256`
 
 ## v0.128.8
