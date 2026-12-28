@@ -30,6 +30,7 @@ from creo_mechdog.geometry_deviation import validate_tolerance_mm  # noqa: F401
 from creo_mechdog.hole_standards import resolve_standard_hole, tip_cone_height_mm  # noqa: F401
 from creo_mechdog.profile_diagnostics import (
     CLOSURE_TOLERANCE_MM,
+    ProfileBudgetExceeded,
     analyze_profile,
     arc_input_audit,
     validate_solid_profile,
@@ -758,6 +759,8 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         ),
                     }
                 )
+        except ProfileBudgetExceeded:
+            raise
         except Exception:  # noqa: BLE001 - diagnostic warning must never block valid sketches
             pass
         if sketch_warnings:

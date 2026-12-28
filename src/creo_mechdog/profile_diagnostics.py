@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from creo_mechdog.validation_errors import PreflightError
 
@@ -148,6 +149,52 @@ def _sample_catmull_rom(
     return sampled
 
 
+class ProfileBudgetExceeded(ValueError):
+    """Refuse pathological input before it can monopolize the server."""
+
+
+@lru_cache(maxsize=8)
+def _sample_bspline(ctrl, knots, degree):
+    """Share only immutable sample points across welding and contour checks."""
+    from creo_mechdog.sketch_primitives import evaluate_bspline
+
+    start, end = knots[degree], knots[len(ctrl)]
+    # BUG-343: preserve the area resolution independently of the spatial index.
+    count = max(256, len(ctrl) * 64)
+    return tuple(
+        tuple(evaluate_bspline(ctrl, knots, degree, start + (end - start) * (k / count)))
+        for k in range(count + 1)
+    )
+
+
+class _PointGrid:
+    """Index candidates only. Callers still apply their exact distance predicate."""
+
+    def __init__(self, tolerance):
+        self.width = max(tolerance, EXACT_TOLERANCE_MM)
+        self.buckets = {}
+        self.remaining = 1_000_000
+
+    def cell(self, point):
+        return math.floor(point[0] / self.width), math.floor(point[1] / self.width)
+
+    def insert(self, point, index):
+        self.buckets.setdefault(self.cell(point), []).append(index)
+
+    def nearby(self, point):
+        x, y = self.cell(point)
+        matches = []
+        for i in range(x - 1, x + 2):
+            for j in range(y - 1, y + 2):
+                matches.extend(self.buckets.get((i, j), ()))
+        self.remaining -= len(matches)
+        if self.remaining < 0:
+            raise ProfileBudgetExceeded(
+                "Profile endpoint candidate budget exceeded; split dense contours"
+            )
+        return sorted(matches)
+
+
 def _expand(entities: list[dict]) -> tuple[list[Curve], list[str]]:
     curves: list[Curve] = []
     unsupported: list[str] = []
@@ -259,12 +306,14 @@ def _expand(entities: list[dict]) -> tuple[list[Curve], list[str]]:
                     sweep=ry,
                 )
             )
-        elif kind == "b_spline" and entity.get("control_points") and not entity.get("weights"):
+        elif (
+            kind == "b_spline"
+            and entity.get("control_points")
+            and (not entity.get("weights") or all(w == 1 for w in entity["weights"]))
+        ):
             # FEAT-169: sample non-rational B-spline curves so closed profiles using
             # b_spline / b_spline.through_points report complete analytic area and
             # section_area_agreement (rational weighted NURBS stay unsupported).
-            from creo_mechdog.sketch_primitives import evaluate_bspline
-
             ctrl = [[float(p[0]), float(p[1])] for p in entity["control_points"]]
             deg = int(entity.get("degree", 3))
             knots = entity.get("knots")
@@ -272,22 +321,9 @@ def _expand(entities: list[dict]) -> tuple[list[Curve], list[str]]:
                 spans = len(ctrl) - deg
                 knots = [0.0] * (deg + 1) + [i / spans for i in range(1, spans)] + [1.0] * (deg + 1)
             if knots is not None and len(ctrl) > deg >= 1 and len(knots) == len(ctrl) + deg + 1:
-                u0 = float(knots[deg])
-                u1 = float(knots[len(ctrl)])
-                # BUG-343: dense chord sampling keeps the polygon area within
-                # ~1e-4% of the exact NURBS integral instead of ~0.17% drift noise.
-                n_samples = max(256, len(ctrl) * 64)
-                sampled = [
-                    tuple(
-                        evaluate_bspline(
-                            ctrl,
-                            knots,
-                            deg,
-                            u0 + (u1 - u0) * (k / n_samples),
-                        )
-                    )
-                    for k in range(n_samples + 1)
-                ]
+                if len(curves) + max(256, len(ctrl) * 64) > 100_000:
+                    raise ProfileBudgetExceeded("Profile sample budget exceeded; split the sketch")
+                sampled = _sample_bspline(tuple(map(tuple, ctrl)), tuple(knots), deg)
                 for index in range(len(sampled) - 1):
                     if math.dist(sampled[index], sampled[index + 1]) <= 1e-12:
                         continue
@@ -313,6 +349,7 @@ class _Nodes:
 
     def __init__(self, tolerance: float) -> None:
         self.tolerance = tolerance
+        self.grid = _PointGrid(tolerance)
         self.points: list[Point] = []
         self.cluster: list[int] = []
         self.representative: list[Point] = []
@@ -321,12 +358,14 @@ class _Nodes:
     def add(self, point: Point) -> int:
         index = len(self.points)
         self.points.append(point)
-        for candidate, existing in enumerate(self.representative):
+        for candidate in self.grid.nearby(point):
+            existing = self.representative[candidate]
             if _distance(point, existing) <= self.tolerance:
                 self.cluster.append(candidate)
                 self.members[candidate].append(index)
                 return candidate
         self.cluster.append(len(self.representative))
+        self.grid.insert(point, len(self.representative))
         self.representative.append(point)
         self.members.append([index])
         return len(self.representative) - 1
@@ -890,6 +929,63 @@ def _arc_seat_advice(audit: dict) -> str:
     return " " + ". ".join(lines) + "."
 
 
+def _line_box(curve):
+    x, y = curve.start
+    u, v = curve.end
+    length = math.hypot(u - x, v - y)
+    # Include the parallel cross-product and segment parameter tolerances.
+    pad = max(_INTERSECTION_EPS * length, 2 * _TANGENT_EPS / max(length, 1e-15))
+    return (min(x, u) - pad, min(y, v) - pad, max(x, u) + pad, max(y, v) + pad)
+
+
+class _IntersectionIndex:
+    """Balanced bounding boxes for sampled lines. Keep analytic pairs unfiltered."""
+
+    def __init__(self, curves):
+        self.size = len(curves)
+        boxes = {i: _line_box(c) for i, c in enumerate(curves) if c.kind == "line"}
+        self.other = [i for i in range(self.size) if i not in boxes]
+        self.remaining = 1_000_000
+
+        def build(items):
+            if not items:
+                return None
+            bounds = tuple(
+                (min if axis < 2 else max)(boxes[i][axis] for i in items) for axis in range(4)
+            )
+            if len(items) <= 8:
+                return bounds, items, None, None
+            axis = int(bounds[3] - bounds[1] > bounds[2] - bounds[0])
+            items.sort(key=lambda i: boxes[i][axis] + boxes[i][axis + 2])
+            mid = len(items) // 2
+            return bounds, None, build(items[:mid]), build(items[mid:])
+
+        self.root = build(list(boxes))
+
+    def candidates(self, curve, start=0):
+        if curve.kind != "line":
+            result = range(start, self.size)
+        else:
+            x, y, u, v = _line_box(curve)
+            matches = [i for i in self.other if i >= start]
+            stack = [self.root] if self.root else []
+            while stack:
+                (a, b, c, d), items, left, right = stack.pop()
+                if a > u or b > v or c < x or d < y:
+                    continue
+                if items is None:
+                    stack.extend((left, right))
+                else:
+                    matches.extend(i for i in items if i >= start)
+            result = sorted(matches)
+        self.remaining -= len(result)
+        if self.remaining < 0:
+            raise ProfileBudgetExceeded(
+                "Profile intersection candidate budget exceeded; split dense contours"
+            )
+        return result
+
+
 def analyze_profile(entities: list[dict], tolerance: float = CLOSURE_TOLERANCE_MM) -> dict:
     """Return the analytic contour report for one sketch entity list."""
     curves, unsupported = _expand(entities)
@@ -1027,12 +1123,17 @@ def analyze_profile(entities: list[dict], tolerance: float = CLOSURE_TOLERANCE_M
                 )
             )
 
+    indexes = {
+        i: _IntersectionIndex([curves[k] for k in contour.curves])
+        for i, contour in enumerate(contours)
+        if contour.closed
+    }
     for index, contour in enumerate(contours):
         if not contour.closed:
             continue
         curve_list = [curves[item] for item in contour.curves]
         for first in range(len(curve_list)):
-            for second in range(first + 1, len(curve_list)):
+            for second in indexes[index].candidates(curve_list[first], first + 1):
                 if len(curve_list) > 1 and (
                     second == first + 1 or (first == 0 and second == len(curve_list) - 1)
                 ):
@@ -1063,7 +1164,8 @@ def analyze_profile(entities: list[dict], tolerance: float = CLOSURE_TOLERANCE_M
             if not contours[second].closed:
                 continue
             for a in contours[first].curves:
-                for b in contours[second].curves:
+                for pos in indexes[second].candidates(curves[a]):
+                    b = contours[second].curves[pos]
                     for kind, point in _intersections(curves[a], curves[b]):
                         name = "tangent" if kind == "touch" else "intersecting"
                         categories[name].append(

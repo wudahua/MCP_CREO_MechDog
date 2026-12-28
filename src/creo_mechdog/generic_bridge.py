@@ -299,6 +299,20 @@ def submit(
     detail = submission_receipts.normalize_detail(response_detail)
     verify_mode = _schema.normalize_verify_mode(verify_mode)
     timeout_seconds = validate_executor_timeout(timeout_seconds)
+    # Do not spend a dense sketch preflight behind an already busy channel.
+    # Release this non-blocking probe immediately. Real admission checks again.
+    if (
+        (bridge.toolkit_owner() or bridge.channel_claim())
+        and isinstance(operations, list)
+        and any(
+            isinstance(op, dict) and op.get("op") in ("sketch", "update_sketch_geometry")
+            for op in operations
+        )
+    ):
+        with bridge.toolkit_lock(operation="preflight_probe", model_id=model_id):
+            holder = bridge.admission_holder()
+            if holder:
+                raise bridge.ToolkitBusy(holder=holder)
     # BUG-234: record the caller's raw operation count before any plan expansion
     # (region / b_spline_cut / mirror_plane) so submission receipts always show
     # operations_received beside operation_count.
@@ -505,6 +519,17 @@ def submit(
     ):
         readonly = True
         readonly_source = "inspection_only_plan"
+    # BUG-398: only profile geometry is frozen here. The remaining adaptations
+    # under the lock affect component bindings, appearance and hole metadata.
+    from creo_mechdog import airfoil, endpoint_welding
+    from creo_mechdog.static_preflight import collect_profile_issues, run_static_preflight
+
+    operations = airfoil.prepare(operations, prior_aliases_for_expand or {})
+    operations = endpoint_welding.prepare_operations(operations)
+    _check_loft_sections(operations)
+    _check_panel_surface_loft_sections(operations)
+    _check_draft_collapse(operations)
+    profile_issues = collect_profile_issues(operations)
     pre_job_id = uuid.uuid4().hex
     with bridge.toolkit_lock(operation="submit", job_id=pre_job_id, model_id=model_id):
         new = model_id is None
@@ -832,6 +857,10 @@ def submit(
 
         validate_source_bindings(operations, models_root=MODELS)
         aliases = model_registry.aliases_of(model) if not new else {}
+        if any(op["op"] == "update_airfoil" for op in operations) and aliases != (
+            prior_aliases_for_expand or {}
+        ):
+            raise ValueError("Model aliases changed during airfoil preflight; inspect the model")
         # FEAT-122: an archived model is retired from new selection but keeps
         # resolving for the occurrences already bound in this assembly. A label
         # that already names the same source is a reload, not a new choice.
@@ -918,21 +947,6 @@ def submit(
         from creo_mechdog import appearance
 
         operations = appearance.prepare_recolor_operations(model if not new else None, operations)
-        from creo_mechdog import airfoil
-
-        operations = airfoil.prepare(operations, aliases)
-        # FEAT-039/W01: the endpoint weld policy is checked before a job exists,
-        # so a profile the policy rejects never reaches the executor.
-        from creo_mechdog import endpoint_welding
-
-        operations = endpoint_welding.prepare_operations(operations)
-        # Feedback 2026-12-03 C2/S1: Blend and resident-panel section inputs
-        # that hang the dashboard or raise PANEL_CURVE_AMBIGUOUS are refused
-        # here, before a job exists.
-        _check_loft_sections(operations)
-        _check_panel_surface_loft_sections(operations)
-        # BUG-226: fail fast when an inward draft_angle collapses the section.
-        _check_draft_collapse(operations)
         # BUG-233: fail fast when revolve omits an explicit axis and its sketch
         # has no construction centerline (instead of opaque native -1).
         _check_revolve_axis_missing(operations, aliases)
@@ -963,20 +977,15 @@ def submit(
         template = Path(bridge.config()["creo_root"]) / "Common Files/templates" / selected
         if not template.is_file():
             raise ValueError(f"Missing local model template: {selected}")
-        # FEAT-176: final static preflight on the adapted operations (after
-        # region/weld/airfoil/hole-table preparation), still before the job
-        # directory exists and before the Toolkit channel is touched, so a
-        # rejected plan costs zero Creo work. A brand-new model additionally
-        # rejects unresolved labels (only the built-in template names can
-        # pre-exist); existing models keep native name resolution authority.
-        from creo_mechdog.static_preflight import run_static_preflight
-
+        # Resolve references against current aliases and check the final payload.
         preflight = run_static_preflight(
             operations,
             known_labels=set(aliases),
             check_unresolved=bool(new and template_name is None),
             include_warnings=False,
+            include_profile=False,
         )
+        preflight.errors.extend(profile_issues)
         preflight.raise_if_blocking()
         # BUG-100: acceptance releases the submit lock before the spawned
         # runner acquires the channel; an accepted-but-unfinished job must

@@ -42,6 +42,7 @@ from creo_mechdog.profile_diagnostics import (
     EXACT_TOLERANCE_MM,
     KERNEL_COINCIDENT_TOLERANCE_MM,
     _expand,
+    _PointGrid,
 )
 
 POLICIES = ("report", "reject", "weld")
@@ -108,6 +109,14 @@ def _endpoints(
     return ends
 
 
+def _neighbours(ends, key, tolerance):
+    grid = _PointGrid(tolerance)
+    for index, entry in enumerate(ends):
+        grid.insert(entry[key], index)
+    for index, entry in enumerate(ends):
+        yield entry, (ends[j] for j in grid.nearby(entry[key]) if j > index)
+
+
 def _chains(curves: list, ends: list[dict], tolerance: float) -> dict[int, int]:
     """Group curves into chains by exactly coincident endpoints.
 
@@ -128,8 +137,8 @@ def _chains(curves: list, ends: list[dict], tolerance: float) -> dict[int, int]:
         if left_root != right_root:
             parent[right_root] = left_root
 
-    for i, first in enumerate(ends):
-        for second in ends[i + 1 :]:
+    for first, neighbours in _neighbours(ends, "chain_point", tolerance):
+        for second in neighbours:
             if first["curve"] == second["curve"]:
                 continue
             if _distance(first["chain_point"], second["chain_point"]) <= tolerance:
@@ -246,8 +255,8 @@ def _plan(
     chain_of = _chains(curves, ends, min_gap_mm)
 
     candidates: list[dict] = []
-    for i, first in enumerate(ends):
-        for second in ends[i + 1 :]:
+    for first, neighbours in _neighbours(ends, "point", tolerance):
+        for second in neighbours:
             if first["curve"] == second["curve"]:
                 continue
             gap = _distance(first["point"], second["point"])
@@ -344,10 +353,13 @@ def _closed_chains(ends: list[dict], chain_of: dict[int, int]) -> dict[int, bool
     closed: dict[int, bool] = {}
     for chain, positions in points.items():
         open_ends = 0
+        grid = _PointGrid(ARC_COINCIDENT_TOLERANCE_MM)
+        for index, point in enumerate(positions):
+            grid.insert(point, index)
         for index, point in enumerate(positions):
             shared = any(
-                index != other and _distance(point, neighbour) <= ARC_COINCIDENT_TOLERANCE_MM
-                for other, neighbour in enumerate(positions)
+                index != other and _distance(point, positions[other]) <= ARC_COINCIDENT_TOLERANCE_MM
+                for other in grid.nearby(point)
             )
             if not shared:
                 open_ends += 1

@@ -21,6 +21,8 @@
 
 ## 1. 草图与约束
 
+- BUG-398：周期 B 样条在 Toolkit 锁外执行端点和轮廓预检。全 1 权重与无权重走同一采样路径。过密输入超出采样或候选比较预算时拒绝，建议拆分草图。
+
 - **核心能力与代表工具**：`creo_create_sketch` 或在 `creo_execute_plan` 内嵌 `sketch`；支持 `line`、`rectangle`、`circle`、`rounded_rectangle`、`slot`、`arc`（端点/角度/大圆弧 `sweep_deg`）、`ellipse`、`b_spline`（`through_points` + 起止切矢，或 `periodic=true` 周期闭合控制点+区间断点精确转夹持）、`construction` 构造线；默认 `endpoint_policy="weld"` 自动焊接 `<=1e-3 mm` 缝隙（含 3 位小数圆弧），支持参考无关解析倾斜平面与多轮廓 `contour_union` / `region` 子区域选择。
 - **已知边界**：极端复杂度多实体样条偶发需要显式控点或拆草图；语法详见[参考语法](REFERENCE_SYNTAX.md)。
 - **黑盒回归（`s06`、`s07`、`s09`、`s31`–`s36`）**：

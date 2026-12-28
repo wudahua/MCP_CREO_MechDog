@@ -50,6 +50,39 @@ class ToolkitChannel(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_dense_preflight_releases_channel_and_rechecks_before_admission(self):
+        from creo_mechdog import endpoint_welding, static_preflight
+
+        operations = [
+            {
+                "op": "sketch",
+                "label": "ring",
+                "plane": "XY",
+                "entities": [{"type": "circle", "name": "c", "center": [0, 0], "radius": 5}],
+            }
+        ]
+        original = endpoint_welding.prepare_operations
+
+        def prepare(plan):
+            with bridge.toolkit_lock(operation="other_client"):
+                return original(plan)
+
+        def check(plan):
+            with bridge.toolkit_lock(operation="other_client"):
+                self.assertFalse(bridge.JOBS.exists())
+            return []
+
+        with (
+            patch.object(endpoint_welding, "prepare_operations", side_effect=prepare) as weld,
+            patch.object(static_preflight, "collect_profile_issues", side_effect=check) as profile,
+            patch.object(bridge, "admission_holder", return_value={"job_id": "late"}),
+            self.assertRaises(bridge.ToolkitBusy),
+        ):
+            general.submit(operations)
+        weld.assert_called_once()
+        profile.assert_called_once()
+        self.assertFalse(bridge.JOBS.exists())
+
     def contender(self):
         return self.child("""
 import bridge,json,sys
