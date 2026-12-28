@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.128.2
+# MCP_CREO_MechDog 0.128.3
 
-![version](https://img.shields.io/badge/version-0.128.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.128.3-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.128.2**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；纯 Python 变更，无需重编 `creo_worker.exe`）。修复 CrossCAD-IR 跨端实机回放发现的 3 项编译映射缺陷：`BUG-389`（SolidWorks 点轴通孔补 `into_material=true` 消除双重取反）、`BUG-390`（`var_fillet` 3D `control_points[].point` 先发射 `datum_points` 再传 `datum_point_feature`）与 `BUG-391`（`kind="circle"`+`near` 边锚点转 `edge_filter(curve_type="circle", merge_same_circle=true)` 避开回转接缝线歧义）。Creo 10 实机 7/7 跨端回放目标（含 `catia -> creo` 2/2、`solidworks -> creo` 4/4 与 `sweep_non_adjacent_sketch`）全部 `PASS_CORE_STRICT`；服务声明保持 `"L2"`。开放台账维持 **3** 项（`FEAT-123`/`FEAT-032`/`FEAT-257`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.128.2.md) · [发布记录](docs/validation/RELEASE-0.128.2.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.2) · [上一版 0.128.1](docs/release-notes/RELEASE_NOTES_0.128.1.md)
+当前正式版 **0.128.3**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；纯 Python 变更，无需重编 `creo_worker.exe`）。升锁 `crosscad-ir@v1.2.1`，并交付 PR #25 CATIA v1.5+ 交接包（含首个纯 Layer 1 装配样板）所需的 3 项适配：`BUG-392`（`loft` 截面中心支持 `ellipse` 与 `cx`/`cy` `rectangle`）、`BUG-393`（`rib` 支持 `symmetric` 别名并将法向/CATIA 默认垂直筋降级为原生薄壁 `extrude(depth_type="to_next")`）与 `DEV-146`（`enrich_cylinder_anchors_from_inspections` 圆柱面配合锚点补全辅助函数）；服务声明保持 `"L2"`。开放台账维持 **3** 项（`FEAT-123`/`FEAT-032`/`FEAT-257`）。[版本说明](docs/release-notes/RELEASE_NOTES_0.128.3.md) · [发布记录](docs/validation/RELEASE-0.128.3.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.3) · [上一版 0.128.2](docs/release-notes/RELEASE_NOTES_0.128.2.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

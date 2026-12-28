@@ -42,11 +42,11 @@ jobs:
         run: |
           python tools/check_worktree_clean.py --compare-to build/r9_worktree_baseline.json
           python tools/check_worktree_clean.py --include-untracked
-      - name: Checkout CrossCAD-IR v1.2.0 conformance fixtures (CR-06)
+      - name: Checkout CrossCAD-IR v1.2.1 conformance fixtures (CR-06)
         uses: actions/checkout@v4
         with:
           repository: wudahua/CrossCAD-IR
-          ref: v1.2.0
+          ref: v1.2.1
           path: build/crosscad-ir-conformance
       - name: Run CrossCAD-IR parity check (CR-02)
         run: python tools/crosscad_parity_check.py --conformance-dir build/crosscad-ir-conformance

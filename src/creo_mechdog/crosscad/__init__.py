@@ -67,6 +67,7 @@ from creo_mechdog.crosscad.mate_map import (
     STAGE_NAMES,
     MateMappingResult,
     compile_assembly_mates,
+    enrich_cylinder_anchors_from_inspections,
     validate_mate_anchor,
 )
 from creo_mechdog.crosscad.param_edit import (
@@ -131,6 +132,7 @@ __all__ = [
     "creo_baseline_to_geometric",
     "crosscad_ir_contract_version",
     "derive_part_key",
+    "enrich_cylinder_anchors_from_inspections",
     "evaluate_local_checks",
     "extract_creo_assembly_bbox",
     "extract_creo_assembly_poses",

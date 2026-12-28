@@ -799,7 +799,7 @@ def _profile_local_center_2d(profile: Any) -> tuple[float, float] | None:
             continue
         kind = e.get("kind")
         if (
-            kind == "circle"
+            kind in ("circle", "ellipse")
             and isinstance(e.get("cx"), (int, float))
             and isinstance(e.get("cy"), (int, float))
         ):
@@ -810,6 +810,12 @@ def _profile_local_center_2d(profile: Any) -> tuple[float, float] | None:
             pts.append(
                 (0.5 * (float(e["x1"]) + float(e["x2"])), 0.5 * (float(e["y1"]) + float(e["y2"])))
             )
+        elif (
+            kind == "rectangle"
+            and isinstance(e.get("cx"), (int, float))
+            and isinstance(e.get("cy"), (int, float))
+        ):
+            pts.append((float(e["cx"]), float(e["cy"])))
         elif (
             kind == "rectangle"
             and isinstance(e.get("min"), list)
@@ -3838,22 +3844,54 @@ def _compile_node(
         used_labels.add(node_id)
 
     elif ntype == "rib":
-        if node.get("two_sided") is True:
-            side = "symmetric"
-        elif node.get("reverse_thickness_dir") is True:
-            side = "negative"
-        else:
-            side = "positive"
-        ops.append(
-            {
-                "op": "rib",
-                "label": node_id,
-                "sketch": node["sketch"],
-                "thickness": m_to_mm(node["thickness"]),
-                "side": side,
-                "flip": bool(node.get("reverse_material_dir", False)),
-            }
+        is_symmetric = bool(node.get("two_sided")) or bool(node.get("symmetric"))
+        is_norm_to_sketch = (
+            node.get("is_norm_to_sketch") is True
+            or node.get("mode") == "from_top"
+            or node.get("rib_type") == "trajectory"
+            or (
+                catia_source
+                and node.get("mode") != "from_side"
+                and node.get("is_norm_to_sketch") is not False
+            )
         )
+        if is_norm_to_sketch:
+            thin_side = (
+                "both"
+                if is_symmetric
+                else ("side_two" if node.get("reverse_thickness_dir") is True else "side_one")
+            )
+            ops.append(
+                {
+                    "op": "extrude",
+                    "label": node_id,
+                    "sketch": node["sketch"],
+                    "mode": "add",
+                    "direction": (
+                        "positive" if node.get("reverse_material_dir") is True else "negative"
+                    ),
+                    "depth_type": "to_next",
+                    "thin": m_to_mm(node["thickness"]),
+                    "thin_side": thin_side,
+                }
+            )
+        else:
+            if is_symmetric:
+                side = "symmetric"
+            elif node.get("reverse_thickness_dir") is True:
+                side = "negative"
+            else:
+                side = "positive"
+            ops.append(
+                {
+                    "op": "rib",
+                    "label": node_id,
+                    "sketch": node["sketch"],
+                    "thickness": m_to_mm(node["thickness"]),
+                    "side": side,
+                    "flip": bool(node.get("reverse_material_dir", False)),
+                }
+            )
         op_nodes.append(node_id)
         produced.append(node_id)
         used_labels.add(node_id)
