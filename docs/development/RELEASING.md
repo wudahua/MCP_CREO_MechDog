@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.128.0（2026-12-27 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，重编 `creo_worker.exe`）。交付 `BUG-380`–`BUG-386` 运动眼镜 IR 直通与预览反馈修复：`trim_surface` C1 `surface_bodies`/存活片解析与草图帘面直裁、NURBS `knots` 优先（BUG-380），`mirror_body` `combine`/cut 别名账本追踪与独立对称 `thicken` 确定性重放（BUG-381），`thicken` 单侧/总壁厚口径与 `crosscad-package/1` 原生阶段串行配方及手册勘误（BUG-382~BUG-384），`combine` cut 标签误告警消除与 compact GAP `message` 保留（BUG-385），JPEG `fit_scope` 实体紧包络取景与草图/曲线隐藏恢复（BUG-386）。Creo 10 实机 5/5 场景通过且保存重载核验通过，服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.0.md)与[发布记录](../validation/RELEASE-0.128.0.md)。
+当前版本为 0.128.1（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。修复 `BUG-387`（`circular_pattern.equal_spacing` 缺省值改为 `true`）、`BUG-388`（放开 `sweep.sketch` 紧邻约束允许非紧邻前序草图）与 `DEV-145`（`conformance-adapter --level L2` 支持纯固定位姿装配离线编译路由），服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.1.md)与[发布记录](../validation/RELEASE-0.128.1.md)。
+
+此前的 0.128.0（2026-12-27 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇，重编 `creo_worker.exe`）。交付 `BUG-380`–`BUG-386` 运动眼镜 IR 直通与预览反馈修复：`trim_surface` C1 `surface_bodies`/存活片解析与草图帘面直裁、NURBS `knots` 优先（BUG-380），`mirror_body` `combine`/cut 别名账本追踪与独立对称 `thicken` 确定性重放（BUG-381），`thicken` 单侧/总壁厚口径与 `crosscad-package/1` 原生阶段串行配方及手册勘误（BUG-382~BUG-384），`combine` cut 标签误告警消除与 compact GAP `message` 保留（BUG-385），JPEG `fit_scope` 实体紧包络取景与草图/曲线隐藏恢复（BUG-386）。Creo 10 实机 5/5 场景通过且保存重载核验通过，服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.128.0.md)与[发布记录](../validation/RELEASE-0.128.0.md)。
 
 此前的 0.127.0（2026-12-27 MINOR，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；合入 `FEAT-257` 含 `native/ir_source_assembly.cpp` 1 行惯量导出并已重编 `creo_worker.exe`）。交付 `DEV-144`、`BUG-379` 与 `FEAT-257` Creo 侧补证子项：升锁 `crosscad-ir@v1.2.0`、零豁免执行 Profile `1.2.0` 冻结 `surface_cut`/`var_fillet` 契约、缺省 `box` 基准面统一为 `front`（`+Z`）、修正手写夹具出处与解析基准，Creo 10 实机 **7/7** 目标（BR-03 `N1~N4`、`surface_cut_var_fillet.json` 与 2 套 `catia -> creo` 交接包）全部 `PASS_CORE_STRICT`（6/6 非空指标、`final_reload`），服务声明保持 `"L2"`。见[版本说明](../release-notes/RELEASE_NOTES_0.127.0.md)与[发布记录](../validation/RELEASE-0.127.0.md)。
 

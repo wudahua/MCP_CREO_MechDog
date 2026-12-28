@@ -23,6 +23,11 @@ from creo_mechdog.crosscad.analysis_doc import (
     validate_creo_analysis_doc,
     verify_analysis_baseline,
 )
+from creo_mechdog.crosscad.assembly_map import (
+    AssemblyCompilationError,
+    _resolve_part_key,
+    compile_assembly_fixed,
+)
 from creo_mechdog.crosscad.compiler import CrossCADCompilationError, compile_sw_graph
 from creo_mechdog.crosscad.exporter import normalize_creo_ir_source
 from creo_mechdog.crosscad.profile import (
@@ -131,21 +136,66 @@ def _run_conformance_adapter(level: str, input_file: Path, output_file: Path) ->
     compiled = False
 
     if level == "L2" and accepted and not gaps:
-        try:
-            res = compile_sw_graph(graph, allow_external_refs=False)
-            compiled = True
-            warnings.extend(res.warnings)
-        except CrossCADCompilationError as exc:
-            compiled = False
-            for err in exc.payload.get("errors") or ():
-                code = str(err.get("code") or "")
-                if code and code not in codes:
-                    codes.append(code)
-            for g in exc.payload.get("gaps") or ():
-                key = (g.get("code"), g.get("path"))
-                if key not in seen_gap_keys:
-                    gaps.append(g)
-                    seen_gap_keys.add(key)
+        nodes = graph.get("nodes")
+        is_pure_assembly = (
+            isinstance(nodes, list)
+            and bool(nodes)
+            and all(isinstance(n, dict) and n.get("type") in ("component", "mate") for n in nodes)
+        )
+        if is_pure_assembly:
+            placeholder_registry: dict[str, dict[str, str]] = {}
+            for node in nodes:
+                if node.get("type") != "component":
+                    continue
+                part_key, key_err = _resolve_part_key(node.get("source"), None)
+                if not key_err and part_key and part_key not in placeholder_registry:
+                    placeholder_registry[part_key] = {
+                        "model_id": f"{len(placeholder_registry) + 1:032x}"
+                    }
+            try:
+                asm_res = compile_assembly_fixed(graph, placeholder_registry)
+                if not asm_res.deferred_mates:
+                    compiled = True
+                    warnings.extend(asm_res.warnings)
+                else:
+                    compiled = False
+                    for dm in asm_res.deferred_mates:
+                        g = {
+                            "node_id": dm.get("node_id"),
+                            "code": "GAP_DEFERRED_ASSEMBLY_MATE",
+                            "message": f"Deferred assembly mate {dm.get('node_id')!r} in fixed-pose L2 check.",
+                        }
+                        key = (g.get("code"), g.get("path"))
+                        if key not in seen_gap_keys:
+                            gaps.append(g)
+                            seen_gap_keys.add(key)
+            except AssemblyCompilationError as exc:
+                compiled = False
+                for err in exc.errors:
+                    code = str(err.get("code") or "")
+                    if code and code not in codes:
+                        codes.append(code)
+                for g in exc.gaps:
+                    key = (g.get("code"), g.get("path"))
+                    if key not in seen_gap_keys:
+                        gaps.append(g)
+                        seen_gap_keys.add(key)
+        else:
+            try:
+                res = compile_sw_graph(graph, allow_external_refs=False)
+                compiled = True
+                warnings.extend(res.warnings)
+            except CrossCADCompilationError as exc:
+                compiled = False
+                for err in exc.payload.get("errors") or ():
+                    code = str(err.get("code") or "")
+                    if code and code not in codes:
+                        codes.append(code)
+                for g in exc.payload.get("gaps") or ():
+                    key = (g.get("code"), g.get("path"))
+                    if key not in seen_gap_keys:
+                        gaps.append(g)
+                        seen_gap_keys.add(key)
 
     base["accepted"] = accepted
     base["compiled"] = compiled if level == "L2" else False

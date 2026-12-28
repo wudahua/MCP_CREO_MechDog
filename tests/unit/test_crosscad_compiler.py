@@ -393,6 +393,53 @@ class CrossCADCompilerCoreNodesTests(unittest.TestCase):
         self.assertAlmostEqual(raw_by_label["cpat_inc"]["increment_deg"], 30.0)
         self.assertTrue(any(op["op"] == "feature_group" for op in compiled.raw_operations))
 
+    def test_circular_pattern_equal_spacing_defaults_true_bug387(self) -> None:
+        nodes = [
+            {"id": "box_base", "type": "box", "width": 0.1, "depth": 0.06, "height": 0.02},
+            _rect_sketch("sk_boss", 0.01, 0.01, 0.02),
+            {
+                "id": "ext_boss",
+                "type": "extrude",
+                "sketch": "sk_boss",
+                "operation": "boss",
+                "end": "blind",
+                "depth": 0.01,
+            },
+            {
+                "id": "cpat_def_full",
+                "type": "circular_pattern",
+                "feature": "ext_boss",
+                "axis": {"datums": ["top", "right"]},
+                "count": 4,
+                "angle_deg": 360.0,
+            },
+            {
+                "id": "cpat_def_span",
+                "type": "circular_pattern",
+                "feature": "ext_boss",
+                "axis": {"datums": ["top", "right"]},
+                "count": 4,
+                "angle_deg": 180.0,
+            },
+            {
+                "id": "cpat_exp_false",
+                "type": "circular_pattern",
+                "feature": "ext_boss",
+                "axis": {"datums": ["top", "right"]},
+                "count": 4,
+                "angle_deg": 45.0,
+                "equal_spacing": False,
+            },
+        ]
+        compiled = compile_sw_graph(_graph(nodes))
+        raw_by_label = {op.get("label"): op for op in compiled.raw_operations}
+        self.assertTrue(raw_by_label["cpat_def_full"]["full_circle"])
+        self.assertNotIn("increment_deg", raw_by_label["cpat_def_full"])
+        self.assertAlmostEqual(raw_by_label["cpat_def_span"]["total_angle_deg"], 180.0)
+        self.assertNotIn("increment_deg", raw_by_label["cpat_def_span"])
+        self.assertAlmostEqual(raw_by_label["cpat_exp_false"]["increment_deg"], 45.0)
+        self.assertNotIn("full_circle", raw_by_label["cpat_exp_false"])
+
     def test_surfaces_knit_thicken_combine_and_move_copy(self) -> None:
         nodes = [
             _rect_sketch("sk_s1", 0.04, 0.04, 0.0),
