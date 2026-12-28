@@ -1524,19 +1524,52 @@ class SurfaceQualityInspectOp(StrictModel):
 
 
 class CurveFromPointsOp(StrictModel):
-    """Create a 3D datum curve from ordered points via temporary IBL import.
+    """Create a 3D datum curve from ordered points via in-memory PRO_INTF_NEUTRAL.
 
-    Mechanism: writes a temporary .ibl file and imports it via ProDatumcurveFromfileCreate
-    (non-associative, sampled points, no per-point parametric editing). If project rules
-    strictly forbid IBL/TXT file imports, use a 2D/3D sketch with line/arc/b_spline entities
-    instead. Also note mirror replay of curve_from_points/composite_curve/helical_sweep
-    features internally re-expands curve_from_points and thus also performs an IBL import.
+    Mechanism: fits a C2 clamped degree-3 cubic B-spline (periodic when ``closed=true``,
+    or an exact line for 2 open points) and imports it in memory via
+    ``ProImportfeatCreate(PRO_INTF_NEUTRAL)`` with zero external IBL file or ATB link.
+    Non-associative (no per-point parametric editing).
     """
 
     op: Literal["curve_from_points"]
     label: Label
     points: Annotated[list[Point3], Field(min_length=2, max_length=2048)]
     closed: bool = False
+
+    @model_validator(mode="after")
+    def validate_closed_point_count(self):
+        if self.closed:
+            distinct: list[tuple[float, float, float]] = []
+            for p in self.points:
+                pt = (float(p[0]), float(p[1]), float(p[2]))
+                if (
+                    not distinct
+                    or (
+                        (pt[0] - distinct[-1][0]) ** 2
+                        + (pt[1] - distinct[-1][1]) ** 2
+                        + (pt[2] - distinct[-1][2]) ** 2
+                    )
+                    ** 0.5
+                    >= 1e-6
+                ):
+                    distinct.append(pt)
+            if (
+                len(distinct) >= 2
+                and (
+                    (distinct[0][0] - distinct[-1][0]) ** 2
+                    + (distinct[0][1] - distinct[-1][1]) ** 2
+                    + (distinct[0][2] - distinct[-1][2]) ** 2
+                )
+                ** 0.5
+                <= 1e-4
+            ):
+                distinct.pop()
+            if len(distinct) < 3:
+                raise ValueError(
+                    "curve_from_points with closed=true requires at least 3 distinct points"
+                )
+        return self
 
 
 class CurveTwoProjectionsOp(StrictModel):

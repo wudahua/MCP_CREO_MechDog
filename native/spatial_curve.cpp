@@ -2,7 +2,8 @@
 #include "generic_api.h"
 #include "surface_measure.h"
 #include <ProCurve.h>
-// spatial_curve.cpp — FEAT-100: 3D spatial curves from point lists (IBL),
+// spatial_curve.cpp — FEAT-100 / BUG-399: 3D spatial curves from point lists
+// (in-memory PRO_INTF_NEUTRAL cubic B-spline with zero external IBL link),
 // two-projection sketches (PRO_CURVE_TYPE_TWO_PROJ), and surface-UV point
 // prototypes.
 //
@@ -10,6 +11,10 @@
 // ships its unit context, never fabricates zero on failure).
 //
 // Included by generic.cpp after project_curve.cpp / surface_curvature.cpp.
+#include "spatial_curve_math.h"
+#include <ProATB.h>
+#include <ProCurvedata.h>
+#include <ProDatumdata.h>
 #include <ProDtmCrv.h>
 #include <ProGeomitem.h>
 #include <ProImportfeat.h>
@@ -110,49 +115,225 @@ static void measure_point_errors_against_curve(ProCurve curve,
     errors_ok = all_ok && !pts_mm.empty();
 }
 
-static ProFeature create_curve_from_ibl_points(const std::string &label,
-                                               const std::vector<std::array<double, 3>> &pts_mm,
-                                               bool closed, const MillimeterScale &scale,
-                                               std::string &ibl_path_out) {
-    if (!scale.known || !(scale.scale > 0.0))
-        throw std::runtime_error("curve_from_points requires a known model length unit scale");
-    if (pts_mm.size() < 2)
-        throw std::runtime_error("curve_from_points requires at least 2 points");
-
-    const std::wstring dir = generic_job.empty() ? std::wstring(L".") : generic_job;
-    const std::wstring wpath = dir + L"\\" + wide(label) + L"_curve.ibl";
-    ibl_path_out = utf8(wpath);
-    {
-        std::ofstream out(wpath.c_str(), std::ios::out | std::ios::trunc);
-        if (!out)
-            throw std::runtime_error("Failed to create temporary IBL file: " + ibl_path_out);
-        out << (closed ? "closed\n" : "open\n") << "arclength\n"
-            << "begin section ! 1\n"
-            << "begin curve ! 1\n"
-            << std::setprecision(15);
-        for (const auto &p : pts_mm) {
-            out << "  " << (p[0] / scale.scale) << " " << (p[1] / scale.scale) << " "
-                << (p[2] / scale.scale) << "\n";
+static bool is_feature_atb_linked(ProFeature &feat) {
+    ProBoolean has_tim = PRO_B_FALSE;
+    if (ProModelHasTIMFeature(board, &has_tim) != PRO_TK_NO_ERROR || has_tim != PRO_B_TRUE)
+        return false;
+    int *feat_ids = nullptr;
+    if (ProModelListTIMFeatures(board, &feat_ids) != PRO_TK_NO_ERROR || !feat_ids)
+        return false;
+    int n = 0;
+    bool linked = false;
+    if (ProArraySizeGet((ProArray)feat_ids, &n) == PRO_TK_NO_ERROR) {
+        for (int i = 0; i < n; ++i) {
+            if (feat_ids[i] == feat.id) {
+                linked = true;
+                break;
+            }
         }
     }
+    ProArrayFree((ProArray *)&feat_ids);
+    return linked;
+}
 
-    ProPath path_buf;
-    path(path_buf, wpath);
-    ProFeature feat{};
-    const ProError code =
-        ProDatumcurveFromfileCreate((ProSolid)board, path_buf, PRO_INTF_IBL, nullptr, &feat);
-    std::error_code ec;
-    std::filesystem::remove(std::filesystem::path(wpath), ec);
-    if (code != PRO_TK_NO_ERROR)
-        throw std::runtime_error("ProDatumcurveFromfileCreate(PRO_INTF_IBL) failed with code " +
-                                 std::to_string((int)code));
+struct ClosureMetrics {
+    bool measured = false;
+    double endpoint_gap_mm = 0.0;
+    bool closure_verified = false;
+    bool tangent_measured = false;
+    double endpoint_tangent_angle_deg = 0.0;
+    bool tangent_continuous = false;
+};
 
-    // Name the feature with the requested label when permitted.
-    ProModelitem item{};
-    if (ProModelitemInit(board, feat.id, PRO_FEATURE, &item) == PRO_TK_NO_ERROR)
-        ProModelitemNameSet(&item, const_cast<wchar_t *>(wide(label).c_str()));
+static ClosureMetrics measure_curve_closure(ProCurve curve, const MillimeterScale &scale) {
+    ClosureMetrics m;
+    if (!curve || !scale.known || !(scale.scale > 0.0))
+        return m;
+    ProVector p0 = {0.0, 0.0, 0.0};
+    ProVector p1 = {0.0, 0.0, 0.0};
+    ProVector t0 = {0.0, 0.0, 0.0};
+    ProVector t1 = {0.0, 0.0, 0.0};
+    const ProError c0 = ProCurveXyzdataEval(curve, 0.0, p0, t0, nullptr);
+    const ProError c1 = ProCurveXyzdataEval(curve, 1.0, p1, t1, nullptr);
+    if (c0 != PRO_TK_NO_ERROR || c1 != PRO_TK_NO_ERROR)
+        return m;
+    const double dx = (p1[0] - p0[0]) * scale.scale;
+    const double dy = (p1[1] - p0[1]) * scale.scale;
+    const double dz = (p1[2] - p0[2]) * scale.scale;
+    const double gap = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (!std::isfinite(gap))
+        return m;
+    m.measured = true;
+    m.endpoint_gap_mm = gap;
+    m.closure_verified = (gap <= 1e-3);
 
-    return feat;
+    const double n0 = std::sqrt(t0[0] * t0[0] + t0[1] * t0[1] + t0[2] * t0[2]);
+    const double n1 = std::sqrt(t1[0] * t1[0] + t1[1] * t1[1] + t1[2] * t1[2]);
+    if (std::isfinite(n0) && std::isfinite(n1) && n0 > 1e-12 && n1 > 1e-12) {
+        double cos_ang = (t0[0] * t1[0] + t0[1] * t1[1] + t0[2] * t1[2]) / (n0 * n1);
+        cos_ang = std::clamp(cos_ang, -1.0, 1.0);
+        constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
+        m.endpoint_tangent_angle_deg = std::acos(cos_ang) * kRadToDeg;
+        m.tangent_measured = true;
+        m.tangent_continuous = m.closure_verified && (m.endpoint_tangent_angle_deg <= 1.0);
+    }
+    return m;
+}
+
+static ProFeature create_curve_in_memory_neutral(
+    const std::string &label, const mechdog::spatial_curve_math::NormalizedCurvePoints &norm,
+    const MillimeterScale &scale) {
+    using namespace mechdog::spatial_curve_math;
+    if (!scale.known || !(scale.scale > 0.0))
+        throw std::runtime_error("curve_from_points requires a known model length unit scale");
+
+    const ClampedCubicBspline bs = fit_clamped_cubic_bspline(norm.points, norm.closed);
+
+    ProIntfData *intf_data = nullptr;
+    ProError code = ProIntfDataAlloc(&intf_data);
+    if (code != PRO_TK_NO_ERROR || !intf_data)
+        throw std::runtime_error("ProIntfDataAlloc failed with code " + std::to_string((int)code));
+
+    ProCurvedata *curve_data = nullptr;
+    ProDatumdata *datum_data = nullptr;
+    double *knots_arr = nullptr;
+    ProPoint3d *cpts_arr = nullptr;
+
+    auto cleanup_temp = [&]() {
+        if (knots_arr) {
+            ProArrayFree((ProArray *)&knots_arr);
+            knots_arr = nullptr;
+        }
+        if (cpts_arr) {
+            ProArrayFree((ProArray *)&cpts_arr);
+            cpts_arr = nullptr;
+        }
+        if (curve_data) {
+            ProCurvedataFree(curve_data);
+            curve_data = nullptr;
+        }
+        if (datum_data) {
+            ProDatumdataMemoryFree(datum_data);
+            datum_data = nullptr;
+        }
+        if (intf_data) {
+            ProIntfDataFree(intf_data);
+            intf_data = nullptr;
+        }
+    };
+
+    try {
+        double min_x = 1e300, min_y = 1e300, min_z = 1e300;
+        double max_x = -1e300, max_y = -1e300, max_z = -1e300;
+        for (const auto &p : bs.control_pts) {
+            min_x = std::min(min_x, p[0] / scale.scale);
+            min_y = std::min(min_y, p[1] / scale.scale);
+            min_z = std::min(min_z, p[2] / scale.scale);
+            max_x = std::max(max_x, p[0] / scale.scale);
+            max_y = std::max(max_y, p[1] / scale.scale);
+            max_z = std::max(max_z, p[2] / scale.scale);
+        }
+        const double pad =
+            std::max(1e-3, 0.01 * std::max({max_x - min_x, max_y - min_y, max_z - min_z, 1.0}));
+        ProOutline outline = {{min_x - pad, min_y - pad, min_z - pad},
+                              {max_x + pad, max_y + pad, max_z + pad}};
+        code = ProIntfDataAccuracytypeSet(intf_data, PRO_ACCU_RELATIVE);
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("ProIntfDataAccuracytypeSet failed: " +
+                                     std::to_string((int)code));
+        code = ProIntfDataAccuracySet(intf_data, 0.0012);
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("ProIntfDataAccuracySet failed: " + std::to_string((int)code));
+        code = ProIntfDataOutlineSet(intf_data, outline);
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("ProIntfDataOutlineSet failed: " + std::to_string((int)code));
+
+        code = ProCurvedataAlloc(&curve_data);
+        if (code != PRO_TK_NO_ERROR || !curve_data)
+            throw std::runtime_error("ProCurvedataAlloc failed: " + std::to_string((int)code));
+
+        if (bs.is_line) {
+            Pro3dPnt e1 = {bs.control_pts[0][0] / scale.scale, bs.control_pts[0][1] / scale.scale,
+                           bs.control_pts[0][2] / scale.scale};
+            Pro3dPnt e2 = {bs.control_pts[1][0] / scale.scale, bs.control_pts[1][1] / scale.scale,
+                           bs.control_pts[1][2] / scale.scale};
+            code = ProLinedataInit(e1, e2, curve_data);
+            if (code != PRO_TK_NO_ERROR)
+                throw std::runtime_error("ProLinedataInit failed: " + std::to_string((int)code));
+        } else {
+            const int n_knots = static_cast<int>(bs.knots.size());
+            const int n_cpts = static_cast<int>(bs.control_pts.size());
+            code = ProArrayAlloc(n_knots, sizeof(double), 1, (ProArray *)&knots_arr);
+            if (code != PRO_TK_NO_ERROR || !knots_arr)
+                throw std::runtime_error("ProArrayAlloc(knots) failed: " +
+                                         std::to_string((int)code));
+            code = ProArrayAlloc(n_cpts, sizeof(ProPoint3d), 1, (ProArray *)&cpts_arr);
+            if (code != PRO_TK_NO_ERROR || !cpts_arr)
+                throw std::runtime_error("ProArrayAlloc(cpts) failed: " +
+                                         std::to_string((int)code));
+            for (int i = 0; i < n_knots; ++i)
+                knots_arr[i] = bs.knots[static_cast<std::size_t>(i)];
+            for (int i = 0; i < n_cpts; ++i) {
+                cpts_arr[i][0] = bs.control_pts[static_cast<std::size_t>(i)][0] / scale.scale;
+                cpts_arr[i][1] = bs.control_pts[static_cast<std::size_t>(i)][1] / scale.scale;
+                cpts_arr[i][2] = bs.control_pts[static_cast<std::size_t>(i)][2] / scale.scale;
+            }
+            code = ProBsplinedataInit(bs.degree, knots_arr, nullptr, cpts_arr, n_knots, n_cpts,
+                                      curve_data);
+            if (code != PRO_TK_NO_ERROR)
+                throw std::runtime_error("ProBsplinedataInit failed: " + std::to_string((int)code));
+        }
+
+        ProDatumobject datum_obj{};
+        code = ProDatumCurvedataInit(curve_data, &datum_obj);
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("ProDatumCurvedataInit failed: " + std::to_string((int)code));
+
+        code = ProDatumdataAlloc(&datum_data);
+        if (code != PRO_TK_NO_ERROR || !datum_data)
+            throw std::runtime_error("ProDatumdataAlloc failed: " + std::to_string((int)code));
+
+        ProName datum_name{};
+        const std::wstring wlabel = wide(label);
+        wcsncpy_s(datum_name, PRO_NAME_SIZE, wlabel.c_str(), _TRUNCATE);
+        code = ProDatumdataInit(1, PRO_CURVE, datum_name, &datum_obj, datum_data);
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("ProDatumdataInit failed: " + std::to_string((int)code));
+
+        // ProIntfDataDatumAppend takes ownership of datum_data (and embedded curve arrays).
+        code = ProIntfDataDatumAppend(intf_data, datum_data);
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("ProIntfDataDatumAppend failed: " + std::to_string((int)code));
+        datum_data = nullptr;
+        curve_data = nullptr;
+        knots_arr = nullptr;
+        cpts_arr = nullptr;
+
+        ProIntfDataSource source{};
+        code = ProIntfDataSourceInit(PRO_INTF_NEUTRAL, intf_data, &source);
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("ProIntfDataSourceInit(PRO_INTF_NEUTRAL) failed: " +
+                                     std::to_string((int)code));
+
+        ProFeature feat{};
+        code = ProImportfeatCreate((ProSolid)board, &source, nullptr, nullptr, &feat);
+        ProIntfDataSourceClean(&source);
+        ProIntfDataFree(intf_data);
+        intf_data = nullptr;
+
+        if (code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("ProImportfeatCreate(PRO_INTF_NEUTRAL) failed with code " +
+                                     std::to_string((int)code));
+
+        ProModelitem item{};
+        if (ProModelitemInit(board, feat.id, PRO_FEATURE, &item) == PRO_TK_NO_ERROR)
+            ProModelitemNameSet(&item, const_cast<wchar_t *>(wlabel.c_str()));
+
+        return feat;
+    } catch (...) {
+        cleanup_temp();
+        throw;
+    }
 }
 
 void generic_curve_from_points(const J &op) {
@@ -175,10 +356,10 @@ void generic_curve_from_points(const J &op) {
         pts_mm.push_back({x, y, z});
     }
 
+    const auto norm = mechdog::spatial_curve_math::normalize_spatial_curve_points(pts_mm, closed);
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
-    std::string ibl_path;
-    ProFeature feat = create_curve_from_ibl_points(label, pts_mm, closed, scale, ibl_path);
+    ProFeature feat = create_curve_in_memory_neutral(label, norm, scale);
 
     auto candidates = collect_spatial_curves(feat, scale);
     if (candidates.empty())
@@ -193,6 +374,19 @@ void generic_curve_from_points(const J &op) {
         }
     }
 
+    const ClosureMetrics closure = measure_curve_closure(chosen->curve, scale);
+    if (closed && (!closure.measured || !closure.closure_verified)) {
+        std::ostringstream oss;
+        oss << "curve_from_points requested closed=true but measured endpoint_gap_mm=";
+        if (closure.measured)
+            oss << closure.endpoint_gap_mm;
+        else
+            oss << "unavailable";
+        throw std::runtime_error(oss.str());
+    }
+
+    const bool atb_linked = is_feature_atb_linked(feat);
+
     J curve_ids = J::array();
     for (const auto &c : candidates)
         curve_ids.push_back(c.id);
@@ -200,7 +394,7 @@ void generic_curve_from_points(const J &op) {
     J errors_mm = J::array();
     double max_err_mm = 0.0;
     bool errors_ok = false;
-    measure_point_errors_against_curve(chosen->curve, pts_mm, scale, errors_mm, max_err_mm,
+    measure_point_errors_against_curve(chosen->curve, norm.points, scale, errors_mm, max_err_mm,
                                        errors_ok);
 
     J details = {{"op", "curve_from_points"},
@@ -210,7 +404,18 @@ void generic_curve_from_points(const J &op) {
                  {"curve_ids", curve_ids},
                  {"point_count", (int)pts_mm.size()},
                  {"closed", closed},
-                 {"temp_ibl_removed", true},
+                 {"closed_requested", closed},
+                 {"input_repeated_start", norm.input_repeated_start},
+                 {"endpoint_gap_mm", closure.measured ? J(closure.endpoint_gap_mm) : J(nullptr)},
+                 {"closure_verified", closure.closure_verified},
+                 {"tangent_continuous",
+                  closure.tangent_measured ? J(closure.tangent_continuous) : J(nullptr)},
+                 {"endpoint_tangent_angle_deg",
+                  closure.tangent_measured ? J(closure.endpoint_tangent_angle_deg) : J(nullptr)},
+                 {"implementation", "ProImportfeatCreate(PRO_INTF_NEUTRAL)"},
+                 {"external_reference", false},
+                 {"atb_linked", atb_linked},
+                 {"temp_ibl_removed", nullptr},
                  {"unit_name", units.length.name[0] ? J(utf8(units.length.name)) : J(nullptr)},
                  {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)},
                  {"curve_length_mm", chosen->length.available && scale.known
@@ -353,8 +558,8 @@ void generic_curve_from_surface_uv(const J &op) {
         pts_mm.push_back({xyz[0] * scale.scale, xyz[1] * scale.scale, xyz[2] * scale.scale});
     }
 
-    std::string ibl_path;
-    ProFeature feat = create_curve_from_ibl_points(label, pts_mm, closed, scale, ibl_path);
+    const auto norm = mechdog::spatial_curve_math::normalize_spatial_curve_points(pts_mm, closed);
+    ProFeature feat = create_curve_in_memory_neutral(label, norm, scale);
     auto candidates = collect_spatial_curves(feat, scale);
     if (candidates.empty())
         throw std::runtime_error("curve_from_surface_uv produced no curve geometry item");
@@ -367,10 +572,23 @@ void generic_curve_from_surface_uv(const J &op) {
         }
     }
 
+    const ClosureMetrics closure = measure_curve_closure(chosen->curve, scale);
+    if (closed && (!closure.measured || !closure.closure_verified)) {
+        std::ostringstream oss;
+        oss << "curve_from_surface_uv requested closed=true but measured endpoint_gap_mm=";
+        if (closure.measured)
+            oss << closure.endpoint_gap_mm;
+        else
+            oss << "unavailable";
+        throw std::runtime_error(oss.str());
+    }
+
+    const bool atb_linked = is_feature_atb_linked(feat);
+
     J errors_mm = J::array();
     double max_err_mm = 0.0;
     bool errors_ok = false;
-    measure_point_errors_against_curve(chosen->curve, pts_mm, scale, errors_mm, max_err_mm,
+    measure_point_errors_against_curve(chosen->curve, norm.points, scale, errors_mm, max_err_mm,
                                        errors_ok);
 
     J details = {
@@ -383,13 +601,25 @@ void generic_curve_from_surface_uv(const J &op) {
         {"uv_point_count", (int)pts_mm.size()},
         {"outside_contour_count", outside_count},
         {"closed", closed},
+        {"closed_requested", closed},
+        {"input_repeated_start", norm.input_repeated_start},
+        {"endpoint_gap_mm", closure.measured ? J(closure.endpoint_gap_mm) : J(nullptr)},
+        {"closure_verified", closure.closure_verified},
+        {"tangent_continuous",
+         closure.tangent_measured ? J(closure.tangent_continuous) : J(nullptr)},
+        {"endpoint_tangent_angle_deg",
+         closure.tangent_measured ? J(closure.endpoint_tangent_angle_deg) : J(nullptr)},
+        {"implementation", "ProImportfeatCreate(PRO_INTF_NEUTRAL)"},
+        {"external_reference", false},
+        {"atb_linked", atb_linked},
         {"max_point_error_mm", errors_ok ? J(max_err_mm) : J(nullptr)},
         {"curve_length_mm",
          chosen->length.available ? J(chosen->length.value * scale.scale) : J(nullptr)},
         {"associative_to_parent_surface", false},
         {"prototype_note",
          "Creo TOOLKIT has no documented parametric UV-point-list curve-on-surface tree; "
-         "this prototype evaluates UV on the target surface into an imported IBL curve, so "
-         "cross-seam spans are not bridged and parent-surface edits do not update the curve"}};
+         "this prototype evaluates UV on the target surface into an in-memory PRO_INTF_NEUTRAL "
+         "datum curve (no external IBL link), so cross-seam spans are not bridged and "
+         "parent-surface edits do not update the curve"}};
     stage_operation_result(details);
 }

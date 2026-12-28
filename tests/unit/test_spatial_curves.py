@@ -38,6 +38,18 @@ class SpatialCurveSchemaTests(unittest.TestCase):
         for bad in (
             {"op": "curve_from_points", "label": "pt_crv", "points": [[0.0, 0.0, 0.0]]},
             {
+                "op": "curve_from_points",
+                "label": "pt_closed_2",
+                "points": [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]],
+                "closed": True,
+            },
+            {
+                "op": "curve_from_points",
+                "label": "pt_closed_dup",
+                "points": [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+                "closed": True,
+            },
+            {
                 "op": "curve_two_projections",
                 "label": "proj2_crv",
                 "first_sketch": "sk_a",
@@ -59,6 +71,19 @@ class SpatialCurveSchemaTests(unittest.TestCase):
             self.assertIn(op, capabilities.REGISTERED_OPERATIONS)
             self.assertIn(op, job_projection._OPERATION_CRITERIA)
         self.assertIn("spatial_curves", capabilities.families())
+        for key in (
+            "closed_requested",
+            "input_repeated_start",
+            "endpoint_gap_mm",
+            "closure_verified",
+            "tangent_continuous",
+            "endpoint_tangent_angle_deg",
+            "implementation",
+            "external_reference",
+            "atb_linked",
+        ):
+            self.assertIn(key, job_projection.CURVE_FROM_POINTS_KEYS)
+            self.assertIn(key, job_projection.CURVE_FROM_SURFACE_UV_KEYS)
 
 
 class SpatialCurveMcpToolTests(unittest.IsolatedAsyncioTestCase):
