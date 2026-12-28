@@ -6,6 +6,8 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| BUG-399 | P0 | 已完成（0.128.9 交付） | 0.128.9 | 将 `curve_from_points` / `curve_from_surface_uv` 改为内存 `PRO_INTF_NEUTRAL` C2 三次 B 样条直建（`native/spatial_curve_math.h` + `ProImportfeatCreate`），自动去重首尾重复点并实测 `endpoint_gap_mm`/`endpoint_tangent_angle_deg`/`atb_linked`，消除 `.ibl` 删除后的 ATB 断链。Creo 10 实测 R25 40/41 点闭合圆弧长 `157.0795 mm`、间隙 `0.0`、夹角 `0.0°`、`atb_linked=false`，三维样条扫掠/UV 曲线/螺旋扫掠/跨计划镜像回放与重开再生均通过且零 ATB 错误。见[发布记录](validation/RELEASE-0.128.9.md)。 |
+| BUG-400 | P0 | 已完成（0.128.9 交付） | 0.128.9 | 常规模型 STL 导出默认路由至 Creo 官方边共享 `ProIntfSliceFileWithOptionsMdlnameExport`（`diag/chord_native > 50000` 或 `MECHDOG_STL_PER_SURFACE=1` 走 `per_surface`）；`per_surface` 补齐 B-rep `PRO_SURF_ORIENT_IN` 朝向、宏观边界环防扇形封盖守卫与连通分量多数投票；`validate_ascii_stl` 为 ≤250k 面网格输出轻量拓扑审计（`euler_number`/`is_watertight`/`open_boundary_edges`/`non_manifold_edges`）。Creo 10 实测 GT1/GT2 多孔法兰欧拉数 `-8`、体积误差 `0.126%`、零封孔、内孔壁点积 `-0.9994`，薄壁/内腔/小孔/多实体 6/6 全过。见[发布记录](validation/RELEASE-0.128.9.md)。 |
 | FEAT-262 | P1 | 已完成（0.128.8 交付） | 0.128.8 | 适配 CrossCAD-IR PR #40 两套 CATIA 二期进阶装配包：新增方向推断原点 `datum_plane`、`subassembly_graphs` 嵌套 `sub/leaf` 原点基准路径重写、`tangent` 柱面轴心锚点避缝壁点派生，并将原生 `angle` 切至 `PRO_ASM_ALIGN_NODEP_ANGLE`（type 30，含度制回读与二面角校验）。Creo 10 `final_reload` 实测 `catia_nested_subasm_datum_assembly` 与 `catia_tangent_angle_assembly` 均 `PASS_CORE_STRICT`（`angle` 误差 `3.55e-15°`）。见[发布记录](validation/RELEASE-0.128.8.md)。 |
 | BUG-396 | P0 | 已完成（0.128.7 交付） | 0.128.7 | STL 发布前核对最终网格与 Creo 内核体积，超限拒绝发布。未采样偏差返回空值。 |
 | BUG-397 | P0 | 已完成（0.128.7 交付） | 0.128.7 | 放样在准入阶段被拒时按原生证据释放面板保护，compact 增加受控对账工具。 |

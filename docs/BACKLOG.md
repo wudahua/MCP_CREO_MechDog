@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.128.6**（2026-12-28 PATCH，公开工具 130 / 默认 compact 20，内置种子 12 枚，内置工程配方 15 篇；含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-395`，修复 CrossCAD-IR 1.2 装配导出平面外法向朝向符号、`concentric` 省略 `alignment` 与轴向正半空间归一化，并补齐 `sides[].kind`。服务声明保持 L2。开放台账维持 **3** 项，见[完成档案](BACKLOG_COMPLETED.md)。
+最新正式版 **0.128.9**（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇；含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-399`（内存 `PRO_INTF_NEUTRAL` 空间曲线、C2 周期闭合实测核验与零 ATB 外链）与 `BUG-400`（常规模型默认官方边共享 STL 导出、`per_surface` B-rep 法向与防宏观孔洞封盖、轻量拓扑审计）。服务声明保持 L2。开放台账维持 **3** 项，见[完成档案](BACKLOG_COMPLETED.md)。
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
@@ -63,6 +63,10 @@
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
 
 ## 近期动态
+
+- 2026-12-28（v0.128.9）：含 C++ 原生变更并重编 `creo_worker.exe`（开放台账维持 3 项）。交付 `BUG-399`（内存 `PRO_INTF_NEUTRAL` C2 三次 B 样条直建空间曲线，去重闭合首尾点并实测端点间隙/切矢夹角与 `atb_linked`，彻底消除 `.ibl` 删除导致的 ATB 断链）与 `BUG-400`（常规模型 STL 默认切回 Creo 原生边共享 `ProIntfSliceFileWithOptionsMdlnameExport`，`per_surface` 补齐 B-rep `orient` 朝向、防宏观边界环扇形封盖守卫与分量多数投票，`file` 补轻量拓扑审计字段）。Creo 10.0.0.0 实机全场景通过。
+
+- 2026-12-28（v0.128.8）：交付 `FEAT-262`（详见[完成档案](BACKLOG_COMPLETED.md)与[发布记录](validation/RELEASE-0.128.8.md)）。
 
 - 2026-12-28（v0.128.2）：纯 Python PATCH 修复 CrossCAD-IR 跨端实机回放发现的 3 项编译映射缺陷（无需重编 `creo_worker.exe`，开放台账维持 3 项）：`BUG-389` 让 `solidworks` 来源的点轴通孔同 `catia` 一样设置 `into_material=true` 消除双重取反；`BUG-390` 将 `var_fillet` 3D `control_points[].point` 坐标阵转为前置 `datum_points` + `datum_point_feature` 对象；`BUG-391` 将 `kind="circle"`+`near` 边锚点映射为 `edge: {kind: "edge_filter", curve_type: "circle", merge_same_circle: true}` 避开回转接缝线歧义。Creo 10 实机 7/7 跨端目标全部 `PASS_CORE_STRICT`。
 

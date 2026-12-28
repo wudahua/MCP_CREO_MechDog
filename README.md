@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.128.8
+# MCP_CREO_MechDog 0.128.9
 
-![version](https://img.shields.io/badge/version-0.128.8-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.128.9-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.128.8**（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `FEAT-262`：打通 CrossCAD-IR 1.2 方向推断原点 `datum_plane`、嵌套子装配路径重写、`tangent` 柱面轴心锚点避缝壁点派生，并将原生 `angle` 配合切至 `PRO_ASM_ALIGN_NODEP_ANGLE`（Creo 10 `final_reload` 实测 `30.000°` 误差 `3.55e-15°`），PR #40 两套 CATIA 二期进阶装配包均通过 `PASS_CORE_STRICT`。服务声明保持 L2。开放台账维持 **3** 项。[版本说明](docs/release-notes/RELEASE_NOTES_0.128.8.md) · [发布记录](docs/validation/RELEASE-0.128.8.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.8) · [上一版 0.128.7](docs/release-notes/RELEASE_NOTES_0.128.7.md)
+当前正式版 **0.128.9**（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-399` 与 `BUG-400`：将 `curve_from_points`/`curve_from_surface_uv` 改为内存 `PRO_INTF_NEUTRAL` C2 三次 B 样条直建（零外部 `.ibl` 与零 ATB 链接，实测端点间隙/切矢夹角并严格拦截未闭合曲线）；将常规模型 STL 默认导出切回 Creo 原生边共享 `ProIntfSliceFileWithOptionsMdlnameExport`，补齐 `per_surface` 的 B-rep `orient` 朝向、防宏观孔洞封盖守卫、分量多数投票与 `file` 轻量拓扑审计（欧拉数/水密/开边/非流形边）。服务声明保持 L2。开放台账维持 **3** 项。[版本说明](docs/release-notes/RELEASE_NOTES_0.128.9.md) · [发布记录](docs/validation/RELEASE-0.128.9.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.9) · [上一版 0.128.8](docs/release-notes/RELEASE_NOTES_0.128.8.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

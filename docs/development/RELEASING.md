@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.128.8（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `FEAT-262`：打通 CrossCAD-IR 1.2 方向推断原点 `datum_plane`、嵌套子装配路径重写、`tangent` 柱面轴心锚点避缝壁点派生，并将原生 `angle` 配合切至 `PRO_ASM_ALIGN_NODEP_ANGLE`（Creo 10 `final_reload` 实测 `30.000°` 误差 `3.55e-15°`），PR #40 两套 CATIA 二期进阶装配包均通过 `PASS_CORE_STRICT`。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.8.md)与[发布记录](../validation/RELEASE-0.128.8.md)。
+当前版本为 0.128.9（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-399`（内存 `PRO_INTF_NEUTRAL` 空间曲线、C2 周期闭合实测核验、零 ATB 外链）与 `BUG-400`（默认官方边共享 STL 导出、`per_surface` B-rep 法向与防宏观孔洞封盖、轻量拓扑审计）。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.9.md)与[发布记录](../validation/RELEASE-0.128.9.md)。
+
+此前的 0.128.8（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `FEAT-262`：打通 CrossCAD-IR 1.2 方向推断原点 `datum_plane`、嵌套子装配路径重写、`tangent` 柱面轴心锚点避缝壁点派生，并将原生 `angle` 配合切至 `PRO_ASM_ALIGN_NODEP_ANGLE`（Creo 10 `final_reload` 实测 `30.000°` 误差 `3.55e-15°`），PR #40 两套 CATIA 二期进阶装配包均通过 `PASS_CORE_STRICT`。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.8.md)与[发布记录](../validation/RELEASE-0.128.8.md)。
 
 此前的 0.128.7（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-396`、`BUG-397`、`BUG-398`，补齐 STL 体积检查、放样预检恢复和周期样条预检性能保护。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.7.md)与[发布记录](../validation/RELEASE-0.128.7.md)。
 
