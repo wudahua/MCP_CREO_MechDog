@@ -345,6 +345,7 @@ OPERATION_KEYS = (
     "volume_delta_mm3",
     "chamfered_edge_length_mm",
     "created_surface_count",
+    "surface_area_mm2",
     "created_surface_area_mm2",
     "rib_diagnostics",
     "g2_verification",

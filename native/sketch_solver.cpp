@@ -41,7 +41,7 @@ static void section_errors(ProWSecerror error, const char *phase) {
         capture_section_error(phase, utf8);
     }
 }
-J solve_profile(ProSection section, const J &op) {
+J solve_profile(ProSection section, const J &op, const std::function<void()> &on_solved) {
     if (op.contains("solver") || op.contains("normalize"))
         throw std::runtime_error(
             "Experimental sketch solver requests are disabled pending native acceptance");
@@ -220,6 +220,8 @@ J solve_profile(ProSection section, const J &op) {
             }
         } else
             log("AutodimensionSketch=SKIPPED_COMPLETE_COORDINATE_DIMENSIONS\n");
+        if (on_solved)
+            on_solved();
         ProError regenerated = ProSectionRegenerate(section, &error);
         info["stages"]["section_regenerate"] = regenerated;
         last_sketch_solver_info = info;

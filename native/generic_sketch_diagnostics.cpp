@@ -67,6 +67,7 @@ J section_profile_summary(ProSection section, const char *phase) {
         log("SECTION_PROFILE_UNAVAILABLE phase=%s code=%d\n", phase, code);
         return summary;
     }
+    const bool intermediate = !strcmp(phase, "entity_add") || !strcmp(phase, "solved");
     const double tolerance = 1e-6;
     std::vector<std::array<double, 2>> points, representatives;
     std::vector<std::vector<int>> members;
@@ -164,16 +165,18 @@ J section_profile_summary(ProSection section, const char *phase) {
             auto spline = (Pro2dSplinedef *)def;
             if (spline->n_points < 2)
                 unsupported++;
-            else if (spline->tangency_type == PRO_2D_SPLINE_TAN_PERIODIC) {
+            else if (spline->tangency_type == PRO_2D_SPLINE_TAN_PERIODIC &&
+                     hypot(spline->point_arr[0][0] - spline->point_arr[spline->n_points - 1][0],
+                           spline->point_arr[0][1] - spline->point_arr[spline->n_points - 1][1]) <= tolerance) {
                 standalone++;
                 std::vector<std::array<double, 2>> poly;
-                if (!sample_section_entity_2d(section, entity, 64, poly))
+                if (!sample_section_entity_2d(section, entity, intermediate ? 512 : std::max(512, (int)spline->n_points * 64), poly))
                     area_available = false;
                 else
                     closed_geom.push_back({poly, fabs(polygon_signed_area_2d(poly))});
             } else {
                 std::vector<std::array<double, 2>> samples;
-                if (!sample_section_entity_2d(section, entity, 64, samples))
+                if (!sample_section_entity_2d(section, entity, intermediate ? 512 : std::max(512, (int)spline->n_points * 64), samples))
                     area_available = false;
                 edge(entity, {spline->point_arr[0][0], spline->point_arr[0][1]},
                      {spline->point_arr[spline->n_points - 1][0],
@@ -191,7 +194,7 @@ J section_profile_summary(ProSection section, const char *phase) {
                 std::vector<std::array<double, 2>> samples;
                 // BUG-343: 64 fixed chord segments understate a 10-cp B-spline
                 // loop area by ~0.17% (set off the 0.05% drift warning).
-                const int bs_steps = std::max(512, bspline->num_c_points * 64);
+                const int bs_steps = intermediate ? 512 : std::max(512, bspline->num_c_points * 64);
                 if (!sample_section_entity_2d(section, entity, bs_steps, samples))
                     area_available = false;
                 edge(entity, {bspline->c_pnts[0][0], bspline->c_pnts[0][1]},

@@ -7,6 +7,7 @@
 // Only genuinely shared helpers belong here; TU-private helpers stay `static`
 // where they are defined.
 #pragma once
+#include <functional>
 
 #include "worker_core.h"
 #include "assembly_units.h"
@@ -198,7 +199,7 @@ void enforce_geometry_deviation(const J &report, const DeviationPolicy &policy,
 // --- sketch_solver.cpp ------------------------------------------------------
 extern J last_sketch_solver_info;
 J sketch_solver_receipt(const J &info);
-J solve_profile(ProSection section, const J &op);
+J solve_profile(ProSection section, const J &op, const std::function<void()> &on_solved = {});
 
 // --- mirror/draft/sweep, sheetmetal wall/bend/flange and assembly ----------
 // Each entry is defined by its own split TU: mirror_draft_sweep.cpp,

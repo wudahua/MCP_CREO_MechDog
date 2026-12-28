@@ -230,12 +230,15 @@ J coordinate_dimensions(ProSection section, int origin, const std::map<std::stri
             continue;
         }
         if (row["type"].get<int>() == PRO_2D_B_SPLINE) {
-            // BUG-160: exact control points carry their own coordinates; there is
-            // no point dimension to create, and the verification pass compares the
-            // stored curve instead.
+            // Preserve the exact control polygon and verify it after solving.
             log("COORDINATE_B_SPLINE_EXACT=%s degree=%d control_points=%d\n", prefix.c_str(),
                 row["degree"].get<int>(), (int)row["control_points_xy"].size());
-            continue;
+            const J &cp = row["control_points_xy"];
+            if (snapshot.size() != 1 || cp.front() != cp.back())
+                continue;
+            // Anchor the common seam before weak dimensions can round it and
+            // translate the entire control polygon.
+            row["points"] = {{{"sense", PRO_ENT_START}, {"key", "seam"}, {"xy", cp.front()}}};
         }
         for (auto point : row["points"]) {
             double px = point["xy"][0].get<double>(), py = point["xy"][1].get<double>();

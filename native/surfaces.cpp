@@ -182,15 +182,22 @@ void generic_fill(const J &op) {
     ProFeature f = create(root);
     ProElementFree(&root);
     J details = {{"feature_id", (int)f.id}};
+    CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+    ProFeatStatus status{};
+    CK(ProFeatureStatusGet(&f, &status));
     int quilt_id = verified_feature_quilt(f);
-    if (quilt_id >= 0) {
-        details["quilt_id"] = quilt_id;
-        remember(op, f, {{"quilt_id", quilt_id}});
-    } else {
-        // Zero/ambiguous/unreadable geometry stays unidentified; never borrow a
-        // nearby quilt merely to fill the receipt.
-        remember(op, f);
-    }
+    details["feature_status"] = (int)status;
+    details["quilt_id"] = quilt_id;
+    stage_operation_result(details);
+    if (status != PRO_FEAT_ACTIVE || quilt_id < 0)
+        throw std::runtime_error("SURFACE_FILL_NO_GEOMETRY: expected an active feature with one quilt");
+    ProQuilt quilt = nullptr;
+    CK(ProQuiltInit((ProSolid)board, quilt_id, &quilt));
+    const auto measured = quilt_area_native(quilt);
+    if (!measured.available || !std::isfinite(measured.value) || measured.value <= 0)
+        throw std::runtime_error("SURFACE_FILL_AREA_UNVERIFIED: no positive trimmed area");
+    details["surface_area_mm2"] = measured.value;
+    remember(op, f, {{"quilt_id", quilt_id}});
     stage_operation_result(details);
 }
 static std::set<int> thicken_local_body_ids() {

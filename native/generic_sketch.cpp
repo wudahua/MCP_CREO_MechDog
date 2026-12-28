@@ -1042,6 +1042,8 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 arc_logical_swapped[name] = rep.swapped;
             } else if (type == "spline") {
                 auto points = e["points"];
+                if (e.value("closed", false) && points.front() != points.back())
+                    points.push_back(J(points.front()));
                 std::vector<std::array<double, 2>> xy(points.size());
                 for (size_t i = 0; i < xy.size(); i++)
                     project(points[i], xy[i].data());
@@ -1123,6 +1125,26 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         J dims = J::object();
         J coordinate_plan;
         J solving_op = op;
+        const J &profile = op.at("entities").front();
+        const bool single_profile = op.at("entities").size() == 1 && !profile.value("construction", false);
+        const bool closed_bs = single_profile && profile["type"] == "b_spline" &&
+            profile.contains("control_points") && profile["control_points"].front() == profile["control_points"].back();
+        const bool closed_chain = single_profile && profile["type"] == "polyline" && profile.value("closed", false);
+        const bool require_loop = closed_bs || closed_chain ||
+            (single_profile && profile["type"] == "spline" && profile.value("closed", false));
+        const bool trace_loop = require_loop || (single_profile && profile["type"] == "circle");
+        J loop_stages = J::object();
+        auto record_loop = [&](ProSection current, const char *phase, const J &summary) {
+            if (!trace_loop)
+                return;
+            const auto points = section_target_snapshot(current, entities);
+            log("LOOP_STAGE=%s POINTS=%s\n", phase, points.dump().c_str());
+            loop_stages[phase] = {{"closed_contours", summary.value("closed_contours", -1)},
+                                  {"open_ends", summary.value("open_ends", -1)},
+                                  {"area_mm2", summary.value("solved_section_area_mm2", J(nullptr))}};
+        };
+        if (trace_loop)
+            record_loop(section, "entity_add", section_profile_summary(section, "entity_add"));
         if (force_mode != nullptr) {
             last_sketch_solver_info = {
                 {"requested", op.value("dimensioning", "auto")},
@@ -1130,6 +1152,11 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 {"selection_reason", "autodim_failed_fallback_to_coordinates"}};
         } else {
             last_sketch_solver_info = profile_dimensioning_choice(op);
+        }
+        if ((closed_chain || closed_bs) && op.value("dimensions", J::array()).empty() &&
+            op.value("constraints", J::array()).empty() && last_sketch_solver_info["used"] == "autodim") {
+            last_sketch_solver_info["used"] = "coordinates";
+            last_sketch_solver_info["selection_reason"] = "pin_closed_profile_vertices";
         }
         solving_op["dimensioning"] = last_sketch_solver_info["used"];
         fallback_eligible = (force_mode == nullptr && op.value("dimensioning", "auto") == "auto" &&
@@ -1330,7 +1357,13 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         if (deviation_targets.is_null())
             deviation_targets = section_target_snapshot(section, entities);
         in_solve = true;
-        J solver_info = solve_profile(section, solving_op);
+        J solver_info = solve_profile(section, solving_op, [&]() {
+            if (trace_loop) {
+                record_loop(section, "solved", section_profile_summary(section, "solved"));
+                loop_stages["solved"]["deviation"] =
+                    geometry_deviation_stage(section, deviation_targets, deviation_policy);
+            }
+        });
         in_solve = false;
         // BUG-165: verify multi-entity B-spline closure post-solve; if the kernel
         // still reports open endpoints within <= 1e-3 mm, apply explicit
@@ -1482,6 +1515,7 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         if (!copy_code) {
             try {
                 native_section = section_profile_summary(saved, "sketch");
+                record_loop(saved, "complete_feature", native_section);
                 arc_geometry =
                     arc_geometry_report(saved, copy_code, op["entities"], entities, frame.origin,
                                         frame.u, frame.v, effective_loc, mirrored);
@@ -1509,6 +1543,14 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 arc_geometry_report(nullptr, copy_code, op["entities"], entities, frame.origin,
                                     frame.u, frame.v, effective_loc, mirrored);
         solver_info["native_section"] = native_section;
+        if (require_loop) {
+            solver_info["loop_stages"] = loop_stages;
+            if (native_section.value("closed_contours", 0) != 1 ||
+                native_section.value("open_ends", -1) != 0 || native_section.value("branched_points", -1) != 0) {
+                stage_operation_result({{"native_section", native_section}, {"solver", solver_info}});
+                throw std::runtime_error("SKETCH_CLOSURE_UNVERIFIED: expected one closed contour after regeneration");
+            }
+        }
         // FEAT-010/BUG-049: publish the two-stage fidelity report on the
         // operation result; an enforced policy rejects before the feature ships.
         J geometry_deviation = geometry_deviation_report(
@@ -1618,6 +1660,8 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                            {"geometry_deviation", geometry_deviation},
                            {"section_location", section_location},
                            {"entity_ids", ids}};
+        if (trace_loop)
+            sketch_result["loop_stages"] = loop_stages;
         append_analytic_plane_receipt(sketch_result, frame);
         // BUG-187: warn when an implicit dictionary sketch plane (no explicit
         // v_axis and no flip=true) resolves to the opposite normal of one of the

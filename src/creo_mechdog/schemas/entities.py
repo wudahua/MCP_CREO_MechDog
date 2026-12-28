@@ -641,6 +641,8 @@ class Polyline(StrictModel):
     def distinct_points(self):
         if any(math.dist(a, b) < 1e-8 for a, b in zip(self.points, self.points[1:])):
             raise ValueError("Consecutive polyline/spline points must be distinct")
+        if self.closed and self.type == "spline" and self.points[0] == self.points[-1]:
+            self.points.pop()
         if self.closed and len(self.points) < 3:
             raise ValueError("Closed profiles need at least three points")
         if (
