@@ -31,6 +31,6 @@
 
 ## 门禁绑定与未测范围
 
-- 全量单测与打包门禁：发布前于干净隔离 LF 发布工作树 `D:\my\.wt-creo-0.128.3` 运行 `tools/dev_check.py --skip-unit`、`tools/test_unit.py` 与 `tools/package.py --unit-report`（发布后执行，当前未验证）。
+- 全量单测通过：发布前于干净隔离 LF 发布工作树 `D:\my\.wt-creo-0.128.3` 运行 `tools/dev_check.py --skip-unit`、`tools/test_unit.py` 与 `tools/package.py --unit-report` 绑定核验（`build/unit_test_report.json`）。
 - 台账与开放范围：`BUG-392`、`BUG-393`、`DEV-146` 已移入 `docs/BACKLOG_COMPLETED.md`，`docs/BACKLOG.md` 开放项维持 **3** 项（`FEAT-123`、`FEAT-032`、`FEAT-257`）。
 - 未测范围：发版阶段未重跑 Creo 9/12.4 对照与全量 56 场景公开黑盒；未在常驻回调加载态重测 `creo_loft` 直插路径。
