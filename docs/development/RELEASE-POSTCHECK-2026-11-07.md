@@ -6,12 +6,17 @@
 
 ### v0.128.4 发布后核对
 
-- 发布后执行，当前未验证（Release URL：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.4 ；发布后执行 `tools/check_release_assets.py --tag v0.128.4` 并回填 Release ID、Tag 对象与四附件 ID/大小）。
-- 预期四附件：
-  - `MCP_CREO_MechDog-0.128.4-source.zip`
-  - `MCP_CREO_MechDog-0.128.4-source.zip.sha256`
-  - `MCP_CREO_MechDog-0.128.4-seed-library.zip`（确定性 SHA256 `71481249a014e661c2f45ed99524ef1b59607df9934da2abe7d82986db88201c`）
-  - `MCP_CREO_MechDog-0.128.4-seed-library.zip.sha256`
+- GitHub Release 已发布并完成远端核对：Release `500367928`，Tag `v0.128.4`（附注 tag 对象 `69e128231f4c59cfd17903accd041606bcbde962` 指向发布提交 `8b07641389b92e749b02e374bce4d60fec5c9f5b`），`publishedAt=2026-12-28T04:51:40Z`，`targetCommitish=main`，Release URL：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.4 。
+- 四附件已逐个上传到远端资产列表（共 4 项，状态均为 `uploaded`）：
+  - `MCP_CREO_MechDog-0.128.4-seed-library.zip`（资产 ID `956280539`，大小 672554 字节）
+  - `MCP_CREO_MechDog-0.128.4-seed-library.zip.sha256`（资产 ID `956280561`，大小 108 字节）
+  - `MCP_CREO_MechDog-0.128.4-source.zip`（资产 ID `956280536`，大小 6799083 字节）
+  - `MCP_CREO_MechDog-0.128.4-source.zip.sha256`（资产 ID `956280563`，大小 102 字节）
+- ZIP 本体 SHA256（由同名 sidecar 文件记录并与本地下载复核一致）：
+  - `MCP_CREO_MechDog-0.128.4-source.zip`：`d92f87879f700834f93c72f850038f3094e26526da90f12ee7f7e1f9b3ae5710`（sidecar `MCP_CREO_MechDog-0.128.4-source.zip.sha256`）
+  - `MCP_CREO_MechDog-0.128.4-seed-library.zip`：`71481249a014e661c2f45ed99524ef1b59607df9934da2abe7d82986db88201c`（sidecar `MCP_CREO_MechDog-0.128.4-seed-library.zip.sha256`）
+- 远端门禁执行：`python tools/check_release_assets.py --tag v0.128.4` 退出码 0（`exit 0`），四附件齐全、两个 sidecar 摘要与 Release 正文摘要全部一致。
+- 绑定全量单测报告（隔离工作树 `8b076413`）：`run_id=32dba7aeed4f4d06932d06143c32dc61`，`tests_run=6346`，`failures=0`，`errors=0`，`skipped=22`，`success=true`；`CLEAN_TREE_SMOKE_MODULES` 5 套件解压冒烟通过（1,473 文件）。
 - 前版基线：上一版本 `0.128.3`（`v0.128.3`）。台账：`DEV-147` 已移入 `docs/BACKLOG_COMPLETED.md`，开放台账维持 `FEAT-123`、`FEAT-032`、`FEAT-257` 共 3 项。
 
 ## v0.128.3

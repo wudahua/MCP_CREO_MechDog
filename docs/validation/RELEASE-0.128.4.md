@@ -3,7 +3,7 @@
 - **版本**：`0.128.4`（PATCH）- 上一版本：`0.128.3`（Tag `v0.128.3`，Commit `7751b07a16f929900587fc6049affa2221a11f8b`）
 - **发布日期**：2026-12-28
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.4
-- **远端核对状态**：发布后执行，当前未验证（Release 发布后执行 `tools/check_release_assets.py --tag v0.128.4` 并将资产 ID、大小与摘要回填至 [POSTCHECK](../development/RELEASE-POSTCHECK-2026-11-07.md) 的 `### v0.128.4 发布后核对`）。
+- **远端核对状态**：已发布并完成远端四附件验证（Release `500367928`，发布时间 `2026-12-28T04:51:40Z`，Tag `v0.128.4` 指向 `8b07641389b92e749b02e374bce4d60fec5c9f5b`；`tools/check_release_assets.py --tag v0.128.4` 退出码 0，四附件 ID/大小与两个 ZIP SHA256 已回填至 [POSTCHECK](../development/RELEASE-POSTCHECK-2026-11-07.md) 的 `### v0.128.4 发布后核对`）。
 - **原生构建**：纯 Python / 测试 / 文档变更，无需重编 `creo_worker.exe`。
 - **服务声明**：`creo_server_info.crosscad` 保持 `conformance_level="L2"`、Profile `1.2.0`（`crosscad-ir@v1.2.1`）。
 
@@ -29,6 +29,6 @@
 
 ## 门禁绑定与未测范围
 
-- 全量单测通过：发布前于干净隔离 LF 发布工作树 `D:\my\.wt-creo-0.128.4` 运行 `tools/dev_check.py --skip-unit`、`tools/test_unit.py` 与 `tools/package.py --unit-report` 绑定核验（`build/unit_test_report.json`）。
+- 全量单测通过：已于干净隔离 LF 发布工作树 `D:\my\.wt-creo-0.128.4`（commit `8b076413`，`dirty=false`）运行 `tools/test_unit.py` 并通过 `tools/package.py --unit-report` 绑定核验（`run_id=32dba7aeed4f4d06932d06143c32dc61`，`tests_run=6346`，`failures=0`，`errors=0`，`skipped=22`，`success=true`）。
 - 台账与开放范围：`DEV-147` 已移入 `docs/BACKLOG_COMPLETED.md`，`docs/BACKLOG.md` 开放项维持 **3** 项（`FEAT-123`、`FEAT-032`、`FEAT-257`）。
 - 未测范围：发版阶段未重跑 Creo 9/12.4 对照与全量 56 场景公开黑盒。
