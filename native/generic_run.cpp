@@ -90,6 +90,7 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
     int operation_index = -1;
     J operation_in_flight;
     bool executing_operation = false;
+    bool in_operation_guard = false;
     // FEAT-012/FEAT-008: the raw Toolkit code of the caught failure, with its
     // provenance. A non-Toolkit failure keeps null/"unsupported" instead of the
     // general error code assigned to toolkit_code.
@@ -217,6 +218,7 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
             generic_stage("adoption_" + request["adoption"]["action"].get<std::string>());
             adopt_native(request, report);
         } else {
+            in_operation_guard = true;
             generic_stage("operation_guard_preflight");
             guard_snapshot = mechdog::guard::check_sketcher_not_active(false);
             // Recovery has its own evidence-bound path. Check callback readiness
@@ -408,6 +410,7 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
             CK(ProUnitsystemUnitGet(&us, PRO_UNITTYPE_LENGTH, &unit));
             if (wcscmp(unit.name, L"mm"))
                 throw std::runtime_error("Expected millimeter model units");
+            in_operation_guard = false;
             generic_stage("loaded_blend_validation");
             report["loft_checks"]["loaded"] = verify_loft_settings(L"loaded");
             J seed_profiles;
@@ -890,6 +893,26 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
         finalize_operation_results(request, false, report.value("rollback_succeeded", false),
                                    request.is_object() && request.value("readonly", false),
                                    cleanup_clears_managed_effect(report));
+        // BUG-397: the admission guard can reject a changed live model before
+        // generic_surface_loft_panel gets a chance to attest that no UI started.
+        if (in_operation_guard && !mutated && operation_index < 0 &&
+            request.contains("panel_guard") && request["panel_guard"].is_object() &&
+            operation_results.size() == request["operations"].size()) {
+            const J &guard = request["panel_guard"];
+            for (size_t i = 0; i < operation_results.size(); ++i) {
+                const J &input = request["operations"][i];
+                if (input.value("op", "") != "surface_loft" ||
+                    input.value("creation_route", "") != "resident_panel")
+                    continue;
+                auto &entry = operation_results[i];
+                entry["creation_route"] = "resident_panel";
+                entry["panel_preopen"] = {{"phase", "operation_guard_preflight"},
+                                          {"job_id", guard.value("job_id", "")},
+                                          {"nonce", guard.value("nonce", "")},
+                                          {"no_dialog_opened", true},
+                                          {"macro_submitted", false}};
+            }
+        }
         // Accepted plans always report their per-operation outcome, including
         // the operations that were never started.
         report["operations"] = operation_results;

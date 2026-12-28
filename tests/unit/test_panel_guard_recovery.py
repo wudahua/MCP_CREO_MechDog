@@ -79,6 +79,42 @@ class PanelGuardRecovery(unittest.TestCase):
             self.confirm(confirm=False)
         self.assertEqual(panel_session_guard.inspect(self.root)["status"], "active")
 
+    def test_operation_guard_refusal_is_failed_without_a_session_lock(self):
+        from creo_mechdog import config, panel_receipt
+
+        self.assertIn("creo_reconcile_model", config.COMPACT_TOOL_SET)
+        self.reserve()
+        entry = dict(
+            op="surface_loft",
+            execution_status="not_executed",
+            effect_status="no_effect",
+            succeeded=False,
+        )
+        result = dict(
+            success=False,
+            model_unchanged=True,
+            failed_stage="operation_guard_preflight",
+            message="model_reconciliation_required: Saved feature/body count changed",
+            operations=[entry],
+        )
+        # Silence alone may never release a guard.
+        general._retire_panel_guard_after_result(self.original, result)
+        self.assertIsNotNone(panel_session_guard.inspect(self.root))
+        entry["panel_preopen"] = dict(
+            no_dialog_opened=True,
+            macro_submitted=False,
+            phase=result["failed_stage"],
+            job_id=self.original,
+            nonce=NONCE,
+        )
+        general._retire_panel_guard_after_result(self.original, result)
+        panel_receipt.annotate(result, route="resident_panel")
+        self.assertIsNone(panel_session_guard.inspect(self.root))
+        self.assertTrue(result["panel_receipt"]["panel_never_opened"])
+        self.assertFalse(result["success"])
+        self.assertNotIn("panel_execution_unconfirmed", result)
+        self.assertIn("model_reconciliation_required", result["message"])
+
     def test_a_preopen_refusal_retires_the_guard_with_the_matching_nonce(self):
         self.reserve()
         result = {

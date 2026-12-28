@@ -1,10 +1,11 @@
 {
-  "tool_count": 20,
+  "tool_count": 21,
   "tool_order": [
     "creo_session_status",
     "creo_callback_status",
     "creo_startup_status",
     "creo_get_job",
+    "creo_reconcile_model",
     "creo_erase_session_models",
     "creo_server_info",
     "creo_capabilities",
@@ -68,6 +69,28 @@
         "response_detail"
       ],
       "schema_sha256": "9269db454f8694d394b5142fca9c11b7bad9f043b44429a710d8123246e98756"
+    },
+    {
+      "description_sha256": "6d8b6a72e1ece4ec1b80dab84c773c221ab0a581c44a547c82eeb48c90ae2784",
+      "name": "creo_reconcile_model",
+      "property_names": [
+        "model_id",
+        "mode",
+        "live",
+        "action",
+        "expected_revision",
+        "expected_pending_job_id",
+        "evidence_token",
+        "idempotency_key",
+        "confirm_zero_mutation",
+        "confirm_failure_ack",
+        "confirm_panel_closed",
+        "confirm_stalled_recovery",
+        "confirm_unknown_recovery",
+        "budget_seconds",
+        "verify_mode"
+      ],
+      "schema_sha256": "d010656d036aedae98def722a56b725192924df51ef4340e10600c0281b35817"
     },
     {
       "description_sha256": "21b8cd43150811a237deaa4d48ae0310a5a7dbdcfa2494738131ecc13e2645d2",

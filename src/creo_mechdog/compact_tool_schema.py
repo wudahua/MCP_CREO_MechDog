@@ -14,6 +14,11 @@ from typing import Any
 COMPACT_TOOLS_MAX_BYTES = 40 * 1024
 
 _COMPACT_DESCRIPTIONS: dict[str, str] = {
+    "creo_reconcile_model": (
+        "Inspect model recovery evidence first (mode='inspect', live=false). Apply only a "
+        "listed action with fresh evidence, matching revision, pending job and confirmations. "
+        "Confirm panel closure only after verifying the dialog is closed. Poll accepted jobs."
+    ),
     "creo_execute_plan": (
         "Execute an ordered feature plan (max 200 ops). Omit model_id to create a new model "
         "(model_type='part'|'sheetmetal'|'assembly'|'drawing'); existing models require "

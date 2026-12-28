@@ -164,7 +164,7 @@ async def creo_execute_plan(
     read message and result.failed_operation; result.operations contains only the
     operations that completed before the failing one.
 
-    In compact tool profile (20 tools), solid dress-ups and thin/shell features such as
+    In compact tool profile (21 tools), solid dress-ups and thin/shell features such as
     round, chamfer, shell, draft, hole, mirror, pattern, and extrude(thin=...) are all
     available directly as operations inside creo_execute_plan without separate standalone tools.
 

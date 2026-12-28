@@ -23,6 +23,7 @@ COMPACT_TOOL_WHITELIST: tuple[str, ...] = (
     "creo_server_info",
     "creo_get_job",
     "creo_erase_session_models",
+    "creo_reconcile_model",
     # Batch modeling primary entry points
     "creo_execute_plan",
     "creo_execute_ir",

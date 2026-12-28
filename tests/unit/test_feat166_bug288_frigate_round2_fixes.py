@@ -276,7 +276,7 @@ class TestBug288Feat166FrigateRound2Fixes(unittest.TestCase):
 
     def test_feat166_compact_whitelist_exposes_erase_session_models(self):
         self.assertIn("creo_erase_session_models", config.COMPACT_TOOL_SET)
-        self.assertEqual(len(config.COMPACT_TOOL_WHITELIST), 20)
+        self.assertEqual(len(config.COMPACT_TOOL_WHITELIST), 21)
 
 
 if __name__ == "__main__":
