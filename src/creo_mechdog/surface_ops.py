@@ -178,9 +178,25 @@ def normalize_loft_feature_refs(values: Any, what: str) -> Any:
     ``loft_input_problem``.
     """
     if isinstance(values, list):
+        normalized = []
+        for value in values:
+            if isinstance(value, dict) and "open_confirmed" in value:
+                keys = set(value)
+                if keys in ({"feature_id", "open_confirmed"}, PANEL_SECTION_KEYS):
+                    key = "feature_id" if "feature_id" in value else "label"
+                    ref = value[key]
+                    if isinstance(ref, str) and re.fullmatch(r"[0-9]+", ref):
+                        ref = int(ref)
+                    if key == "feature_id" or type(ref) is int:
+                        if type(ref) is not int or not 0 < ref <= 2147483647:
+                            raise ValueError(
+                                f"Panel {what} feature_id must be a positive 32-bit integer"
+                            )
+                        value = {"label": str(ref), "open_confirmed": value["open_confirmed"]}
+            normalized.append(value)
         values = [
             int(value) if isinstance(value, str) and re.fullmatch(r"[0-9]+", value) else value
-            for value in values
+            for value in normalized
         ]
         if any(type(value) is int and not 0 <= value <= 2147483647 for value in values):
             raise ValueError(f"Surface loft {what} IDs must be nonnegative 32-bit integers")

@@ -28,7 +28,9 @@
   - **Creo 10 (release 42) note**: `element_tree` leaves the blend incomplete (`SURFACE_LOFT_ACCEPT_INCOMPLETE` even with `accept_unverified_completion=true`). Use `creation_route="resident_panel"` on Creo 10.
 - `creation_route="resident_panel"`:
   - Replays recorded Creo UI commands through the verified resident callback.
-  - Each 1st-direction section (2–8) and 2nd-direction guide (up to 8) must be written as `{label: "...", open_confirmed: true}` (at most 11 total selections; one end may be `{kind: "datum_point_feature", label: "..."}`).
+  - Each 1st-direction section (2–8) and 2nd-direction guide (up to 8) accepts `{label: "...", open_confirmed: true}` or `{feature_id: 97, open_confirmed: true}` (at most 11 total selections; one end may be `{kind: "datum_point_feature", label: "..."}`).
+  - Use a sketch or ordinary datum curve owning one open non-composite curve. Numeric labels (including integer 97 and string "97") are local feature IDs. A geometry ID or a feature ID copied from a different model can name a different object. Check model_id, revision, owning feature and curve ID together. Repeated owners are rejected.
+  - For coincident copies, filter selections to curves, cycle candidates with Query Select, then check the owner in the model tree and compare its ID with inspect_model. Matching length and endpoints alone cannot establish identity.
   - Does not support `boundary_conditions` or `template`. Check `creo_capabilities(detail="full", section="runtime")` for `surface_loft_panel` readiness.
 
 ## Extended Workflow Examples

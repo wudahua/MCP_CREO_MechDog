@@ -334,6 +334,23 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                     throw std::runtime_error(
                         "import_geometry creates its own new part and cannot be appended to an "
                         "existing model; submit it as the only operation of a new plan");
+                const bool exporting = request.value("readonly", false) &&
+                    request.at("operations").size() == 1 && request["operations"][0].value("op", "") == "export";
+                const bool memory_revision = model.value("verify_mode", "") == "memory";
+                if (memory_revision && found == PRO_TK_E_NOT_FOUND)
+                    throw std::runtime_error("MEMORY_REVISION_UNAVAILABLE: the session model is missing; refusing to load an older saved revision");
+                if (exporting) {
+                    const bool bundle = request["operations"][0].value("format", "") == "native_bundle";
+                    if (bundle && memory_revision)
+                        throw std::runtime_error("A native bundle needs an explicitly saved assembly revision");
+                    report["export_source"] = {
+                        {"model_id", model.at("model_id")}, {"revision", model.at("revision")},
+                        {"verify_mode", model.value("verify_mode", "unknown")},
+                        {"source", bundle ? "native_bundle_disk" : found == PRO_TK_NO_ERROR ? "session" : "checkpoint"},
+                        {"saved_by_export", false}, {"baseline_verified", false}};
+                    if (!model.contains("inspection") && !model.contains("inspection_ref"))
+                        throw std::runtime_error("Export requires a verified model inspection");
+                }
                 if (found == PRO_TK_E_NOT_FOUND) {
                     if (checkpoint.empty())
                         throw std::runtime_error(
@@ -369,7 +386,7 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                             "The session copy is never erased automatically.");
                 }
                 if ((model.contains("inspection") || model.contains("inspection_ref")) &&
-                    !request.value("readonly", false)) {
+                    (exporting || !request.value("readonly", false))) {
                     try {
                         // FEAT-052: keep the admission appearance records; the
                         // recolor op refuses components without this baseline.
@@ -402,6 +419,8 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                             material_admission = admission;
                         } else {
                             verify_saved(admission, inspection());
+                            if (exporting)
+                                report["export_source"]["baseline_verified"] = true;
                         }
                     } catch (const std::exception &error) {
                         throw std::runtime_error(std::string("model_reconciliation_required: ") +

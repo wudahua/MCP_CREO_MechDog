@@ -65,6 +65,11 @@ inline PanelCurveProbe panel_probe_curve(ProSolid model, const PanelCurveRequest
     }
     probe.feature_found = true;
 
+    ProFeattype type{};
+    if (ProFeatureTypeGet(&feature, &type) != PRO_TK_NO_ERROR || type != PRO_FEAT_CURVE) {
+        probe.api_error = "Expected a sketch or datum curve feature in the target model";
+        return probe;
+    }
     PanelCurveVisit visit;
     visit.wanted = want.curve_id;
     ProError visited =

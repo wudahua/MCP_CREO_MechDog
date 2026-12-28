@@ -142,6 +142,10 @@ async def creo_export_model(
     Part and assembly JPEG exports accept ``jpeg_options`` with a view and dimensions in pixels.
     Pass ``response_detail="summary"`` to get a compact receipt with ``preview.path`` directly.
 
+    STL requires active material-bearing solids. Export open quilts as STEP.
+    Read result.export_source for the model revision and session/checkpoint source.
+    Export never saves a memory revision or substitutes an older checkpoint.
+
     ``stl_options`` is accepted only with ``format="stl"``. Unknown keys,
     booleans, NaN/Inf, a non-positive chord height, or an angle control outside
     ``0.0..1.0`` are rejected before submission. Omitting it keeps the previous
@@ -181,6 +185,8 @@ async def creo_export_model(
         "format": format,
         "response_detail": response_detail,
     }
+    if "export_source" in res:
+        summary["export_source"] = res["export_source"]
     if "success" in res:
         summary["success"] = res["success"]
     if isinstance(res.get("preview"), dict):

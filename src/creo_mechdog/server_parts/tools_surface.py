@@ -242,6 +242,9 @@ async def creo_surface_loft(
 
     Supports sketches, curve/edge refs, optional end convergence points, tangent boundary_conditions
     (element_tree), resident_panel routing (required on Creo 10), and offline mode='preflight_references'.
+    Panel sections and guides accept {feature_id:97, open_confirmed:true} or
+    {label:"outline", open_confirmed:true}. IDs refer to this model's curve or
+    sketch features, not curve geometry IDs. Numeric labels remain feature IDs.
     Call creo_get_recipe(topic='boundary_blend') before calling for full mesh, tangent, and version rules.
     """
     if mode != "create" or reference_snapshot is not None:
