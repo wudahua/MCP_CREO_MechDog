@@ -141,7 +141,10 @@ def _build_local_anchor(ref: dict[str, Any] | None) -> tuple[dict[str, Any] | No
         if vec_norm(anchor["near"]) <= 1e-12:
             anchor["origin_anchor_verified"] = True
 
-    dvec = ref.get("normal") or ref.get("axis") or ref.get("direction") or ref.get("dir")
+    # A cylindrical face normal is radial, perpendicular to the insertion axis.
+    dvec = ref.get("axis") if kind == "cylinder" else ref.get("normal")
+    if not is_vec3(dvec):
+        dvec = ref.get("direction") or ref.get("dir") or ref.get("axis")
     if is_vec3(dvec):
         dn = _normalize_vec([float(c) for c in dvec])
         if dn is not None:
@@ -178,9 +181,11 @@ def normalize_assembly_level(
     warnings: list[dict[str, Any]],
     omitted: list[dict[str, Any]],
     schema_version: str | None = None,
+    component_names: dict[str, str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[int, str], list[dict[str, Any]]]:
     """Normalize one assembly level. Returns ``(nodes, feat_id_to_comp_id, pose_records)``."""
     sv = schema_version or DEFAULT_SCHEMA_VERSION
+    layer12 = sv == "crosscad-ir/1.2"
     comp_nodes: list[dict[str, Any]] = []
     mate_nodes: list[dict[str, Any]] = []
     feat_to_cid: dict[int, str] = {}
@@ -245,6 +250,13 @@ def normalize_assembly_level(
             "fixed": bool(comp.get("fixed", False)),
             "source": {"path": _relative_source_path(mname, mtype)},
         }
+        if layer12:
+            # Managed assembly copies have temporary model names. Bind them to
+            # their source model stems without exposing machine paths.
+            stem = derive_part_key((component_names or {}).get(mname, mname))
+            folder = "assemblies" if mtype == "assembly" else "parts"
+            cnode["source"] = {"path": f"{folder}/{stem}.ir.json"}
+            cnode["rotation_order"] = "row_major"
         if isinstance(comp.get("subassembly"), dict) and isinstance(
             comp["subassembly"].get("components"), list
         ):
@@ -254,6 +266,7 @@ def normalize_assembly_level(
                 warnings=warnings,
                 omitted=omitted,
                 schema_version=sv,
+                component_names=component_names,
             )
             cnode["subassembly_graph"] = {
                 "schema_version": sv,
@@ -280,11 +293,22 @@ def normalize_assembly_level(
     # Pass 2: ALL mate nodes after component nodes
     for cid, comp in active_comps:
         fid = comp.get("feature_id")
+        locked = False
         for c_idx, constr in enumerate(comp.get("constraints") or []):
             if not isinstance(constr, dict) or constr.get("inactive") is True:
                 continue
             cname = str(constr.get("type_name") or "").lower()
             if cname in ("fix", "default", "def_placement"):
+                if layer12 and not locked:
+                    mate_nodes.append(
+                        {
+                            "id": f"mate_lock_{len(mate_nodes) + 1}",
+                            "type": "mate",
+                            "mate_type": "lock",
+                            "sides": [{"component": cid, "kind": "component"}],
+                        }
+                    )
+                    locked = True
                 continue
             sw_mtype = _CREO_TO_SW_MATE.get(cname)
             if sw_mtype is None:
@@ -316,6 +340,19 @@ def normalize_assembly_level(
                     }
                 )
                 continue
+
+            if layer12 and sw_mtype == "concentric":
+                # Geometry selectors expect a point on the axis at the sampled
+                # axial station, not the point on the curved wall.
+                for anchor, ref in ((a_anc, aref), (c_anc, cref)):
+                    axis = anchor.get("dir")
+                    origin = ref.get("origin_mm")
+                    if anchor["kind"] == "cylinder" and is_vec3(axis) and is_vec3(origin):
+                        center = [_mm_to_m(x) for x in origin]
+                        t = sum((anchor["near"][i] - center[i]) * axis[i] for i in range(3))
+                        point = [center[i] + t * axis[i] for i in range(3)]
+                        if vec_norm(point) > 1e-12:
+                            anchor["near"] = point
 
             owner_fid = aref.get("owner_feature_id") if isinstance(aref, dict) else -1
             if owner_fid == -1 or owner_fid is None:
@@ -363,6 +400,8 @@ def normalize_assembly_level(
             elif sw_mtype == "angle":
                 ang_deg = constr.get("angle_deg", 0.0)
                 mnode["value"] = math.radians(float(ang_deg)) if is_finite_number(ang_deg) else 0.0
+            if layer12:
+                mnode["id"] = f"mate_{mnode['mate_type']}_{len(mate_nodes) + 1}"
             mate_nodes.append(mnode)
 
     return comp_nodes + mate_nodes, feat_to_cid, pose_records

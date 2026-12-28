@@ -1781,6 +1781,15 @@ def _normalize_pattern_node(
     return [], False
 
 
+def _positive_zeros(value: Any) -> Any:
+    """Canonicalize signed floating zeros without rounding nonzero geometry."""
+    if isinstance(value, dict):
+        return {key: _positive_zeros(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_positive_zeros(item) for item in value]
+    return 0.0 if isinstance(value, float) and value == 0 else value
+
+
 def normalize_creo_ir_source(
     raw: dict[str, Any],
     *,
@@ -1789,6 +1798,7 @@ def normalize_creo_ir_source(
     schema_version: str | None = None,
     include_design_intent: bool = True,
     sketch_mode: str | None = None,
+    component_names: dict[str, str] | None = None,
 ) -> ExportedCrossCAD:
     """Normalize a Creo ``export_ir_source`` payload (part or assembly) into Profile IR.
 
@@ -1816,6 +1826,7 @@ def normalize_creo_ir_source(
             gaps=gaps_a,
             warnings=warnings_a,
             omitted=omitted_a,
+            component_names=component_names,
             schema_version=sv,
         )
         base_a = build_creo_external_baseline(raw, source_sha256=source_sha256)
@@ -1831,6 +1842,8 @@ def normalize_creo_ir_source(
             "nodes": nodes_a,
         }
         if sv == PROFILE_120_SCHEMA:
+            graph_a["document_type"] = "assembly"
+            graph_a = _positive_zeros(graph_a)
             graph_a["extrude_direction_basis"] = "sketch_frame"
         if omitted_a:
             graph_a["extensions"] = {"creo": {"omitted_features": omitted_a}}
@@ -3044,6 +3057,8 @@ def normalize_creo_ir_source(
             ext_payload["omitted_features"] = omitted
         graph["extensions"] = {"creo": ext_payload}
     _finalize_exported_extensions(graph)
+    if sv == PROFILE_120_SCHEMA:
+        graph = _positive_zeros(graph)
     _self_check_exported_graph(graph, gaps)
 
     return ExportedCrossCAD(
