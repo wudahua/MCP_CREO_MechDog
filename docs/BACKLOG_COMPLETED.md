@@ -6,11 +6,21 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
-| BUG-404 | P1 | 已完成（0.129.1 交付） | 0.129.1 | 装配 JPEG 默认 `fit="tight"` 由 `solid_bounds::scan_assembly` 按实体 tessellation 合并紧包络，回退 `ProSolidOutlineCompute` 排除基准/曲线并放宽 tight `ratio` 钳制，透出 `viewport_bbox_excludes_hidden_curves`；重编 `creo_worker.exe` 并在 Creo 12.4 实机验证。[验收与边界](validation/RELEASE-0.129.1.md) |
-| BUG-405 | P1 | 已完成（0.129.1 交付） | 0.129.1 | 预览回执白名单补全取景与曲线隐藏字段，`summary`/`compact` 与 `creo_export_model` summary/compact 内联回执统一精简完整 `result.preview`、去重 `operations[].preview` 并补异步 `poll_hint`，修正 `visual_check.md`。[验收与边界](validation/RELEASE-0.129.1.md) |
-| BUG-406 | P2 | 已完成（0.129.1 交付） | 0.129.1 | 组件记录新增 `source_model_name`（由受管 control 的 `model_name` 懒加载并单次缓存），保留 `model_name` 为 `C_*` 物理副本名，支持 `creo_list_components`/`creo_inspect_model` `fields` 投影并同步手册。[验收与边界](validation/RELEASE-0.129.1.md) |
-| BUG-407 | P3 | 已完成（0.129.1 交付） | 0.129.1 | `ARC_MAJOR_SWEEP` 区分方向来源：`source=="explicit"` 且扫掠角 ≤300° 降为 `severity="info"`，`default`/`auto` 保持 `medium`、`>300°` 保持 `high`。[验收与边界](validation/RELEASE-0.129.1.md) |
-| DEV-148 | P2 | 已完成（0.129.1 交付） | 0.129.1 | `creo-modeling` Skill 补齐 `plans/*.plan.json` 原生阶段计划交付包 5 步重放路由（裸数组 `plan_file` 不改原包核对 `stages_sha256`、多阶段 `model_id`+`expected_revision`、装配占位替换、跨版本 body 计数口径）并同步 `assembly.md`、`visual_check.md`。[验收与边界](validation/RELEASE-0.129.1.md) |
+| DEV-152 | P2 | 已完成（0.131.1 交付） | 0.131.1 | PR 单测分四组并行执行，汇总时核对测试清单。发布流水线分九步记录进度，正式发布仍使用单机全量单测报告。见[发布记录](validation/RELEASE-0.131.1.md)。 |
+| FEAT-266 | P2 | 已完成（0.131.0 交付） | 0.131.0 | Pilot #0 A/B 孔板 8/8。新增独立改参回执，遇到实例歧义、读回冲突、重生成结果不可靠或通孔完整性异常时拒绝写入。见[发布记录](validation/RELEASE-0.131.0.md)。 |
+| FEAT-267 | P2 | 已完成（0.131.0 交付） | 0.131.0 | Pilot #1 复合安装板 10/10，Pilot #3 可调间距装配 3/3。增强编译与参数定位，通过六自由度探针检查装配的平移和转动约束。见[发布记录](validation/RELEASE-0.131.0.md)。 |
+| FEAT-268 | P2 | 已完成（0.131.0 交付） | 0.131.0 | Pilot #2 弯管 2/2。弯管支持圆弧路径 `surface_sweep` 和以 `surface_planar` 为工具的 `trim_surface`。用法向确定保留侧 `keep_side`，单圆弧路径草图用 `autodim` 暴露半径尺寸，支持裁剪、加厚后修改弯曲半径与管径。见[发布记录](validation/RELEASE-0.131.0.md)。 |
+| DEV-151 | P2 | 已完成（0.130.3 交付） | 0.130.3 | 总看板派单，PR 自动分流与合入回执。见[发布记录](validation/RELEASE-0.130.3.md)。 |
+| DEV-150 | P2 | 已完成（0.130.2 交付） | 0.130.2 | 单测按模块并行，隔离打包和安装测试，主进程绑定全量报告。见[发布记录](validation/RELEASE-0.130.2.md)。 |
+| FEAT-264 | P1 | 已完成（0.130.1 交付） | 0.130.1 | PR #27 新增纯 Python 离线核验 `src/creo_mechdog/blind_hole_check.py`（`check_blind_hole_z`），消费单零件 `creo_probe_points` 回执校对 `+Z` 射线原点/成对交点/世界坐标，区分 `PASS`/`BLIND_CLOSED`（含 `cap_mm`）/`PROFILE_MISMATCH`/`UNKNOWN`，附 8 组单测 `tests/unit/test_blind_hole_check.py`。零工具面/原生/CrossCAD-IR 契约变更。见[发布记录](validation/RELEASE-0.130.1.md)。 |
+| BUG-409 | P2 | 已完成（0.130.1 交付） | 0.130.1 | PR #27 修复两项 Windows R9 检出问题：`.gitattributes` 逐个保留 9 份既有 CRLF 种子报告原字节（新 JSON 仍用 LF，`8887f9c7`），并在 `tests/unit/test_stl_export_solid_gate.py` 补 `patch.object(bridge, "ROOT", tmp_path)` 隔离模拟提交写出的 `toolkit-channel.json`（`348d60d4`），修复 `0.130.0` 引入的 CI R9 测试残留。见[发布记录](validation/RELEASE-0.130.1.md)。 |
+| BUG-404 | P1 | 已完成（0.130.0 交付） | 0.130.0 | 识别 Creo 10 崩溃恢复/安全警告弹窗（含 `HCS16139P` 无子控件 `检索` 提示）并分离连接/回调/UI 阻塞状态，`compact`/`full` 返回 `blocking_dialogs`；提交前实时拦截且不建作业、不调执行器、不自动点击（`busy` 优先）。Creo 10 真实恢复框与黑盒 `s57` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| BUG-405 | P1 | 已完成（0.130.0 交付） | 0.130.0 | 修复 83 控制点闭合周期 B 样条（默认尺寸与全 1 权重 `autodim`）`surface_fill` 端盖失败：`bspline_periodic.py` 归一化一致正权重并按 `1e-9` 对齐首尾点，原生端同步容差判断。Creo 10 四组正例（`V=26442.20` 等）+ 开放反例与黑盒 `s58` 均通过保存重载。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| BUG-406 | P2 | 已完成（0.130.0 交付） | 0.130.0 | 统一 Creo 10 `surface_loft` `resident_panel` 截面/导线引用（`label`/`feature_id` 整数与字符串/数字标签 + `open_confirmed:true`）与错误提示，消除被禁 `element_tree`/裸字符串误导。Creo 10 六类矩阵（8 拒收零新作业 + 8 放样面积完全一致）与黑盒 `s59` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| BUG-407 | P2 | 已完成（0.130.0 交付） | 0.130.0 | 纯曲面模型导出 STL 在 Python 与原生双层前置拒绝并返回 `STL_REQUIRES_ACTIVE_SOLID`，引导导出 STEP 或先实体化；实体/带孔/多体/实体+曲面共存件正常导出。Creo 10 实机与黑盒 `s60` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| DEV-148 | P2 | 已完成（0.130.0 交付） | 0.130.0 | 保留原始计数并新增 `inspection_summary.single_material_solid` 及 `single_material_solid_reason`（区分 `true`/`false`/`null`），`lump_connectivity.h` 补充边端点盒计算。Creo 10 实机（`solidify`/`thicken`/双体/纯曲面）与黑盒 `s61` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| BUG-408 | P3 | 已完成（0.130.0 交付） | 0.130.0 | 清理临时 `.ibl` 文件过时能力与工具说明，明确 `curve_from_points` 内存 `PRO_INTF_NEUTRAL` 直建与 `composite_curve`/`helical_sweep` 展开口径，新增一致性单测 `test_spatial_curve_capability_docs.py`。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| DEV-149 | P3 | 已完成（0.130.0 交付） | 0.130.0 | 新增无警告成功 `compact` 回执压缩 `_slim_clean_success_compact()`（保留 `blocking_dialogs`、`single_material_solid`、修订、警告、重载核验、`preview.codes`、`section_area_agreement` 与取回详情路径）：8 步 `21,390 B -> 11,414 B`（-46.6%）、12 步 `28,854 B -> 15,804 B`（-45.2%），新增 `test_compact_receipt_size.py`。见[发布记录](validation/RELEASE-0.130.0.md)。 |
 | FEAT-263 | P1 | 已完成（0.129.0 交付） | 0.129.0 | CrossCAD-IR 1.3 消费、校验和 Creo 10 五件重载取证。[验收与边界](validation/RELEASE-0.129.0.md) |
 | BUG-401 | P0 | 已完成（0.128.10 交付） | 0.128.10 | 放样激活前核对窗口所属模型，保护未保存基线，重载检查释放结果，报告阻塞窗口和 IPC 通信异常。 [验收与边界](validation/RELEASE-0.128.10.md) |
 | BUG-402 | P1 | 已完成（0.128.10 交付） | 0.128.10 | 闭合样条统一首尾点，坐标定位折线顶点和 B 样条接缝，填充后核验活动特征、面组与面积。 [验收与边界](validation/RELEASE-0.128.10.md) |

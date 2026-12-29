@@ -33,7 +33,19 @@
 
 ## 版本约定
 
-当前版本为 0.129.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-404`、`BUG-405`、`BUG-406`、`BUG-407` 与 `DEV-148`：修复装配默认 `fit="tight"` 取景虚大约 5 倍、统一 `summary`/`compact` 与导出回执 `preview`、新增组件 `source_model_name`、显式圆弧告警分级，并补齐建模手册原生阶段计划交付包重放路由。 [版本说明](../release-notes/RELEASE_NOTES_0.129.1.md) · [发布记录](../validation/RELEASE-0.129.1.md)
+当前版本为 0.131.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 与 CI 配置变更，交付 `DEV-152`。PR 单测分四组并行执行，汇总时核对测试清单。发布流水线分九步记录进度，正式发布仍使用单机全量单测报告。 [版本说明](../release-notes/RELEASE_NOTES_0.131.1.md) · [发布记录](../validation/RELEASE-0.131.1.md)
+
+此前的 0.131.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 交付 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。 [版本说明](../release-notes/RELEASE_NOTES_0.131.0.md) · [发布记录](../validation/RELEASE-0.131.0.md)
+
+此前的 0.130.3（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，团队协作流程与 CI 配置变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-151` 启用[团队看板 #29](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)，在 PR 中同步检查状态、审阅意见和合入回执。 [版本说明](../release-notes/RELEASE_NOTES_0.130.3.md) · [发布记录](../validation/RELEASE-0.130.3.md)
+
+此前的 0.130.2（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 测试与文档变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-150` 将全量单测改为按模块多进程执行，保留 `--jobs 1` 串行诊断和主进程统一写入的发布证据。 [版本说明](../release-notes/RELEASE_NOTES_0.130.2.md) · [发布记录](../validation/RELEASE-0.130.2.md)
+
+此前的 0.130.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。合入 PR #27 交付 `FEAT-264`（离线平底盲孔 `+Z` 材料区间核验 `check_blind_hole_z`）与 `BUG-409`（修复 9 份 CRLF 种子报告与 `test_stl_export_solid_gate.py` R9 测试残留）。 [版本说明](../release-notes/RELEASE_NOTES_0.130.1.md) · [发布记录](../validation/RELEASE-0.130.1.md)
+
+此前的 0.130.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，重编 `creo_worker.exe` 与常驻回调 DLL）。交付 Wave 1 Creo 10 回归修复 `BUG-404`–`BUG-408`、`DEV-148`、`DEV-149`。 [版本说明](../release-notes/RELEASE_NOTES_0.130.0.md) · [发布记录](../validation/RELEASE-0.130.0.md)
+
+此前的 0.129.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，无需重编 `creo_worker.exe`）。交付 `FEAT-263`，锁定 CrossCAD-IR v1.3.0。识别 Profile 1.3 的 39 种节点，其中 36 种可在满足前置条件时离线编译。拉伸终止方式统一写作 `end`。 [版本说明](../release-notes/RELEASE_NOTES_0.129.0.md) · [发布记录](../validation/RELEASE-0.129.0.md)
 
 此前的 0.128.8（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `FEAT-262`：打通 CrossCAD-IR 1.2 方向推断原点 `datum_plane`、嵌套子装配路径重写、`tangent` 柱面轴心锚点避缝壁点派生，并将原生 `angle` 配合切至 `PRO_ASM_ALIGN_NODEP_ANGLE`（Creo 10 `final_reload` 实测 `30.000°` 误差 `3.55e-15°`），PR #40 两套 CATIA 二期进阶装配包均通过 `PASS_CORE_STRICT`。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.8.md)与[发布记录](../validation/RELEASE-0.128.8.md)。
 

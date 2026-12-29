@@ -24,6 +24,8 @@
         "surfaces": null
       },
       "inspection_available": false,
+      "single_material_solid": null,
+      "single_material_solid_reason": "missing_body_counts",
       "surface_areas_available": null,
       "surface_areas_state": "unknown"
     },

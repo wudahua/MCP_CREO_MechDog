@@ -96,8 +96,16 @@ def periodic_bspline_to_clamped(
         w_vals = [float(w) for w in weights]
         if any(not math.isfinite(w) or w <= 0.0 for w in w_vals):
             raise ValueError("periodic b_spline weights must be finite and greater than zero")
-        ext_weights = w_vals + w_vals[:degree]
-        homog = [[pt[0] * w, pt[1] * w, w] for pt, w in zip(ext_points, ext_weights)]
+        # BUG-405: uniform positive weights (e.g. all 1.0) are mathematically
+        # identical to a non-rational B-spline; drop them so Creo treats the
+        # curve on the same stable non-rational path as default weights=None.
+        w_min, w_max = min(w_vals), max(w_vals)
+        if w_max - w_min <= 1e-12 * w_max:
+            weights = None
+            homog = ext_points
+        else:
+            ext_weights = w_vals + w_vals[:degree]
+            homog = [[pt[0] * w, pt[1] * w, w] for pt, w in zip(ext_points, ext_weights)]
     else:
         homog = ext_points
     for _ in range(degree):
@@ -120,5 +128,14 @@ def periodic_bspline_to_clamped(
     if weights is not None:
         c_weights = [row[2] for row in selected]
         c_points = [[row[0] / row[2], row[1] / row[2]] for row in selected]
+        if math.dist(c_points[0], c_points[-1]) <= 1e-9:
+            c_points[-1] = list(c_points[0])
+            c_weights[-1] = c_weights[0]
         return c_points, c_knots, c_weights, [u_start, u_end]
-    return [list(row[:2]) for row in selected], c_knots, None, [u_start, u_end]
+    c_points = [list(row[:2]) for row in selected]
+    # BUG-405: Boehm knot insertion introduces ~2e-15 floating-point drift
+    # between start and end control points; snap to exact equality so native
+    # seam anchoring and closure checks recognise the mathematically closed loop.
+    if math.dist(c_points[0], c_points[-1]) <= 1e-9:
+        c_points[-1] = list(c_points[0])
+    return c_points, c_knots, None, [u_start, u_end]

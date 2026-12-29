@@ -1,0 +1,119 @@
+name: pr-collab-notify
+
+on:
+  workflow_run:
+    workflows: ["Development checks", "PR lifecycle"]
+    types: [in_progress, completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Reconcile one PR from current GitHub metadata
+        required: true
+        type: number
+
+permissions:
+  actions: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  reconcile:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       (github.event.workflow_run.name == 'Development checks' || github.event.action == 'completed'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: collab-${{ github.event.workflow_run.head_sha || inputs.pr_number }}
+      cancel-in-progress: false
+    steps:
+      # Privileged metadata only. Never check out a PR or interpolate its text into JS.
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const repo = context.repo;
+            const { workflow_run: event, inputs } = context.payload;
+            const { pulls, issues, actions } = github.rest;
+            const requested = Number(inputs?.pr_number);
+            if (!event && (!Number.isSafeInteger(requested) || requested < 1)) {
+              throw new Error('Invalid PR number');
+            }
+            const labels = ['needs-fix', 'ready-for-review'];
+            const list = (method, params) => github.paginate(method, { ...repo, per_page: 100, ...params });
+
+            // Fork events may lack PR numbers. Match the source repo and ref as well as SHA.
+            function matches(run, pr) {
+              return run.head_sha === pr.head.sha && run.head_branch === pr.head.ref &&
+                run.head_repository?.id === pr.head.repo?.id &&
+                (!run.pull_requests?.length || run.pull_requests.some(p => p.number === pr.number));
+            }
+            let candidates = event ? event.pull_requests : [{ number: requested }];
+            if (!candidates?.length && event?.name === 'PR lifecycle') {
+              // A fork may have no associated PR in workflow_run. Verify the hint against live metadata below.
+              const hint = /^PR ([1-9][0-9]*)$/.exec(event.display_title || '');
+              if (hint) candidates = [{ number: Number(hint[1]) }];
+            }
+            if (!candidates?.length) {
+              candidates = (await list(pulls.list, { state: 'open', base: 'main' }))
+                .filter(p => matches(event, p));
+            }
+            for (const { number } of candidates) {
+              const get = async () => (await pulls.get({ ...repo, pull_number: number })).data;
+              const pr = await get();
+              const sha = pr.head.sha;
+              if (pr.base.ref !== 'main' || (event && !matches(event, pr))) continue;
+              const issue = { ...repo, issue_number: number };
+              async function setLabel(next) {
+                for (const name of labels) {
+                  if (name === next || !pr.labels.some(l => l.name === name)) continue;
+                  try {
+                    await issues.removeLabel({ ...issue, name });
+                  } catch (e) {
+                    if (e.status !== 404) throw e;
+                  }
+                }
+                if (next && !pr.labels.some(l => l.name === next)) {
+                  await issues.addLabels({ ...issue, labels: [next] });
+                }
+              }
+              async function comment(marker, text) {
+                const body = marker + '\n' + text;
+                const existing = (await list(issues.listComments, { issue_number: number }))
+                  .find(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker));
+                if (!existing) await issues.createComment({ ...issue, body });
+                else if (existing.body !== body) {
+                  await issues.updateComment({ ...repo, comment_id: existing.id, body });
+                }
+              }
+              if (pr.state === 'closed') {
+                await setLabel(null);
+                if (pr.merged) {
+                  await comment('<!-- collab-merged -->',
+                    '### [MERGED] 已合入 main · ' + pr.merge_commit_sha + '\n下一张任务卡见总看板 #29。');
+                }
+                continue;
+              }
+
+              // One CI workflow. Its conclusion covers every job. Ignore push runs and stale reruns.
+              const runs = await list(actions.listWorkflowRuns, {
+                workflow_id: 'checks.yml', event: 'pull_request', head_sha: sha
+              });
+              const run = runs.filter(r => matches(r, pr)).sort((a, b) => b.id - a.id)[0];
+              const done = run?.status === 'completed';
+              const linked = /^Refs #29[ \t]*\r?$/im.test(pr.body || '');
+              const failed = !linked || (done && run.conclusion !== 'success');
+              const ready = done && !failed && !pr.draft;
+              const status = failed ? 'NEEDS_FIX' : ready ? 'READY_FOR_REVIEW' : 'PENDING';
+              const lines = ['### [CI:' + status + '] ' + sha.slice(0, 12)];
+              if (!linked) lines.push('请在 PR 正文单独一行填写 Refs #29。');
+              if (run) lines.push('[Development checks](' + run.html_url + ') · ' + (run.conclusion || run.status));
+              else lines.push('等待当前提交的 PR 检查。');
+              if (failed) lines.push('请修正正文或推送修复到原分支，并核对审阅意见。');
+              else if (ready) lines.push('检查已通过，等待维护者人工审阅。');
+              else if (pr.draft) lines.push('草稿暂不进入待审列表。');
+              const current = await get();
+              if (current.state !== 'open' || current.head.sha !== sha || current.base.ref !== 'main') continue;
+              await setLabel(failed ? labels[0] : ready ? labels[1] : null);
+              await comment('<!-- collab-ci-status -->', lines.join('\n'));
+            }

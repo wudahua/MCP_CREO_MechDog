@@ -8,6 +8,22 @@
 2. 行为变更与纯整理尽量分离提交；核心能力变化同步更新[功能能力地图](CAPABILITY_MATRIX.md)与[轻量台账](BACKLOG.md)。
 3. 已取消 WorkBuddy 人工黑盒抽检与 Creo 9/12.4 跨版本对照要求（DEV-140）：只要自动化门禁（`dev_check.py` + `tools/blackbox` / 本机 Creo 10 实机）通过，且 AI Agent 实际建新模型视觉与几何合理即可关闭。其他 Creo 版本收到实际报错后再新开缺陷。
 
+## 团队 PR 协作
+
+[总看板 #29](https://github.com/wudahua/MCP_CREO_MechDog/issues/29) 只派单、认领和汇总进度。角色及读取命令见 [AGENTS](../AGENTS.md#本仓团队-pr-协作dev-151)。维护者与贡献者可直接套用以下短消息，按实际情况替换尖括号内容。
+
+| 位置 | 消息 |
+| --- | --- |
+| 看板派单 | `[TO:QA] <条目> <目标> · main <SHA> · 交付 <路径> · 禁改 <范围> · 必跑 <命令与预期>` |
+| 看板认领 | `<条目> <角色/执行者> 已认领，分支 codex/<条目>-<主题>` |
+| PR 审阅 | `[CHANGES_REQUESTED] 必改 <文件、问题、期望> · 补验 <命令> · 可选 <建议>` |
+| PR 复核 | `<修复 SHA> <逐项答复与验证链接> · 遗留 <范围>` |
+| PR 交接 | `[MERGED & NEXT] <合入 SHA> · <主干检查链接> · <下一卡链接>` |
+
+机器人在同一条评论更新当前提交的状态，点 Development checks 查看日志。缺少独立的 `Refs #29` 行或检查未通过时标 `needs-fix`。修改正文即可重新核对关联。检查未完成或草稿待提交时显示 `[CI:PENDING]`，通过后非草稿显示 `[CI:READY_FOR_REVIEW]` 并标 `ready-for-review`。关闭清除两类标签，仅合入才发 `[MERGED]`。标签不强制阻止合并，也不代替人工批准或 Release。
+
+正文编辑、草稿切换及关闭由无写权限的 `pr-collab-event.yml` 传递事件。若事件因冲突或 Fork 审批未运行，维护者可用 `gh workflow run pr-collab-notify.yml --ref main -f pr_number=<PR号>` 按实时状态补发。通知配置在 `.github/workflows/pr-collab-notify.yml`，只读取 GitHub 元数据，使用内置令牌。当前只汇总 `checks.yml` 的 PR 运行。新增独立 CI 工作流时同步调整监听与汇总逻辑。修改通知后执行 `node --test .github/tests/pr-collab.test.cjs`，上线按[验收卡](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8178250500)复核。
+
 ## 架构与环境
 
 - 查服务调用链、原生编译单元或模块职责，读[架构](development/ARCHITECTURE.md)。代码风格见[编码规范](development/CODING_STANDARD.md)。
@@ -23,7 +39,9 @@
 | 文档、台账 | `.\.venv\Scripts\python.exe tools\check_doc_links.py` 和 `.\.venv\Scripts\python.exe tools\check_backlog_counts.py` |
 | Python / 原生源码统一检查 | `.\.venv\Scripts\python.exe tools\dev_check.py`；含语言、风格基线、离线验收与全部单测。`--skip-unit` 跳过单测，`--strict --skip-unit` 可查全部存量诊断 |
 | 定位单个回归 | `.\.venv\Scripts\python.exe -m unittest tests.unit.<module>.<Case>.<test_method>`；根 `tests/` 下的历史用例用 `-m unittest discover -s tests -p test_job_query.py` |
-| 单独运行全部单测 | `.\.venv\Scripts\python.exe tools\test_unit.py` 输出 `build/unit_test_report.json`；直接发现用 `-m unittest discover -s tests -v` |
+| 单独运行全部单测 | `.\.venv\Scripts\python.exe tools\test_unit.py` 默认按模块并行（CPU 逻辑核数减 2，最少 2、最多 8），用 `-j N` / `--jobs N` 覆盖 `CREO_MCP_UNIT_JOBS`，`-j 1` 串行排查，`-v` 查看逐项结果。PR 分片支持 `--shard-index`/`--shard-count` 与 `tools\merge_unit_reports.py` 汇总核验（正式发布仍用单机完整报告）。主进程输出 `build/unit_test_report.json`；直接发现用 `-m unittest discover -s tests -v` |
+| CI 范围与耗时看板 | `.\.venv\Scripts\python.exe tools\ci_change_scope.py`（保守判定 PR 检查范围，未知/CI/发布元数据默认全量）与 `tools\ci_timing_summary.py`（汇总必跑作业并输出耗时看板） |
+| 统一发布与断点恢复 | `.\.venv\Scripts\python.exe tools\release_pipeline.py --version <X.Y.Z>` 与 `--resume`（9 阶段状态落盘于 `build/release-pipeline/`，严格校验提交与指纹复用报告，远端对账不覆盖） |
 | MCP 契约或会话 | `.\.venv\Scripts\python.exe tools\test_mcp.py --offline` 已纳入统一检查；`--legacy-entry` 测根入口，`--protocol-only` 仅测协议。默认模式等候会话就绪，`--create` 或 `--create --simple` 追加建模 |
 | 原生构建、服务与建模 | `.\.venv\Scripts\python.exe bridge.py build` 编译或复用执行器；`.\.venv\Scripts\python.exe -m creo_mechdog` 启动服务。用 `.\.venv\Scripts\python.exe tools\live_tests\test_general.py` 或相应特征驱动验收 |
 

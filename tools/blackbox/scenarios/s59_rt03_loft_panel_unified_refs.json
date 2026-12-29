@@ -1,0 +1,93 @@
+{
+  "id": "s59_rt03_loft_panel_unified_refs",
+  "title": "R-T03 resident_panel loft accepts label/feature_id/digit-label objects with open_confirmed and rejects bare/element_tree",
+  "category": "surface_loft",
+  "tool_profile": "full",
+  "covers": ["BUG-406"],
+  "requires_creo": true,
+  "requires_callback": true,
+  "steps": [
+    {
+      "id": "base",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_name": "bb_s59_lft_${run_id}",
+        "replace_if_exists": true,
+        "response_detail": "compact",
+        "wait_seconds": 25,
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "sk_lo",
+            "plane": "XY",
+            "dimensioning": "coordinates",
+            "entities": [{"type": "line", "name": "l1", "start": [0, 0], "end": [20, 0]}]
+          },
+          {
+            "op": "sketch",
+            "label": "sk_hi",
+            "plane": "XY",
+            "offset": 20.0,
+            "dimensioning": "coordinates",
+            "entities": [{"type": "line", "name": "l2", "start": [0, 10], "end": [20, 10]}]
+          }
+        ]
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"}
+      ]
+    },
+    {
+      "id": "reject_bare",
+      "tool": "creo_surface_loft",
+      "expect_mcp_error": true,
+      "args": {
+        "model_id": "${base.model_id}",
+        "expected_revision": "${base.revision}",
+        "label": "bad_bare",
+        "sections": ["sk_lo", "sk_hi"],
+        "creation_route": "resident_panel"
+      },
+      "assertions": [
+        {"path": "_raw_text", "op": "contains", "value": "open_confirmed"}
+      ]
+    },
+    {
+      "id": "reject_element_tree",
+      "tool": "creo_surface_loft",
+      "expect_mcp_error": true,
+      "args": {
+        "model_id": "${base.model_id}",
+        "expected_revision": "${base.revision}",
+        "label": "bad_et",
+        "sections": ["sk_lo", "sk_hi"],
+        "creation_route": "element_tree"
+      },
+      "assertions": [
+        {"path": "_raw_text", "op": "contains", "value": "resident_panel"}
+      ]
+    },
+    {
+      "id": "loft_fid",
+      "tool": "creo_surface_loft",
+      "args": {
+        "model_id": "${base.model_id}",
+        "expected_revision": "${base.revision}",
+        "label": "loft_fid",
+        "sections": [
+          {"feature_id": "${base.result.operations[0].feature_id}", "open_confirmed": true},
+          {"feature_id": "${base.result.operations[1].feature_id}", "open_confirmed": true}
+        ],
+        "interpolation": "straight",
+        "creation_route": "resident_panel"
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 180},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"}
+      ]
+    }
+  ]
+}

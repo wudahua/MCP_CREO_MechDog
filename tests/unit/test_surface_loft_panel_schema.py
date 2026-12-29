@@ -96,9 +96,9 @@ class PanelRouteAcceptsTheCurveSubset(unittest.TestCase):
             validate_operations([panel(sections=["panel_a", "panel_b"])])
         text = str(caught.exception)
         self.assertIn("bare label", text)
-        self.assertIn("open_confirmed", text)
+        self.assertIn('{"label": "panel_a", "open_confirmed": true}', text)
         self.assertIn("No job was created", text)
-        self.assertIn("element_tree", text)
+        self.assertNotIn("element_tree", text)
 
     def test_a_bare_guide_label_is_refused_before_a_job_exists(self):
         with self.assertRaises(ValueError) as caught:
@@ -117,14 +117,17 @@ class PanelRouteAcceptsTheCurveSubset(unittest.TestCase):
 class PanelRouteRefusesTheTreeOnlyForms(unittest.TestCase):
     def test_reference_objects_are_refused(self):
         forms = [
-            {"kind": "edge", "id": 7},
-            {"kind": "curve", "id": 9},
+            ({"kind": "edge", "id": 7}, "NOT interchangeable with a feature id"),
+            ({"kind": "curve", "id": 9}, "PRO_CURVE"),
         ]
-        for form in forms:
+        for form, expected in forms:
             with self.subTest(form=form):
                 with self.assertRaises(ValueError) as caught:
                     validate_operations([panel(sections=[sec("panel_a"), form])])
-                self.assertIn("MCP-owned sketch label", str(caught.exception))
+                text = str(caught.exception)
+                self.assertIn(expected, text)
+                self.assertIn('"open_confirmed": true', text)
+                self.assertNotIn("element_tree", text)
 
     def test_a_bare_point_id_is_refused_in_favour_of_its_label(self):
         with self.assertRaises(ValueError) as caught:
@@ -135,8 +138,35 @@ class PanelRouteRefusesTheTreeOnlyForms(unittest.TestCase):
     def test_a_bare_feature_id_is_refused(self):
         with self.assertRaises(ValueError) as caught:
             validate_operations([panel(sections=[sec("panel_a"), 41])])
-        self.assertIn("bare feature id", str(caught.exception))
-        self.assertIn("element_tree", str(caught.exception))
+        text = str(caught.exception)
+        self.assertIn("bare feature id", text)
+        self.assertIn('{"feature_id": 41, "open_confirmed": true}', text)
+        self.assertNotIn("element_tree", text)
+
+    def test_rt03_panel_reference_matrix(self):
+        # feature_id int & string & digit-string label all normalize cleanly
+        for ref in (
+            {"feature_id": 40, "open_confirmed": True},
+            {"feature_id": "40", "open_confirmed": True},
+            {"label": "40", "open_confirmed": True},
+        ):
+            with self.subTest(accepted=ref):
+                dumped = validate_operations([panel(sections=[sec("sec_lo"), ref])])[0]
+                self.assertEqual(dumped["sections"][1], {"label": "40", "open_confirmed": True})
+        # Missing open_confirmed, curve kind with open_confirmed, bool, negative, overflow
+        for bad, snippet in (
+            ({"feature_id": 40}, "open_confirmed=true"),
+            ({"label": "sec_lo"}, "open_confirmed=true"),
+            ({"kind": "curve", "id": 41, "open_confirmed": True}, "PRO_CURVE"),
+            ({"feature_id": True, "open_confirmed": True}, "positive 32-bit integer"),
+            ({"feature_id": 0, "open_confirmed": True}, "positive 32-bit integer"),
+            ({"feature_id": 2**31, "open_confirmed": True}, "positive 32-bit integer"),
+            ("40", "bare feature id"),
+        ):
+            with self.subTest(rejected=bad):
+                with self.assertRaises(ValueError) as caught:
+                    validate_operations([panel(sections=[sec("sec_lo"), bad])])
+                self.assertIn(snippet, str(caught.exception))
 
     def test_boundary_conditions_are_refused(self):
         with self.assertRaises(ValueError) as caught:
@@ -190,7 +220,10 @@ class PanelRouteAcceptsTheSecondDirection(unittest.TestCase):
     def test_a_guide_reference_is_refused(self):
         with self.assertRaises(ValueError) as caught:
             validate_operations([panel(guides=[sec("guide_a"), {"kind": "edge", "id": 7}])])
-        self.assertIn("MCP-owned sketch label", str(caught.exception))
+        text = str(caught.exception)
+        self.assertIn("NOT interchangeable with a feature id", text)
+        self.assertIn('"open_confirmed": true', text)
+        self.assertNotIn("element_tree", text)
 
     def test_a_guide_repeating_a_section_is_refused(self):
         with self.assertRaises(ValueError) as caught:

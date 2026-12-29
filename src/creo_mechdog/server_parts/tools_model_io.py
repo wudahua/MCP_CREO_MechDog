@@ -147,7 +147,9 @@ async def creo_export_model(
     directly (when the job finishes inline; otherwise poll ``creo_get_job(detail="summary")``
     and read ``result.preview``).
 
-    STL requires active material-bearing solids. Export open quilts as STEP.
+    STL requires active material-bearing solids; pure-surface/quilt models are
+    rejected before writing with ``STL_REQUIRES_ACTIVE_SOLID`` (export open or
+    closed quilts as STEP/IGES, or solidify/thicken first).
     Read result.export_source for the model revision and session/checkpoint source.
     Export never saves a memory revision or substitutes an older checkpoint.
 

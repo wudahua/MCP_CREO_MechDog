@@ -154,6 +154,7 @@ int arc_direction(const J &e);
 ArcRepresentation arc_representation(double logical_start, double logical_end, int dir,
                                      bool mirrored);
 bool assembly_model();
+bool model_has_solid();
 J body_fingerprints();
 void body_options(ProElement root, const J &op);
 int resolve_body_label_to_id(const std::string &label);
@@ -299,6 +300,18 @@ static int add_section_bspline(ProSection section, const J &entity, const Projec
         CK(ProArrayAlloc(count, sizeof(double), 1, (ProArray *)&spline.weights));
         for (int i = 0; i < count; i++)
             spline.weights[i] = weights[i].get<double>();
+    }
+    // BUG-405: snap near-identical clamped B-spline endpoints so floating-point
+    // drift (~2e-15 from Boehm knot insertion) never prevents loop closure.
+    if (count >= 2) {
+        const double dx = spline.c_pnts[count - 1][0] - spline.c_pnts[0][0];
+        const double dy = spline.c_pnts[count - 1][1] - spline.c_pnts[0][1];
+        if (std::isfinite(dx) && std::isfinite(dy) && std::hypot(dx, dy) <= 1e-9) {
+            spline.c_pnts[count - 1][0] = spline.c_pnts[0][0];
+            spline.c_pnts[count - 1][1] = spline.c_pnts[0][1];
+            if (spline.weights != nullptr)
+                spline.weights[count - 1] = spline.weights[0];
+        }
     }
     int id = 0;
     CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&spline, &id));

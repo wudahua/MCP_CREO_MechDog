@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "version": "0.130.1",
+  "previous_version": "0.130.0",
+  "previous_release_tag": "v0.130.0",
+  "previous_release_commit": "dac8ce5a5269b041b485b972123c2512ee30917b",
+  "remote_verification": "verified",
+  "delivery_ids": [
+    "FEAT-264",
+    "BUG-409"
+  ],
+  "frozen_on": "2026-12-29"
+}

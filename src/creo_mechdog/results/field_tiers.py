@@ -841,6 +841,8 @@ MODEL_SUMMARY_FIELD_TIERS: dict[str, Tier] = {
     "inspection.primary_envelope_key": "essential",
     "inspection.counts": "essential",
     "inspection.body_counts": "essential",
+    "inspection.single_material_solid": "essential",
+    "inspection.single_material_solid_reason": "essential",
     "inspection.merged_counts": "essential",
     "inspection.surface_areas_available": "essential",
     "feature_state.tombstone_count": "essential",

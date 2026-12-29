@@ -297,6 +297,20 @@ def _read_job(
         liveness = runtime.module._owner_liveness(directory, manifest)
         if liveness is not None:
             manifest["owner_liveness"] = liveness
+        # BUG-404: if a blocking dialog appeared after submission, surface it
+        # on the original job receipt without creating/resubmitting any job.
+        try:
+            from creo_mechdog import creo_startup as _creo_startup
+
+            _dialogs = _creo_startup.check_blocking_dialogs()
+            if _dialogs.get("blocking") is True:
+                manifest["blocking_dialogs"] = _dialogs
+                manifest["ui_blocking_hint"] = (
+                    "Blocking Creo dialog detected while this job is running; resolve it "
+                    "manually in the Creo GUI and keep polling this job_id (do not resubmit)."
+                )
+        except Exception:  # noqa: BLE001 - best-effort read-only annotation
+            pass
     if manifest["status"] == "unknown_outcome" or manifest.get("recovery_required"):
         model = None
         if manifest.get("model_id"):
