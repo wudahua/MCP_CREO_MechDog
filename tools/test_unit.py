@@ -10,7 +10,7 @@ import traceback
 import unittest
 import uuid
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stdout
 from pathlib import Path
 
 # Discovery and spawned workers both need the legacy full tool surface.
@@ -96,7 +96,9 @@ def run_module(name, suite, verbose):
         result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
     else:
         result = unittest.TestResult()
-        with redirect_stdout(stream), redirect_stderr(stream):
+        # Protocol clients may retain stderr.fileno() across modules.
+        # Keep stderr live for the full worker lifetime.
+        with redirect_stdout(stream):
             suite.run(result)
     return {
         "module": name,

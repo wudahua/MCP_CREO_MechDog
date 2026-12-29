@@ -49,7 +49,9 @@ class ParallelUnitRunnerTests(unittest.TestCase):
             "test_fast_top",
             """
 class Top(unittest.TestCase):
-    def test_pass(self): pass
+    def test_pass(self):
+        import sys
+        os.fstat(sys.stderr.fileno())
     def test_fail(self): self.fail("fixture")
 """,
         )
