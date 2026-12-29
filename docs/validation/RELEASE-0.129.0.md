@@ -16,7 +16,16 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.129
 - `MCP_CREO_MechDog-0.129.0-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.129.0-source.zip.sha256`。
 - `MCP_CREO_MechDog-0.129.0-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.129.0-seed-library.zip.sha256`。两次构建 SHA256 均为 `1f57164aeebbd251b8b5f08c930fb7b93cf6410c15d6603472e3705a6723d89f`。
 
-远端核对：发布后执行，当前未验证。
+远端核对通过。Release `501816819` 于 `2026-12-29T03:31:09Z` 正式发布。发布时远端 main、本地及远端附注标签 `v0.129.0`（对象 `ad380b7aaeea89d9821bd1ec3b442af4b822810f`）均指向 `1ba7168988946fd7efbf59f5de103d7a35f0cc2e`。
+
+核对时间 `2026-12-29T03:31:56+00:00`（北京时间 `2026-12-29T11:31:56+08:00`）。`git ls-remote`、`gh release view`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.129.0`、`gh release download` 与 `python tools/check_release_assets.py --tag v0.129.0` 均为 exit 0。四件下载内容与本地构建逐字节相同，两份 sidecar 及正文中的 ZIP 摘要核对通过。
+
+| 附件 | 字节 | API digest 与远端下载实算 SHA256（一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.129.0-seed-library.zip` | 672555 | `1f57164aeebbd251b8b5f08c930fb7b93cf6410c15d6603472e3705a6723d89f` |
+| `MCP_CREO_MechDog-0.129.0-seed-library.zip.sha256` | 108 | `bbd7becf93c157266cc9a7e2e5492d4a7d39356b823b3c97d656537e99586b19` |
+| `MCP_CREO_MechDog-0.129.0-source.zip` | 6876039 | `567ac057ac2c844a0a09d8bd6693c3590019ae86e316b19875b70625e9d9d07f` |
+| `MCP_CREO_MechDog-0.129.0-source.zip.sha256` | 102 | `de4d007bec13fc62e840b14f875b569adbd160c0a400411c747b95dea10675ba` |
 
 ## 逐 ID 状态核对
 
@@ -26,7 +35,7 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.129
 
 ## 验证与前版核对
 
-开发基线 `f91be225`。上游 `v1.3.0` 指向 `37ef674`。执行 `tools/crosscad_parity_check.py --conformance-dir <v1.3.0>` 和 `crosscad-ir conformance run`，结果见上文。发布条件为全量单测通过。使用 full 工具集运行 `tools/dev_check.py`，以受测提交的报告绑定 `tools/package.py`，解压运行五套冒烟测试。实际提交、报告与远端核验见主干 POSTCHECK。
+开发基线 `f91be225`。上游 `v1.3.0` 指向 `37ef674`。执行 `tools/crosscad_parity_check.py --conformance-dir <v1.3.0>` 和 `crosscad-ir conformance run`，结果见上文。全量单测通过，6382 项，跳过 15 项。解压目录独立全测 6374 项，跳过 24 项。两次均无失败或错误。使用 full 工具集运行 `tools/dev_check.py`，以受测提交的报告绑定 `tools/package.py`，解压运行五套冒烟测试。实际提交、报告与远端核验见主干 POSTCHECK。
 
 上一正式包 `v0.128.10` 提交 `5b1279f562c953264324dfb28b76f531c883ff39`。与该包比较，`native/third_party` 两份文件原字节一致。原生源码未改，不更改注册路径或分发 DLL。当前工作目录的 loader 与前版记录一致，worker 和回调为不同的本机构建，未用于离线验收，不据此判定运行中会话身份。
 

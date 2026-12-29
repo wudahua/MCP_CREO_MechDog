@@ -4,14 +4,22 @@
 
 ## v0.129.0
 
-FEAT-263，Windows x64，CrossCAD-IR v1.3.0 对拍 57/57，L1、L2 各 48/48。
+### v0.129.0 发布后核对
 
-GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.129.0
+Release `501816819` 于 `2026-12-29T03:31:09Z` 正式发布。发布时远端 main、本地及远端附注标签 `v0.129.0`（对象 `ad380b7aaeea89d9821bd1ec3b442af4b822810f`）均指向 `1ba7168988946fd7efbf59f5de103d7a35f0cc2e`。
 
-- `MCP_CREO_MechDog-0.129.0-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.129.0-source.zip.sha256`。
-- `MCP_CREO_MechDog-0.129.0-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.129.0-seed-library.zip.sha256`。两次构建 SHA256 均为 `1f57164aeebbd251b8b5f08c930fb7b93cf6410c15d6603472e3705a6723d89f`。
+核对时间 `2026-12-29T03:31:56+00:00`（北京时间 `2026-12-29T11:31:56+08:00`）。`git ls-remote`、`gh release view`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.129.0`、`gh release download` 与 `python tools/check_release_assets.py --tag v0.129.0` 均为 exit 0。四件下载内容与本地构建逐字节相同，两份 sidecar 及正文中的 ZIP 摘要核对通过。
 
-远端核对：发布后执行，当前未验证。
+| 附件 | 字节 | API digest 与远端下载实算 SHA256（一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.129.0-seed-library.zip` | 672555 | `1f57164aeebbd251b8b5f08c930fb7b93cf6410c15d6603472e3705a6723d89f` |
+| `MCP_CREO_MechDog-0.129.0-seed-library.zip.sha256` | 108 | `bbd7becf93c157266cc9a7e2e5492d4a7d39356b823b3c97d656537e99586b19` |
+| `MCP_CREO_MechDog-0.129.0-source.zip` | 6876039 | `567ac057ac2c844a0a09d8bd6693c3590019ae86e316b19875b70625e9d9d07f` |
+| `MCP_CREO_MechDog-0.129.0-source.zip.sha256` | 102 | `de4d007bec13fc62e840b14f875b569adbd160c0a400411c747b95dea10675ba` |
+
+FEAT-263 已在完成档案核对，交付版本 0.129.0，开放台账剩 3 项。上游 v1.3.0 对拍 48/48，内置 9/9，L1、L2 各 48/48，native_called=false。Windows x64、Python 3.12.10、full 工具集的 dev_check.py 通过。工作区含未跟踪文件（dirty=true），受测源码指纹 `2dd18dc7334c595d5bd654287442204d688584cb65bda005c7e147a1dd428f60`。运行 `3d6e1163a81a48aa83456dc7755c4ffa` 共 6382 项，跳过 15 项。独立检出同一提交打包，1505 个文件均已跟踪，五套解压冒烟通过。独立虚拟环境从解压目录运行 `2faeaddfab434e1ab8a84de883cfe5bb` 共 6374 项，跳过 24 项。两轮均无失败或错误。
+
+https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.129.0
 
 ## v0.128.10
 
