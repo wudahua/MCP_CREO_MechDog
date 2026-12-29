@@ -6,7 +6,18 @@
 
 ### v0.130.2 发布后核对
 
-发布后执行，当前未验证。
+Release `501993062` 于 `2026-12-29T07:02:41Z` 正式发布。发布时远端 main 及本地、远端附注标签 `v0.130.2`（对象 `53707290e248fca542ecbdc213cf1ca77b2c4249`）均指向 `01f3330601a0aa834eb74d25af88fbf870d8e345`。
+
+核对时间 `2026-12-29T07:03:46+00:00`（北京时间 `2026-12-29T15:03:46+08:00`）。`git ls-remote`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.130.2` 与 `python tools/check_release_assets.py --tag v0.130.2` 均为 exit 0。四个附件下载后与本地构建逐字节相同。两份 sidecar、发布正文及 API digest 核对通过。
+
+| 附件 | 字节 | API digest 与远端下载实算 SHA256（一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.130.2-seed-library.zip` | 672554 | `33bde46da5aeaa2d0a85dacae003aa3df4e0a1d631854bc8ffdeb1a3cb858777` |
+| `MCP_CREO_MechDog-0.130.2-seed-library.zip.sha256` | 108 | `413a25b13821f6caecf890c365871b8037c0127d50379fa937a6745410e66c11` |
+| `MCP_CREO_MechDog-0.130.2-source.zip` | 6932184 | `b98e76e796130cf6f81101e2c9e4c69c50dd2ab84c6ca1db49ba3ad0f5b8e0a6` |
+| `MCP_CREO_MechDog-0.130.2-source.zip.sha256` | 102 | `508462d3a2e7a43c96d0fcfc42e859f267da28f462664cd15fb93cfee4c1f340` |
+
+`DEV-150` 已归档，开放项仍为 3 项。Windows x64 / Python 3.12.10，`tools/dev_check.py` 通过，风格诊断和未格式化文件均为 0。发布提交 `dirty=false`，`run_id=b70f496e1a524101b8abb051feb3412f`，`source_fingerprint=36dac926b1d378696946db7c15596e63e6142ab3e0d13c4a7c16c20e213a4742`，6,418 项，跳过 23 项，0 失败、0 错误，默认 8 进程耗时 99.02 秒。R9 洁净，源码包 1,529 个文件通过五套解压冒烟。未运行 Creo 实机。
 
 GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.130.2
 
