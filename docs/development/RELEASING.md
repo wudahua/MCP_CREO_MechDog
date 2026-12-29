@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.131.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 交付 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。 [版本说明](../release-notes/RELEASE_NOTES_0.131.0.md) · [发布记录](../validation/RELEASE-0.131.0.md)
+当前版本为 0.131.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 与 CI 配置变更，交付 `DEV-152`。PR 单测分四组并行执行，汇总时核对测试清单。发布流水线分九步记录进度，正式发布仍使用单机全量单测报告。 [版本说明](../release-notes/RELEASE_NOTES_0.131.1.md) · [发布记录](../validation/RELEASE-0.131.1.md)
+
+此前的 0.131.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 交付 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。 [版本说明](../release-notes/RELEASE_NOTES_0.131.0.md) · [发布记录](../validation/RELEASE-0.131.0.md)
 
 此前的 0.130.3（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，团队协作流程与 CI 配置变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-151` 启用[团队看板 #29](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)，在 PR 中同步检查状态、审阅意见和合入回执。 [版本说明](../release-notes/RELEASE_NOTES_0.130.3.md) · [发布记录](../validation/RELEASE-0.130.3.md)
 
