@@ -340,8 +340,14 @@ def inspect_surface_quality(
     curvature_jump_threshold_per_mm: float = 0.005,
     curvature_relative_factor: float = 3.0,
     include_samples: bool = False,
+    curvature_tolerance_per_mm: float = 0.005,
+    relative_epsilon_per_mm: float = 1e-9,
+    pull_direction: list[float] | None = None,
+    draft_tolerance_deg: float = 0.0,
+    wall_thickness_mm: float = 2.5,
+    curvature_epsilon_per_mm: float = 1e-9,
 ) -> dict:
-    """FEAT-099: read-only two-edge seam inspection and face smoothness check."""
+    """FEAT-099/270: read-only two-edge seam G1/G2 and face smoothness check."""
     operation: dict = {
         "op": "surface_quality_inspect",
         "edge_samples": int(edge_samples),
@@ -351,7 +357,14 @@ def inspect_surface_quality(
         "smoothness_density": int(smoothness_density),
         "curvature_jump_threshold_per_mm": float(curvature_jump_threshold_per_mm),
         "curvature_relative_factor": float(curvature_relative_factor),
+        "curvature_tolerance_per_mm": float(curvature_tolerance_per_mm),
+        "relative_epsilon_per_mm": float(relative_epsilon_per_mm),
+        "draft_tolerance_deg": float(draft_tolerance_deg),
+        "wall_thickness_mm": float(wall_thickness_mm),
+        "curvature_epsilon_per_mm": float(curvature_epsilon_per_mm),
     }
+    if pull_direction is not None:
+        operation["pull_direction"] = list(pull_direction)
     if edges is not None:
         operation["edges"] = edges
     if faces is not None:

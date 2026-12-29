@@ -8,6 +8,8 @@
 
 本文档按**实际建模与工程功能域**汇总当前服务的能力状态、公开 MCP 黑盒回归覆盖（[tools/blackbox/](../tools/blackbox) 共 **61 个自动场景**：`v0.121.0` 在 Creo 10.0.0.0 **56/56** 通过 `run_id=e21456`，`v0.130.0` 新增 `s57`–`s61` 在 Creo 10.0.0.0 **5/5** 通过 `run_id=2a7356`/`7d6e78`）、已知适用边界，以及关联的开放待办（[统一台账](BACKLOG.md)）。
 
+> **0.135.0** 含 C++ 原生变更（须重编 `creo_worker.exe`，无需重编常驻回调 DLL）：部分交付 `FEAT-271`（原分支编号 `FEAT-270`，因 `v0.134.0` 已占用重编号）。`creo_inspect_surface_quality` 新增 Task 1.1A 在线接缝 G2（双侧导数采集与 `relative_epsilon_per_mm` 分母保护）与 Task 1.1B 裁剪有效 UV 域 K/H 曲率、局部凹曲率半径/加厚风险及 `pull_direction` Draft 拔模检测，并修复边界 `PRO_UV_AMBIGUOUS` 端点探测缺陷（Creo 12.4.0.0 实机 44/44 通过，Creo 10 未测；Task 1.2 及阶段 2–5 仍开放）。
+>
 > **0.134.0** 交付 `FEAT-270`。钣金折边偏移由 `SMT_THICKNESS` 驱动。开放矩形平面偏置通过草图尺寸关系式跟随源宽度，仍使用替代特征 `RELATION_LINKED_PLANAR_OFFSET`，不覆盖任意曲面。须重编 `creo_worker.exe`。
 
 > **0.132.0** 纯 Python 变更（无需重编 `creo_worker.exe`）：交付 `FEAT-269`（CrossCAD C1 单圆弧/单腰形槽草图改用 `autodim` 暴露可编辑尺寸，点轴 `through_all` 通孔 `both_sides=True` 双向贯穿支撑宿主加厚后改参，新增 Wave 4 MVP-10 Creo 10 实机 L4 运行器；Creo 10 实机 8/8 任务产出 16 份回执，6/8 两步全绿，2/8 Step 2 如实记 `geometry_only`/`B_adapter_codec`）。
@@ -34,7 +36,7 @@
 | [2. 基础实体与特征编辑](#2-基础实体与特征编辑) | 拉伸（盲深/`to_next`/`to_surface`/`start_offset`/拔模/薄壁/双侧）、旋转、标准/螺纹孔、螺旋扫描、`feature_state` 删改与参数改写 | 8 | [1 项](BACKLOG.md#基础实体与特征编辑) |
 | [3. 圆角与倒角](#3-圆角与倒角) | 恒定半径圆角、圆锥曲线圆角（`conic_rho∈[0.05,0.95]`）、变半径圆角（`variable_radii` + `transitions`）、全圆圆角、G2 曲率连续圆角、`d1_d2` per-set 参考面/共面消歧、`distance_angle` `auto_planar_neighbor`/逐边参考面、环形台阶宽度与凹边符号预检、`deduplicate_same_circle=false` 直通与 `PRO_CURVCOLL_TAN_INSTR` 切向链传播、`export_ir_source` 真实 `propagate_tangent` 导出与同特征同半径合批（`BUG-365`）、零匹配跳过与失败诊断 | 8 | [0 项](BACKLOG.md#圆角与倒角) |
 | [4. 阵列、镜像与多实体](#4-阵列镜像与多实体) | 轴阵列（含基准轴自动重排与 `full_circle`/`total_angle_deg`）、2D 线性阵列、曲线阵列拉伸、特征镜像（含同计划/跨计划 `revolve`/`sweep`/`axis_pattern`/`linear_pattern` 镜像与 `associative=true` 关系式关联镜像）、多实体新建/`body_labels` 作用域/布尔运算/抽壳 | 5 | [1 项](BACKLOG.md#阵列镜像与多实体) |
-| [5. 曲面、放样与种子库](#5-曲面放样与种子库) | 12 枚免回调混合种子放样（内部辅助 `loft_append.append_loft_callback_free` 非公开 MCP 入口，公开路线见第 5 节）、空间 3D 曲线、边界混合（含 Creo 10 `resident_panel` 常驻回调实机闭环、`tangent` `stretch∈(0,5]` 与导线边界）/填充/修剪（`BUG-115` 同计划链路已解除）/合并/实体化、`surface_extend`（`same=2`/`tangent=3`）、`delete_body`/`delete_quilt`、`extrude(mode="surface")` 拔模与 `depth2_type="blind"/"to_surface"` | 4 | [0 项](BACKLOG.md#曲面放样与种子库) |
+| [5. 曲面、放样与种子库](#5-曲面放样与种子库) | 12 枚免回调混合种子放样（内部辅助 `loft_append.append_loft_callback_free` 非公开 MCP 入口，公开路线见第 5 节）、空间 3D 曲线、边界混合（含 Creo 10 `resident_panel` 常驻回调实机闭环、`tangent` `stretch∈(0,5]` 与导线边界）/填充/修剪（`BUG-115` 同计划链路已解除）/合并/实体化、`surface_extend`（`same=2`/`tangent=3`）、`delete_body`/`delete_quilt`、`extrude(mode="surface")` 拔模与 `depth2_type="blind"/"to_surface"` | 4 | [1 项](BACKLOG.md#曲面放样与种子库) |
 | [6. 钣金](#6-钣金) | 新建钣金、原生平面首壁、附着折边法兰（`bend_outside` / `corner_relief` / `miter_cuts`，`creo_capabilities` 展开 `nested_fields`）、180° 闭合卷边实体等效配方（`sheetmetal_closed_hem`）、折弯/切口/展平与折回 | 2 | [0 项](BACKLOG.md#钣金) |
 | [7. 装配与干涉](#7-装配与干涉) | 装配创建、`default`/`packaged` 位姿约束（含 `transform_13` 13 元组、正交化与手性诊断）、同源零件冻结快照复用（`reuse_snapshot`）与去重重载零漂移校验、嵌套子装配递归 `native_bundle` 打包与同步/异步摘要透出（`BUG-359`/`FEAT-251`/`BUG-368`）、嵌套子装配干涉叶级标识（`BUG-368`）、SO(3) 组件阵列、删件与替换、分色、实例包围盒、干涉检查与分页 | 4 | [0 项](BACKLOG.md#装配与干涉) |
 | [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、离线平底盲孔 `+Z` 材料区间核验（`check_blind_hole_z`）、空间弧长/距离查询、`surface_type_summary`、`single_material_solid` 判定、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、纯曲面 STL 导出前置拒绝（`STL_REQUIRES_ACTIVE_SOLID`）、`list_jobs`/`list_models` 增量索引、工程图视图/剖视图/局部放大图/装配自动 BOM 与标注 | 11 | [0 项](BACKLOG.md#工程图检测与视觉预览) |
@@ -91,7 +93,7 @@
 - **已知边界**：免回调放样严格限定直纹 2–6 截面、平滑 2–8 截面且无引导线；**免常驻回调 `surface_boundary_fill`（四边两方向）经 `v0.122.0` Creo 10 实机双路径探针证实被内核阻塞**：Route A（`INCOMPLETE` + `ProFeatureElemtreeExtract`）返回 `create_code=0 / extract_code=-18`，Route B（直建 `Probbl.h` 完整树）在 `TAN_COND_TYPE=0/1/2` 均返回 `create_code=-2`（`TAN_COND_FREE` 未在 Creo 10/13.4 SDK 定义），因此保持 Fail-Closed 门控，区别于可用的常驻回调 `surface_loft`（`usable_now=true`）；`surface_extend` 实测 `type=0` 再生 `status=6`、`type=1` `create_code=-1`，仅开放 `same=2` 与 `tangent=3`；`delete_quilt` 移除全部面后 Creo 仍在 `ProSolidQuiltVisit` 保留 0 面空槽，回执以 `target_quilt_removed=true` 与 `after_non_empty_quilt_count` 判定。`surface_loft` G2 `curvature` 连续与导线切矢受 PTC SDK `Probbl.h` 上限限制保持 Fail-Closed；`resident_panel` 已于 `0.112.1` 通过 Creo 10 常驻回调实机回归（`tools/live_tests/test_feat101_resident_panel_live.py`）。
 - **黑盒回归（`s20`、`s29`、`s45`）**：
   - `s20_new_loft_part_yz_and_append_extrude`、`s29_seeds_12_and_missing_combo_rejection`、`s45_spatial_curve_from_points_and_edge_inspect`。
-- **当前开放项**：当前无开放待办（`FEAT-101` 已于 `0.112.1` 完成 Creo 10 常驻回调实机闭环并归档）。
+- **当前开放项**：[FEAT-271 工业级曲面能力与 PS5 Benchmark](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)。先扩展测量（Task 1.1A/1.1B 已随 `0.135.0` 部分交付），再按探针结果开放 Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset；规划内容不计入当前公开能力。
 
 ## 6. 钣金
 

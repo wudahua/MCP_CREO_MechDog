@@ -100,16 +100,33 @@ inline double angle_deg(const Vec3 &a, const Vec3 &b) {
 // ---------------------------------------------------------------------------
 // Evaluator interfaces.
 
+// Position and the five model-space derivatives needed to compare normal
+// curvature. The executor scales every vector to millimetre-based derivatives.
+struct SurfaceJet {
+    Vec3 point;
+    Vec3 du, dv, duu, duv, dvv;
+};
+
 // One trimmed face. `project` returns the closest UV on the underlying
 // surface (not clamped to the trim); `eval` returns the point, both first
-// derivatives and the unit normal at a UV; `inside` answers 1 for a UV inside
+// derivatives and the unit normal at a UV; `eval_jet` additionally retains
+// the second derivatives for seam G2; `inside` answers 1 for a UV inside
 // the trimmed face, 0 for outside or on its boundary and -1 when the kernel
 // cannot answer.
 struct FaceEval {
     std::function<bool(const Vec3 &, double uv[2])> project;
     std::function<bool(const double uv[2], Vec3 &point, Vec3 &du, Vec3 &dv, Vec3 &normal)> eval;
+    std::function<bool(const double uv[2], SurfaceJet &jet)> eval_jet;
     std::function<int(const double uv[2])> inside;
 };
+
+inline bool surface_jet_at(const FaceEval &face, const Vec3 &point, SurfaceJet &jet) {
+    double uv[2] = {0.0, 0.0};
+    if (!face.project || !face.eval_jet || !face.project(point, uv) || !face.eval_jet(uv, jet))
+        return false;
+    return finite3(jet.point) && finite3(jet.du) && finite3(jet.dv) && finite3(jet.duu) &&
+           finite3(jet.duv) && finite3(jet.dvv);
+}
 
 // One edge over its normalized parameter 0..1. `eval` returns the point and
 // a tangent (any positive length) at t.
@@ -360,6 +377,9 @@ struct PairSample {
     bool angle_ok = false;
     double angle_deg = 0.0;
     Vec3 normal_self, normal_other, inward_self, inward_other;
+    bool jet_self_ok = false;
+    bool jet_other_ok = false;
+    SurfaceJet jet_self, jet_other;
     const char *reason = nullptr;
 };
 
@@ -475,12 +495,33 @@ inline PairResult inspect_edge_pair(const EdgeEval &edge_a, const FaceEval &face
                                   const Vec3 &tan) -> EdgeFrame {
                 EdgeFrame fr = frame_at(f, pt, tan, e.length);
                 if (!fr.inward_ok && (t < 1e-4 || t > 1.0 - 1e-4)) {
-                    const double t_in = t < 1e-4 ? 1e-4 : 1.0 - 1e-4;
-                    Vec3 pt_in, tan_in;
-                    if (e.eval(t_in, pt_in, tan_in) && finite3(pt_in) && finite3(tan_in)) {
-                        EdgeFrame fr_in = frame_at(f, pt_in, tan_in, e.length);
-                        if (fr_in.inward_ok)
+                    // ProSurfaceUvpntVerify returns PRO_UV_AMBIGUOUS (mapped to 0 by the
+                    // inside callback) near boundary-tolerance bands, so a 1e-4 step can
+                    // still read ambiguous on both sides. Probe progressively further
+                    // along the edge to classify the inward side, then project that
+                    // direction back onto the exact endpoint tangent frame so normal and
+                    // tangent stay measured at t=0 / t=1.
+                    const double steps[3] = {1e-3, 5e-3, 1e-2};
+                    for (double step_t : steps) {
+                        const double t_in = t < 1e-4 ? step_t : 1.0 - step_t;
+                        Vec3 pt_in, tan_in;
+                        if (!e.eval(t_in, pt_in, tan_in) || !finite3(pt_in) || !finite3(tan_in))
+                            continue;
+                        const EdgeFrame fr_in = frame_at(f, pt_in, tan_in, e.length);
+                        if (!fr_in.inward_ok)
+                            continue;
+                        if (!fr.normal_ok)
                             return fr_in;
+                        Vec3 inward = fr_in.inward - fr.normal * dot(fr_in.inward, fr.normal);
+                        inward = inward - fr.tangent * dot(inward, fr.tangent);
+                        if (!normalize(inward))
+                            continue;
+                        fr.inward = inward;
+                        fr.inward_ok = true;
+                        fr.probe_step = fr_in.probe_step;
+                        fr.probe_attempts = fr_in.probe_attempts;
+                        fr.reason = nullptr;
+                        return fr;
                     }
                 }
                 return fr;
@@ -489,6 +530,9 @@ inline PairResult inspect_edge_pair(const EdgeEval &edge_a, const FaceEval &face
                 eval_frame(self, *faces[side], sample.t_self, sample.point_self, tangent_self);
             const EdgeFrame frame_other =
                 eval_frame(other, *faces[1 - side], closest.t, closest.point, closest.tangent);
+            sample.jet_self_ok = surface_jet_at(*faces[side], sample.point_self, sample.jet_self);
+            sample.jet_other_ok =
+                surface_jet_at(*faces[1 - side], sample.point_other, sample.jet_other);
             if (frame_self.normal_ok)
                 sample.normal_self = frame_self.normal;
             if (frame_other.normal_ok)
@@ -590,6 +634,9 @@ struct CurvatureFace {
     std::function<int(const double uv[2])> inside;
     // Point and signed principal curvatures (kmax >= kmin) at a UV.
     std::function<bool(const double uv[2], Vec3 &point, double &kmax, double &kmin)> curvature;
+    // Kernel surface normal; its orientation is reported, never replaced by a guessed outward
+    // normal.
+    std::function<bool(const double uv[2], Vec3 &normal)> normal;
 };
 
 struct SmoothOptions {
@@ -597,6 +644,24 @@ struct SmoothOptions {
     double jump_threshold = 0.005; // 1/length
     double relative_factor = 3.0;
     int hotspot_limit = 16;
+    double curvature_epsilon = 1e-9; // 1/length
+    double wall_thickness = 2.5;     // local benchmark target, not a global offset guarantee
+    bool draft_requested = false;
+    Vec3 pull_direction = v3(0.0, 0.0, 1.0);
+    double draft_tolerance_deg = 0.0;
+};
+
+enum ShapeClass {
+    SHAPE_CONVEX = 0,
+    SHAPE_CONCAVE,
+    SHAPE_SADDLE,
+    SHAPE_NEAR_PLANAR,
+    SHAPE_COUNT
+};
+
+enum SignChangeMetric {
+    SIGN_CHANGE_GAUSSIAN = 0,
+    SIGN_CHANGE_MEAN_H
 };
 
 struct CurvatureSample {
@@ -605,6 +670,15 @@ struct CurvatureSample {
     int status = 0; // 1 measured, 0 outside, -1 inside test failed, -2 curvature failed
     Vec3 point;
     double kmax = 0.0, kmin = 0.0;
+    double gaussian_k = 0.0, mean_h = 0.0;
+    ShapeClass shape = SHAPE_NEAR_PLANAR;
+    bool draft_ok = false;
+    double draft_angle = 0.0;
+};
+
+struct CurvatureSignChange {
+    int a = -1, b = -1;
+    SignChangeMetric metric = SIGN_CHANGE_GAUSSIAN;
 };
 
 struct CurvatureJump {
@@ -630,6 +704,18 @@ struct SmoothResult {
     int flagged_pairs = 0;
     int flagged_samples = 0;
     bool smooth = false;
+    int min_gaussian_index = -1, max_gaussian_index = -1;
+    int min_mean_h_index = -1, max_mean_h_index = -1;
+    int shape_counts[SHAPE_COUNT] = {0, 0, 0, 0};
+    std::vector<CurvatureSignChange> sign_changes;
+    int min_concave_index = -1;
+    double local_min_concave_radius = std::numeric_limits<double>::infinity();
+    const char *local_thicken_risk_level = nullptr;
+    bool draft_available = false;
+    int draft_measured = 0, draft_failures = 0;
+    int min_draft_index = -1, max_draft_index = -1;
+    int negative_draft_samples = 0, below_draft_samples = 0;
+    Vec3 pull_direction;
     std::vector<CurvatureSample> samples;
     std::vector<CurvatureJump> hotspots; // flagged, largest first, at most hotspot_limit
 };
@@ -647,6 +733,10 @@ inline SmoothResult inspect_smoothness(const CurvatureFace &face, const SmoothOp
     const double du = (face.u_max - face.u_min) / (double)density;
     const double dv = (face.v_max - face.v_min) / (double)density;
     result.samples.resize((size_t)density * (size_t)density);
+    Vec3 pull = options.pull_direction;
+    const bool pull_ok = !options.draft_requested || normalize(pull);
+    if (options.draft_requested && pull_ok)
+        result.pull_direction = pull;
     bool first = true;
     for (int iu = 0; iu < density; iu++) {
         for (int iv = 0; iv < density; iv++) {
@@ -677,26 +767,85 @@ inline SmoothResult inspect_smoothness(const CurvatureFace &face, const SmoothOp
                 std::swap(kmax, kmin);
             sample.kmax = kmax;
             sample.kmin = kmin;
+            sample.gaussian_k = kmax * kmin;
+            sample.mean_h = 0.5 * (kmax + kmin);
+            const bool positive = kmax > options.curvature_epsilon;
+            const bool negative = kmin < -options.curvature_epsilon;
+            sample.shape = positive && negative ? SHAPE_SADDLE
+                           : positive           ? SHAPE_CONCAVE
+                           : negative           ? SHAPE_CONVEX
+                                                : SHAPE_NEAR_PLANAR;
+            result.shape_counts[sample.shape]++;
             sample.status = 1;
+            const int sample_index = iu * density + iv;
             result.measured++;
             result.max_abs_curvature =
                 std::max(result.max_abs_curvature, std::max(std::fabs(kmax), std::fabs(kmin)));
             if (first) {
                 result.min_kmax = result.max_kmax = kmax;
                 result.min_kmin = result.max_kmin = kmin;
+                result.min_gaussian_index = result.max_gaussian_index = sample_index;
+                result.min_mean_h_index = result.max_mean_h_index = sample_index;
                 first = false;
             } else {
                 result.min_kmax = std::min(result.min_kmax, kmax);
                 result.max_kmax = std::max(result.max_kmax, kmax);
                 result.min_kmin = std::min(result.min_kmin, kmin);
                 result.max_kmin = std::max(result.max_kmin, kmin);
+                if (sample.gaussian_k < result.samples[result.min_gaussian_index].gaussian_k)
+                    result.min_gaussian_index = sample_index;
+                if (sample.gaussian_k > result.samples[result.max_gaussian_index].gaussian_k)
+                    result.max_gaussian_index = sample_index;
+                if (sample.mean_h < result.samples[result.min_mean_h_index].mean_h)
+                    result.min_mean_h_index = sample_index;
+                if (sample.mean_h > result.samples[result.max_mean_h_index].mean_h)
+                    result.max_mean_h_index = sample_index;
+            }
+            if (positive) {
+                const double radius = 1.0 / kmax;
+                if (radius < result.local_min_concave_radius) {
+                    result.local_min_concave_radius = radius;
+                    result.min_concave_index = sample_index;
+                }
+            }
+            if (options.draft_requested) {
+                Vec3 normal;
+                if (!pull_ok || !face.normal || !face.normal(sample.uv, normal) ||
+                    !normalize(normal)) {
+                    result.draft_failures++;
+                } else {
+                    const double sine = std::max(-1.0, std::min(1.0, dot(normal, pull)));
+                    sample.draft_angle = std::asin(sine) * 180.0 / kPi;
+                    sample.draft_ok = true;
+                    result.draft_measured++;
+                    if (sample.draft_angle < 0.0)
+                        result.negative_draft_samples++;
+                    if (sample.draft_angle < options.draft_tolerance_deg)
+                        result.below_draft_samples++;
+                    if (result.min_draft_index < 0 ||
+                        sample.draft_angle < result.samples[result.min_draft_index].draft_angle)
+                        result.min_draft_index = sample_index;
+                    if (result.max_draft_index < 0 ||
+                        sample.draft_angle > result.samples[result.max_draft_index].draft_angle)
+                        result.max_draft_index = sample_index;
+                }
             }
         }
     }
+    result.draft_available = result.draft_measured > 0;
     if (result.measured == 0) {
         result.reason = result.failures > 0 ? "principal_curvature_eval_failed"
                                             : "no_curvature_samples_inside_face";
         return result;
+    }
+    if (result.failures == 0) {
+        result.local_thicken_risk_level = "pass";
+        if (result.min_concave_index >= 0) {
+            if (result.local_min_concave_radius <= 0.8 * options.wall_thickness)
+                result.local_thicken_risk_level = "hard_fail";
+            else if (result.local_min_concave_radius < options.wall_thickness)
+                result.local_thicken_risk_level = "warning";
+        }
     }
     std::vector<CurvatureJump> jumps;
     for (int iu = 0; iu < density; iu++) {
@@ -716,6 +865,16 @@ inline SmoothResult inspect_smoothness(const CurvatureFace &face, const SmoothOp
                                      std::fabs(result.samples[a].kmin - result.samples[b].kmin));
                 jump.distance = norm(result.samples[a].point - result.samples[b].point);
                 jumps.push_back(jump);
+                auto changed = [](double x, double y, double epsilon) {
+                    return (x > epsilon && y < -epsilon) || (x < -epsilon && y > epsilon);
+                };
+                const CurvatureSample &sa = result.samples[a];
+                const CurvatureSample &sb = result.samples[b];
+                if (changed(sa.gaussian_k, sb.gaussian_k,
+                            options.curvature_epsilon * options.curvature_epsilon))
+                    result.sign_changes.push_back({a, b, SIGN_CHANGE_GAUSSIAN});
+                if (changed(sa.mean_h, sb.mean_h, options.curvature_epsilon))
+                    result.sign_changes.push_back({a, b, SIGN_CHANGE_MEAN_H});
             }
         }
     }

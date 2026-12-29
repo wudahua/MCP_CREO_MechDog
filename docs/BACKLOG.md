@@ -2,14 +2,14 @@
 
 最新正式版 **0.134.0**（2026-12-29 MINOR）。交付 `FEAT-270`。钣金折边偏移由 `SMT_THICKNESS` 驱动。开放矩形平面偏置通过草图尺寸关系式跟随源宽度，仍使用替代特征 `RELATION_LINKED_PLANAR_OFFSET`，不覆盖任意曲面。须重编 `creo_worker.exe`。
 
-历史版本 **0.132.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe`。交付 `FEAT-269`：CrossCAD C1 单圆弧/单腰形槽草图 `autodim` 与点轴通孔 `both_sides` L4 可编辑性改进，以及 Wave 4 MVP-10 Creo 10 实机 L4 运行器（8/8 任务 16 份回执，6/8 两步全绿、2/8 如实披露 `geometry_only`）。本项已归档，开放台账维持 **3** 项。
+历史版本 **0.132.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe`。交付 `FEAT-269`：CrossCAD C1 单圆弧/单腰形槽草图 `autodim` 与点轴通孔 `both_sides` L4 可编辑性改进，以及 Wave 4 MVP-10 Creo 10 实机 L4 运行器（8/8 任务 16 份回执，6/8 两步全绿、2/8 如实披露 `geometry_only`）。本项已归档；工业级曲面路线重编号为 `FEAT-271`，当前开放台账 **4** 项。
 
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -17,7 +17,7 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 0 |
+| 曲面、放样与种子库 | 1 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
@@ -45,7 +45,9 @@
 
 ## 曲面、放样与种子库
 
-当前无开放待办（`BUG-405`、`BUG-406`、`BUG-408` 已于 `0.130.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| FEAT-271 | P2 | 部分交付（0.135.0 交付 Task 1.1A/1.1B；Creo 12.4 实机 44/44 通过，Creo 10 未测；其余待开发） | 0.135.0（部分交付） | 在线接缝 G2（`max_abs_curvature_diff_per_mm` 与 `relative_epsilon_per_mm` 保护）与有效 UV 域 K/H、局部凹曲率风险、Draft（原分支编号 `FEAT-270`，因 `v0.134.0` 占用重编号为 `FEAT-271`）；Creo 12.4.0.0 实机 44/44 通过（本机无 Creo 10，经用户确认替代验收）。下一步为 Task 1.2 Loft Normal/G2 探针；Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset 未探针成功前保持 Fail-Closed。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
 
 ## 钣金
 

@@ -113,6 +113,32 @@ class SeamG2(unittest.TestCase):
                 pt[1] *= -1
         self.assertEqual(analyze_snapshot(data, 0.001)["g1_status"], "failed")
 
+    def test_absolute_curvature_difference_and_worst_point(self):
+        payload = receipt()
+        payload["seam"].update(
+            curvature_tolerance_per_mm=0.05,
+            relative_epsilon_per_mm=1e-9,
+        )
+        payload["seam"]["samples"][2]["jet_other"] = graph(yy=0.05)
+        result = analyze_snapshot(payload, 0.05)
+        self.assertEqual(result["status"], "passed")
+        self.assertAlmostEqual(result["max_abs_curvature_diff_per_mm"], 0.05)
+        self.assertAlmostEqual(result["max_jump_per_mm"], 0.05)
+        self.assertAlmostEqual(result["relative_curvature_diff_at_worst"], 1.0)
+        self.assertEqual(result["relative_epsilon_per_mm"], 1e-9)
+        self.assertEqual(result["worst_station"]["point_mm"], [0.5, 0, 0])
+        self.assertAlmostEqual(result["worst_station"]["abs_curvature_diff_per_mm"], 0.05)
+
+    def test_relative_difference_uses_epsilon_near_a_plane(self):
+        payload = receipt()
+        payload["seam"]["relative_epsilon_per_mm"] = 1e-9
+        for row in payload["seam"]["samples"]:
+            row["jet_other"] = graph(yy=1e-12)
+        result = analyze_snapshot(payload, 1.0)
+        self.assertEqual(result["status"], "passed")
+        self.assertAlmostEqual(result["max_abs_curvature_diff_per_mm"], 1e-12)
+        self.assertAlmostEqual(result["relative_curvature_diff_at_worst"], 0.001)
+
     def test_public_tool_and_cli(self):
         data = json.loads(EXAMPLE.read_text())
         data.update(model_id="cover", curvature_tolerance_per_mm=0.001)

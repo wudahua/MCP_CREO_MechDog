@@ -15,6 +15,7 @@ from creo_mechdog.results.annotations import (
 )
 from creo_mechdog.results.limits import _finite_number
 from creo_mechdog.seam_g1 import assess_seam
+from creo_mechdog.seam_g2 import assess_receipt as assess_seam_g2
 
 
 def normalize_region_measurement_status(block: Any, key: str) -> dict[str, Any]:
@@ -671,6 +672,8 @@ def normalize_surface_quality(receipt: Any) -> dict[str, Any] | None:
         if not ang_ok:
             s["worst_angle"] = None
         s["sampled_g1"] = assess_seam(s)
+        if isinstance(s.get("samples"), list):
+            s["sampled_g2"] = assess_seam_g2(s, s.get("curvature_tolerance_per_mm", 0.005))
         cleaned["seam"] = s
     smoothness = cleaned.get("smoothness")
     if isinstance(smoothness, dict):
@@ -693,11 +696,17 @@ def normalize_surface_quality(receipt: Any) -> dict[str, Any] | None:
                     "max_jump_per_mm",
                     "median_jump_per_mm",
                     "threshold_used_per_mm",
+                    "local_min_concave_radius_mm",
                 ):
                     val = _finite_scalar(fc.get(key))
                     fc[key] = val if f_ok and val is not None else None
                 if not f_ok:
                     fc["smooth"] = None
+                    fc["curvature"] = None
+                    fc["local_min_concave_radius_point_mm"] = None
+                    fc["local_thicken_risk_level"] = None
+                    fc["local_thicken_risk_complete"] = False
+                    fc["draft"] = None
                     fc["flagged_pairs"] = None
                     fc["flagged_samples"] = None
                     fc["hotspots"] = []

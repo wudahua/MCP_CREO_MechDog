@@ -209,6 +209,30 @@ static sq::EdgeEval ruled_seam(const RuledStrip &strip, bool reversed) {
     return edge;
 }
 
+static void endpoint_ambiguity_pair_case() {
+    // Mimic ProSurfaceUvpntVerify returning PRO_UV_AMBIGUOUS (mapped to 0 by the
+    // inside callback) within 0.06 mm of the face's end caps at x=0 and x=50.
+    // The old 1e-4 endpoint shift (0.005 mm on a 50 mm edge) stays inside that
+    // band and fails inward probing at all four endpoints.
+    Plane pa{v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0),
+             [](double u, double v) { return 0.06 < u && u < 50.0 - 0.06 && -20.0 < v && v < 0.0; }};
+    Plane pb{v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0),
+             [](double u, double v) { return 0.06 < u && u < 50.0 - 0.06 && 0.0 < v && v < 20.0; }};
+    const sq::FaceEval face_a = plane_face(pa);
+    const sq::FaceEval face_b = plane_face(pb);
+    const sq::EdgeEval edge_a = line_edge(v3(0, 0, 0), v3(50, 0, 0));
+    const sq::EdgeEval edge_b = line_edge(v3(50, 0, 0), v3(0, 0, 0));
+    const sq::PairResult r = sq::inspect_edge_pair(edge_a, face_a, edge_b, face_b, sq::PairOptions{});
+    check(r.angle_samples == 66 && r.angle_failures == 0 && r.max_angle_deg < 1e-6,
+          "endpoint ambiguity band still measures all 66 G1 angles");
+    check(r.samples.size() == 66 && r.samples[0].angle_ok && r.samples[32].angle_ok &&
+              r.samples[33].angle_ok && r.samples[65].angle_ok &&
+              near3(r.samples[0].point_self, v3(0, 0, 0), 1e-12) &&
+              near3(r.samples[32].point_self, v3(50, 0, 0), 1e-12) &&
+              near3(r.samples[0].normal_self, v3(0, 0, 1), 1e-12),
+          "endpoint inward directions use exact endpoint frame");
+}
+
 static void pair_cases() {
     const sq::FaceEval face_a = strip_a_face();
     const sq::EdgeEval edge_a = line_edge(v3(0, 0, 0), v3(50, 0, 0));
@@ -299,6 +323,64 @@ static void pair_cases() {
         check(r.state && std::string(r.state) == "no_overlap", "far state");
         check(!r.gap_available && r.paired_samples == 0, "far no gap");
     }
+}
+
+static void g2_jet_cases() {
+    // Plane and z=y²/40 meet at y=0 with equal tangent planes. The exact
+    // transverse normal-curvature jump is 0.05/mm; the core must preserve both
+    // second-derivative jets so the shared offline/online G2 assessor can read it.
+    sq::FaceEval plane = strip_a_face();
+    plane.eval_jet = [](const double uv[2], sq::SurfaceJet &jet) {
+        jet.point = v3(uv[0], -uv[1], 0.0);
+        jet.du = v3(1, 0, 0);
+        jet.dv = v3(0, -1, 0);
+        jet.duu = jet.duv = jet.dvv = v3(0, 0, 0);
+        return true;
+    };
+    sq::FaceEval bend;
+    bend.project = [](const Vec3 &p, double uv[2]) {
+        uv[0] = p.x;
+        uv[1] = p.y;
+        return true;
+    };
+    bend.eval = [](const double uv[2], Vec3 &point, Vec3 &du, Vec3 &dv, Vec3 &normal) {
+        point = v3(uv[0], uv[1], uv[1] * uv[1] / 40.0);
+        du = v3(1, 0, 0);
+        dv = v3(0, 1, uv[1] / 20.0);
+        normal = sq::cross(du, dv);
+        return true;
+    };
+    bend.inside = [](const double uv[2]) {
+        return uv[0] > kEps && uv[0] < 50 - kEps && uv[1] > kEps && uv[1] < 20 - kEps ? 1 : 0;
+    };
+    bend.eval_jet = [](const double uv[2], sq::SurfaceJet &jet) {
+        jet.point = v3(uv[0], uv[1], uv[1] * uv[1] / 40.0);
+        jet.du = v3(1, 0, 0);
+        jet.dv = v3(0, 1, uv[1] / 20.0);
+        jet.duu = v3(0, 0, 0);
+        jet.duv = v3(0, 0, 0);
+        jet.dvv = v3(0, 0, 0.05);
+        return true;
+    };
+    const sq::EdgeEval edge_a = line_edge(v3(0, 0, 0), v3(50, 0, 0));
+    const sq::EdgeEval edge_b = line_edge(v3(50, 0, 0), v3(0, 0, 0));
+    const sq::PairResult r = sq::inspect_edge_pair(edge_a, plane, edge_b, bend, sq::PairOptions{});
+    check(r.angle_available && r.max_angle_deg < 1e-6, "g2 tangent planes are G1");
+    check(r.samples.size() == 66 && r.samples[16].jet_self_ok && r.samples[16].jet_other_ok,
+          "g2 jets captured at paired stations");
+    if (r.samples.size() == 66) {
+        check(near(r.samples[16].jet_other.dvv.z, 0.05, 1e-12), "g2 analytic dvv 0.05/mm");
+        check(near3(r.samples[16].jet_other.point, r.samples[16].point_other, 1e-9),
+              "g2 jet belongs to the paired point");
+    }
+
+    sq::FaceEval missing = bend;
+    missing.eval_jet = nullptr;
+    const sq::PairResult incomplete =
+        sq::inspect_edge_pair(edge_a, plane, edge_b, missing, sq::PairOptions{});
+    check(incomplete.samples.size() == 66 && incomplete.samples[16].jet_self_ok &&
+              !incomplete.samples[16].jet_other_ok,
+          "g2 missing second derivatives stays incomplete");
 }
 
 // ---------------------------------------------------------------------------
@@ -417,11 +499,133 @@ static void smoothness_cases() {
     }
 }
 
+static void curvature_distribution_and_risk_cases() {
+    // z=x³/600+y²/40: K=(fxx*fyy-fxy²)/(EG-F²) changes from negative to
+    // positive at x=0. H also changes sign in this domain. All expectations
+    // come from those analytic derivatives, independently of the core.
+    Graph changing{10, 5, [](double x, double y, double &f, double &fx, double &fy, double &fxx,
+                              double &fxy, double &fyy) {
+                       f = x * x * x / 600.0 + y * y / 40.0;
+                       fx = x * x / 200.0;
+                       fy = y / 20.0;
+                       fxx = x / 100.0;
+                       fxy = 0.0;
+                       fyy = 1.0 / 20.0;
+                   }};
+    sq::CurvatureFace face = graph_face(changing);
+    face.u_min = -10;
+    face.u_max = 10;
+    sq::SmoothOptions options;
+    options.density = 10;
+    const sq::SmoothResult r = sq::inspect_smoothness(face, options);
+    check(r.available && r.measured == 100, "K/H analytic graph measured");
+    check(r.min_gaussian_index >= 0 && r.max_gaussian_index >= 0 &&
+              r.samples[r.min_gaussian_index].gaussian_k < 0.0 &&
+              r.samples[r.max_gaussian_index].gaussian_k > 0.0,
+          "K extrema and saddle/concave signs");
+    check(r.min_mean_h_index >= 0 && r.max_mean_h_index >= 0 &&
+              r.samples[r.min_mean_h_index].mean_h < 0.0 &&
+              r.samples[r.max_mean_h_index].mean_h > 0.0,
+          "H extrema and signs");
+    check(r.shape_counts[sq::SHAPE_SADDLE] > 0 && r.shape_counts[sq::SHAPE_CONCAVE] > 0,
+          "shape distribution counts saddle and concave samples");
+    bool k_change = false, h_change = false, located_k_change = false;
+    for (const auto &change : r.sign_changes) {
+        const Vec3 &a = r.samples[change.a].point;
+        const Vec3 &b = r.samples[change.b].point;
+        if (change.metric == sq::SIGN_CHANGE_GAUSSIAN) {
+            k_change = true;
+            located_k_change |= (a.x < 0.0 && b.x > 0.0) || (b.x < 0.0 && a.x > 0.0);
+        }
+        if (change.metric == sq::SIGN_CHANGE_MEAN_H)
+            h_change = true;
+    }
+    check(k_change && h_change, "K and H sign changes recorded");
+    check(located_k_change, "K sign-change pair straddles analytic x=0");
+
+    auto constant_curvature = [](double radius) {
+        sq::CurvatureFace out;
+        out.u_min = out.v_min = 0;
+        out.u_max = out.v_max = 10;
+        out.inside = [](const double[2]) { return 1; };
+        out.curvature = [radius](const double uv[2], Vec3 &point, double &kmax, double &kmin) {
+            point = v3(uv[0], uv[1], 0);
+            kmax = kmin = 1.0 / radius;
+            return true;
+        };
+        return out;
+    };
+    for (const auto &item : {std::pair<double, const char *>{3.0, "pass"},
+                             {2.25, "warning"},
+                             {2.0, "hard_fail"}}) {
+        const sq::SmoothResult risk = sq::inspect_smoothness(constant_curvature(item.first), options);
+        check(risk.min_concave_index >= 0 && near(risk.local_min_concave_radius, item.first, 1e-12),
+              std::string("local concave radius ") + item.second);
+        check(risk.local_thicken_risk_level && risk.local_thicken_risk_level == std::string(item.second),
+              std::string("local thicken risk ") + item.second);
+    }
+    sq::CurvatureFace partial = constant_curvature(3.0);
+    partial.inside = [](const double uv[2]) {
+        return uv[0] < 1.5 && uv[1] < 1.5 ? -1 : 1;
+    };
+    const sq::SmoothResult incomplete = sq::inspect_smoothness(partial, options);
+    check(incomplete.available && incomplete.failures == 1 && incomplete.local_thicken_risk_level == nullptr,
+          "partial UV failures cannot publish a local risk pass");
+}
+
+static void draft_cases() {
+    Graph slope{10, 10, [](double x, double, double &f, double &fx, double &fy, double &fxx,
+                            double &fxy, double &fyy) {
+                    f = x;
+                    fx = 1;
+                    fy = fxx = fxy = fyy = 0;
+                }};
+    sq::CurvatureFace face = graph_face(slope);
+    face.normal = [](const double[2], Vec3 &normal) {
+        normal = v3(-1, 0, 1);
+        return true;
+    };
+    sq::SmoothOptions options;
+    options.density = 5;
+    options.draft_requested = true;
+    options.pull_direction = v3(0, 0, 2);
+    options.draft_tolerance_deg = 46;
+    const sq::SmoothResult r = sq::inspect_smoothness(face, options);
+    check(r.draft_available && r.draft_measured == 25 && r.draft_failures == 0,
+          "draft uses every valid UV sample");
+    check(near(r.pull_direction.z, 1.0, 1e-12), "pull direction normalized");
+    check(r.min_draft_index >= 0 && near(r.samples[r.min_draft_index].draft_angle, 45.0, 1e-9) &&
+              near(r.samples[r.max_draft_index].draft_angle, 45.0, 1e-9),
+          "analytic inclined plane draft 45 degrees");
+    check(r.negative_draft_samples == 0 && r.below_draft_samples == 25,
+          "draft tolerance counts below-threshold samples");
+
+    face.normal = [](const double[2], Vec3 &normal) {
+        normal = v3(0, 0, -1);
+        return true;
+    };
+    options.draft_tolerance_deg = 0;
+    const sq::SmoothResult undercut = sq::inspect_smoothness(face, options);
+    check(undercut.draft_available && undercut.negative_draft_samples == 25 &&
+              undercut.below_draft_samples == 25 &&
+              near(undercut.samples[undercut.min_draft_index].draft_angle, -90.0, 1e-9),
+          "opposed kernel normal is negative undercut");
+
+    face.normal = nullptr;
+    const sq::SmoothResult missing = sq::inspect_smoothness(face, options);
+    check(missing.available && !missing.draft_available && missing.draft_failures == 25,
+          "missing normals fail draft closed without hiding K/H");
+}
+
 int main() {
     plate_frames();
     holed_plate_frames();
     pair_cases();
+    endpoint_ambiguity_pair_case();
+    g2_jet_cases();
     smoothness_cases();
+    curvature_distribution_and_risk_cases();
+    draft_cases();
     if (failures)
         std::printf("%d check(s) failed\n", failures);
     else

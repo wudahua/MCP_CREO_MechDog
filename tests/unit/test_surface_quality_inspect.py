@@ -56,6 +56,69 @@ class SurfaceQualityCoreNativeTests(unittest.TestCase):
 
 
 class SurfaceQualitySchemaTests(unittest.TestCase):
+    def test_accepts_online_g2_tolerances(self):
+        ok = OPERATIONS.validate_python(
+            [
+                {
+                    "op": "surface_quality_inspect",
+                    "edges": [{"kind": "edge", "id": 10}, {"kind": "edge", "id": 20}],
+                    "curvature_tolerance_per_mm": 0.001,
+                    "relative_epsilon_per_mm": 1e-9,
+                }
+            ]
+        )
+        self.assertEqual(ok[0].curvature_tolerance_per_mm, 0.001)
+        self.assertEqual(ok[0].relative_epsilon_per_mm, 1e-9)
+        for field in ("curvature_tolerance_per_mm", "relative_epsilon_per_mm"):
+            for value in (0.0, -1.0, float("nan"), float("inf")):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(ValueError):
+                        OPERATIONS.validate_python(
+                            [
+                                {
+                                    "op": "surface_quality_inspect",
+                                    "faces": [{"kind": "surface", "id": 1}],
+                                    field: value,
+                                }
+                            ]
+                        )
+
+    def test_normalizes_pull_direction_and_validates_surface_analysis_bounds(self):
+        ok = OPERATIONS.validate_python(
+            [
+                {
+                    "op": "surface_quality_inspect",
+                    "faces": [{"kind": "surface", "id": 30}],
+                    "pull_direction": [0, 0, 2],
+                    "draft_tolerance_deg": 1.5,
+                    "wall_thickness_mm": 2.0,
+                    "curvature_epsilon_per_mm": 1e-9,
+                }
+            ]
+        )[0]
+        self.assertEqual(ok.pull_direction, [0.0, 0.0, 1.0])
+        self.assertEqual(ok.draft_tolerance_deg, 1.5)
+        self.assertEqual(ok.wall_thickness_mm, 2.0)
+        for bad in (
+            {"pull_direction": [0, 0, 0]},
+            {"pull_direction": [0, 0, float("nan")]},
+            {"pull_direction": [0, 0]},
+            {"draft_tolerance_deg": -0.1},
+            {"wall_thickness_mm": 0},
+            {"curvature_epsilon_per_mm": 0},
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    OPERATIONS.validate_python(
+                        [
+                            {
+                                "op": "surface_quality_inspect",
+                                "faces": [{"kind": "surface", "id": 1}],
+                                **bad,
+                            }
+                        ]
+                    )
+
     def test_requires_edges_or_faces(self):
         with self.assertRaises(ValueError):
             SurfaceQualityInspectOp(op="surface_quality_inspect")
@@ -142,11 +205,31 @@ class SurfaceQualityProjectionTests(unittest.TestCase):
             "smoothness": {
                 "status": sm_status,
                 "all_smooth": False,
+                "normal_convention": "kernel_surface_normal",
+                "pull_direction": [0.0, 0.0, 1.0],
                 "faces": [
                     {
                         "surface_id": 30,
                         "status": sm_status,
                         "smooth": False,
+                        "curvature": {
+                            "min_gaussian_k_per_mm2": -0.01,
+                            "max_gaussian_k_per_mm2": 0.02,
+                            "min_mean_h_per_mm": -0.1,
+                            "max_mean_h_per_mm": 0.2,
+                            "sign_changes": [{"metric": "gaussian_k", "midpoint_mm": [1, 2, 3]}],
+                        },
+                        "local_min_concave_radius_mm": 2.25,
+                        "local_min_concave_radius_point_mm": [50.0, 30.0, 0.5],
+                        "local_thicken_risk_level": "warning",
+                        "draft": {
+                            "available": True,
+                            "min_angle_deg": -3.0,
+                            "max_angle_deg": 45.0,
+                            "negative_samples": 2,
+                            "below_tolerance_samples": 4,
+                            "worst": {"angle_deg": -3.0, "point_mm": [50.0, 30.0, 0.5]},
+                        },
                         "max_abs_curvature_per_mm": 0.02,
                         "max_jump_per_mm": 0.015,
                         "median_jump_per_mm": 0.0,
@@ -170,8 +253,36 @@ class SurfaceQualityProjectionTests(unittest.TestCase):
         self.assertIsNone(cleaned["smoothness"]["all_smooth"])
         face = cleaned["smoothness"]["faces"][0]
         self.assertIsNone(face["max_abs_curvature_per_mm"])
+        self.assertIsNone(face["curvature"])
+        self.assertIsNone(face["local_min_concave_radius_mm"])
+        self.assertIsNone(face["local_min_concave_radius_point_mm"])
+        self.assertIsNone(face["local_thicken_risk_level"])
+        self.assertIsNone(face["draft"])
         self.assertIsNone(face["smooth"])
         self.assertEqual(face["hotspots"], [])
+
+    def test_online_g2_is_assessed_from_native_jets(self):
+        from tests.unit.test_seam_g2 import graph, receipt
+
+        payload = receipt()
+        payload["seam"].update(
+            curvature_tolerance_per_mm=0.05,
+            relative_epsilon_per_mm=1e-9,
+        )
+        payload["seam"]["samples"][2]["jet_other"] = graph(yy=0.05)
+        cleaned = operation_results.normalize_surface_quality(payload)
+        g2 = cleaned["seam"]["sampled_g2"]
+        self.assertEqual(g2["status"], "passed")
+        self.assertAlmostEqual(g2["max_abs_curvature_diff_per_mm"], 0.05)
+        self.assertAlmostEqual(g2["relative_curvature_diff_at_worst"], 1.0)
+        self.assertEqual(g2["worst_station"]["point_mm"], [0.5, 0, 0])
+
+        payload["seam"]["status"]["scale_to_mm_known"] = False
+        unknown = operation_results.normalize_surface_quality(payload)["seam"]["sampled_g2"]
+        self.assertEqual(unknown["status"], "incomplete")
+        self.assertIsNone(unknown["max_abs_curvature_diff_per_mm"])
+        self.assertIsNone(unknown["relative_curvature_diff_at_worst"])
+        self.assertIsNone(unknown["worst_station"])
 
     def test_readout_omits_samples_by_default_and_keeps_them_on_request(self):
         receipt = self._sample_receipt()
@@ -217,6 +328,12 @@ class SurfaceQualityPublicSurfaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("creo_inspect_surface_quality", tools)
         self.assertIn("midpoint_mm", tools["creo_measure_surface_group"].description)
         self.assertIn("inward_direction", tools["creo_measure_surface_group"].description)
+        self.assertIn("sampled_g2", tools["creo_inspect_surface_quality"].description)
+        self.assertIn("relative_epsilon_per_mm", tools["creo_inspect_surface_quality"].description)
+        description = tools["creo_inspect_surface_quality"].description
+        self.assertIn("gaussian_k_per_mm2", description)
+        self.assertIn("local_min_concave_radius_mm", description)
+        self.assertIn("negative=undercut", description)
         self.assertIn("surface_quality_inspect", capabilities.REGISTERED_OPERATIONS)
         self.assertIn("surface_quality_inspect", capabilities.families())
 
