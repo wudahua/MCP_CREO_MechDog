@@ -253,7 +253,11 @@ def main():
         print(f"Source package refused: {error}", file=sys.stderr)
         raise SystemExit(2) from None
     try:
-        files = source_files(source_root, tracked_only=args.tracked_only)
+        files = (
+            source_files(source_root, tracked_only=True)
+            if args.tracked_only
+            else source_files(source_root)
+        )
     except ValueError as error:
         print(f"Source package refused: {error}", file=sys.stderr)
         raise SystemExit(2) from None
