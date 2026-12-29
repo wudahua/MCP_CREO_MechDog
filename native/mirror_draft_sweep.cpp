@@ -419,8 +419,8 @@ static void bind_associative_mirror_pair(int src_fid, int mir_fid,
     }
 }
 
-static void append_part_relations(const std::vector<std::string> &new_lines,
-                                  std::vector<std::string> &accepted_lines) {
+void append_part_relations(const std::vector<std::string> &new_lines,
+                           std::vector<std::string> &accepted_lines) {
     accepted_lines.clear();
     if (new_lines.empty())
         return;
@@ -434,16 +434,24 @@ static void append_part_relations(const std::vector<std::string> &new_lines,
         check(e, "GetRelations");
 
     std::vector<std::wstring> base_lines;
+    // ProRelSet.h requires p_line_array to be pre-allocated with ProArrayAlloc
+    // and freed with ProWstringproarrayFree (passing nullptr faults inside Creo 10).
     ProWstring *existing = nullptr;
-    if (ProRelsetRelationsGet(&rel, &existing) == PRO_TK_NO_ERROR && existing) {
-        int n_existing = 0;
-        if (ProArraySizeGet(existing, &n_existing) == PRO_TK_NO_ERROR) {
-            for (int i = 0; i < n_existing; ++i) {
-                if (existing[i])
-                    base_lines.emplace_back(existing[i]);
+    if (ProArrayAlloc(0, sizeof(ProWstring), 1, (ProArray *)&existing) == PRO_TK_NO_ERROR &&
+        existing) {
+        ProError ge = ProRelsetRelationsGet(&rel, &existing);
+        if (ge == PRO_TK_NO_ERROR && existing) {
+            int n_existing = 0;
+            if (ProArraySizeGet(existing, &n_existing) == PRO_TK_NO_ERROR) {
+                for (int i = 0; i < n_existing; ++i) {
+                    if (existing[i])
+                        base_lines.emplace_back(existing[i]);
+                }
             }
+            ProWstringproarrayFree(existing);
+        } else if (existing) {
+            ProArrayFree((ProArray *)&existing);
         }
-        ProWstringproarrayFree(existing);
     }
 
     auto try_set_and_regen = [&](const std::vector<std::wstring> &lines) -> ProError {

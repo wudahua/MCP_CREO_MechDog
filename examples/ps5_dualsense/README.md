@@ -1,6 +1,6 @@
 # PS5 DualSense 风格外壳参数化 Benchmark 参考
 
-> 关联工作卡：[FEAT-270](../../docs/work-items/FEAT-270_INDUSTRIAL_SURFACE.md) · 结构化输入：[reference_geometry.json](reference_geometry.json)
+> 关联工作卡：[FEAT-271](../../docs/work-items/FEAT-271_INDUSTRIAL_SURFACE.md) · 结构化输入：[reference_geometry.json](reference_geometry.json)
 
 ## 1. 数据身份与统一约定
 

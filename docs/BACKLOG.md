@@ -1,6 +1,8 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.132.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe`。交付 `FEAT-269`：CrossCAD C1 单圆弧/单腰形槽草图 `autodim` 与点轴通孔 `both_sides` L4 可编辑性改进，以及 Wave 4 MVP-10 Creo 10 实机 L4 运行器（8/8 任务 16 份回执，6/8 两步全绿、2/8 如实披露 `geometry_only`）。本项已归档；随后登记 `FEAT-270`，当前开放台账 **4** 项。
+最新正式版 **0.134.0**（2026-12-29 MINOR）。交付 `FEAT-270`。钣金折边偏移由 `SMT_THICKNESS` 驱动。开放矩形平面偏置通过草图尺寸关系式跟随源宽度，仍使用替代特征 `RELATION_LINKED_PLANAR_OFFSET`，不覆盖任意曲面。须重编 `creo_worker.exe`。
+
+历史版本 **0.132.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe`。交付 `FEAT-269`：CrossCAD C1 单圆弧/单腰形槽草图 `autodim` 与点轴通孔 `both_sides` L4 可编辑性改进，以及 Wave 4 MVP-10 Creo 10 实机 L4 运行器（8/8 任务 16 份回执，6/8 两步全绿、2/8 如实披露 `geometry_only`）。本项已归档；工业级曲面路线重编号为 `FEAT-271`，当前开放台账 **4** 项。
 
 ## 使用与计数
 
@@ -45,11 +47,11 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-270 | P2 | 部分交付（Task 1.1A/1.1B 已实现并在 Creo 12.4 实机通过，Creo 10 未测；其余待开发） | 未排期 | 在线接缝 G2（`max_abs_curvature_diff_per_mm` 与 `relative_epsilon_per_mm` 保护）与有效 UV 域 K/H、局部凹曲率风险、Draft 已交付未发版；Creo 12.4.0.0 实机 44/44 通过（本机无 Creo 10，经用户确认替代验收）。下一步为 Task 1.2 Loft Normal/G2 探针；Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset 未探针成功前保持 Fail-Closed。见[工作卡](work-items/FEAT-270_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
+| FEAT-271 | P2 | 部分交付（0.135.0 交付 Task 1.1A/1.1B；Creo 12.4 实机 44/44 通过，Creo 10 未测；其余待开发） | 0.135.0（部分交付） | 在线接缝 G2（`max_abs_curvature_diff_per_mm` 与 `relative_epsilon_per_mm` 保护）与有效 UV 域 K/H、局部凹曲率风险、Draft（原分支编号 `FEAT-270`，因 `v0.134.0` 占用重编号为 `FEAT-271`）；Creo 12.4.0.0 实机 44/44 通过（本机无 Creo 10，经用户确认替代验收）。下一步为 Task 1.2 Loft Normal/G2 探针；Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset 未探针成功前保持 Fail-Closed。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
 
 ## 钣金
 
-当前无开放待办（`FEAT-119` 已于 `0.111.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 装配与干涉
 
@@ -67,6 +69,8 @@
 
 ## 近期动态
 
+
+- 2026-12-29（v0.134.0）交付并归档 `FEAT-270`：钣金折边偏移跟随板厚，开放平面偏置草图跟随源尺寸，修复追加关系式时的原生崩溃。含 C++ 改动，须重编 creo_worker.exe。开放台账维持 **3** 项。
 
 - 2026-12-29（v0.133.0）交付并归档 `DEV-154`：发版流程主检出直发、秒级解释器预检、一键元数据准备与发布后回填、风格检查并行与打包去重，压缩纯 Python 版本发版耗时。。纯 Python 变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。开放台账维持 **3** 项。
 

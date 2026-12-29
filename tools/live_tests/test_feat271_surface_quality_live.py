@@ -1,4 +1,4 @@
-"""FEAT-270 Task 1.1A / 1.1B live acceptance driver (Creo live session).
+"""FEAT-271 Task 1.1A / 1.1B live acceptance driver (Creo live session).
 
 Default mode is offline: it validates plan schemas and the analytic oracle values
 without touching Creo. ``--live --confirm-session-usable`` starts or reuses a
@@ -529,7 +529,7 @@ async def _case_seam_g2(r: LiveRunner) -> None:
     seam_line = ([0.0, 0.0, 0.0], [0.0, 0.0, 30.0])
 
     # 1. Equal curvature positive + repeat after independent save/reload rebuild.
-    m_eq = await r.build("feat270_g2_eq", g2_equal_plan())
+    m_eq = await r.build("feat271_g2_eq", g2_equal_plan())
     s1 = await r.inspect_seam(m_eq, ("strip_l", "strip_r"), (seam_line, seam_line))
     g1 = s1.get("sampled_g2") or {}
     worst_pt = ((g1.get("worst_station") or {}).get("point_mm")) or []
@@ -551,7 +551,7 @@ async def _case_seam_g2(r: LiveRunner) -> None:
             "worst_point_mm": worst_pt,
         },
     )
-    m_eq2 = await r.build("feat270_g2_eq", g2_equal_plan())
+    m_eq2 = await r.build("feat271_g2_eq", g2_equal_plan())
     s2 = await r.inspect_seam(m_eq2, ("strip_l", "strip_r"), (seam_line, seam_line))
     g2b = s2.get("sampled_g2") or {}
     d1 = g1.get("max_abs_curvature_diff_per_mm")
@@ -566,7 +566,7 @@ async def _case_seam_g2(r: LiveRunner) -> None:
     )
 
     # 2. Plane vs R=20 cylinder (seam curvature 0.05 /mm exact) negative.
-    m_neg = await r.build("feat270_g2_neg", g2_plane_cyl_plan())
+    m_neg = await r.build("feat271_g2_neg", g2_plane_cyl_plan())
     s_neg = await r.inspect_seam(m_neg, ("strip_plane", "strip_cyl"), (seam_line, seam_line))
     gn = s_neg.get("sampled_g2") or {}
     jump = gn.get("max_abs_curvature_diff_per_mm")
@@ -591,7 +591,7 @@ async def _case_seam_g2(r: LiveRunner) -> None:
     )
 
     # 3. Coplanar plane pair: relative epsilon protection, finite zero diff.
-    m_cp = await r.build("feat270_g2_coplanar", g2_coplanar_plan())
+    m_cp = await r.build("feat271_g2_coplanar", g2_coplanar_plan())
     s_cp = await r.inspect_seam(m_cp, ("strip_a", "strip_b"), (seam_line, seam_line))
     gc = s_cp.get("sampled_g2") or {}
     rel_c = gc.get("relative_curvature_diff_at_worst")
@@ -611,7 +611,7 @@ async def _case_seam_g2(r: LiveRunner) -> None:
     )
 
     # 4. Crease: G1 failure preserved, no fabricated curvature number.
-    m_cr = await r.build("feat270_g2_crease", g2_crease_plan())
+    m_cr = await r.build("feat271_g2_crease", g2_crease_plan())
     s_cr = await r.inspect_seam(m_cr, ("strip_x", "strip_y"), (seam_line, seam_line))
     gcr = s_cr.get("sampled_g2") or {}
     r.check(
@@ -631,7 +631,7 @@ async def _case_seam_g2(r: LiveRunner) -> None:
 
 async def _case_curvature_draft(r: LiveRunner) -> None:
     # 5. Vertical plane y=0 (normal +/-Y, perpendicular to Z and along Y).
-    mp = await r.build("feat270_plane", single_line_surface_plan())
+    mp = await r.build("feat271_plane", single_line_surface_plan())
     sp = await r.face_id(mp)
     fp = await r.inspect_face("plane_pull_z", mp, sp, pull=[0.0, 0.0, 1.0])
     cur = fp.get("curvature") or {}
@@ -700,7 +700,7 @@ async def _case_curvature_draft(r: LiveRunner) -> None:
     )
 
     # 5b. Inclined plane: normal at 60 deg to pull Z -> draft abs value 30 deg, K/H ~ 0.
-    mi = await r.build("feat270_inc30", inclined_plane_30_plan())
+    mi = await r.build("feat271_inc30", inclined_plane_30_plan())
     si = await r.face_id(mi)
     fi = await r.inspect_face("inc30", mi, si, pull=[0.0, 0.0, 1.0])
     ci, di = fi.get("curvature") or {}, fi.get("draft") or {}
@@ -725,7 +725,7 @@ async def _case_curvature_draft(r: LiveRunner) -> None:
     )
 
     # 6. Cylinder R=20: K=0, |H|=0.025, axis Z -> draft 0 with pull Z.
-    mc = await r.build("feat270_cyl20", single_cyl_surface_plan())
+    mc = await r.build("feat271_cyl20", single_cyl_surface_plan())
     sc = await r.face_id(mc, {"type": "cylinder", "radius_mm": 20.0, "radius_tolerance_mm": 0.1})
     fc = await r.inspect_face("cyl20", mc, sc, pull=[0.0, 0.0, 1.0])
     cc = fc.get("curvature") or {}
@@ -751,7 +751,7 @@ async def _case_curvature_draft(r: LiveRunner) -> None:
     )
 
     # 7. Sphere R=8: K = 1/64, |H| = 1/8.
-    ms = await r.build("feat270_sphere", sphere_surface_plan(8.0))
+    ms = await r.build("feat271_sphere", sphere_surface_plan(8.0))
     ss = await r.face_id(ms)
     fs = await r.inspect_face("sphere_r8", ms, ss, pull=[0.0, 0.0, 1.0])
     cs = fs.get("curvature") or {}
@@ -784,7 +784,7 @@ async def _case_curvature_draft(r: LiveRunner) -> None:
     )
 
     # 8. Saddle hyperbolic paraboloid z = -0.05*x*y: K < 0, saddle dominant, varying draft.
-    mw = await r.build("feat270_saddle", saddle_loft_plan())
+    mw = await r.build("feat271_saddle", saddle_loft_plan())
     sw = await r.face_id(mw)
     fw = await r.inspect_face("saddle", mw, sw, pull=[0.0, 0.0, 1.0])
     cw = fw.get("curvature") or {}
@@ -886,7 +886,7 @@ async def _run_live(out_dir: Path) -> dict:
             r.check(f"{stage.__name__}_completed_without_exception", False, str(exc))
     passed = not errors and all(c["ok"] for c in r.checks)
     report = {
-        "work_item": "FEAT-270 Task 1.1A/1.1B",
+        "work_item": "FEAT-271 Task 1.1A/1.1B",
         "passed": passed,
         "elapsed_seconds": round(time.time() - t0, 2),
         "context": r.context,
@@ -912,7 +912,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--live and --confirm-session-usable must be given together")
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    out_dir = args.output_dir or (ROOT / "build" / f"feat270_surface_quality_live_{stamp}")
+    out_dir = args.output_dir or (ROOT / "build" / f"feat271_surface_quality_live_{stamp}")
     offline = _offline_check()
     if not args.live:
         print(json.dumps(offline, ensure_ascii=False, indent=2))

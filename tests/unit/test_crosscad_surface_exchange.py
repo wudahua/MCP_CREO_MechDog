@@ -220,7 +220,10 @@ class SurfaceExchangeTests(unittest.TestCase):
             self.assertNotEqual(sk["label"], "patch_section")
             self.assertEqual(sk["plane"]["origin"], [0, 0, z])
             self.assertEqual(sk["label"], c.operations[-1]["sketch"])
-            self.assertEqual(c.warnings[0]["code"], "INDEPENDENT_PLANAR_OFFSET")
+            self.assertEqual(c.warnings[0]["code"], "RELATION_LINKED_PLANAR_OFFSET")
+            # FEAT-270: the offset fill is slaved to the source sketch.
+            self.assertTrue(c.operations[-1]["follow_sketch"])
+            self.assertNotEqual(c.operations[-1]["follow_sketch"], c.operations[-1]["sketch"])
 
     def test_real_sw_exported_surface_and_movecopy_shapes(self):
         # Real SW v0.26.0 exports sketch.ref, construction centerlines, 4-line rectangles,

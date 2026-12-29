@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.133.0
+# MCP_CREO_MechDog 0.134.0
 
-![version](https://img.shields.io/badge/version-0.133.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.134.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.133.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。交付 `DEV-154`：发版流程主检出直发、秒级解释器预检、一键元数据准备与发布后回填、风格检查并行与打包去重，压缩纯 Python 版本发版耗时。 [版本说明](docs/release-notes/RELEASE_NOTES_0.133.0.md) · [发布记录](docs/validation/RELEASE-0.133.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.133.0) · [上一版 0.132.0](docs/release-notes/RELEASE_NOTES_0.132.0.md)
+当前正式版 **0.134.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 改动，须重编 creo_worker.exe。交付 `FEAT-270`：钣金折边偏移跟随板厚，开放平面偏置草图跟随源尺寸，修复追加关系式时的原生崩溃 [版本说明](docs/release-notes/RELEASE_NOTES_0.134.0.md) · [发布记录](docs/validation/RELEASE-0.134.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.134.0) · [上一版 0.133.0](docs/release-notes/RELEASE_NOTES_0.133.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

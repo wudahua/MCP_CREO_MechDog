@@ -177,7 +177,7 @@ python -m creo_mechdog.seam_g1 native_result.json
 
 ## 双边接缝的采样 G2
 
-在线模式（FEAT-270 Task 1.1A）直接调用 `creo_inspect_surface_quality(model_id=..., edges=[边A, 边B], ...)` 且不传 `offline_g2_snapshot`：原生在接缝配对采样的同时采集两侧 `jet_self` / `jet_other`（含 `du, dv, duu, duv, dvv`），并在本地由同一 `seam_g2` 判定逻辑输出 `seam.sampled_g2`。默认摘要（`include_samples=false`）保留 `seam.sampled_g2` 结论、最大绝对曲率差 `max_abs_curvature_diff_per_mm`、相对差 `relative_curvature_diff_at_worst`、`worst_station.point_mm` 与 `measured_stations` / `expected_stations`；传 `include_samples=true` 可额外取得 `seam.samples` 明细与双侧导数。`curvature_tolerance_per_mm`（默认 `0.005` 1/mm）控制法曲率跳变限值，`relative_epsilon_per_mm`（默认 `1e-9` 1/mm）保护相对差分母，两侧曲率均接近零时不会除零。要求 `g1_status="passed"` 且双向覆盖完整才返回 `passed`；G0/G1 已失败保留 `failed` 并将 `max_abs_curvature_diff_per_mm` 置 `null`（仅 G1 折角超限判 `tangent_plane_mismatch` 时已测曲率差仍按实测报告）；缺导数、参数化退化或覆盖不全且无已证实反例时返回 `incomplete`。
+在线模式（FEAT-271 Task 1.1A）直接调用 `creo_inspect_surface_quality(model_id=..., edges=[边A, 边B], ...)` 且不传 `offline_g2_snapshot`：原生在接缝配对采样的同时采集两侧 `jet_self` / `jet_other`（含 `du, dv, duu, duv, dvv`），并在本地由同一 `seam_g2` 判定逻辑输出 `seam.sampled_g2`。默认摘要（`include_samples=false`）保留 `seam.sampled_g2` 结论、最大绝对曲率差 `max_abs_curvature_diff_per_mm`、相对差 `relative_curvature_diff_at_worst`、`worst_station.point_mm` 与 `measured_stations` / `expected_stations`；传 `include_samples=true` 可额外取得 `seam.samples` 明细与双侧导数。`curvature_tolerance_per_mm`（默认 `0.005` 1/mm）控制法曲率跳变限值，`relative_epsilon_per_mm`（默认 `1e-9` 1/mm）保护相对差分母，两侧曲率均接近零时不会除零。要求 `g1_status="passed"` 且双向覆盖完整才返回 `passed`；G0/G1 已失败保留 `failed` 并将 `max_abs_curvature_diff_per_mm` 置 `null`（仅 G1 折角超限判 `tangent_plane_mismatch` 时已测曲率差仍按实测报告）；缺导数、参数化退化或覆盖不全且无已证实反例时返回 `incomplete`。
 
 离线模式在 `creo_inspect_surface_quality` 的 `offline_g2_snapshot` 中传入与工具参数相同的 `model_id`、项目指定的 `curvature_tolerance_per_mm`（单位 1/mm）以及下列一种几何输入。这个模式在本地计算，不连接 Creo。返回值在 `sampled_g2` 中。
 
@@ -198,7 +198,7 @@ CLI 也可读取保存的质量回执或单接缝 `native_result.json`。输入�
 
 ## 裁剪面域 K/H、局部凹曲率半径与 Draft
 
-FEAT-270 Task 1.1B 起，`creo_inspect_surface_quality` 传入 `faces=[{"kind": "surface", "id": <面ID>}, ...]`（每次 1–8 个面，可与 `edges` 同传或单传）即可检查逐面曲率、局部加厚风险与拔模角，结果在 `smoothness.faces[]`（只读，`revision` 不变）：
+FEAT-271 Task 1.1B 起，`creo_inspect_surface_quality` 传入 `faces=[{"kind": "surface", "id": <面ID>}, ...]`（每次 1–8 个面，可与 `edges` 同传或单传）即可检查逐面曲率、局部加厚风险与拔模角，结果在 `smoothness.faces[]`（只读，`revision` 不变）：
 
 - **有效 UV 域采样**：按 `[u_min, u_max] × [v_min, v_max]` 取 `smoothness_density`（默认 15，共 `density²` 个点）的 UV 中心栅格，先用 `ProSurfaceUvpntVerify` 判定裁剪面域归属。只有确认在面域内的点计入 `measured_samples` 与曲率统计；面域外点计入 `outside_contour_count`（不进入曲率计算）；`inside` 查询失败或曲率求值失败计入 `failure_count`。守恒关系为 `measured_samples + outside_contour_count + failure_count == density²`。
 - **曲率 `curvature`**：主曲率 `kmax >= kmin` 来自 `ProSurfaceXyzdataEval` 导数与法向（长度量纲已按单位比例换算为 mm，曲率为 1/mm，`gaussian_k_per_mm2` 为 1/mm²）。`curvature` 输出高斯曲率 K 与平均曲率 `H=(k1+k2)/2`（`mean_h_per_mm`）的最小/最大值及对应三维点/UV（`min/max_gaussian_k_per_mm2`、`min/max_mean_h_per_mm` 及 `_point_mm`/`_uv` 字段）、`shape_distribution`（`convex`/`concave`/`saddle`/`near_planar` 的样本数与占比）和符号变号 `sign_changes`（`gaussian_k` 或 `mean_h` 变号的相邻点对与 `midpoint_mm`）。`complete` 为 `true` 仅当无失败样本。面级另输出 `max_abs_curvature_per_mm`、相邻点曲率跳变 `max_jump_per_mm`/`median_jump_per_mm` 和 `hotspots`。只陈述实测分布，不作主观凹瘪结论。

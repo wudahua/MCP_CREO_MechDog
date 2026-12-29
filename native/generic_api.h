@@ -296,6 +296,12 @@ J loft_element_json(ProElement element, int depth, int &budget, bool *truncated 
 void generic_csys(const J &op);
 void generic_points(const J &op);
 void generic_fill(const J &op);
+// FEAT-270: relation-backed associativity (assoc_relations.cpp,
+// mirror_draft_sweep.cpp). append_part_relations appends to the part relation set.
+void append_part_relations(const std::vector<std::string> &new_lines,
+                           std::vector<std::string> &accepted_lines);
+J bind_flange_offset_to_thickness(ProFeature &f, double sentinel_mm, double expected_mm);
+J bind_sketch_section_dimensions(int target_fid, int source_fid);
 void generic_surface_solid(const J &op);
 void generic_surface_offset(const J &op);
 void generic_boolean(const J &op);

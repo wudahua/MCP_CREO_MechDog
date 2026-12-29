@@ -328,7 +328,13 @@ def lower_sheet(nodes: list[Node], warnings: list[Node]) -> tuple[list[Node], di
     if flange:
         if n.get("bend_position") == "material_outside":
             # Align the inner flange face to the edge by shifting the outer apex.
-            common.update(bend_position="offset_bend_apex", bend_position_offset_mm=m_to_mm(t))
+            # FEAT-270: material_outside is exactly one sheet thickness, so the native
+            # offset dimension is bound to SMT_THICKNESS instead of staying a literal.
+            common.update(
+                bend_position="offset_bend_apex",
+                bend_position_offset_mm=m_to_mm(t),
+                bend_position_offset_follows_thickness=True,
+            )
         edges = n.get("edges", [n.get("edge")])
         if ("edge" in n and "edges" in n) or not isinstance(edges, list) or len(edges) != 1:
             raise SheetGap(n, "Ambiguous flange selection.", "Use edge or a single entry in edges.")
