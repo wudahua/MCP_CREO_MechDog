@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import copy
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from creo_mechdog.crosscad.analysis_doc import (
@@ -1428,4 +1428,211 @@ def verify_parameter_edit_roundtrip(
         "edited_local_checks": edited_local,
         "restored_local_checks": restored_local,
         "failures": failures,
+    }
+
+
+def guard_ambiguous_instance(
+    candidates: Sequence[Any],
+    *,
+    instance_path: str | None = None,
+) -> dict[str, Any]:
+    """Fail-closed guard for ``guard_01_ambiguous_instance`` (no write on ambiguity)."""
+    count = len(candidates)
+    if count == 0:
+        return {
+            "allowed": False,
+            "candidate_count": 0,
+            "unresolved_reason": "NotFound",
+            "write_called": False,
+            "write_call_count": 0,
+            "diagnostics": ["INSTANCE_NOT_FOUND"],
+        }
+    if count > 1:
+        if isinstance(instance_path, str) and instance_path.strip():
+            target_path = instance_path.strip()
+            matched = [
+                cand
+                for cand in candidates
+                if (
+                    str(cand.get("instance_path") or "").strip() == target_path
+                    if isinstance(cand, Mapping)
+                    else str(cand).strip() == target_path
+                )
+            ]
+            if len(matched) == 1:
+                return {
+                    "allowed": True,
+                    "candidate_count": 1,
+                    "unresolved_reason": None,
+                    "matched": matched[0],
+                    "diagnostics": [],
+                }
+        return {
+            "allowed": False,
+            "candidate_count": count,
+            "unresolved_reason": "MultipleCandidates",
+            "write_called": False,
+            "write_call_count": 0,
+            "diagnostics": [
+                f"AMBIGUOUS_INSTANCE: {count} candidates matched without disambiguating "
+                "instance_path"
+            ],
+        }
+    return {
+        "allowed": True,
+        "candidate_count": 1,
+        "unresolved_reason": None,
+        "matched": candidates[0],
+        "diagnostics": [],
+    }
+
+
+def guard_readback_before_conflict(
+    expected_before: float,
+    readback_before: float | None,
+    *,
+    tol: float = 1e-6,
+) -> dict[str, Any]:
+    """Fail-closed guard for ``guard_02_human_edit_conflict_18mm``."""
+    if (
+        readback_before is None
+        or isinstance(readback_before, bool)
+        or not is_finite_number(readback_before)
+    ):
+        return {
+            "allowed": False,
+            "unresolved_reason": "DifferentEvaluation",
+            "write_called": False,
+            "write_call_count": 0,
+            "readback_before": None,
+            "diagnostics": ["READBACK_BEFORE_MISSING"],
+        }
+    actual = float(readback_before)
+    expected = float(expected_before)
+    if abs(actual - expected) > tol:
+        return {
+            "allowed": False,
+            "unresolved_reason": "ConflictingIdentities",
+            "write_called": False,
+            "write_call_count": 0,
+            "readback_before": actual,
+            "diagnostics": [
+                f"READBACK_BEFORE_MISMATCH: expected={expected:.6g} actual={actual:.6g}; "
+                "write aborted"
+            ],
+        }
+    return {
+        "allowed": True,
+        "unresolved_reason": None,
+        "readback_before": actual,
+        "diagnostics": [],
+    }
+
+
+def guard_regen_freshness_and_preservation(
+    *,
+    regen_ok: bool,
+    measured_on_state: str,
+    volume_before_m3: float,
+    volume_after_m3: float | None,
+    expected_volume_change_m3: float,
+    previous_file_preserved: bool,
+    tol_m3: float = 1e-9,
+) -> dict[str, Any]:
+    """Fail-closed guard for ``guard_03_stale_or_failed_regen``."""
+    preserved = bool(previous_file_preserved)
+    if not regen_ok:
+        return {
+            "passed": False,
+            "regen_status": "failed",
+            "measured_on_state": (
+                "unmeasured" if measured_on_state == "unmeasured" else "stale_cached"
+            ),
+            "quarantined": True,
+            "previous_file_preserved": preserved,
+            "diagnostics": [
+                f"REGEN_FAILED: unverified artifact quarantined; previous_file_preserved={preserved}"
+            ],
+        }
+    volume_unchanged = volume_after_m3 is None or (
+        abs(float(expected_volume_change_m3)) > tol_m3
+        and abs(float(volume_after_m3) - float(volume_before_m3)) <= tol_m3
+    )
+    if measured_on_state == "stale_cached" or volume_unchanged:
+        return {
+            "passed": False,
+            "regen_status": "stale",
+            "measured_on_state": "stale_cached",
+            "quarantined": True,
+            "previous_file_preserved": preserved,
+            "diagnostics": [
+                "STALE_CACHED_MEASUREMENT: volume did not reflect edit; "
+                "unverified artifact quarantined"
+            ],
+        }
+    return {
+        "passed": True,
+        "regen_status": "current",
+        "measured_on_state": "post_reload",
+        "quarantined": False,
+        "previous_file_preserved": preserved,
+        "diagnostics": [],
+    }
+
+
+def guard_through_hole_integrity(
+    *,
+    expected_through: bool,
+    plate_thickness_m: float,
+    expected_volume_m3: float,
+    actual_volume_m3: float,
+    measured_through_hole: bool | None = None,
+    measured_hole_depth_m: float | None = None,
+    measured_top_wall_m: float | None = None,
+    vol_tol_m3: float = 1e-8,
+    len_tol_m: float = 1e-5,
+) -> dict[str, Any]:
+    """Silent-loss detector for ``guard_04_through_flattened_to_blind``."""
+    if not expected_through:
+        return {
+            "passed": True,
+            "silent_loss_detected": False,
+            "lost_relations": [],
+            "issue_class": None,
+            "diagnostics": [],
+        }
+    loss_reasons: list[str] = []
+    if measured_through_hole is False:
+        loss_reasons.append("THROUGH_HOLE_LOST: measured_through_hole=False")
+    if (
+        measured_hole_depth_m is not None
+        and abs(float(measured_hole_depth_m) - float(plate_thickness_m)) > len_tol_m
+    ):
+        loss_reasons.append(
+            f"HOLE_DEPTH_MISMATCH: measured={float(measured_hole_depth_m):.6g} m "
+            f"vs plate_thickness={float(plate_thickness_m):.6g} m"
+        )
+    if measured_top_wall_m is not None and abs(float(measured_top_wall_m)) > len_tol_m:
+        loss_reasons.append(
+            f"NON_ZERO_TOP_WALL: measured_top_wall={float(measured_top_wall_m):.6g} m"
+        )
+    if abs(float(actual_volume_m3) - float(expected_volume_m3)) > vol_tol_m3:
+        loss_reasons.append(
+            f"THROUGH_HOLE_VOLUME_MISMATCH: actual={float(actual_volume_m3):.9e} m3 "
+            f"vs expected={float(expected_volume_m3):.9e} m3"
+        )
+    if loss_reasons:
+        return {
+            "passed": False,
+            "silent_loss_detected": True,
+            "lost_relations": ["cut_hole:through_all_flattened_to_blind"],
+            "issue_class": "B_adapter_codec",
+            "diagnostics": loss_reasons,
+        }
+    return {
+        "passed": True,
+        "silent_loss_detected": False,
+        "lost_relations": [],
+        "issue_class": None,
+        "diagnostics": [],
     }
