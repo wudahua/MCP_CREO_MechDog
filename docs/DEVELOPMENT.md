@@ -8,6 +8,22 @@
 2. 行为变更与纯整理尽量分离提交；核心能力变化同步更新[功能能力地图](CAPABILITY_MATRIX.md)与[轻量台账](BACKLOG.md)。
 3. 已取消 WorkBuddy 人工黑盒抽检与 Creo 9/12.4 跨版本对照要求（DEV-140）：只要自动化门禁（`dev_check.py` + `tools/blackbox` / 本机 Creo 10 实机）通过，且 AI Agent 实际建新模型视觉与几何合理即可关闭。其他 Creo 版本收到实际报错后再新开缺陷。
 
+## 团队 PR 协作
+
+[总看板 #29](https://github.com/wudahua/MCP_CREO_MechDog/issues/29) 只派单、认领和汇总进度。角色及读取命令见 [AGENTS](../AGENTS.md#本仓团队-pr-协作dev-151)。维护者与贡献者可直接套用以下短消息，按实际情况替换尖括号内容。
+
+| 位置 | 消息 |
+| --- | --- |
+| 看板派单 | `[TO:QA] <条目> <目标> · main <SHA> · 交付 <路径> · 禁改 <范围> · 必跑 <命令与预期>` |
+| 看板认领 | `<条目> <角色/执行者> 已认领，分支 codex/<条目>-<主题>` |
+| PR 审阅 | `[CHANGES_REQUESTED] 必改 <文件、问题、期望> · 补验 <命令> · 可选 <建议>` |
+| PR 复核 | `<修复 SHA> <逐项答复与验证链接> · 遗留 <范围>` |
+| PR 交接 | `[MERGED & NEXT] <合入 SHA> · <主干检查链接> · <下一卡链接>` |
+
+机器人在同一条评论更新当前提交的状态，点 Development checks 查看日志。缺少独立的 `Refs #29` 行或检查未通过时标 `needs-fix`。修改正文即可重新核对关联。检查未完成或草稿待提交时显示 `[CI:PENDING]`，通过后非草稿显示 `[CI:READY_FOR_REVIEW]` 并标 `ready-for-review`。关闭清除两类标签，仅合入才发 `[MERGED]`。标签不强制阻止合并，也不代替人工批准或 Release。
+
+正文编辑、草稿切换及关闭由无写权限的 `pr-collab-event.yml` 传递事件。若事件因冲突或 Fork 审批未运行，维护者可用 `gh workflow run pr-collab-notify.yml --ref main -f pr_number=<PR号>` 按实时状态补发。通知配置在 `.github/workflows/pr-collab-notify.yml`，只读取 GitHub 元数据，使用内置令牌。当前只汇总 `checks.yml` 的 PR 运行。新增独立 CI 工作流时同步调整监听与汇总逻辑。修改通知后执行 `node --test .github/tests/pr-collab.test.cjs`，上线按[验收卡](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8178250500)复核。
+
 ## 架构与环境
 
 - 查服务调用链、原生编译单元或模块职责，读[架构](development/ARCHITECTURE.md)。代码风格见[编码规范](development/CODING_STANDARD.md)。

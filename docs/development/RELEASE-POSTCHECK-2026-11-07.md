@@ -2,6 +2,28 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.130.3
+
+### v0.130.3 发布后核对
+
+Release `502055269` 于 `2026-12-29T08:03:32Z` 正式发布。发布时远端 main 及本地、远端附注标签 `v0.130.3`（对象 `b2cfe99a49360db0b7114cd4ef11f0abcdfbfce0`）均指向 `033855b937572a538b623634fb1e055ea97293fe`。
+
+核对时间 `2026-12-29T08:03:56+00:00`（北京时间 `2026-12-29T16:03:56+08:00`）。`git ls-remote`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.130.3` 与 `python tools/check_release_assets.py --tag v0.130.3` 均为 exit 0。四个附件下载后与本地构建逐字节相同。两份 sidecar、发布正文及 API digest 核对通过。
+
+| 附件 | 字节 | API digest 与远端下载实算 SHA256（一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.130.3-seed-library.zip` | 672555 | `f0d7f7a19f598b6c24103251063b41f765dfd805ad6209c07e6efab4d1e9944f` |
+| `MCP_CREO_MechDog-0.130.3-seed-library.zip.sha256` | 108 | `31add0b1407c9c10228cf726ca970fbd358a3b6898fa75a64682833c6d27b5ea` |
+| `MCP_CREO_MechDog-0.130.3-source.zip` | 6942630 | `78917cbbab6452a7303b9da2faf0c8ef75e039212e19aea3e7f1dedb7ca7d66f` |
+| `MCP_CREO_MechDog-0.130.3-source.zip.sha256` | 102 | `725f848512fbf8a7b33fff2569aa44f1939d2298f52212813213bc38d66707ad` |
+
+`DEV-151` 已归档，开放项仍为 3 项。Windows x64 / Python 3.12.10，`tools/dev_check.py` 通过，风格诊断和未格式化文件均为 0。发布提交 `dirty=false`，`run_id=ed7bddbbcba14a93b559fcf1bab66008`，`source_fingerprint=d7d4cf89cc8992bc77c6fa23c3ff55438b7a591e395f80e198f099b3e7269111`，共 6418 项，跳过 22 项，0 失败、0 错误，耗时 166.20 秒。R9 洁净，源码包解压冒烟通过，解压目录中的 5 组通知测试通过。PR #30 合入后因公共仓库触发策略及 PR 评论写权限问题修正工作流，已通过 [手动调度](https://github.com/wudahua/MCP_CREO_MechDog/actions/runs/52477462018) 验证[机器人回执](https://github.com/wudahua/MCP_CREO_MechDog/pull/30#issuecomment-8178787846)，真实 Fork、自动关闭事件及红绿切换仍待验证。未运行 Creo 实机。
+
+GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.130.3
+
+- `MCP_CREO_MechDog-0.130.3-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.130.3-source.zip.sha256`。
+- `MCP_CREO_MechDog-0.130.3-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.130.3-seed-library.zip.sha256`。种子包 SHA256 为 `f0d7f7a19f598b6c24103251063b41f765dfd805ad6209c07e6efab4d1e9944f`。
+
 ## v0.130.2
 
 ### v0.130.2 发布后核对
