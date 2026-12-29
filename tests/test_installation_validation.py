@@ -244,7 +244,9 @@ class InstallationValidation(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.touch()
         env = dict(os.environ)
-        env.update(INCLUDE="", LIB="", PIP_DISABLE_PIP_VERSION_CHECK="1")
+        # This throwaway venv still runs both real pip stages. Avoid compiling
+        # bytecode for packages that disappear as soon as setup exits.
+        env.update(INCLUDE="", LIB="", PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_NO_COMPILE="1")
         command = [
             "powershell.exe",
             "-NoProfile",

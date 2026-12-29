@@ -6,7 +6,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from creo_mechdog import server
+from creo_mechdog import capability_pages, server
 from creo_mechdog.capabilities_parts.families_surface import surface_families
 from creo_mechdog.schemas.pattern import CompositeCurveOp
 from creo_mechdog.server_parts.tools_surface import creo_curve_from_points
@@ -40,6 +40,9 @@ class SpatialCurveCapabilityDocs(unittest.TestCase):
             self.assertNotIn("ProDatumcurveFromfileCreate", doc)
 
     def test_capabilities_keyword_import_compact_and_full(self):
+        # A reused worker may hold a synthetic family snapshot from another suite.
+        capability_pages.reset_snapshot()
+        self.addCleanup(capability_pages.reset_snapshot)
         with patch.dict(os.environ, {"CREO_MCP_TOOL_PROFILE": "full"}):
             compact = asyncio.run(server.creo_capabilities(detail="compact", keyword="import"))
             entries = []
