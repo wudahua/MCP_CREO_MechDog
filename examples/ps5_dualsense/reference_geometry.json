@@ -1,0 +1,183 @@
+{
+  "schema_version": "ps5-dualsense-reference/1",
+  "data_status": "estimated_parametric_benchmark_not_product_metrology",
+  "units": {
+    "length": "mm",
+    "angle": "deg",
+    "curvature": "1/mm"
+  },
+  "conventions": {
+    "half_model": "right",
+    "right_half_condition": "X >= 0",
+    "symmetry_plane": {
+      "axis": "X",
+      "value_mm": 0.0
+    },
+    "axes": {
+      "X": "right",
+      "Y": "front",
+      "Z": "up"
+    },
+    "ellipse_dimensions": "semi_axes",
+    "frame_handedness": "cross(major_axis_dir, minor_axis_dir) = normal",
+    "frame_rule": "normal is the unit spine tangent; major_axis_dir is normalized global +X projected into the section plane; minor_axis_dir = normalize(cross(normal, major_axis_dir)); reject a projection norm below 1e-6"
+  },
+  "envelope_mm": {
+    "overall_width": 160.0,
+    "front_back_depth": 106.0,
+    "up_down_thickness_target": 66.0,
+    "x_range": [0.0, 80.0],
+    "y_range": [-60.0, 46.0],
+    "midbody_thickness_range": [32.0, 38.0],
+    "grip_lowest_z_approx": -44.0,
+    "nominal_wall_thickness": 2.0
+  },
+  "local_curvature_risk": {
+    "radius_field": "local_min_concave_radius_mm",
+    "level_field": "local_thicken_risk_level",
+    "scope": "local oriented-curvature screening only; never a global self-intersection or shell-success guarantee",
+    "thresholds": [
+      {
+        "condition": "local_min_concave_radius_mm >= 2.5",
+        "local_thicken_risk_level": "pass"
+      },
+      {
+        "condition": "2.0 < local_min_concave_radius_mm < 2.5",
+        "local_thicken_risk_level": "warning"
+      },
+      {
+        "condition": "local_min_concave_radius_mm <= 2.0",
+        "local_thicken_risk_level": "hard_fail"
+      }
+    ]
+  },
+  "centerlines": {
+    "interpolation": "smooth_spine_with_explicit_end_tangents_frozen_in_v1_plan",
+    "top_mm": [
+      [0.0, 44.0, 8.0],
+      [0.0, 36.0, 16.0],
+      [0.0, 0.0, 15.0],
+      [0.0, -24.0, 6.0]
+    ],
+    "bottom_mm": [
+      [0.0, 44.0, -10.0],
+      [0.0, 12.0, -16.0],
+      [0.0, -24.0, 2.0]
+    ]
+  },
+  "grip": {
+    "spine_points_mm": {
+      "P0": [52.0, 8.0, 0.0],
+      "P1": [64.0, -22.0, -14.0],
+      "P2": [70.0, -52.0, -32.0],
+      "P3": [68.0, -58.0, -38.0]
+    },
+    "sections": [
+      {
+        "id": "P0",
+        "origin_mm": [52.0, 8.0, 0.0],
+        "normal": [0.340777100548239, -0.851942751370597, -0.397573283972945],
+        "major_axis_dir": [0.940144120729336, 0.308806463013285, 0.144109682739533],
+        "minor_axis_dir": [0.0, -0.422885465331124, 0.906183139995266],
+        "semi_major_mm": 19.0,
+        "semi_minor_mm": 15.0
+      },
+      {
+        "id": "P1",
+        "origin_mm": [64.0, -22.0, -14.0],
+        "normal": [0.255892560316283, -0.852975201054275, -0.454920107228947],
+        "major_axis_dir": [0.966705227861512, 0.225787553220249, 0.120420028384133],
+        "minor_axis_dir": [0.0, -0.470588235294118, 0.882352941176471],
+        "semi_major_mm": 17.0,
+        "semi_minor_mm": 14.0
+      },
+      {
+        "id": "P2",
+        "origin_mm": [70.0, -52.0, -32.0],
+        "normal": [0.092057461789832, -0.828517156108491, -0.552344770738994],
+        "major_axis_dir": [0.995753696316922, 0.076596438178225, 0.051064292118817],
+        "minor_axis_dir": [0.0, -0.554700196225229, 0.832050294337844],
+        "semi_major_mm": 12.0,
+        "semi_minor_mm": 10.0
+      }
+    ],
+    "tip": {
+      "id": "P3",
+      "kind": "convergent_point_with_hemispherical_g2_cap",
+      "origin_mm": [68.0, -58.0, -38.0]
+    }
+  },
+  "features": {
+    "touchpad": {
+      "front_full_width_mm": 62.0,
+      "rear_full_width_mm": 52.0,
+      "front_back_length_mm": 36.0,
+      "nominal_tilt_deg": 12.0,
+      "frame_requirement": "independent center and tilted local frame frozen in V2; do not infer tilt from centerline Z deltas"
+    },
+    "joystick": {
+      "right_center_mm": [21.0, -4.0, 14.0],
+      "mirrored_center_mm": [-21.0, -4.0, 14.0],
+      "opening_diameter_mm": 19.0,
+      "outer_transition_diameter_mm": 27.0
+    },
+    "action_buttons": {
+      "right_group_center_mm": [48.0, 14.0, 13.0],
+      "mirrored_group": "dpad_layout_region"
+    }
+  },
+  "parameter_edit_acceptance": {
+    "rule": "regenerate each lower and upper safe-range value, verify target geometry and downstream features, then restore the nominal value and save/reload; no arbitrary-dimension or arbitrary-range guarantee",
+    "drivers": [
+      {
+        "id": "overall_width_mm",
+        "nominal": 160.0,
+        "safe_range": [155.0, 165.0],
+        "probe_sequence": [155.0, 165.0, 160.0],
+        "binding": "full mirrored envelope width; right-half maximum X is one half of this value"
+      },
+      {
+        "id": "grip_tip_drop_mm",
+        "nominal": 38.0,
+        "safe_range": [34.0, 42.0],
+        "probe_sequence": [34.0, 42.0, 38.0],
+        "binding": "P0 Z minus P3 Z; positive downward"
+      },
+      {
+        "id": "joystick_center_distance_mm",
+        "nominal": 42.0,
+        "safe_range": [40.0, 44.0],
+        "probe_sequence": [40.0, 44.0, 42.0],
+        "binding": "distance between mirrored joystick centers; right center X is one half of this value"
+      },
+      {
+        "id": "wall_thickness_mm",
+        "nominal": 2.0,
+        "safe_range": [2.0, 2.2],
+        "probe_sequence": [2.2, 2.0],
+        "binding": "actual shell or thicken result, not only the requested parameter"
+      },
+      {
+        "id": "touchpad_tilt_deg",
+        "nominal": 12.0,
+        "safe_range": [12.0, 15.0],
+        "probe_sequence": [15.0, 12.0],
+        "binding": "touchpad local plane tilt"
+      },
+      {
+        "id": "joystick_opening_diameter_mm",
+        "nominal": 19.0,
+        "safe_range": [19.0, 20.0],
+        "probe_sequence": [20.0, 19.0],
+        "binding": "joystick crater opening with downstream transition remaining valid"
+      },
+      {
+        "id": "grip_mid_major_mm",
+        "nominal": 34.0,
+        "safe_range": [34.0, 35.0],
+        "probe_sequence": [35.0, 34.0],
+        "binding": "P1 full major axis, equal to two times semi_major_mm"
+      }
+    ]
+  }
+}

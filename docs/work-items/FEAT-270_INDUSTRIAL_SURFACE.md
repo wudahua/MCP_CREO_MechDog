@@ -44,37 +44,27 @@
 
 ## 阶段 1：观测能力与 Loft 边界
 
-### Task 1.1A：全 Quilt 曲率与加厚风险测量
-
-**涉及文件**：`native/surface_curvature.cpp`、`native/surface_quality.cpp`、`src/creo_mechdog/generic_parts/queries_and_loft.py`、`src/creo_mechdog/server_parts/tools_inspection.py`、`tests/unit/test_surface_quality_inspect.py`；新增针对性 Creo 10 实机驱动。
-
-- [ ] 在现有质量工具中支持一个 Quilt 的多面 UV 采样，输出各点主曲率、`gaussian_k_per_mm2 = k1*k2`、`mean_k_per_mm = (k1+k2)/2` 和有效样本计数。
-- [ ] 聚合 `min_curvature_radius_mm`、瓶颈点 `bottleneck_point_mm`、所在 `surface_id` 和采样覆盖；输出 `requested_thickness_mm` 时的 `local_radius_margin_mm`。
-- [ ] 字段命名使用 `local_radius_margin_mm` 和 `offset_risk`，禁止把局部半径包装成全局 `max_safe_inward_thicken_mm`。曲率变号只报告事实，不自动等同凹瘪。
-- [ ] 平面、圆柱、球面、鞍面和故意急弯样件使用独立解析值核对；修剪 UV 外点、求值失败和单位未知分别保持 excluded、failed、unknown。
-
-**完成标准**：解析曲率/半径在声明容差内通过，风险点可定位；只读作业 `revision` 不变，相关单测和 Creo 10 实机通过。
-
-### Task 1.1B：拔模角数值检查
-
-**涉及文件**：现有质量工具包装、原生面法向采样、能力登记、单测和 Creo 10 实机驱动。
-
-- [ ] 输入单位化 `pull_direction`、`min_draft_angle_deg` 和可选面集；回执显式记录法向来源、角度约定及采样覆盖。
-- [ ] 输出逐面最小/最大带符号拔模角、欠拔模样本、负角样本和最差点坐标。开 Quilt 法向不唯一时只报告带符号角度；没有可靠外法向时不得直接判定实体倒扣。
-- [ ] `+Z` 与 `-Z`、斜平面、圆柱面、近平行于开模方向及缺法向样例分别覆盖；证据不足返回 `incomplete`。
-
-**完成标准**：解析平面的角度和符号正确，欠拔模与负角列表可复核；不得用“有负角”替代完整 DFM 结论。
-
-### Task 1.1C：在线接缝 G2
+### Task 1.1A：在线接缝 G2
 
 **涉及文件**：`native/surface_quality.cpp`、`native/edge_dihedral.h`、现有 `seam_g2` 离线计算与测试、`docs/reference/surface_and_quilt.md`。
 
 - [ ] 沿公共接缝采集两侧位置、一阶/二阶导数和法向，复用离线 G2 的切平面、切向及参数方向对齐逻辑。
-- [ ] 以有符号法曲率绝对差 `max_jump_per_mm` 为主指标；相对跳变只作补充，近平面区域不得除以近零曲率。
-- [ ] G0/G1 已失败时保留失败，不得给出 G2 通过；端点、退化参数域、缺导数或双向覆盖不足返回 `incomplete`。
+- [ ] 以法截线曲率绝对差 `abs_curvature_diff`（1/mm）为主指标；相对差使用显式 `relative_epsilon_per_mm` 分母保护，近平面区域不得除零。
+- [ ] 返回最大绝对差及最差采样点的三维坐标；G0/G1 已失败时保留失败，缺导数、退化参数域或双向覆盖不足返回 `incomplete`。
 - [ ] 用相切平面—抛物柱面 `0.05/mm` 反例、等曲率正例及折痕样件验证，记录采样站数和覆盖范围。
 
 **完成标准**：在线结果与同一解析曲面的离线结果一致，最差位置可定位；保存重载后的同一接缝结果可重复。
+
+### Task 1.1B：有效 UV 域 K/H、局部曲率风险与 Draft
+
+**涉及文件**：`native/surface_curvature.cpp`、`native/surface_quality.cpp`、`src/creo_mechdog/generic_parts/queries_and_loft.py`、`src/creo_mechdog/server_parts/tools_inspection.py`、`tests/unit/test_surface_quality_inspect.py`；新增针对性 Creo 10 实机驱动。
+
+- [ ] 仅统计 `ProSurfaceUvpntVerify` 确认位于裁剪面域内的样本，输出主曲率、`gaussian_k_per_mm2 = k1*k2`、`mean_k_per_mm = (k1+k2)/2`、符号分布占比、极值和变号位置；不作主观凹瘪断言。
+- [ ] 固定法向约定，输出有向局部最小凹曲率半径 `local_min_concave_radius_mm`、瓶颈坐标和 `local_thicken_risk_level`；该字段只表示局部加厚风险，不保证全局无自交。
+- [ ] 输入并单位化 `pull_direction`，回执明确正角=正常出模、负角=倒扣；输出逐面角度范围、欠拔模/负角样本和最差点坐标。开 Quilt 法向不唯一时保留约定，不伪装成实体外法向。
+- [ ] 平面、圆柱、球面、鞍面、斜平面及裁剪孔洞使用独立解析值核对；UV 外点、求值失败和单位未知分别保持 excluded、failed、unknown。
+
+**完成标准**：解析曲率、符号和拔模角在声明容差内通过，风险与最差位置可复核；只读作业 `revision` 不变，相关单测和 Creo 10 实机通过。
 
 ### Task 1.2：Loft Normal/G2 与控制配对探针
 
@@ -125,7 +115,7 @@
 ### Task 3.3：`surface_round` 高阶选项
 
 - [ ] 在现有 Quilt 常量圆角上分别探针 Chordal、Conic 和 G2，不重复开发已完成的 `surface_extend` 或实体圆角。
-- [ ] 回读 Conic 参数和实际面数；Chordal 核对弦长，G2 使用 Task 1.1C 的接缝曲率检查。
+- [ ] 回读 Conic 参数和实际面数；Chordal 核对弦长，G2 使用 Task 1.1A 的接缝曲率检查。
 - [ ] 非相邻面、退化边、过大尺寸和不支持的边链保持明确拒绝并回滚。
 
 **阶段完成标准**：每类算子均有独立解析几何证据、保存重载和失败回滚；任一子项未通过不阻塞其它已独立交付子项，也不得越级宣称阶段全部完成。
@@ -171,7 +161,7 @@
 ### Benchmark V3：按键、火山口、分型与 DFM
 
 - [ ] 建立双摇杆火山口、按键开孔、上下壳分型和 `+Z/-Z` 拔模报告，导出完整 `.asm` 与 STEP。
-- [ ] 至少验证四组驱动尺寸往返修改并再生：`wall_thickness_mm 2.0→2.2→2.0`、`touchpad_tilt_deg 12→15→12`、`joystick_opening_diameter_mm 19→20→19`、握把中段长轴 `34→35→34 mm`。
+- [ ] 按 `reference_geometry.json` 验证核心驱动尺寸的安全摄动：总宽 `155/165/160 mm`、握把尾端下垂量 `34/42/38 mm`、摇杆中心距 `40/44/42 mm`；另验证壁厚 `2.0→2.2→2.0`、触摸板倾角 `12→15→12`、摇杆开口 `19→20→19` 和握把中段完整长轴 `34→35→34 mm`。
 - [ ] 每次修改核对目标几何和下游特征有效性；最终恢复名义值后保存重载。不要求任意尺寸、任意范围都必须再生成功。
 
 ## 验收标准
