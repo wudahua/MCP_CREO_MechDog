@@ -115,6 +115,7 @@ class CreoLiveMVP10Backend:
         from version import VERSION
 
         self.cad_version = CAD_VERSION
+        self.adapter_version = VERSION
         self.server_label = f"MCP_CREO_MechDog {VERSION}"
         self.crosscad_pkg = str(getattr(crosscad_ir, "__version__", "1.3.0"))
         self._ready = False
@@ -493,6 +494,7 @@ class CreoLiveMVP10Backend:
         filename: str,
     ) -> dict[str, Any]:
         del crosscad_ir_dir
+        receipt["target"]["cad_adapter_version"] = self.adapter_version
         out_path = out_dir / filename
         write_edit_trial_receipt(receipt, out_path)
         return receipt
@@ -1570,15 +1572,9 @@ class CreoLiveMVP10Backend:
             {
                 "source_node_id": "flange_1",
                 "source_type": "edge_flange",
-                "target_op": "sheetmetal_flange(bend_position=offset_bend_apex, literal offset=t)",
-                "valid_edit_domain": (
-                    "Editing flange height/length at constant sheet thickness "
-                    "(Creo ProBendPosition has no material_outside enum; adapter passes literal offset=t)."
-                ),
-                "breaks_on": (
-                    "Editing wall_1.thickness without updating flange_1's literal offset_bend_apex "
-                    "(no SMT_THICKNESS relation bound to bend_position_offset_mm)."
-                ),
+                "target_op": "sheetmetal_flange(offset_bend_apex=SMT_THICKNESS)",
+                "valid_edit_domain": "Flange height and uniform sheet thickness edits.",
+                "breaks_on": "Removing the thickness relation or changing bend positioning mode.",
             }
         )
 
