@@ -208,6 +208,12 @@ async def invoke(fn, *args, **kwargs):
             content=[TextContent(type="text", text=json.dumps(exc.payload, ensure_ascii=False))],
             structured_content=exc.payload,
         )
+    except creo_startup.BlockingDialogError as exc:
+        return CallToolResult(
+            is_error=True,
+            content=[TextContent(type="text", text=json.dumps(exc.payload, ensure_ascii=False))],
+            structured_content=exc.payload,
+        )
     except (ValueError, RuntimeError, OSError) as exc:
         # A structured payload (e.g. AdoptionMetadataBudgetExceeded) keeps the
         # same JSON text and structuredContent contract as busy errors.

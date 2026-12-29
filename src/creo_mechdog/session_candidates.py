@@ -161,6 +161,7 @@ def _group_session_candidates(candidates: list[dict[str, Any]]) -> list[dict[str
                         "pid": r.get("pid"),
                         "name": r.get("name"),
                         "window_state": r.get("window_state"),
+                        "main_window_enabled": r.get("main_window_enabled"),
                         "possible_dialogs": r.get("possible_dialogs", []),
                         "visible_hung_window_observed": bool(r.get("visible_hung_window_observed")),
                     }
@@ -215,6 +216,7 @@ def build(snapshot: dict, selection: dict, evidence: dict | None = None) -> dict
                 "matches_configured_installation": row.get("matches"),
                 "possible_dialogs": windows.get("possible_dialogs", []),
                 "window_state": windows.get("state", "unknown"),
+                "main_window_enabled": windows.get("main_window_enabled"),
                 "hung_window_observed": bool(windows.get("hung_window_observed", False)),
                 "visible_hung_window_observed": bool(
                     windows.get("visible_hung_window_observed", False)

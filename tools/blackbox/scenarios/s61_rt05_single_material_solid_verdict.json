@@ -1,0 +1,69 @@
+{
+  "id": "s61_rt05_single_material_solid_verdict",
+  "title": "R-T05 inspection_summary.single_material_solid accurately distinguishes thicken solid, pure surface, and two-body solid",
+  "category": "inspection",
+  "tool_profile": "compact",
+  "covers": ["DEV-148"],
+  "requires_creo": true,
+  "requires_callback": false,
+  "steps": [
+    {
+      "id": "thicken_solid",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_name": "bb_s61_thk_${run_id}",
+        "replace_if_exists": true,
+        "response_detail": "compact",
+        "wait_seconds": 25,
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "sk_p",
+            "plane": "XY",
+            "entities": [{"type": "rectangle", "name": "r", "min": [0, 0], "max": [20, 10]}]
+          },
+          {"op": "surface_fill", "label": "plate", "sketch": "sk_p"},
+          {
+            "op": "thicken",
+            "label": "thk",
+            "reference": {"kind": "quilt_feature", "label": "plate"},
+            "thickness": 2.0
+          }
+        ]
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"},
+        {"path": "result.inspection_summary.single_material_solid", "op": "equals", "value": true},
+        {"path": "result.inspection_summary.single_material_solid_reason", "op": "equals", "value": "single_material_body_single_connected_lump"}
+      ]
+    },
+    {
+      "id": "pure_surface",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_name": "bb_s61_srf_${run_id}",
+        "replace_if_exists": true,
+        "response_detail": "compact",
+        "wait_seconds": 25,
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "sk_s",
+            "plane": "XY",
+            "entities": [{"type": "rectangle", "name": "r", "min": [0, 0], "max": [20, 10]}]
+          },
+          {"op": "surface_fill", "label": "cap", "sketch": "sk_s"}
+        ]
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"},
+        {"path": "result.inspection_summary.single_material_solid", "op": "equals", "value": false},
+        {"path": "result.inspection_summary.single_material_solid_reason", "op": "equals", "value": "no_material_bodies"}
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 // Only genuinely shared helpers belong here; TU-private helpers stay `static`
 // where they are defined.
 #pragma once
+#include <cmath>
 #include <functional>
 
 #include "worker_core.h"
@@ -105,6 +106,15 @@ struct PendingConstraintPlacement {
 };
 
 // --- generic.cpp helpers reused by domain translation units -----------------
+inline bool points_coincide_2d(const J &a, const J &b, double tol = 1e-9) {
+    if (!a.is_array() || !b.is_array() || a.size() < 2 || b.size() < 2)
+        return false;
+    if (!a[0].is_number() || !a[1].is_number() || !b[0].is_number() || !b[1].is_number())
+        return false;
+    const double dx = a[0].get<double>() - b[0].get<double>();
+    const double dy = a[1].get<double>() - b[1].get<double>();
+    return std::isfinite(dx) && std::isfinite(dy) && std::hypot(dx, dy) <= tol;
+}
 int feature_id(const J &ref);
 ProError collect_geom_ids(ProGeomitem *item, ProError status, ProAppData data);
 ProElement get_optional(ProElement root, std::initializer_list<int> ids, ProError *code);

@@ -1,0 +1,87 @@
+{
+  "id": "s58_rt02_periodic_bspline_surface_fill_caps",
+  "title": "R-T02 closed periodic B-spline with uniform weights=1 and autodim fills planar cap cleanly; open contour fails",
+  "category": "surface_loft",
+  "tool_profile": "compact",
+  "covers": ["BUG-405"],
+  "requires_creo": true,
+  "requires_callback": false,
+  "steps": [
+    {
+      "id": "cap_ok",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_name": "bb_s58_cap_${run_id}",
+        "replace_if_exists": true,
+        "response_detail": "compact",
+        "wait_seconds": 25,
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "sk_rim",
+            "plane": "XY",
+            "dimensioning": "autodim",
+            "entities": [
+              {
+                "type": "b_spline",
+                "name": "rim",
+                "degree": 3,
+                "periodic": true,
+                "control_points": [
+                  [20.0, 0.0],
+                  [18.5, 7.6],
+                  [14.1, 14.1],
+                  [7.6, 18.5],
+                  [0.0, 20.0],
+                  [-7.6, 18.5],
+                  [-14.1, 14.1],
+                  [-18.5, 7.6],
+                  [-20.0, 0.0],
+                  [-18.5, -7.6],
+                  [-14.1, -14.1],
+                  [-7.6, -18.5],
+                  [0.0, -20.0],
+                  [7.6, -18.5],
+                  [14.1, -14.1],
+                  [18.5, -7.6]
+                ],
+                "weights": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+              }
+            ]
+          },
+          {"op": "surface_fill", "label": "cap_bot", "sketch": "sk_rim"}
+        ]
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"},
+        {"path": "result.operations[1].quilt_id", "op": "range", "min": 0},
+        {"path": "result.operations[1].surface_area_mm2", "op": "range", "min": 1000.0, "max": 1500.0}
+      ]
+    },
+    {
+      "id": "open_reject",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_name": "bb_s58_neg_${run_id}",
+        "replace_if_exists": true,
+        "response_detail": "compact",
+        "wait_seconds": 25,
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "sk_open",
+            "plane": "XY",
+            "entities": [{"type": "line", "name": "l1", "start": [0, 0], "end": [20, 0]}]
+          },
+          {"op": "surface_fill", "label": "cap_bad", "sketch": "sk_open"}
+        ]
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "failed"}
+      ]
+    }
+  ]
+}

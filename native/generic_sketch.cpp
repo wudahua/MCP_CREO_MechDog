@@ -1130,7 +1130,7 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
             op.at("entities").size() == 1 && !profile.value("construction", false);
         const bool closed_bs =
             single_profile && profile["type"] == "b_spline" && profile.contains("control_points") &&
-            profile["control_points"].front() == profile["control_points"].back();
+            points_coincide_2d(profile["control_points"].front(), profile["control_points"].back());
         const bool closed_chain =
             single_profile && profile["type"] == "polyline" && profile.value("closed", false);
         const bool require_loop =

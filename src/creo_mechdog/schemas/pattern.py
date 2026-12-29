@@ -390,7 +390,7 @@ class BodyPatternOp(StrictModel):
 
 
 class CompositeCurveOp(StrictModel):
-    """Wave 2 / A4: 3D composite curve chaining lines, 3-point arcs, and splines into IBL curve."""
+    """Wave 2 / A4: 3D composite curve chaining lines, 3-point arcs, and splines via in-memory curve_from_points (PRO_INTF_NEUTRAL, no .ibl file)."""
 
     op: Literal["composite_curve"]
     label: Label

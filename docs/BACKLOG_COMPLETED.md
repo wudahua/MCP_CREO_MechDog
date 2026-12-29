@@ -6,6 +6,13 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| BUG-404 | P1 | 已完成（0.130.0 交付） | 0.130.0 | 识别 Creo 10 崩溃恢复/安全警告弹窗（含 `HCS16139P` 无子控件 `检索` 提示）并分离连接/回调/UI 阻塞状态，`compact`/`full` 返回 `blocking_dialogs`；提交前实时拦截且不建作业、不调执行器、不自动点击（`busy` 优先）。Creo 10 真实恢复框与黑盒 `s57` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| BUG-405 | P1 | 已完成（0.130.0 交付） | 0.130.0 | 修复 83 控制点闭合周期 B 样条（默认尺寸与全 1 权重 `autodim`）`surface_fill` 端盖失败：`bspline_periodic.py` 归一化一致正权重并按 `1e-9` 对齐首尾点，原生端同步容差判断。Creo 10 四组正例（`V=26442.20` 等）+ 开放反例与黑盒 `s58` 均通过保存重载。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| BUG-406 | P2 | 已完成（0.130.0 交付） | 0.130.0 | 统一 Creo 10 `surface_loft` `resident_panel` 截面/导线引用（`label`/`feature_id` 整数与字符串/数字标签 + `open_confirmed:true`）与错误提示，消除被禁 `element_tree`/裸字符串误导。Creo 10 六类矩阵（8 拒收零新作业 + 8 放样面积完全一致）与黑盒 `s59` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| BUG-407 | P2 | 已完成（0.130.0 交付） | 0.130.0 | 纯曲面模型导出 STL 在 Python 与原生双层前置拒绝并返回 `STL_REQUIRES_ACTIVE_SOLID`，引导导出 STEP 或先实体化；实体/带孔/多体/实体+曲面共存件正常导出。Creo 10 实机与黑盒 `s60` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| DEV-148 | P2 | 已完成（0.130.0 交付） | 0.130.0 | 保留原始计数并新增 `inspection_summary.single_material_solid` 及 `single_material_solid_reason`（区分 `true`/`false`/`null`），`lump_connectivity.h` 补充边端点盒计算。Creo 10 实机（`solidify`/`thicken`/双体/纯曲面）与黑盒 `s61` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| BUG-408 | P3 | 已完成（0.130.0 交付） | 0.130.0 | 清理临时 `.ibl` 文件过时能力与工具说明，明确 `curve_from_points` 内存 `PRO_INTF_NEUTRAL` 直建与 `composite_curve`/`helical_sweep` 展开口径，新增一致性单测 `test_spatial_curve_capability_docs.py`。见[发布记录](validation/RELEASE-0.130.0.md)。 |
+| DEV-149 | P3 | 已完成（0.130.0 交付） | 0.130.0 | 新增无警告成功 `compact` 回执压缩 `_slim_clean_success_compact()`（保留 `blocking_dialogs`、`single_material_solid`、修订、警告、重载核验、`preview.codes`、`section_area_agreement` 与取回详情路径）：8 步 `21,390 B -> 11,414 B`（-46.6%）、12 步 `28,854 B -> 15,804 B`（-45.2%），新增 `test_compact_receipt_size.py`。见[发布记录](validation/RELEASE-0.130.0.md)。 |
 | FEAT-263 | P1 | 已完成（0.129.0 交付） | 0.129.0 | CrossCAD-IR 1.3 消费、校验和 Creo 10 五件重载取证。[验收与边界](validation/RELEASE-0.129.0.md) |
 | BUG-401 | P0 | 已完成（0.128.10 交付） | 0.128.10 | 放样激活前核对窗口所属模型，保护未保存基线，重载检查释放结果，报告阻塞窗口和 IPC 通信异常。 [验收与边界](validation/RELEASE-0.128.10.md) |
 | BUG-402 | P1 | 已完成（0.128.10 交付） | 0.128.10 | 闭合样条统一首尾点，坐标定位折线顶点和 B 样条接缝，填充后核验活动特征、面组与面积。 [验收与边界](validation/RELEASE-0.128.10.md) |

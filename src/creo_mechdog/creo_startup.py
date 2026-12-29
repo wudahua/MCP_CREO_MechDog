@@ -34,7 +34,11 @@ from creo_mechdog.startup_state import (  # noqa: F401
     archive_preboot_state,
     read_startup_state,
 )
-from creo_mechdog.window_observations import connection_guidance, window_observations
+from creo_mechdog.window_observations import (
+    classify_blocking_dialogs,
+    connection_guidance,
+    window_observations,
+)
 from creo_mechdog.windows_boot import BOOT_QUERY_BUDGET_SECONDS, boot_info  # noqa: F401
 
 LOG = logging.getLogger(__name__)
@@ -680,6 +684,48 @@ def inventory(settings: Settings) -> dict:
     return {"processes": processes, "uncertain": uncertain}
 
 
+class BlockingDialogError(RuntimeError):
+    """Structured rejection when a matching Creo process shows a blocking UI dialog (BUG-404)."""
+
+    def __init__(self, blocking_dialogs: dict):
+        self.payload = {
+            "status": "blocked_by_dialog",
+            "error_code": "CREO_UI_BLOCKING_DIALOG",
+            "job_created": False,
+            "worker_invoked": False,
+            "auto_clicked": False,
+            "blocking_dialogs": blocking_dialogs,
+            "message": (
+                blocking_dialogs.get("guidance")
+                or "Blocking Creo dialog detected; resolve it manually before resubmitting."
+            ),
+        }
+        super().__init__(self.payload["message"])
+
+
+def check_blocking_dialogs(settings: Settings | None = None) -> dict:
+    """Read-only check for blocking dialogs on matching Creo processes."""
+    try:
+        cfg = Settings.load() if settings is None else settings
+        snap = process_snapshot(cfg)
+    except (ValueError, OSError, RuntimeError) as exc:
+        return {
+            "status": "probe_failed",
+            "blocking": None,
+            "dialogs": [],
+            "non_blocking_dialogs": [],
+            "target_pids": [],
+            "main_window_enabled": None,
+            "observed_at": bridge.now(),
+            "probe_error": f"settings_or_snapshot_error_{type(exc).__name__}",
+            "auto_click_performed": False,
+            "guidance": (
+                "Could not probe Creo windows before submission; absence of dialogs is not proven."
+            ),
+        }
+    return classify_blocking_dialogs(snap)
+
+
 class CoordinatorBusy(RuntimeError):
     pass
 
@@ -1302,6 +1348,12 @@ class CreoStartup(CreoStartupRunnerMixin):
                     "reason": f"configuration_or_inventory_error_{type(exc).__name__}",
                     "count": 0,
                 },
+                "blocking_dialogs": classify_blocking_dialogs(
+                    {
+                        "available": False,
+                        "reason": f"configuration_or_inventory_error_{type(exc).__name__}",
+                    }
+                ),
             }
         try:
             selection = session_choice.describe(bridge.config())
@@ -1309,11 +1361,14 @@ class CreoStartup(CreoStartupRunnerMixin):
         except (ValueError, OSError, RuntimeError):
             selection = session_choice.describe({})
             evidence = {"available": False, "reason": "evidence_unreadable"}
+        blocking_dialogs = classify_blocking_dialogs(observed)
         return {
             "selection": selection,
             "candidates": session_candidates.build(observed, selection, evidence),
+            "blocking_dialogs": blocking_dialogs,
             "dialog_guidance": connection_guidance(observed)
-            if any(
+            if blocking_dialogs.get("blocking") is True
+            or any(
                 p.get("windows", {}).get("possible_dialogs") for p in observed.get("processes", [])
             )
             else None,
@@ -1324,6 +1379,11 @@ class CreoStartup(CreoStartupRunnerMixin):
         return {
             "session_selection": report["selection"],
             "session_candidates": report["candidates"],
+            **(
+                {"blocking_dialogs": report["blocking_dialogs"]}
+                if "blocking_dialogs" in report
+                else {}
+            ),
             **(
                 {"dialog_guidance": report["dialog_guidance"]}
                 if report.get("dialog_guidance")
@@ -1411,6 +1471,7 @@ class CreoStartup(CreoStartupRunnerMixin):
                     ),
                 },
                 "creo_process_snapshot": snapshot,
+                "blocking_dialogs": classify_blocking_dialogs(snapshot),
                 "startup": self.status(),
             }
         except panel_session_guard.PanelSessionLocked as exc:

@@ -1010,6 +1010,46 @@ def submit(
                 note=f"blocking_job_id={holder.get('job_id')}",
             )
             raise bridge.ToolkitBusy(holder=holder)
+        # BUG-407 (R-T04): reject STL export for confirmed pure-surface models
+        # using the active revision's verified inspection summary before creating
+        # a job or touching any file. Missing/stale/memory inspections proceed to
+        # the native executor, which re-verifies the live revision before writing.
+        if (
+            not new
+            and actual_type in ("part", "sheetmetal")
+            and model.get("status") == "ready"
+            and model.get("verify_mode") != "memory"
+            and any(op["op"] == "export" and op.get("format") == "stl" for op in operations)
+        ):
+            from creo_mechdog.results.model_summary import summary_of_model
+
+            _summary = summary_of_model(model)
+            _bc = _summary.get("body_counts") if isinstance(_summary, dict) else None
+            if (
+                isinstance(_summary, dict)
+                and _summary.get("inspection_available") is True
+                and _summary.get("has_solid") is False
+                and isinstance(_bc, dict)
+                and _bc.get("with_material") == 0
+            ):
+                raise ValueError(
+                    "STL_REQUIRES_ACTIVE_SOLID: model has no active material-bearing solid body "
+                    f"(model_id={model_id}, revision={model.get('revision')}, "
+                    f"with_material=0, quilts={(_summary.get('counts') or {}).get('quilts')}). "
+                    "Export format='step' (or 'iges') for pure surface/quilt models, or "
+                    "solidify/thicken the closed quilt into a solid before exporting STL. "
+                    "No job was created and no STL file was written."
+                )
+        # BUG-404 (R-T01): check for confirmed blocking Creo UI dialogs only
+        # after confirming the single Toolkit channel is free, and strictly
+        # before creating any job directory, touching model.json or spawning a
+        # worker. Probe failures (blocking=None) never falsely block offline or
+        # unreadable-desktop runs; only blocking=True rejects.
+        from creo_mechdog import creo_startup as _creo_startup
+
+        _dialogs = _creo_startup.check_blocking_dialogs()
+        if _dialogs.get("blocking") is True:
+            raise _creo_startup.BlockingDialogError(_dialogs)
         udf_files = {}
         for index, op in enumerate(operations):
             if op["op"] in ("udf_inspect", "udf_create"):

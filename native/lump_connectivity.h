@@ -89,6 +89,11 @@ static inline BodyConnectivitySummary analyze_body_connectivity(const J &gsurfac
                 box.add_pt(edge_item["start_mm"]);
             if (edge_item.contains("end_mm"))
                 box.add_pt(edge_item["end_mm"]);
+            if (edge_item.contains("endpoints_mm") && edge_item["endpoints_mm"].is_array() &&
+                edge_item["endpoints_mm"].size() >= 2) {
+                box.add_pt(edge_item["endpoints_mm"][0]);
+                box.add_pt(edge_item["endpoints_mm"][1]);
+            }
             if (edge_item.contains("midpoint_mm"))
                 box.add_pt(edge_item["midpoint_mm"]);
         }
