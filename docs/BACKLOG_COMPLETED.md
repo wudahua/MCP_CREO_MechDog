@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| DEV-151 | P2 | 已完成（0.130.3 交付） | 0.130.3 | 总看板派单，PR 自动分流与合入回执。见[发布记录](validation/RELEASE-0.130.3.md)。 |
 | DEV-150 | P2 | 已完成（0.130.2 交付） | 0.130.2 | 单测按模块并行，隔离打包和安装测试，主进程绑定全量报告。见[发布记录](validation/RELEASE-0.130.2.md)。 |
 | FEAT-264 | P1 | 已完成（0.130.1 交付） | 0.130.1 | PR #27 新增纯 Python 离线核验 `src/creo_mechdog/blind_hole_check.py`（`check_blind_hole_z`），消费单零件 `creo_probe_points` 回执校对 `+Z` 射线原点/成对交点/世界坐标，区分 `PASS`/`BLIND_CLOSED`（含 `cap_mm`）/`PROFILE_MISMATCH`/`UNKNOWN`，附 8 组单测 `tests/unit/test_blind_hole_check.py`。零工具面/原生/CrossCAD-IR 契约变更。见[发布记录](validation/RELEASE-0.130.1.md)。 |
 | BUG-409 | P2 | 已完成（0.130.1 交付） | 0.130.1 | PR #27 修复两项 Windows R9 检出问题：`.gitattributes` 逐个保留 9 份既有 CRLF 种子报告原字节（新 JSON 仍用 LF，`8887f9c7`），并在 `tests/unit/test_stl_export_solid_gate.py` 补 `patch.object(bridge, "ROOT", tmp_path)` 隔离模拟提交写出的 `toolkit-channel.json`（`348d60d4`），修复 `0.130.0` 引入的 CI R9 测试残留。见[发布记录](validation/RELEASE-0.130.1.md)。 |
