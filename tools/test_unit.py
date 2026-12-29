@@ -27,7 +27,6 @@ from version import VERSION
 HEAVY_MODULES_FIRST = (
     "unit.test_setup_native_stderr",
     "unit.test_reconciliation_mcp",
-    "test_installation_validation",
     "unit.test_guarded_live_run",
     "unit.test_adoption",
     "unit.test_release_integrity",
@@ -39,6 +38,8 @@ HEAVY_MODULES_FIRST = (
     "unit.test_release_package_stage",
     "tests.test_creo_startup",
     "unit.test_release_package_default",
+    # Avoid simultaneous venv creation and the initial full checkout copies.
+    "test_installation_validation",
     "unit.test_dev040_blackbox_fixture",
     "unit.test_toolkit_channel",
     "tests.unit.test_toolkit_channel",
