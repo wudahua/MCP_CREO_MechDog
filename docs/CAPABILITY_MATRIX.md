@@ -8,6 +8,8 @@
 
 本文档按**实际建模与工程功能域**汇总当前服务的能力状态、公开 MCP 黑盒回归覆盖（[tools/blackbox/](../tools/blackbox) 共 **61 个自动场景**：`v0.121.0` 在 Creo 10.0.0.0 **56/56** 通过 `run_id=e21456`，`v0.130.0` 新增 `s57`–`s61` 在 Creo 10.0.0.0 **5/5** 通过 `run_id=2a7356`/`7d6e78`）、已知适用边界，以及关联的开放待办（[统一台账](BACKLOG.md)）。
 
+> **0.134.0** 交付 `FEAT-270`。钣金折边偏移由 `SMT_THICKNESS` 驱动。开放矩形平面偏置通过草图尺寸关系式跟随源宽度，仍使用替代特征 `RELATION_LINKED_PLANAR_OFFSET`，不覆盖任意曲面。须重编 `creo_worker.exe`。
+
 > **0.132.0** 纯 Python 变更（无需重编 `creo_worker.exe`）：交付 `FEAT-269`（CrossCAD C1 单圆弧/单腰形槽草图改用 `autodim` 暴露可编辑尺寸，点轴 `through_all` 通孔 `both_sides=True` 双向贯穿支撑宿主加厚后改参，新增 Wave 4 MVP-10 Creo 10 实机 L4 运行器；Creo 10 实机 8/8 任务产出 16 份回执，6/8 两步全绿，2/8 Step 2 如实记 `geometry_only`/`B_adapter_codec`）。
 >
 > **0.131.2** 含 C++ 原生变更（重编 `creo_worker.exe`）：装配默认 `fit="tight"` 改按组件实体 tessellation 并集紧包络取景（`BUG-410`），`summary`/`compact` 与导出回执统一合并精简 `preview` 并去重（`BUG-411`），组件记录新增 `source_model_name`（`BUG-412`），显式 `dir` 且 ≤300° 的 `ARC_MAJOR_SWEEP` 降为 `info`（`BUG-413`），`creo-modeling` 手册补齐 `plans/*.plan.json` 原生阶段计划重放路由（`DEV-153`）。
