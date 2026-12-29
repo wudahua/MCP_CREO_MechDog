@@ -21,6 +21,7 @@ from creo_mechdog.crosscad.profile import (
     SURFACE_PRODUCERS,
     infer_datum_frame,
     load_mapping_matrix,
+    normalize_legacy_back_face,
     validate_profile,
 )
 from creo_mechdog.crosscad.refs_map import (
@@ -4480,6 +4481,7 @@ def compile_sw_graph(
     infer_missing_datum_frames: bool = False,
 ) -> CompiledCrossCAD:
     """Validate and deterministically compile a SW Feature Graph IR to Creo operations."""
+    graph = normalize_legacy_back_face(graph)
     profile_report = validate_profile(
         graph,
         allow_external_refs=allow_external_refs,

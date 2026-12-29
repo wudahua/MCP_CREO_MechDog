@@ -1403,6 +1403,30 @@ def _check_thin(
         )
 
 
+def normalize_legacy_back_face(graph: dict[str, Any]) -> dict[str, Any]:
+    """Carry Creo's geometric proof into both validators without changing the input."""
+    if not isinstance(graph, dict) or graph.get("schema_version") not in (
+        "crosscad-ir/1.0",
+        "crosscad-ir/1.1",
+        PROFILE_120_SCHEMA,
+        "0.8.0-mechdog-draft",
+    ):
+        return graph
+    nodes = graph.get("nodes")
+    if not isinstance(nodes, list) or len(nodes) < 4 or not isinstance(nodes[3], dict):
+        return graph
+    target = nodes[3]
+    up_to = target.get("up_to")
+    if target.get("type") != "extrude" or not isinstance(up_to, dict):
+        return graph
+    face = up_to.get("face")
+    if not _base_origin_is_interior(nodes, face):
+        return graph
+    normalized = nodes.copy()
+    normalized[3] = dict(target, up_to=dict(up_to, face=dict(face, origin_anchor_verified=True)))
+    return dict(graph, nodes=normalized)
+
+
 def _base_origin_is_interior(nodes: list[Any], face: Any) -> bool:
     """Prove the origin lies strictly inside the sole rectangular boss's back face."""
     if not isinstance(face, dict) or face != {"near": [0, 0, 0], "normal": [0, 0, -1]}:
@@ -2026,8 +2050,6 @@ def validate_profile(
                 )
             if isinstance(node.get("up_to"), dict) and node["up_to"].get("face") is not None:
                 face = node["up_to"]["face"]
-                if pos == 3 and _base_origin_is_interior(nodes, face):
-                    face = dict(face, origin_anchor_verified=True)
                 _check_anchor(
                     face,
                     path=f"{npath}.up_to.face",
