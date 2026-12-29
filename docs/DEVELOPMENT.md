@@ -42,6 +42,7 @@
 | 单独运行全部单测 | `.\.venv\Scripts\python.exe tools\test_unit.py` 默认按模块并行（CPU 逻辑核数减 2，最少 2、最多 8），用 `-j N` / `--jobs N` 覆盖 `CREO_MCP_UNIT_JOBS`，`-j 1` 串行排查，`-v` 查看逐项结果。PR 分片支持 `--shard-index`/`--shard-count` 与 `tools\merge_unit_reports.py` 汇总核验（正式发布仍用单机完整报告）。主进程输出 `build/unit_test_report.json`；直接发现用 `-m unittest discover -s tests -v` |
 | CI 范围与耗时看板 | `.\.venv\Scripts\python.exe tools\ci_change_scope.py`（保守判定 PR 检查范围，未知/CI/发布元数据默认全量）与 `tools\ci_timing_summary.py`（汇总必跑作业并输出耗时看板） |
 | 统一发布与断点恢复 | `.\.venv\Scripts\python.exe tools\release_pipeline.py --version <X.Y.Z>` 与 `--resume`（9 阶段状态落盘于 `build/release-pipeline/`，严格校验提交与指纹复用报告，远端对账不覆盖） |
+| 一键发版准备与回填 | `.\.venv\Scripts\python.exe tools\prepare_release.py --version <X.Y.Z> --delivery-ids <ID1,ID2> --summary "..." --commit --run-unit` 生成全部元数据并在冻结提交预跑单测；随后 `git push origin main`、`tools\release_pipeline.py --version <X.Y.Z>`（主检出直发，严格同提交同指纹复用单测）、`tools\backfill_release.py --version <X.Y.Z> --commit --push`（DEV-154，详见[发布流程](development/RELEASING.md#一键元数据与主检出直发dev-154)） |
 | MCP 契约或会话 | `.\.venv\Scripts\python.exe tools\test_mcp.py --offline` 已纳入统一检查；`--legacy-entry` 测根入口，`--protocol-only` 仅测协议。默认模式等候会话就绪，`--create` 或 `--create --simple` 追加建模 |
 | 原生构建、服务与建模 | `.\.venv\Scripts\python.exe bridge.py build` 编译或复用执行器；`.\.venv\Scripts\python.exe -m creo_mechdog` 启动服务。用 `.\.venv\Scripts\python.exe tools\live_tests\test_general.py` 或相应特征驱动验收 |
 

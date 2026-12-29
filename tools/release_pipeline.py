@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import re
 import shutil
@@ -24,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -274,6 +276,59 @@ def reconcile_remote_state(
     }
 
 
+def check_interpreter_matches_root(root: Path) -> dict[str, str]:
+    """Verify a clean child process imports ``creo_mechdog`` and ``bridge`` from ``root``.
+
+    Strips ``PYTHONPATH`` and uses ``-P -E`` so a temporary shell override cannot
+    hide an editable install that points to a different checkout (which otherwise
+    only surfaces after the full unit suite has already failed).
+    """
+    root = Path(root).resolve()
+    src_dir = (root / "src").resolve()
+    code = (
+        "import json, creo_mechdog, bridge; "
+        "print(json.dumps({'creo_mechdog': creo_mechdog.__file__, 'bridge': bridge.__file__}))"
+    )
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    proc = subprocess.run(
+        [sys.executable, "-P", "-E", "-c", code],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"Interpreter {sys.executable} failed to import creo_mechdog/bridge: "
+            f"{proc.stderr.strip()[-1000:]}"
+        )
+    try:
+        info = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise RuntimeError(f"Unexpected interpreter probe output: {proc.stdout!r}") from exc
+    problems: list[str] = []
+    cm_file = Path(info["creo_mechdog"]).resolve()
+    bridge_file = Path(info["bridge"]).resolve()
+    if not cm_file.is_relative_to(src_dir):
+        problems.append(f"creo_mechdog resolved to {cm_file}, expected under {src_dir}")
+    if not bridge_file.is_relative_to(root):
+        problems.append(f"bridge resolved to {bridge_file}, expected under {root}")
+    if problems:
+        raise RuntimeError(
+            "Interpreter/checkout mismatch: "
+            + "; ".join(problems)
+            + f". This interpreter ({sys.executable}) is not editable-installed against {root} "
+            f'(or PYTHONPATH masked it). Run `"{sys.executable}" -m pip install --no-deps -e '
+            f'"{root}"` and run release_pipeline.py without PYTHONPATH overrides.'
+        )
+    return {"python": sys.executable, "creo_mechdog": str(cm_file), "bridge": str(bridge_file)}
+
+
 def _run_cmd(args: list[str], *, cwd: Path, check: bool = True) -> subprocess.CompletedProcess:
     proc = subprocess.run(
         args,
@@ -440,14 +495,21 @@ def run_pipeline(
 
     # Stage 2: preflight
     def _stage2():
-        for script in (
+        interpreter = check_interpreter_matches_root(root)
+        scripts = (
             "tools/check_backlog_counts.py",
             "tools/check_doc_links.py",
             "tools/check_doc_drift.py",
             "tools/check_worktree_clean.py",
-        ):
-            _run_cmd([sys.executable, str(root / script)], cwd=root)
-        return {"checks": "passed"}
+        )
+        with ThreadPoolExecutor(max_workers=len(scripts)) as pool:
+            futures = [
+                pool.submit(_run_cmd, [sys.executable, str(root / script)], cwd=root)
+                for script in scripts
+            ]
+            for future in futures:
+                future.result()
+        return {"checks": "passed", "interpreter": interpreter}
 
     # Stage 3: build_seeds (deterministic double-build)
     def _stage3():
@@ -474,8 +536,12 @@ def run_pipeline(
     # Stage 4: freeze_source
     def _stage4():
         prov = local_provenance(root)
+        if prov.get("git_status") != "available" or not prov.get("commit"):
+            raise RuntimeError("Official release requires a real Git checkout with a HEAD commit")
         if prov.get("dirty"):
-            raise RuntimeError("Working tree is dirty; commit all changes before freezing source")
+            raise RuntimeError(
+                "Working tree has uncommitted tracked changes; commit before freezing"
+            )
         frozen = {
             "version": version,
             "commit": prov.get("commit"),
@@ -520,6 +586,7 @@ def run_pipeline(
                 str(seed_zip),
                 "--output",
                 str(source_zip),
+                "--tracked-only",
             ],
             cwd=root,
         )
@@ -528,18 +595,24 @@ def run_pipeline(
 
     # Stage 7: unpacked_smoke
     def _stage7():
-        import importlib.util
-
-        spec = importlib.util.spec_from_file_location("pkg_mod", root / "tools/package.py")
-        assert spec and spec.loader
-        pkg_mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(pkg_mod)
-        smoke_problems = pkg_mod.smoke_test_unpacked_archive(source_zip, expect_tests=True)
+        # package.py already ran smoke_test_unpacked_archive on these exact archive
+        # bytes and refused non-zero; do not re-run the same 5 suites a second time.
+        expected_sha = (state["stages"]["build_source"].get("detail") or {}).get("source_sha256")
+        if not source_zip.is_file():
+            raise RuntimeError(f"Missing source archive: {source_zip}")
+        digest = hashlib.sha256(source_zip.read_bytes()).hexdigest()
+        if expected_sha and digest != expected_sha:
+            raise RuntimeError(
+                f"Source archive changed after build_source: {digest} != {expected_sha}"
+            )
         record_problems = release_integrity.validate_release_records(version, source_zip, root=root)
-        problems = smoke_problems + record_problems
-        if problems:
-            raise RuntimeError("Unpacked smoke verification failed: " + "; ".join(problems))
-        return {"unpacked_smoke": "passed", "archive": source_zip.name}
+        if record_problems:
+            raise RuntimeError("Unpacked record verification failed: " + "; ".join(record_problems))
+        return {
+            "unpacked_smoke": "passed_in_build_source",
+            "archive_integrity": "sha256_verified",
+            "archive": source_zip.name,
+        }
 
     # Stage 8: publish_release
     def _stage8():

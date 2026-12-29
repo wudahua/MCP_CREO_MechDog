@@ -183,6 +183,22 @@
 4. `tools/check_release_assets.py --tag vX.Y.Z` 必须 exit 0；版本 ≥ 0.23.1 时该命令会解压源码包并再次运行记录门禁。Release id 与发布时间只回填到 `main` 的 POSTCHECK，不要求进入已冻结的包。发布并完成回填后，在 `main` 上运行 `tools/check_release_records.py --version X.Y.Z --post-release`（DEV-105），确认 `docs/releases/X.Y.Z.json` 已更新为 `"verified"` 且 `### vX.Y.Z 发布后核对` 已完整写入并推送远端 `main`。
 5. 发布说明或发布记录声明全量单测通过时，先运行 `tools/test_unit.py --report <本轮新路径>`，再将同一路径作为 `--unit-report` 传给 `tools/package.py` 和可选预检 `tools/check_release_records.py --version X.Y.Z`。每次尝试使用一个新报告路径；测试中断时报告保持 `running`，重新运行会拒绝覆盖旧报告。门禁核对完成状态、统计、版本、提交和受测源码指纹。常规 `build/unit_test_report.json` 继续提供开发诊断。只校验远端附件时，源码 ZIP 不包含本机报告，仍按包内记录和四附件检查。版本低于 0.23.1 时记录门禁跳过。
 
+### 一键元数据与主检出直发（DEV-154）
+
+从 0.133.0 起，纯 Python 与工程治理版本可直接在**主检出 `main`** 发版，无需再建临时 worktree，也无需手工逐个改十余份版本文件：
+
+- **主检出直发的安全边界**：`local_provenance()` 的 `dirty` 与 `source_fingerprint` 只覆盖 Git 受控文件（与 `check_worktree_clean.py` 默认口径一致），未追踪本地笔记不影响冻结；风格检查 `collect_styles` 同样只统计受控文件并并发跑 Ruff / clang-format（约 7.3s 降至约 1.7s）；流水线 Stage 6 调用 `package.py --tracked-only` 打包，未追踪文件绝不进入源码包。Stage 4 仍拒绝任何受控文件未提交改动，且要求真实 Git 提交。Stage 7 不再重复跑 `package.py` 已对同一 ZIP 字节执行过的 5 套解压冒烟，改为核对 ZIP SHA256 未变并执行 `validate_release_records`。
+- **秒级解释器预检**：Stage 2 在剥离 `PYTHONPATH`、加 `-P -E` 的子进程中检查 `creo_mechdog` 位于 `<root>/src` 且 `bridge` 位于 `<root>` 内；若 `.venv` editable 装到了其他 checkout，1 秒内直接报错并给出 `pip install --no-deps -e .` 修复提示，不再白跑全量单测。
+
+标准命令序列（主检出 `main` 上执行）：
+
+1. `python tools/prepare_release.py --version <X.Y.Z> --delivery-ids <ID1,ID2> --summary "<本版摘要>" --item-summary "ID1=<归档摘要>" --commit --run-unit`
+   - 自动更新 `version.py`、两份 `seed_manifest.json` 的 `compatible_server_version` 并双构建种子包算出确定性 SHA256 写入 `docs/seed_package.json`；同步 README 标题与当前正式版段、`RELEASING.md` 当前版本段、`SKILL.md` 基线版本；把 `--delivery-ids` 从 `BACKLOG.md` 移入 `BACKLOG_COMPLETED.md` 并重算计数；生成 `docs/releases/<v>.json`、`RELEASE_NOTES_<v>.md`、`RELEASE-<v>.md`（含 `不宣称全量单测通过` 与「发布后执行，当前未验证」准备态字样）和 POSTCHECK `## v<v>` 段。
+   - 先跑进程内 `validate_release_records` 与 4 个文档/台账只读门禁，再 `--commit` **仅暂存本次生成的文件清单**提交；`--run-unit` 在该冻结提交上执行 `tools/test_unit.py` 生成正式单机全量报告（不加 `--run-unit` 也可稍后在发布前手工运行 `tools/test_unit.py`）。
+2. `git push origin main`：确保远端 `main` 已包含冻结提交。
+3. `python tools/release_pipeline.py --version <X.Y.Z>`：主检出直跑 9 阶段。Stage 5 通过 `can_reuse_unit_report` 严格核对报告的 `version`、`commit`、`source_fingerprint`、`dirty`、`run_id` 与 `run_state` 全部匹配且成功时才复用单测报告（只补跑 `dev_check.py --skip-unit`）；任一不匹配自动在流水线内现场跑完整全量检查，绝不跨提交或跨版本复用。
+4. `python tools/backfill_release.py --version <X.Y.Z> --commit --push`：要求流水线 Stage 9 `remote_verified=true`，独立核对 `git ls-remote`、Release API digest 与本地四附件 SHA256，默认再跑一次 `tools/check_release_assets.py` 下载核验；回填 `remote_verification="verified"`、发布记录和 POSTCHECK `### v<v> 发布后核对` 小节（本地 `build/unit_test_report.json` 与源码指纹匹配时才写入带计数的全量通过结论，否则如实说明不编造计数），跑 `check_release_records.py --post-release` 等门禁后仅提交这 3 个文件并推送 `main`（若 `origin/main` 有新提交自动 rebase 后再推）。如需发 `[FROM:CREO]` 短卡，加 `--card-out <卡片.md>` 生成 ≤8 行 UTF-8 文件；再加 `--post-card-issue <issue号> --card-repo <owner/repo>` 通过 `gh --body-file` 发送并回读 API 比对正文一致，避免 PowerShell 反引号转义丢字。
+
 ### 打包调用迁移（DEV-053 P04 / BUG-089 防复发）
 
 `tools/package.py` 新增必填 `--seed-archive`，源码包不再在缺少种子附件时生成：
