@@ -71,6 +71,8 @@
 
 ## 近期动态
 
+- 工程图、检测与视觉预览 · [MD02 派单申请](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8182406758)（待编号，未计入正式 ID）。首批仅比对已核实的孔口清单与独立设计，见[能力地图第 8 节](CAPABILITY_MATRIX.md#8-工程图检测与视觉预览)。几何提取、回执完整性和通孔净空另行验收。
+
 
 - 2026-12-29（v0.135.0）部分交付 `FEAT-271`（Task 1.1A/1.1B，未归档；其余阶段仍开放）：在线接缝 G2、有效 UV 域 K/H 曲率、局部凹半径/加厚风险与 Draft 拔模，修复边界 `PRO_UV_AMBIGUOUS` 端点探针缺陷并补齐 PS5 DualSense 参考几何基准与实机驱动；Creo 12.4.0.0 实机 44/44 通过（Creo 10 未测）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。开放台账维持 **4** 项。
 
