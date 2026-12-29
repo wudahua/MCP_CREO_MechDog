@@ -2636,13 +2636,14 @@ def _compile_node(
                     "reference": surface_anchor_to_ref(face_ref),
                     **plane_spec,
                 }
-            # FEAT-269: a standalone single-arc sketch (e.g. sweep bend path) must use
-            # autodim rather than coordinates so Creo emits an editable PRO_TK_DIM_RAD
-            # instead of locking the arc via ProSectionSolveRigid (BUG-242/244 applies
-            # to closed multi-arc loops, not a single open arc).
+            # FEAT-269: a standalone single-arc or single-slot sketch must use
+            # autodim rather than coordinates so Creo emits editable radius/width
+            # dimensions instead of locking the profile via ProSectionSolveRigid
+            # (BUG-242/244 applies to closed multi-arc loops, not a single open arc
+            # or standard slot).
             sk_dimensioning = (
                 "autodim"
-                if len(entities) == 1 and entities[0].get("type") == "arc"
+                if len(entities) == 1 and entities[0].get("type") in ("arc", "slot")
                 else "coordinates"
             )
             ops.append(
@@ -3316,15 +3317,17 @@ def _compile_node(
                 "label": node_id,
                 "sketch": sk_label,
                 "mode": "cut",
-                "direction": "negative",
             }
             if node.get("through") is True:
                 ext_op["depth_type"] = "through_all"
-                # CATIA and SolidWorks point/axis through-holes can start on either face
-                # with an inward axis (BUG-389).
-                if catia_source or point_hole_into_material:
-                    ext_op["into_material"] = True
+                # Through-all point/axis holes cut through both sides of the fixed
+                # placement plane so (1) either-side inward axes cut material without
+                # needing into_material (BUG-389) and (2) thickening the host boss
+                # beyond hole.point (e.g. mvp_02 pad_1.depth 10 -> 16 mm) preserves
+                # through_holes=true in L4 edits.
+                ext_op["both_sides"] = True
             else:
+                ext_op["direction"] = "negative"
                 ext_op["depth_type"] = "blind"
                 ext_op["depth"] = m_to_mm(node["depth"])
             ops.append(ext_op)
