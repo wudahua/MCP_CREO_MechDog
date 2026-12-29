@@ -277,6 +277,8 @@ class DevelopmentWorkflow(unittest.TestCase):
             "docs/BACKLOG.md",
             "docs/development/style-baseline.json",
             ".github/workflows/checks.yml",
+            ".github/workflows/pr-collab-notify.yml",
+            ".github/tests/pr-collab.test.cjs",
             ".github/pull_request_template.md",
         }
         self.assertTrue(required <= files, required - files)
