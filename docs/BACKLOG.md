@@ -45,7 +45,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-270 | P2 | 待开发（Task 1.1A 可启动；高风险原生路线先探针） | 未排期 | 先做在线接缝 G2，再扩展有效 UV 域 K/H、局部曲率风险与 Draft；Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset 未探针成功前保持 Fail-Closed。复用现有空间曲线、`surface_extend` 与引用体系，PS5 V1–V3 作为分关验收。见[工作卡](work-items/FEAT-270_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
+| FEAT-270 | P2 | 部分交付（Task 1.1A/1.1B 已实现并在 Creo 12.4 实机通过，Creo 10 未测；其余待开发） | 未排期 | 在线接缝 G2（`max_abs_curvature_diff_per_mm` 与 `relative_epsilon_per_mm` 保护）与有效 UV 域 K/H、局部凹曲率风险、Draft 已交付未发版；Creo 12.4.0.0 实机 44/44 通过（本机无 Creo 10，经用户确认替代验收）。下一步为 Task 1.2 Loft Normal/G2 探针；Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset 未探针成功前保持 Fail-Closed。见[工作卡](work-items/FEAT-270_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
 
 ## 钣金
 
