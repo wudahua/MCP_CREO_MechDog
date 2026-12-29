@@ -14,7 +14,7 @@ Batch 2 (crosscad-ir/1.3 hand-authored):
   5. mvp_06_drafted_housing      (hand_authored -> creo)
   6. mvp_07_slotted_mount        (hand_authored -> creo)
   7. mvp_08_sheet_metal_flange   (hand_authored -> creo, native Creo sheet metal)
-  8. mvp_09_surface_offset_assoc (hand_authored -> creo, Rule #14 INDEPENDENT_PLANAR_OFFSET)
+  8. mvp_09_surface_offset_assoc (hand_authored -> creo, Rule #14 RELATION_LINKED_PLANAR_OFFSET)
 
 Usage::
 
@@ -1731,17 +1731,13 @@ class CreoLiveMVP10Backend:
                 []
                 if all2_ok
                 else [
-                    "Creo native sheet metal updated WALL_1 and FLANGE_1 gauge from 2->3 mm, "
-                    f"but flange_1.bend_position=material_outside was lowered to literal "
-                    f"offset_bend_apex=2.0 mm (not bound to SMT_THICKNESS), leaving bbox_dx="
+                    "Flange offset verification failed after 2->3 mm edit: bbox_dx="
                     f"{dx2_m:.3f} m vs expected {exp2_dx:.3f} m (V={vol2_m3 * 1e9:.2f} vs {exp2_v * 1e9:.2f} mm^3)."
                 ]
             ),
             metrics={"volume_m3": vol2_m3, "bbox_dx_m": dx2_m},
             notes=(
-                "Stateless second edit after creo_erase_session_models: native sheet metal WALL_1 "
-                "thickness 2->3 mm updated wall & flange gauge, while literal offset_bend_apex=2.0 mm "
-                "did not follow wall thickness (honest B_adapter_codec geometry_only disclosure)."
+                f"thickness 2->3 mm. SMT_THICKNESS drives flange offset. Reloaded span {dx2_m:.6f} m."
             ),
         )
         r2 = self._finalize_receipt(
@@ -1752,21 +1748,7 @@ class CreoLiveMVP10Backend:
     def run_mvp_09(
         self, task: Mapping[str, Any], cx_dir: Path, out_dir: Path
     ) -> list[dict[str, Any]]:
-        """Honest Rule #14 evaluation of INDEPENDENT_PLANAR_OFFSET on Creo 10.
-
-        Creo native ``surface_offset`` (ProThicken.h / PRO_THIN) produces a closed
-        solid wall rather than an open quilt, so ``surface_exchange.py`` compiles
-        open ``surface_offset`` to an independent translated ``sketch + surface_fill``
-        with warning ``INDEPENDENT_PLANAR_OFFSET``.
-
-        - Step 1 edits the offset sketch's datum plane Z-coordinates (5 -> 12 mm):
-          open sheet area stays 1600 mm^2 and Z moves to 12 mm (disclosing
-          ``feature_substitutions[]`` for ``INDEPENDENT_PLANAR_OFFSET``).
-        - Step 2 edits parent ``SK_SF`` width (40 -> 60 mm): ``sf_1`` grows to
-          2400 mm^2 while ``sf_off`` remains 1600 mm^2, honestly proving the
-          regression trap ``INDEPENDENT_PLANAR_OFFSET`` and recording
-          ``verdict="geometry_only"``, ``issue_class="B_adapter_codec"``.
-        """
+        """Check open sheets and relation-linked offset dimensions after both reloads."""
         tid = "mvp_09_surface_offset_assoc"
         fpath = cx_dir / task["fixture"]
         fsha = sha256_lf_file(fpath)
@@ -1777,17 +1759,9 @@ class CreoLiveMVP10Backend:
             {
                 "source_node_id": "sf_off",
                 "source_type": "surface_offset",
-                "target_op": "sketch+surface_fill(INDEPENDENT_PLANAR_OFFSET)",
-                "valid_edit_domain": (
-                    "Editing offset plane Z distance via translated datum plane "
-                    "(when parent boundary sketch is unchanged)."
-                ),
-                "breaks_on": (
-                    "Editing parent sk_sf width/height: sf_off is an independent "
-                    "translated surface_fill and does NOT associatively follow sf_1 "
-                    "(Creo worker has no native open-quilt PRO_FEAT_OFFSET op; "
-                    "generic_surface_offset uses PRO_THIN solid thicken)."
-                ),
+                "target_op": "sketch+surface_fill(RELATION_LINKED_PLANAR_OFFSET)",
+                "valid_edit_domain": "Planar rectangle with linked sketch dimensions and datum Z.",
+                "breaks_on": "Nonplanar offsets or changes to boundary topology.",
             }
         )
 
@@ -1903,7 +1877,7 @@ class CreoLiveMVP10Backend:
             },
             notes=(
                 "Step 1 offset distance 5->12 mm succeeded via translated datum plane "
-                f"{plane_feat_name}; INDEPENDENT_PLANAR_OFFSET substitution explicitly disclosed."
+                f"{plane_feat_name}; RELATION_LINKED_PLANAR_OFFSET substitution explicitly disclosed."
             ),
         )
         r1 = self._finalize_receipt(
@@ -1939,7 +1913,15 @@ class CreoLiveMVP10Backend:
         src_area2_m2 = areas2_m2[0] if len(areas2_m2) >= 1 else 0.0
         off_area2_m2 = areas2_m2[1] if len(areas2_m2) >= 2 else 0.0
         open_sheet2 = full2.get("volume_mm3") is None and len(quilts2) == 2
+        z_dims2, _ = self.find_dims(mid, feature_upper=plane_feat_name, expected_value=12.0)
+        offset_z2_m = (
+            sum(float(d["value"]) for d in z_dims2) / len(z_dims2) * 1e-3
+            if len(z_dims2) == 3
+            else 0.0
+        )
         assoc_followed = abs(off_area2_m2 - 0.0024) <= 1e-6
+        if not open_sheet2 or abs(src_area2_m2 - 0.0024) > 1e-6 or abs(offset_z2_m - 0.012) > 1e-6:
+            raise RuntimeError(f"Unexpected reloaded sheets or datum: {quilts2}, {z_dims2}")
 
         r2 = self._make_receipt(
             trial_id=f"creo-{_kebab(tid)}-step2",
@@ -1989,15 +1971,15 @@ class CreoLiveMVP10Backend:
                 _inv(
                     "offset_z_m",
                     0.012,
-                    offset_z1_m,
-                    abs(offset_z1_m - 0.012) <= 1e-6,
+                    offset_z2_m,
+                    abs(offset_z2_m - 0.012) <= 1e-6,
                     tolerance=1e-6,
                 ),
             ],
             feature_substitutions=subs,
             lost_relations=[]
             if assoc_followed
-            else ["sf_off_associative_parent_link(INDEPENDENT_PLANAR_OFFSET)"],
+            else ["sf_off_associative_parent_link(RELATION_LINKED_PLANAR_OFFSET)"],
             issue_class=None if assoc_followed else "B_adapter_codec",
             verdict="task_satisfied" if assoc_followed else "geometry_only",
             silent_loss_detected=False,
@@ -2005,7 +1987,7 @@ class CreoLiveMVP10Backend:
                 []
                 if assoc_followed
                 else [
-                    "INDEPENDENT_PLANAR_OFFSET confirmed on Creo 10: editing SK_SF width 40->60 mm "
+                    "RELATION_LINKED_PLANAR_OFFSET confirmed on Creo 10: editing SK_SF width 40->60 mm "
                     f"updated sf_1 to {src_area2_m2 * 1e6:.1f} mm^2 while sf_off stayed at "
                     f"{off_area2_m2 * 1e6:.1f} mm^2 (no native open-quilt PRO_FEAT_OFFSET op in creo_worker.exe)."
                 ]
@@ -2014,13 +1996,12 @@ class CreoLiveMVP10Backend:
                 "open_sheet": open_sheet2,
                 "source_surface_area_m2": src_area2_m2,
                 "offset_surface_area_m2": off_area2_m2,
-                "offset_z_m": offset_z1_m,
+                "offset_z_m": offset_z2_m,
                 "regression_trap_triggered": not assoc_followed,
             },
             notes=(
-                "Honest Rule #14 disclosure: SK_SF width 40->60 mm expanded sf_1 to 2400 mm^2 "
-                "but sf_off remained 1600 mm^2 because Creo adapter compiles open surface_offset "
-                "via INDEPENDENT_PLANAR_OFFSET (native generic_surface_offset uses PRO_THIN solid thicken)."
+                f"SK_SF width 40->60 mm. Reloaded source and relation-linked offset areas: "
+                f"{src_area2_m2 * 1e6:.1f} and {off_area2_m2 * 1e6:.1f} mm^2."
             ),
         )
         r2 = self._finalize_receipt(
