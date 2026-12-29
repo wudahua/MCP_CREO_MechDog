@@ -663,6 +663,64 @@ def assembly_counts_projection(summary: dict[str, Any]) -> dict[str, Any]:
     return projected
 
 
+def derive_single_material_solid(summary: dict[str, Any]) -> tuple[bool | None, str]:
+    """DEV-148 (R-T05): explainable single-material-solid verdict from raw counts.
+
+    Preserves all raw ``counts`` / ``body_counts`` fields and distinguishes:
+    - ``True``: same revision proves ``with_material == 1``, ``connected_lumps == 1``,
+      and ``disconnected_lump_detected is False`` with no contradictory evidence.
+    - ``False``: proven zero material bodies, multiple material bodies, or multiple
+      disconnected lumps.
+    - ``None``: assembly (not applicable), missing body/connectivity evidence, or
+      conflicting raw indicators (never silently guessed).
+    """
+    if not isinstance(summary, dict):
+        return None, "missing_summary"
+    if summary.get("model_type") == "assembly":
+        return None, "not_applicable_for_assembly"
+    bc = summary.get("body_counts")
+    if not isinstance(bc, dict):
+        return None, "missing_body_counts"
+    with_mat = bc.get("with_material")
+    if type(with_mat) is not int or with_mat < 0:
+        return None, "missing_body_counts"
+    has_solid = summary.get("has_solid")
+    lumps = bc.get("connected_lumps")
+    if lumps is not None and (type(lumps) is not int or lumps < 0):
+        lumps = None
+    disconnected = bc.get("disconnected_lump_detected")
+    if disconnected is not None and not isinstance(disconnected, bool):
+        disconnected = None
+
+    # Contradictions always yield None with an explicit reason.
+    if with_mat == 0 and (has_solid is True or (lumps is not None and lumps > 0)):
+        return None, "conflicting_zero_material_bodies_with_solid_or_lumps"
+    if with_mat > 0 and has_solid is False:
+        return None, "conflicting_material_bodies_with_has_solid_false"
+    if with_mat > 0 and lumps == 0:
+        return None, "conflicting_material_bodies_with_zero_lumps"
+    if lumps == 1 and disconnected is True:
+        return None, "conflicting_single_lump_with_disconnected_flag"
+    if with_mat == 1 and lumps is not None and lumps > 1 and disconnected is False:
+        return None, "conflicting_multi_lump_with_disconnected_false"
+
+    # Definitive false cases.
+    if with_mat == 0:
+        return False, "no_material_bodies"
+    if with_mat > 1:
+        return False, "multiple_material_bodies"
+    if disconnected is True:
+        return False, "disconnected_lump_detected"
+    if lumps is not None and lumps > 1:
+        return False, "multiple_connected_lumps"
+
+    # Insufficient connectivity evidence for single material body.
+    if lumps is None or disconnected is None:
+        return None, "missing_connectivity_data"
+
+    return True, "single_material_body_single_connected_lump"
+
+
 def normalize_summary(summary: Any) -> Any:
     """Fill the surface-area verdict for a stored summary and assembly counts."""
     if not isinstance(summary, dict):
@@ -673,13 +731,20 @@ def normalize_summary(summary: Any) -> Any:
         # keep the historical key and add the alias so the views agree.
         projected["center_of_gravity_mm"] = projected["center_of_gravity"]
     if projected.get("model_type") == "assembly":
-        return assembly_counts_projection(projected)
+        out = assembly_counts_projection(projected)
+        out["single_material_solid"] = None
+        out["single_material_solid_reason"] = "not_applicable_for_assembly"
+        return out
     if "surface_areas_available" not in projected or "surface_areas_state" not in projected:
         available, state_label = _surface_area_state(
             projected, projected.get("counts") or {}, False
         )
         projected["surface_areas_available"] = available
         projected["surface_areas_state"] = state_label
+    if "single_material_solid" not in projected or "single_material_solid_reason" not in projected:
+        verdict, reason = derive_single_material_solid(projected)
+        projected["single_material_solid"] = verdict
+        projected["single_material_solid_reason"] = reason
     return projected
 
 
@@ -1030,7 +1095,11 @@ def inspection_summary(inspection: Any) -> dict[str, Any]:
             "vertices_normalized": False,
             "limitation": TOPOLOGY_NORMALIZATION_LIMITATION,
         }
-    return assembly_counts_projection(summary)
+    projected_summary = assembly_counts_projection(summary)
+    verdict, reason = derive_single_material_solid(projected_summary)
+    projected_summary["single_material_solid"] = verdict
+    projected_summary["single_material_solid_reason"] = reason
+    return projected_summary
 
 
 def model_summary(model: dict[str, Any]) -> dict[str, Any]:

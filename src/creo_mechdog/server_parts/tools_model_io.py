@@ -142,7 +142,9 @@ async def creo_export_model(
     Part and assembly JPEG exports accept ``jpeg_options`` with a view and dimensions in pixels.
     Pass ``response_detail="summary"`` to get a compact receipt with ``preview.path`` directly.
 
-    STL requires active material-bearing solids. Export open quilts as STEP.
+    STL requires active material-bearing solids; pure-surface/quilt models are
+    rejected before writing with ``STL_REQUIRES_ACTIVE_SOLID`` (export open or
+    closed quilts as STEP/IGES, or solidify/thicken first).
     Read result.export_source for the model revision and session/checkpoint source.
     Export never saves a memory revision or substitutes an older checkpoint.
 

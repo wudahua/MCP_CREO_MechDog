@@ -1,0 +1,54 @@
+{
+  "id": "s57_rt01_session_blocking_dialogs_and_box",
+  "title": "R-T01 blocking_dialogs reported in compact/full session status and clean box build succeeds",
+  "category": "protocol",
+  "tool_profile": "compact",
+  "covers": ["BUG-404"],
+  "requires_creo": true,
+  "requires_callback": false,
+  "steps": [
+    {
+      "id": "status_compact",
+      "tool": "creo_session_status",
+      "args": {"detail": "compact"},
+      "assertions": [
+        {"path": "blocking_dialogs.status", "op": "equals", "value": "none"},
+        {"path": "blocking_dialogs.blocking", "op": "equals", "value": false}
+      ]
+    },
+    {
+      "id": "status_full",
+      "tool": "creo_session_status",
+      "args": {"detail": "full"},
+      "assertions": [
+        {"path": "blocking_dialogs.status", "op": "equals", "value": "none"},
+        {"path": "blocking_dialogs.blocking", "op": "equals", "value": false}
+      ]
+    },
+    {
+      "id": "box",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_name": "bb_s57_box_${run_id}",
+        "replace_if_exists": true,
+        "response_detail": "compact",
+        "wait_seconds": 25,
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "sk_box",
+            "plane": "XY",
+            "entities": [{"type": "rectangle", "name": "r", "min": [0, 0], "max": [10, 10]}]
+          },
+          {"op": "extrude", "label": "blk", "sketch": "sk_box", "depth": 5}
+        ]
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"},
+        {"path": "result.inspection_summary.volume_mm3", "op": "approx", "target": 500.0, "abs_tol": 0.1}
+      ]
+    }
+  ]
+}

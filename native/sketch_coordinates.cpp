@@ -234,7 +234,7 @@ J coordinate_dimensions(ProSection section, int origin, const std::map<std::stri
             log("COORDINATE_B_SPLINE_EXACT=%s degree=%d control_points=%d\n", prefix.c_str(),
                 row["degree"].get<int>(), (int)row["control_points_xy"].size());
             const J &cp = row["control_points_xy"];
-            if (snapshot.size() != 1 || cp.front() != cp.back())
+            if (snapshot.size() != 1 || !points_coincide_2d(cp.front(), cp.back()))
                 continue;
             // Anchor the common seam before weak dimensions can round it and
             // translate the entire control polygon.

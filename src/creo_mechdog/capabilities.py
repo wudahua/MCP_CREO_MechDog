@@ -320,7 +320,7 @@ _ELEMENT_TREE_UNSUPPORTED_RELEASES = {
     42: (
         "Creo 10",
         "creo10_element_tree_extract_unsupported",
-        "Use creation_route='resident_panel' after confirming creo_callback_status readiness='ready'.",
+        "Use creation_route='resident_panel' with sections=[{'label':'<name>','open_confirmed':true}, ...] or [{'feature_id':<id>,'open_confirmed':true}, ...] after confirming creo_callback_status readiness='ready'.",
     ),
 }
 
@@ -455,9 +455,12 @@ def _panel_route_document(identity: object, callback_runtime: object = None) -> 
         "default": False,
         "request_field": {"creation_route": "resident_panel"},
         "limits": (
-            "2-8 first-direction positions, each written as {label, open_confirmed:true} for "
-            "one MCP-owned sketch with one open non-composite curve (a bare label is refused "
-            "before a job exists because this build cannot read a standalone curve's openness), "
+            "2-8 first-direction positions, each written as {label, open_confirmed:true} or "
+            "{feature_id, open_confirmed:true} (integer or digit-string feature id) for one "
+            "MCP-owned sketch, datum curve or curve-only import with one open non-composite curve "
+            "(bare labels, bare feature IDs, and curve geometry IDs {kind:'curve',id:N} are refused "
+            "before a job exists because this build cannot read a standalone curve's openness and "
+            "a curve geometry id is not a feature id), "
             "plus optionally one end position that is an MCP-owned datum point (first or last "
             "only, at most one per run); optional second direction of 2-8 guide curves in the "
             "same form; at most 11 positions per run (7 curves + 1 point + 3 guides is the "

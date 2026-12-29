@@ -249,20 +249,22 @@ def surface_families() -> dict:
             "enabled": True,
             "tools": ["creo_curve_from_points", "creo_curve_two_projections"],
             "scope": (
-                "create a 3D datum curve from ordered [x,y,z] mm points via temporary IBL import "
-                "(ProDatumcurveFromfileCreate) with per-point distance readback; create an "
-                "associative 3D curve from two sketches via PRO_CURVE_TYPE_TWO_PROJ with branch "
-                "disclosure; prototype curve_from_surface_uv evaluates UV points on a surface"
+                "create a 3D datum curve from ordered [x,y,z] mm points in memory via "
+                "ProImportfeatCreate(PRO_INTF_NEUTRAL) with zero external .ibl file or ATB link "
+                "and per-point distance readback; create an associative 3D curve from two sketches "
+                "via PRO_CURVE_TYPE_TWO_PROJ with branch disclosure; prototype "
+                "curve_from_surface_uv evaluates UV points into an in-memory PRO_INTF_NEUTRAL curve"
             ),
             "limits": (
-                "creo_curve_from_points creates an imported curve without per-point parametric "
-                "dimension editing; creo_curve_two_projections discloses multiple_branches when "
+                "creo_curve_from_points creates an imported in-memory curve without per-point "
+                "parametric dimension editing and writes no temporary .ibl file (nor does it call "
+                "ProDatumcurveFromfileCreate); composite_curve and helical_sweep expand into "
+                "curve_from_points so they likewise use in-memory PRO_INTF_NEUTRAL with no .ibl "
+                "file or ATB link (mirror replay of such curve-backed features also calls "
+                "curve_from_points); creo_curve_two_projections discloses multiple_branches when "
                 "more than one simple curve branch is produced; curve_from_surface_uv is an "
-                "imported IBL prototype that is not associative to parent surface edits; "
-                "curve_from_points/composite_curve/helical_sweep all write a temporary .ibl "
-                "and call ProDatumcurveFromfileCreate (mirror replay of such curve-backed "
-                "features also calls curve_from_points again) - if project rules forbid any "
-                "IBL/TXT import, use sketch b_spline/line/arc entities instead"
+                "in-memory PRO_INTF_NEUTRAL prototype (no .ibl file) that is not associative to "
+                "parent surface edits"
             ),
         },
         "sweep": {
@@ -305,7 +307,8 @@ def surface_families() -> dict:
                 "Legacy frame_mode='normal_to_trajectory' uses PRO_FRAME_NORM_ORIGIN + PRO_FRAME_MIN (twists ~pitch/R rad per turn)."
             ),
             "sampling_and_chunking": (
-                "auto_chunk=true (default) splits trajectories exceeding 2047 segments per IBL curve into phase-continuous "
+                "auto_chunk=true (default) splits trajectories exceeding 2047 segments per curve_from_points "
+                "(in-memory PRO_INTF_NEUTRAL, no .ibl file) into phase-continuous "
                 "chunks instead of silently lowering points_per_turn. Each expanded sweep returns helical_sweep metadata "
                 "(requested_points_per_turn, effective_points_per_turn, requested_segments, effective_segments, "
                 "chunk_index, chunk_count, truncated, estimated_max_chord_error_mm) and sweep_geometry.section_frame. "

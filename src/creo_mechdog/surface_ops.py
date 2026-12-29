@@ -180,9 +180,16 @@ def normalize_loft_feature_refs(values: Any, what: str) -> Any:
     if isinstance(values, list):
         normalized = []
         for value in values:
-            if isinstance(value, dict) and "open_confirmed" in value:
+            if isinstance(value, dict) and (
+                "open_confirmed" in value or set(value) == {"feature_id"}
+            ):
                 keys = set(value)
-                if keys in ({"feature_id", "open_confirmed"}, PANEL_SECTION_KEYS):
+                if keys in (
+                    {"feature_id", "open_confirmed"},
+                    {"feature_id"},
+                    PANEL_SECTION_KEYS,
+                    {"label"},
+                ):
                     key = "feature_id" if "feature_id" in value else "label"
                     ref = value[key]
                     if isinstance(ref, str) and re.fullmatch(r"[0-9]+", ref):
@@ -192,7 +199,10 @@ def normalize_loft_feature_refs(values: Any, what: str) -> Any:
                             raise ValueError(
                                 f"Panel {what} feature_id must be a positive 32-bit integer"
                             )
-                        value = {"label": str(ref), "open_confirmed": value["open_confirmed"]}
+                        if "open_confirmed" in value:
+                            value = {"label": str(ref), "open_confirmed": value["open_confirmed"]}
+                        else:
+                            value = {"label": str(ref)}
             normalized.append(value)
         values = [
             int(value) if isinstance(value, str) and re.fullmatch(r"[0-9]+", value) else value
@@ -230,9 +240,51 @@ def _panel_bare_label_message(field: str, index: int, label: str) -> str:
         f"creation_route='resident_panel' {field}[{index}] is the bare label {label!r}: this "
         "build cannot read whether a standalone curve is closed, so the route needs the "
         "caller's explicit openness proof instead of assuming it. Pass "
-        f'{{"label": "{label}", "open_confirmed": true}} (the sketch must hold one open '
-        "non-composite curve). No job was created and the Toolkit channel was not touched; "
-        "the element_tree route still accepts the bare label."
+        f'{{"label": "{label}", "open_confirmed": true}} (the sketch or curve-only feature '
+        "must hold one open non-composite curve). No job was created and the Toolkit channel "
+        "was not touched."
+    )
+
+
+def _panel_position_object_error(
+    field: str,
+    index: int,
+    value: Any,
+    *,
+    allow_point: bool,
+) -> str:
+    """Shared error formatter for resident_panel sections and guides (BUG-406)."""
+    if isinstance(value, dict) and value.get("kind") == "curve":
+        cid = value.get("id")
+        return (
+            f"creation_route='resident_panel' {field}[{index}] uses {{kind:'curve',id:{cid!r}}}: "
+            "a curve geometry id (PRO_CURVE) is NOT a feature id (PRO_FEATURE) and cannot be "
+            "substituted directly. Look up the owning sketch or curve-only feature label/id via "
+            "creo_inspect_model and pass "
+            '{"label": "<feature_label>", "open_confirmed": true} or '
+            '{"feature_id": <owning_feature_id>, "open_confirmed": true}. '
+            "No job was created and the Toolkit channel was not touched."
+        )
+    if isinstance(value, int) and not isinstance(value, bool):
+        return (
+            f"creation_route='resident_panel' {field}[{index}] is a bare feature id ({value}): "
+            "this route requires explicit openness confirmation. Pass "
+            f'{{"feature_id": {value}, "open_confirmed": true}} (or '
+            '{"label": "<feature_label>", "open_confirmed": true}) for an open sketch or '
+            "curve-only feature. No job was created and the Toolkit channel was not touched."
+        )
+    end_hint = (
+        ', or at a convergence end {"kind": "datum_point_feature", "label": "<point_label>"}'
+        if allow_point
+        else ""
+    )
+    return (
+        f"creation_route='resident_panel' {field}[{index}] is the reference "
+        f"{_loft_input_text(value)}: pass "
+        '{"label": "<feature_label>", "open_confirmed": true} or '
+        '{"feature_id": <feature_id>, "open_confirmed": true}'
+        f"{end_hint}. A curve/edge geometry id is NOT interchangeable with a feature id. "
+        "No job was created and the Toolkit channel was not touched."
     )
 
 
@@ -570,23 +622,19 @@ class SurfaceLoftOp(StrictModel):
                 label = value.get("label")
                 if isinstance(label, str) and label and value.get("open_confirmed") is True:
                     continue
+                example = (
+                    f'{{"label": "{label}", "open_confirmed": true}}'
+                    if isinstance(label, str) and label
+                    else '{"label": "<feature_label>", "open_confirmed": true}'
+                )
                 raise ValueError(
                     f"creation_route='resident_panel' sections[{index}] must carry a non-empty "
-                    "label and open_confirmed=true: this build cannot read whether a standalone "
-                    "curve is closed, so the caller supplies that proof instead of the route "
-                    "assuming it"
+                    "label (or positive feature_id) and open_confirmed=true: this build cannot "
+                    "read whether a standalone curve is closed, so the caller supplies that proof "
+                    f"instead of the route assuming it. Example: {example}"
                 )
-            form = (
-                "a bare feature id"
-                if isinstance(value, int) and not isinstance(value, bool)
-                else f"the reference {_loft_input_text(value)}"
-            )
             raise ValueError(
-                f"creation_route='resident_panel' sections[{index}] is {form}: the panel route "
-                "resolves each section from an MCP-owned sketch label, so pass the sketch label "
-                "(a string), {label:'...',open_confirmed:true}, or at a convergence end "
-                "{kind:'datum_point_feature',label:'...'}. Curve, edge and bare-id forms stay on "
-                "the element_tree route"
+                _panel_position_object_error("sections", index, value, allow_point=True)
             )
         if point_count > 1:
             raise ValueError(
@@ -608,22 +656,19 @@ class SurfaceLoftOp(StrictModel):
                 label = value.get("label")
                 if isinstance(label, str) and label and value.get("open_confirmed") is True:
                     continue
+                example = (
+                    f'{{"label": "{label}", "open_confirmed": true}}'
+                    if isinstance(label, str) and label
+                    else '{"label": "<feature_label>", "open_confirmed": true}'
+                )
                 raise ValueError(
                     f"creation_route='resident_panel' guides[{index}] must carry a non-empty "
-                    "label and open_confirmed=true: this build cannot read whether a standalone "
-                    "curve is closed, so the caller supplies that proof instead of the route "
-                    "assuming it"
+                    "label (or positive feature_id) and open_confirmed=true: this build cannot "
+                    "read whether a standalone curve is closed, so the caller supplies that proof "
+                    f"instead of the route assuming it. Example: {example}"
                 )
-            form = (
-                "a bare feature id"
-                if isinstance(value, int) and not isinstance(value, bool)
-                else f"the reference {_loft_input_text(value)}"
-            )
             raise ValueError(
-                f"creation_route='resident_panel' guides[{index}] is {form}: the panel route "
-                "resolves each guide from an MCP-owned sketch label, so pass the sketch label "
-                "(a string) or {label:'...',open_confirmed:true}. Curve, edge and bare-id forms "
-                "stay on the element_tree route"
+                _panel_position_object_error("guides", index, value, allow_point=False)
             )
         if self.guides and len(self.guides) < 2:
             raise ValueError(
@@ -1604,7 +1649,7 @@ class CurveTwoProjectionsOp(StrictModel):
 
 
 class CurveFromSurfaceUvOp(StrictModel):
-    """Prototype: evaluate surface UV points into an imported IBL curve (FEAT-100)."""
+    """Prototype: evaluate surface UV points into an in-memory PRO_INTF_NEUTRAL curve (no .ibl file, FEAT-100)."""
 
     op: Literal["curve_from_surface_uv"]
     label: Label

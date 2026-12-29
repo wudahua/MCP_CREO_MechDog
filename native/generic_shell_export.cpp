@@ -354,6 +354,23 @@ static J stl_per_surface_report_json(const StlPerSurfaceReport &report) {
 // surface at a time and streams its facets, so the worker never walks the
 // nested ProSurfaceTessellationData array that crashed the old path.
 J write_stl(ProMdl model, const std::wstring &destination, const StlExportOptions &options) {
+    // BUG-407 (R-T04): reject pure-surface/quilt parts before creating staging
+    // directories or calling the Creo slice API. Does not require single solid:
+    // multi-body solids, holed solids, and solid+surface mixes are all allowed.
+    if (!assembly_model() && !model_has_solid()) {
+        J result = {
+            {"method", "precheck_solid_required"},
+            {"error_code", "STL_REQUIRES_ACTIVE_SOLID"},
+            {"success", false},
+            {"published", false},
+            {"staging_file_written", false},
+            {"error",
+             "STL_REQUIRES_ACTIVE_SOLID: model has no active material-bearing solid body; "
+             "export format='step' (or 'iges') for surface/quilt models, or solidify/thicken "
+             "first."}};
+        stage_operation_result({{"stl_export", result}});
+        throw std::runtime_error(result["error"].get<std::string>());
+    }
     const char *legacy_probe = std::getenv("MECHDOG_STL_LEGACY_TESSELLATE");
     const InspectionLengthUnits units = inspect_length_units(model);
     const MillimeterScale scale = length_scale_to_mm(model, units);

@@ -461,14 +461,15 @@ async def creo_curve_from_points(
     points: Annotated[list[list[float]], Field(min_length=2, max_length=512)],
     closed: bool = False,
 ) -> dict[str, Any]:
-    """Create a 3D datum curve from ordered [x, y, z] mm coordinates (FEAT-100).
+    """Create a 3D datum curve from ordered [x, y, z] mm coordinates (FEAT-100, BUG-399).
 
-    Generates a temporary .ibl file in model units, calls
-    ProDatumcurveFromfileCreate(PRO_INTF_IBL), removes the temporary file, and
-    measures every input point against the resulting curve (max_point_error_mm
-    and point_errors_mm). Returns curve_id usable by downstream surface_loft
-    or sweep. This creates an imported datum curve without per-point
-    parametric dimension editing.
+    Fits a C2 cubic B-spline (periodic when closed=true, or an exact line for 2
+    open points) and creates the curve in memory via
+    ProImportfeatCreate(PRO_INTF_NEUTRAL) with zero temporary .ibl file or ATB
+    link, then measures every input point against the resulting curve
+    (max_point_error_mm and point_errors_mm). Returns curve_id usable by
+    downstream surface_loft or sweep. This creates an imported datum curve
+    without per-point parametric dimension editing.
     """
     return await _facade.invoke(
         general.submit,

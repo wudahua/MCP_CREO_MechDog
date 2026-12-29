@@ -30,19 +30,8 @@
       "has_solid": true,
       "healthy": true,
       "inspection_available": true,
-      "round_chamfer_inventory": {
-        "aggregate_by_size_mm": null,
-        "aggregate_scope": "active_features_only",
-        "applicability": "part_only",
-        "feature_count": 0,
-        "hint": "length unit scale unknown; sizes listed in model units (*_model_units) and aggregate_by_size_mm omitted",
-        "items": [],
-        "returned_count": 0,
-        "sizes_state": "model_units_only",
-        "source": "inspection_features",
-        "truncated": false,
-        "unit_scale_to_mm": null
-      },
+      "single_material_solid": null,
+      "single_material_solid_reason": "missing_body_counts",
       "surface_areas_available": null,
       "surface_areas_state": "unknown",
       "units": "mm"
@@ -104,52 +93,12 @@
         "op": "sketch",
         "profile": {
           "analysis": "complete",
-          "arc_geometry": [],
           "area_status": "complete",
-          "area_unavailable_reason": null,
-          "categories": {
-            "branched": 0,
-            "intersecting": 0,
-            "near_tolerance": 0,
-            "open": 0,
-            "self_intersecting": 0,
-            "tangent": 0,
-            "unsupported": 0,
-            "zero_area": 0
-          },
           "closed_contour_count": 1,
-          "closure_tolerance_mm": 0.0001,
-          "contour_count": 1,
-          "entity_count": 4,
-          "input_entity_count": 1,
           "material_area_basis": "closed_region",
           "material_area_mm2": 4800.0,
           "max_endpoint_gap_mm": 0.0,
-          "method": "analytic-input",
-          "near_tolerance_pairs": {
-            "sample": [],
-            "total": 0,
-            "truncated": false
-          },
-          "open_contour_count": 0,
-          "sampled_segment_count": 4,
-          "source": "input",
-          "unsupported_entities": [],
-          "weldability": {
-            "available": true,
-            "exceeding_pairs": {
-              "sample": [],
-              "total": 0,
-              "truncated": false
-            },
-            "guarantee_scope": "endpoint_risk_flag",
-            "kernel_snap_risk": false,
-            "max_endpoint_gap_mm": 0.0,
-            "note": "max endpoint gap 0 mm is within the 1e-09 mm weld tolerance (endpoint welding only; the feature can still fail for other reasons)",
-            "tolerance_source": "measured_constant",
-            "weld_tolerance_mm": 0.0,
-            "weldable": true
-          }
+          "weldable": true
         },
         "section_area_agreement": {
           "analytic_mm2": 4800.0,
@@ -238,52 +187,12 @@
         "op": "sketch",
         "profile": {
           "analysis": "complete",
-          "arc_geometry": [],
           "area_status": "complete",
-          "area_unavailable_reason": null,
-          "categories": {
-            "branched": 0,
-            "intersecting": 0,
-            "near_tolerance": 0,
-            "open": 0,
-            "self_intersecting": 0,
-            "tangent": 0,
-            "unsupported": 0,
-            "zero_area": 0
-          },
           "closed_contour_count": 1,
-          "closure_tolerance_mm": 0.0001,
-          "contour_count": 1,
-          "entity_count": 4,
-          "input_entity_count": 1,
           "material_area_basis": "closed_region",
           "material_area_mm2": 400.0,
           "max_endpoint_gap_mm": 0.0,
-          "method": "analytic-input",
-          "near_tolerance_pairs": {
-            "sample": [],
-            "total": 0,
-            "truncated": false
-          },
-          "open_contour_count": 0,
-          "sampled_segment_count": 4,
-          "source": "input",
-          "unsupported_entities": [],
-          "weldability": {
-            "available": true,
-            "exceeding_pairs": {
-              "sample": [],
-              "total": 0,
-              "truncated": false
-            },
-            "guarantee_scope": "endpoint_risk_flag",
-            "kernel_snap_risk": false,
-            "max_endpoint_gap_mm": 0.0,
-            "note": "max endpoint gap 0 mm is within the 1e-09 mm weld tolerance (endpoint welding only; the feature can still fail for other reasons)",
-            "tolerance_source": "measured_constant",
-            "weld_tolerance_mm": 0.0,
-            "weldable": true
-          }
+          "weldable": true
         },
         "section_area_agreement": {
           "analytic_mm2": 400.0,

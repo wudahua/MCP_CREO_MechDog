@@ -17,6 +17,260 @@ from creo_mechdog.job_projection import (
 )
 
 
+def _is_clean_succeeded_compact(summary: dict, result: dict) -> bool:
+    """Return True only for warning-free, unblocked, all-succeeded compact receipts."""
+    if summary.get("status") != "succeeded" or result.get("success") is not True:
+        return False
+    for key in ("warnings", "warning", "inspection_warnings"):
+        if summary.get(key) or result.get(key):
+            return False
+    blocking = summary.get("blocking_dialogs")
+    if isinstance(blocking, dict) and blocking.get("blocking") is True:
+        return False
+    ops = result.get("operations")
+    if isinstance(ops, list):
+        for op in ops:
+            if not isinstance(op, dict):
+                return False
+            if op.get("succeeded") is False or op.get("execution_status") not in (
+                None,
+                "succeeded",
+            ):
+                return False
+            if op.get("degraded") is True or op.get("degraded_to_per_edge") is True:
+                return False
+            for warn_key in (
+                "warnings",
+                "sketch_warnings",
+                "radius_feasibility_warnings",
+                "material_side_warning",
+                "plane_reuse_warning",
+                "frame_warning",
+                "feature_errors",
+                "unexpected_volume_sign",
+            ):
+                if op.get(warn_key):
+                    return False
+    return True
+
+
+def _slim_clean_success_operation(op: dict) -> dict:
+    """Shrink verbose boilerplate on one clean succeeded operation record."""
+    out = dict(op)
+    ss = out.get("sketch_shifted")
+    if (
+        isinstance(ss, dict)
+        and ss.get("detected") is False
+        and not ss.get("accepted_by_request")
+        and not ss.get("accepted_rigid")
+        and not ss.get("sample")
+    ):
+        out["sketch_shifted"] = {
+            k: ss[k] for k in ("detected", "max_point_mm", "point_count") if k in ss
+        }
+    gd = out.get("geometry_deviation")
+    if isinstance(gd, dict) and gd.get("available") is True and gd.get("exceeds_warning") is False:
+        out["geometry_deviation"] = {
+            k: gd[k]
+            for k in ("available", "max_deviation_mm", "warning_threshold_mm", "exceeds_warning")
+            if k in gd
+        }
+    bcr = out.get("b_spline_cut_risk")
+    if isinstance(bcr, dict) and bcr.get("advisory") is True:
+        out["b_spline_cut_risk"] = {
+            k: bcr[k] for k in ("b_spline_entities", "closed_contours", "advisory") if k in bcr
+        }
+    solver = out.get("solver")
+    if isinstance(solver, dict) and solver.get("completed") is True and not solver.get("fallback"):
+        out["solver"] = {
+            k: solver[k]
+            for k in ("requested", "used", "completed", "recovered", "fallback")
+            if k in solver
+        }
+    sref = out.get("section_references")
+    if isinstance(sref, dict) and sref.get("reference_incomplete") is not True:
+        out["section_references"] = {
+            k: sref[k] for k in ("anchor_count", "reference_incomplete") if k in sref
+        }
+    ac = out.get("arc_cocircular")
+    if isinstance(ac, dict) and ac.get("applied") is False and ac.get("cluster_count") == 0:
+        out["arc_cocircular"] = {"applied": False}
+    bf = out.get("bspline_fairness")
+    if (
+        isinstance(bf, list)
+        and bf
+        and all(isinstance(item, dict) and item.get("overshoot_warning") is False for item in bf)
+    ):
+        out["bspline_fairness"] = [
+            {k: item[k] for k in ("entity", "curve_overshoot_mm", "overshoot_warning") if k in item}
+            for item in bf
+        ]
+    prof = out.get("profile")
+    if isinstance(prof, dict):
+        cats = prof.get("categories")
+        weld = prof.get("weldability")
+        nt_pairs = prof.get("near_tolerance_pairs")
+        if (
+            prof.get("analysis") == "complete"
+            and prof.get("area_status") == "complete"
+            and prof.get("open_contour_count") == 0
+            and not prof.get("unsupported_entities")
+            and not prof.get("arc_geometry")
+            and (not isinstance(cats, dict) or all(v == 0 for v in cats.values()))
+            and (
+                not isinstance(nt_pairs, dict)
+                or (nt_pairs.get("total") == 0 and not nt_pairs.get("sample"))
+            )
+            and (
+                not isinstance(weld, dict)
+                or (weld.get("weldable") is True and weld.get("kernel_snap_risk") is False)
+            )
+        ):
+            slim_prof = {
+                k: prof[k]
+                for k in (
+                    "analysis",
+                    "area_status",
+                    "closed_contour_count",
+                    "material_area_mm2",
+                    "material_area_basis",
+                    "max_endpoint_gap_mm",
+                )
+                if k in prof
+            }
+            if isinstance(weld, dict):
+                slim_prof["weldable"] = True
+            out["profile"] = slim_prof
+    nsec = out.get("native_section")
+    if (
+        isinstance(nsec, dict)
+        and nsec.get("available") is True
+        and nsec.get("open_ends") == 0
+        and nsec.get("branched_points") == 0
+        and nsec.get("unsupported_entities") == 0
+        and not nsec.get("open_end_samples")
+    ):
+        out["native_section"] = {
+            k: nsec[k]
+            for k in (
+                "available",
+                "closed_contours",
+                "open_ends",
+                "b_spline_entities",
+                "solved_section_area_mm2",
+            )
+            if k in nsec
+        }
+    return out
+
+
+def _slim_clean_success_compact(summary: dict, result: dict) -> None:
+    """DEV-149 (R-T07): compress repetitive boilerplate on clean succeeded compact receipts.
+
+    Runs only when ``sections is None`` and before ``enforce_compact_budget()``
+    so healthy multi-step plans avoid hitting the 32 KiB truncation ceiling.
+    Diagnostics (``blocking_dialogs``, ``single_material_solid`` and reason,
+    warnings, revision, reload proof, ``full_detail_hint``) are always preserved.
+    """
+    if not _is_clean_succeeded_compact(summary, result):
+        return
+    vs = result.get("verify_stages")
+    if isinstance(vs, list) and vs:
+        result.pop("verify_stages", None)
+        result["verify_stages_count"] = len(vs)
+        first_ms = vs[0].get("since_start_ms") if isinstance(vs[0], dict) else None
+        last_ms = vs[-1].get("since_start_ms") if isinstance(vs[-1], dict) else None
+        if isinstance(first_ms, (int, float)) and isinstance(last_ms, (int, float)):
+            result["verify_elapsed_ms"] = max(0, last_ms - first_ms)
+        else:
+            result["verify_elapsed_ms"] = sum(
+                item.get("elapsed_ms", 0)
+                for item in vs
+                if isinstance(item, dict) and isinstance(item.get("elapsed_ms"), (int, float))
+            )
+        result["verify_stages_omitted"] = True
+    sv = result.get("step_verifications")
+    if (
+        isinstance(sv, list)
+        and sv
+        and all(
+            isinstance(item, dict)
+            and item.get("regenerated") is True
+            and not item.get("error")
+            and not item.get("warning")
+            and not item.get("message")
+            for item in sv
+        )
+    ):
+        result.pop("step_verifications", None)
+        result["step_verifications_count"] = len(sv)
+        result["step_verifications_omitted"] = True
+    preview = result.get("preview")
+    if (
+        isinstance(preview, dict)
+        and preview.get("status") in ("written", "captured")
+        and preview.get("file_verified") is True
+        and not preview.get("failed_step")
+        and not preview.get("verification_error")
+    ):
+        slim_preview = dict(preview)
+        slim_preview.pop("file_check", None)
+        slim_preview.pop("empty_geometry_basis", None)
+        dd = slim_preview.get("datum_display")
+        if isinstance(dd, dict) and dd.get("applicable") is True:
+            opts = dd.get("options")
+            if (
+                isinstance(opts, list)
+                and opts
+                and all(
+                    isinstance(o, dict) and o.get("hidden") is True and o.get("restored") is True
+                    for o in opts
+                )
+            ):
+                slim_dd = {
+                    k: dd[k]
+                    for k in (
+                        "model_type",
+                        "applicable",
+                        "attempted",
+                        "hide_status",
+                        "restore_status",
+                        "config_file_written",
+                    )
+                    if k in dd
+                }
+                slim_dd["option_count"] = len(opts)
+                slim_dd["hidden_count"] = sum(1 for o in opts if o.get("hidden") is True)
+                slim_dd["restored_count"] = sum(1 for o in opts if o.get("restored") is True)
+                slim_preview["datum_display"] = slim_dd
+        result["preview"] = slim_preview
+    for insp_key in ("inspection_summary", "inspection"):
+        insp = result.get(insp_key)
+        if not isinstance(insp, dict):
+            continue
+        slim_insp = dict(insp)
+        slim_insp.pop("topology_normalization", None)
+        slim_insp.pop("counts_convention", None)
+        ovt = slim_insp.get("outline_vs_tessellation")
+        ovt_state = ovt.get("state") if isinstance(ovt, dict) else None
+        if ovt_state in (None, "consistent", "ok", "matched"):
+            slim_insp.pop("envelope_basis_note", None)
+        rci = slim_insp.get("round_chamfer_inventory")
+        if (
+            isinstance(rci, dict)
+            and rci.get("feature_count") == 0
+            and rci.get("returned_count") == 0
+            and not rci.get("items")
+        ):
+            slim_insp.pop("round_chamfer_inventory", None)
+        result[insp_key] = slim_insp
+    ops = result.get("operations")
+    if isinstance(ops, list):
+        result["operations"] = [
+            _slim_clean_success_operation(op) if isinstance(op, dict) else op for op in ops
+        ]
+
+
 def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | None = None) -> dict:
     """Bound polling payloads without losing the outcome or recovery information.
 
@@ -96,6 +350,8 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
         "native_progress",
         "stall_watchdog",
         "owner_liveness",
+        "blocking_dialogs",
+        "ui_blocking_hint",
         "flight_timeline",
         # BUG-158: the budget pair travels with the compact view too; dropping it
         # here would make the terminal projection disagree with the receipt.
@@ -249,6 +505,8 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
         projected_result["operations"] = [
             bounded_summary(compact_operation(op)) for op in projected_result["operations"]
         ]
+    if sections is None and isinstance(projected_result, dict):
+        _slim_clean_success_compact(summary, projected_result)
     return enforce_compact_budget(summary)
 
 
@@ -369,6 +627,8 @@ def summary_job(manifest: dict) -> dict:
                 "bounding_box_mm",
                 "counts",
                 "body_counts",
+                "single_material_solid",
+                "single_material_solid_reason",
                 "envelope_consistency",
                 "saved_file_reloaded_and_verified",
             ):

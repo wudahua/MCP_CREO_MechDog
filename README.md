@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.129.0
+# MCP_CREO_MechDog 0.130.0
 
-![version](https://img.shields.io/badge/version-0.129.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.130.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.129.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，无需重编 `creo_worker.exe`）。交付 `FEAT-263`，锁定 CrossCAD-IR v1.3.0。识别 Profile 1.3 的 39 种节点，其中 36 种可在满足前置条件时离线编译。拉伸终止方式统一写作 `end`。 [版本说明](docs/release-notes/RELEASE_NOTES_0.129.0.md) · [发布记录](docs/validation/RELEASE-0.129.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.129.0) · [上一版 0.128.9](docs/release-notes/RELEASE_NOTES_0.128.9.md)
+当前正式版 **0.130.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，重编 `creo_worker.exe` 与常驻回调 DLL）。交付 Wave 1 Creo 10 回归修复 `BUG-404`–`BUG-408`、`DEV-148`、`DEV-149`：崩溃恢复/安全警告弹窗实时检测与提交前拦截（`blocking_dialogs`）、83 点闭合周期 B 样条 `surface_fill` 端盖修复、Creo 10 `resident_panel` 放样截面/导线引用与提示统一、纯曲面模型导出 STL 前置拒绝（`STL_REQUIRES_ACTIVE_SOLID`）、`inspection_summary.single_material_solid` 判定、`.ibl` 过时说明清理，以及无警告成功 `compact` 回执压缩（8 步 -46.6%、12 步 -45.2%）。 [版本说明](docs/release-notes/RELEASE_NOTES_0.130.0.md) · [发布记录](docs/validation/RELEASE-0.130.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.130.0) · [上一版 0.129.0](docs/release-notes/RELEASE_NOTES_0.129.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

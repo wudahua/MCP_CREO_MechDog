@@ -1,0 +1,87 @@
+{
+  "id": "s60_rt04_pure_surface_stl_reject_and_solid_stl",
+  "title": "R-T04 pure-surface model rejects STL export pre-job while STEP succeeds; solid model exports STL",
+  "category": "negative",
+  "tool_profile": "compact",
+  "covers": ["BUG-407"],
+  "requires_creo": true,
+  "requires_callback": false,
+  "steps": [
+    {
+      "id": "surf",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_name": "bb_s60_srf_${run_id}",
+        "replace_if_exists": true,
+        "response_detail": "compact",
+        "wait_seconds": 25,
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "sk_s",
+            "plane": "XY",
+            "entities": [{"type": "rectangle", "name": "r", "min": [0, 0], "max": [20, 10]}]
+          },
+          {"op": "surface_fill", "label": "cap_only", "sketch": "sk_s"}
+        ]
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"},
+        {"path": "result.inspection_summary.single_material_solid", "op": "equals", "value": false}
+      ]
+    },
+    {
+      "id": "stl_reject",
+      "tool": "creo_export_model",
+      "expect_mcp_error": true,
+      "args": {"model_id": "${surf.model_id}", "format": "stl"},
+      "assertions": [
+        {"path": "_raw_text", "op": "contains", "value": "STL_REQUIRES_ACTIVE_SOLID"}
+      ]
+    },
+    {
+      "id": "step_ok",
+      "tool": "creo_export_model",
+      "args": {"model_id": "${surf.model_id}", "format": "step"},
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"}
+      ]
+    },
+    {
+      "id": "solid",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_name": "bb_s60_sld_${run_id}",
+        "replace_if_exists": true,
+        "response_detail": "compact",
+        "wait_seconds": 25,
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "sk_b",
+            "plane": "XY",
+            "entities": [{"type": "rectangle", "name": "r", "min": [0, 0], "max": [10, 10]}]
+          },
+          {"op": "extrude", "label": "blk", "sketch": "sk_b", "depth": 5}
+        ]
+      },
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"}
+      ]
+    },
+    {
+      "id": "stl_ok",
+      "tool": "creo_export_model",
+      "args": {"model_id": "${solid.model_id}", "format": "stl"},
+      "wait_job": {"detail": "compact", "timeout_seconds": 120},
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"}
+      ]
+    }
+  ]
+}

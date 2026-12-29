@@ -44,6 +44,8 @@ _COMMON_KEYS = (
     "next_action",
     "instruction",
     "connection_guidance",
+    "blocking_dialogs",
+    "dialog_guidance",
     "affected_operations",
     "unaffected_alternatives",
     "recovery_steps",
@@ -98,6 +100,22 @@ def _compact_process_snapshot(snapshot: object) -> dict[str, Any] | None:
             compact[key] = snapshot[key]
     if isinstance(processes, list):
         compact["process_count"] = len(processes)
+        dialogs = sorted(
+            {
+                d
+                for p in processes
+                if isinstance(p, dict) and p.get("matches")
+                for d in (p.get("windows") or {}).get("possible_dialogs") or []
+            }
+        )
+        if dialogs:
+            compact["possible_dialogs"] = dialogs
+        blocking_count = sum(
+            len((p.get("windows") or {}).get("blocking_dialog_details") or [])
+            for p in processes
+            if isinstance(p, dict) and p.get("matches")
+        )
+        compact["blocking_dialog_count"] = blocking_count
     return compact or None
 
 
