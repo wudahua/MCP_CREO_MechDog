@@ -61,6 +61,26 @@ async def main():
         op = verified(result)[0]
         assert op["panel"]["selected"] == 3 and op["quilt_count"] == 1
         assert abs(op["surface_area_mm2"] - 800) < 0.01
+        for label, first, code in (
+            (
+                "wrong_type",
+                dict(feature_id=op["feature_id"], open_confirmed=True),
+                "PANEL_CURVE_API_ERROR",
+            ),
+            ("repeat_owner", dict(label="curve0", open_confirmed=True), "PANEL_DUPLICATE_FEATURE"),
+        ):
+            invalid = dict(loft, label=label, sections=[first, sections[0]])
+            refused = await submit(client, [invalid], result["model_id"], result["revision"])
+            print(label, refused.get("job_id"), refused.get("status"), flush=True)
+            assert refused["status"] == "failed", refused.get("message")
+            failure = json.loads(
+                (ROOT / "jobs" / refused["job_id"] / "native_result.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            assert failure["message"].startswith(code)
+            assert failure["model_unchanged"] and failure["mutation_state"] == "not_modified"
+            assert failure["operations"][0]["panel_preopen"]["no_dialog_opened"]
 
 
 if __name__ == "__main__":

@@ -831,6 +831,16 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
             if (!new_model_evidence.created && operation_index == 0)
                 mutated = false;
         }
+        // BUG-401/403: a rejected first reference only queried the owner and
+        // its geometry. Never extend this proof to macro submission or IPC loss.
+        if (connected && executing_operation && operation_index == 0 &&
+            !new_model_evidence.created && has_staged_operation_result &&
+            staged_operation_result.contains("panel_preopen")) {
+            const auto &proof = staged_operation_result.at("panel_preopen");
+            if (proof.is_object() && proof.value("phase", "") == "reading_references" &&
+                proof.value("no_dialog_opened", false) && !proof.value("macro_submitted", true))
+                mutated = false;
+        }
         report["mutation_state"] =
             !mutated ? "not_modified"
                      : (operation_index > 0 || new_model_evidence.created ? "changed_or_partial"
