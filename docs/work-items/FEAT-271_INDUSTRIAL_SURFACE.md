@@ -1,0 +1,198 @@
+# FEAT-271：工业级曲面能力与 PS5 DualSense 参数化 Benchmark
+
+类型：功能
+
+优先级：P2
+
+状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 及阶段 2–5 待开发）
+
+目标版本：0.135.0（部分交付；后续阶段按可独立验收增量排期）
+
+来源与关联：用户提供的 `ROADMAP_INDUSTRIAL_SURFACE.md`、`PS5_CONTROLLER_REF_SPECS.md`；`FEAT-099`、`FEAT-101`、`FEAT-259`；[能力地图](../CAPABILITY_MATRIX.md)；[PS5 Benchmark 参考](../../examples/ps5_dualsense/README.md)。
+
+分类依据：测量增强和现有能力去重后的范围已明确，填“待开发”。Loft G2/Normal、原生 VSS、非平面 Fill、独立 Quilt Offset 仍有 SDK 或参照树证据缺口，探针成功前不得开放公开参数或宣称可用。
+
+## 问题或目标
+
+当前服务已经具备基础曲面链、空间曲线、数值曲率测量、放样相切、曲面延伸和实体高阶圆角，但复杂外观面仍缺少在线连续性与拔模反馈、部分三维线网、真正的可变截面扫描、独立偏置面组及稳定的长期拓扑引用。
+
+本条目目标是逐步形成可编辑的 Creo 原生工业曲面能力，并以 PS5 DualSense 风格外壳作为综合 Benchmark。Benchmark 是自包含的参数化测试设计，不是实物测绘或外观尺寸认证；不能用单次手柄建模成功代替各算子的独立单元、解析几何和失败回滚验收。
+
+## 当前基线与不重复开发约定
+
+| 已有能力 | 当前边界 | 本条目安排 |
+| --- | --- | --- |
+| `creo_curve_from_points`、`composite_curve` | 可建立空间骨架；既有路线不等于逐点尺寸可编辑的原生草绘曲线 | 直接复用，不新建同义工具；只补求交、面上偏移和多段链接口 |
+| `creo_inspect_surface_quality` | 已有接缝采样 G1、单面平滑度及离线 G2 快照 | 扩展在线 G2、全 Quilt 曲率和拔模，不新建第二套体检工具 |
+| `creo_measure_surface_curvature` | 已有主曲率、方向、半径和 UV 有效区采样 | 复用 `ProSurfacePrincipalCrvtEval` 与单位/失败处理 |
+| Loft `boundary_conditions` | `free`、`tangent` 和 `stretch∈(0,5]` 已存在；`curvature`、`normal` 当前 Fail-Closed | 保留 `stretch`，不新增重复的 `tangent_influence`；先探针再开放 |
+| `surface_extend` | `same`、`tangent` 已于 `0.122.0` 交付 | 从本路线的新增任务中删除，仅作为后续建模步骤使用 |
+| `creo_round` | 实体 Conic/G2 圆角已存在 | 不重复开发；只研究 `creo_surface_round` 的 Quilt 高阶选项 |
+| `geometry_selector`、`semantic_ref`、近点选边、标签解析 | 已有通用几何选择与部分结果标签追踪 | 在现有引用层扩展专用开放边环和持久别名，不建立平行选择系统 |
+| `surface_offset` | 结果是偏置壁，不是独立 Quilt | 独立 `quilt_offset` 保留为新能力探针 |
+| `variable_section_sweep` 配方 | 是多截面 Loft 替代流程，不是原生 VSS/`trajpar` | 保留配方作为回退，另立原生 VSS 探针 |
+
+## 全局工程约束
+
+1. 新算子必须生成可再生的 Creo 原生特征；禁止用外部网格、死面或不可追溯的几何替代目标能力。既有内存空间曲线可用于骨架，但不得据此宣称支持逐点尺寸编辑。
+2. 写操作沿用 `expected_revision`、单 Toolkit 通道、失败回滚和 `saved_file_reloaded_and_verified=true`；只读测量不得推进模型修订。
+3. 接口统一使用 mm、deg；曲率单位为 1/mm，高斯曲率单位为 1/mm²。所有未知或求值失败保持 `null`/`incomplete`，不得伪造零值。
+4. 优先核对目标 SDK 的官方 Element Tree、枚举和示例。使用 Seed/UDF 路线前必须取得真实成功参照、记录指纹并重绑引用；编译成功不等于几何成功。
+5. 探针失败时保持 Fail-Closed，记录版本、阶段和原始错误；同一假设失败两次即换路线，不靠重复提交或猜测枚举凑成功。
+6. 以本机自动化门禁和 Creo 10 实机为验收基线，不恢复强制 Creo 9/12.4 双版本门槛。其它版本只在有实际反馈时新开缺陷。
+7. 每个原生增量独立提交、更新能力地图和参考语法，并按仓库发布流程发版。未交付能力只保留在本工作卡，不提前写成公开能力。
+
+## 阶段 1：观测能力与 Loft 边界
+
+### Task 1.1A：在线接缝 G2
+
+**涉及文件**：`native/surface_quality.cpp`、`native/edge_dihedral.h`、现有 `seam_g2` 离线计算与测试、`docs/reference/surface_and_quilt.md`。
+
+- [x] 沿公共接缝采集两侧位置、一阶/二阶导数和法向，复用离线 G2 的切平面、切向及参数方向对齐逻辑。
+- [x] 以法截线曲率绝对差 `abs_curvature_diff`（1/mm，回执键名 `max_abs_curvature_diff_per_mm`）为主指标；相对差使用显式 `relative_epsilon_per_mm` 分母保护，近平面区域不得除零。
+- [x] 返回最大绝对差及最差采样点的三维坐标；G0/G1 已失败时保留失败，缺导数、退化参数域或双向覆盖不足返回 `incomplete`。
+- [x] 用相切平面—抛物柱面 `0.05/mm` 反例、等曲率正例及折痕样件验证，记录采样站数和覆盖范围。（实机以平面—R20 相切圆柱接缝验证精确 `0.05/mm` 法曲率差；离线抛物柱面 0.05/mm 用例见 `examples/seam_g2/tangent_parabolic_strip.json` 与单测）
+
+**完成标准**：在线结果与同一解析曲面的离线结果一致，最差位置可定位；保存重载后的同一接缝结果可重复。
+
+> 验收环境说明（2026-12-29）：开发机未安装 Creo 10（仅安装 Creo 12.4.0.0，`release_numeric=44`），经用户确认本轮改用 Creo 12.4.0.0 完成实机验收；Creo 10 实机未验证，证据不冒充 Creo 10。
+
+### Task 1.1B：有效 UV 域 K/H、局部曲率风险与 Draft
+
+**涉及文件**：`native/surface_curvature.cpp`、`native/surface_quality.cpp`、`src/creo_mechdog/generic_parts/queries_and_loft.py`、`src/creo_mechdog/server_parts/tools_inspection.py`、`tests/unit/test_surface_quality_inspect.py`；新增针对性 Creo 10 实机驱动。
+
+- [x] 仅统计 `ProSurfaceUvpntVerify` 确认位于裁剪面域内的样本，输出主曲率、`gaussian_k_per_mm2 = k1*k2`、`mean_h_per_mm = (k1+k2)/2`（规划名 `mean_k_per_mm`，实装键名 `mean_h_per_mm`）、符号分布占比、极值和变号位置；不作主观凹瘪断言。
+- [x] 固定法向约定，输出有向局部最小凹曲率半径 `local_min_concave_radius_mm`、瓶颈坐标和 `local_thicken_risk_level`；该字段只表示局部加厚风险，不保证全局无自交。
+- [x] 输入并单位化 `pull_direction`，回执明确正角=正常出模、负角=倒扣；输出逐面角度范围、欠拔模/负角样本和最差点坐标。开 Quilt 法向不唯一时保留约定，不伪装成实体外法向。
+- [x] 平面、圆柱、球面、鞍面、斜平面及裁剪孔洞使用独立解析值核对；UV 外点、求值失败和单位未知分别保持 excluded、failed、unknown。（UV 外点在实机核对；求值失败、局部失败禁发 `pass` 与单位未知保持 unknown 由原生离线测试与单测覆盖）
+
+**完成标准**：解析曲率、符号和拔模角在声明容差内通过，风险与最差位置可复核；只读作业 `revision` 不变，相关单测和 Creo 10 实机通过。
+
+> 验收环境说明（2026-12-29）：同 Task 1.1A，实机替代为 Creo 12.4.0.0（`release_numeric=44`），Creo 10 实机未验证。
+
+### Task 1.2：Loft Normal/G2 与控制配对探针
+
+**涉及文件**：`native/surface_loft.cpp`、`src/creo_mechdog/surface_ops.py`、`src/creo_mechdog/capabilities_parts/families_surface.py`、相关回归和实机驱动。
+
+- [ ] 先核对 `Probbl.h`、真实成功特征树和既有失败记录，分别验证 `normal`、`curvature`，不得仅修改准入枚举后交付。
+- [ ] 只有独立几何测量证明目标连续性后才开放对应 Schema；失败则保留现有拒绝并记录探针边界。
+- [ ] `control_points` 作为独立子任务验证截面配对、点数一致性、越界和歧义拒绝；不与 Normal/G2 捆成一次不可定位的大提交。
+- [ ] 继续使用现有 `boundary_conditions[].stretch∈(0,5]`，不新增同义权重字段。
+
+**完成标准**：对称半模的 Normal 边界镜像合并后，完整覆盖的中缝采样 `max_g1_angle_deg < 0.1°`；G2 只有在绝对曲率差达标时通过。所有新增分支保存重载并验证失败回滚。
+
+## 阶段 2：三维线网与原生 VSS
+
+### Task 2.1：求交、面上偏移与多段线网
+
+- [ ] 复用现有空间点和复合曲线，不重复创建 `datum_curve_points` 同义入口。
+- [ ] 新增 Quilt–Quilt、Quilt–基准面求交曲线，返回分支、方向和歧义；多分支不得静默合成一条。
+- [ ] 新增面上曲线/边界按曲面距离偏移，明确测地距离或内核原生选项的实际语义，不以三维直线距离冒充。
+- [ ] 放宽 `project_curve` 的多段源链和多面目标，并补 Loft 截面/导线所需的多段链方向与闭环预检。
+- [ ] 对断链、分叉、重复边、非共点链和多解选择提供结构化拒绝。
+
+**完成标准**：不借助平行 2D 草图建立闭合四边三维线框，经多段链引用铺出曲面；几何、分支数、保存重载和失败回滚通过。
+
+### Task 2.2：原生可变截面扫描 VSS
+
+- [ ] 核对官方树或取得最小成功 Seed，验证 `origin_trajectory`、1–N 条辅助轨迹和截面平面/方向。
+- [ ] 支持截面关系式中的 `trajpar∈[0,1]`，回读关系式实际归属和尺寸，不将多截面 Loft 改名为 VSS。
+- [ ] 至少覆盖无辅助轨迹拒绝、轨迹不相交、关系式错误、截面退化和再生失败回滚。
+- [ ] 用三维脊线和 `sd3 = 25 + 10 * sin(trajpar * 180)` 生成渐变握把曲面，在 0、0.25、0.5、0.75、1 参数站核对截面尺寸。
+
+**完成标准**：特征树保留真实 VSS 与关系式，各站几何符合独立预期，修改关系式后可再生且保存重载通过。探针失败则保留 Loft 配方回退并明确 GAP。
+
+## 阶段 3：补面、独立偏置与 Quilt 高阶圆角
+
+### Task 3.1：非平面 N 边 Fill
+
+- [ ] 先取得三边、五边非平面闭合链的成功参照，验证原生 Fill 与边界混合的适用差异。
+- [ ] 支持边界链方向、闭合容差及与邻面的 `tangent`/`curvature` 约束；约束未证明前保持拒绝。
+- [ ] 三岔缺口分别验证 G0 位置、G1 法向和 G2 曲率，不能只凭正面积或特征创建成功判通过。
+
+### Task 3.2：独立 `quilt_offset`
+
+- [ ] 复用 `modeling_recipes.reference_route("standard_quilt_offset")` 的参照清单，走标准曲面 Offset 树或真实 UDF/Seed，不走柔性建模 Offset。
+- [ ] 返回与源 Quilt 不同的新 `quilt_id`，源面保持不变，两者均可被后续 Trim 引用；不得返回偏置壁或实体体积充数。
+- [ ] 球面 `R8 + 1.5 mm -> R9.5` 作为解析正例；另测源尺寸联动、过大偏置、自交和失败回滚。
+
+### Task 3.3：`surface_round` 高阶选项
+
+- [ ] 在现有 Quilt 常量圆角上分别探针 Chordal、Conic 和 G2，不重复开发已完成的 `surface_extend` 或实体圆角。
+- [ ] 回读 Conic 参数和实际面数；Chordal 核对弦长，G2 使用 Task 1.1A 的接缝曲率检查。
+- [ ] 非相邻面、退化边、过大尺寸和不支持的边链保持明确拒绝并回滚。
+
+**阶段完成标准**：每类算子均有独立解析几何证据、保存重载和失败回滚；任一子项未通过不阻塞其它已独立交付子项，也不得越级宣称阶段全部完成。
+
+## 阶段 4：持久拓扑引用与工程配方
+
+### Task 4.1：跨作业 Quilt 别名
+
+- [ ] 在现有 reconciliation/引用账本中支持可选 `as_quilt`，绑定模型身份、修订、来源特征和当前存活 `quilt_id`。
+- [ ] `trim`、`merge`、镜像及删除后逐项更新、保留或作废别名；无法唯一追踪时拒绝，不按包围盒猜测。
+- [ ] 跨作业和保存重载后验证别名；旧整数 ID 输入继续兼容，但不要求新 Benchmark 使用。
+
+### Task 4.2：专用语义边链选择器
+
+- [ ] 在现有 `geometry_selector`/引用解析层增加 `open_loop_nearest`、`shared_interface_edges`、`facing_direction_edges`、`bbox_slice_edges`。
+- [ ] 每种选择器返回候选、实际几何 ID、方向和消歧依据；零匹配、多匹配、跨修订和容差不明确时 Fail-Closed。
+- [ ] 连续执行不少于 20 个 `loft -> trim -> merge -> fill -> round` 操作，计划文件不硬编码整数 `edge_id`/`quilt_id`，运行回执可保留实际 ID 供审计。
+
+### Task 4.3：配方与建模 Skill
+
+- [ ] 更新现有 `.agents/skills/creo-modeling/` 和 `src/creo_mechdog/recipes/`，沉淀对称中面 Normal、优先四边大面、避免退化极点、加厚前检查局部半径及先保存重载再长链操作。
+- [ ] PS5 计划放入 `examples/ps5_dualsense/`，不新建第二套系统级 Skill 或重复配方索引。
+
+**阶段完成标准**：20+ 步长链全语义引用跑通，跨作业与保存重载无断链；文档示例与公开能力一致。
+
+## 阶段 5：PS5 DualSense 综合 Benchmark
+
+基准坐标与参数见[参考文档](../../examples/ps5_dualsense/README.md)。每一关先冻结计划和独立几何断言，再执行建模；不能用被测工具自己的输出反推唯一预期。
+
+### Benchmark V1：单色流线白模母体
+
+- [ ] 右半模建立中轴截面、三维握把骨架和主要曲面，镜像合并后 Solidify、`2.0 mm` Shell。
+- [ ] 抽壳成功且无非预期自交；中缝完整采样 `max_g1_angle_deg < 0.1°`。
+- [ ] `Rmin >= 2.5 mm` 为旗舰通过目标；`2.0 < Rmin < 2.5 mm` 不判旗舰通过并给警告，`Rmin <= 2.0 mm` 硬失败。局部半径仍不替代实际抽壳结果。
+- [ ] 检查包络、拓扑闭合、壁厚和保存重载，不只检查正体积或预览图。
+
+### Benchmark V2：双色壳、触摸板与渐消棱线
+
+- [ ] 全程使用持久别名和语义选边，完成不少于 30 步的分面、偏置、加厚与独立壳体装配。
+- [ ] 计划中零硬编码整数边/Quilt ID；保存重载后继续执行后续步骤，验证跨作业引用。
+- [ ] 非预期干涉对为空；设计接触和间隙逐项用几何测量记录，不以“严丝合缝”作为验收数据。
+
+### Benchmark V3：按键、火山口、分型与 DFM
+
+- [ ] 建立双摇杆火山口、按键开孔、上下壳分型和 `+Z/-Z` 拔模报告，导出完整 `.asm` 与 STEP。
+- [ ] 按 `reference_geometry.json` 验证核心驱动尺寸的安全摄动：总宽 `155/165/160 mm`、握把尾端下垂量 `34/42/38 mm`、摇杆中心距 `40/44/42 mm`；另验证壁厚 `2.0→2.2→2.0`、触摸板倾角 `12→15→12`、摇杆开口 `19→20→19` 和握把中段完整长轴 `34→35→34 mm`。
+- [ ] 每次修改核对目标几何和下游特征有效性；最终恢复名义值后保存重载。不要求任意尺寸、任意范围都必须再生成功。
+
+## 验收标准
+
+| 环境 / 用例 | 命令或操作 | 可判断的预期结果 |
+| --- | --- | --- |
+| Windows / Python | `tools/dev_check.py` 与每个新增 Schema、校验、选择器的定向单测 | 无新增诊断，正反例和回滚分支通过 |
+| 原生离线核心 | 解析曲面、方向对齐、容差和退化输入测试 | 数值与独立解析值一致，未知不伪造通过 |
+| 本机 Creo 10 / 匹配 SDK | 每个原生增量的针对性实机驱动 | 特征有效、几何断言正确、保存重载通过；只读工具修订不变，写失败回滚 |
+| 公开 MCP 黑盒 | 受影响场景及新增最小公开场景 | 契约、compact/full 必要字段和既有场景无回归 |
+| PS5 V1–V3 | 对应目录中的冻结计划和独立断言 | 分关满足上述指标；未执行关卡保持“未验证” |
+
+## 实现与证据
+
+2026-12-29 仅完成任务重排与文档登记，源码基线为 `main` / `b5ff01f5`，本分支为 `codex/feat270-industrial-surface-plan`。本轮不修改 Python/C++ 建模代码，不运行 Creo，不将任何规划项写成已交付能力。
+
+文档门禁：`check_doc_links.py` 检查 450 个链接无断链，`check_backlog_counts.py` 确认 4 个开放 FEAT 且分类一致，`check_doc_drift.py` 返回 `consistent=true`，变更文件无编辑器诊断。未运行全量单测、原生构建或实机建模，因为本轮没有代码变化。
+
+下一步为 Task 1.1A。实际开发时应从最新 `main` 新建对应子任务分支，在本卡只追加当前结论、提交号和压缩后的证据摘要；完整日志放构建产物或对应发布记录，避免本卡按日膨胀。
+
+2026-12-29（Task 1.1A / 1.1B 增量实现与实机验收）：
+
+- 编号说明：原分支临时编号为 `FEAT-270`；因 `v0.134.0` 已先合入并归档钣金/平面偏置联动工作项 `FEAT-270`，合并 `origin/main`（`d20cc1c7`）时本工业级曲面路线与 Task 1.1A/1.1B 统一重编号为 `FEAT-271`。
+- 分支 `codex/feat270-surface-quality`（已合入 `origin/main` v0.134.0 `d20cc1c7`）：主体实现提交 `ca7377b1`，格式化 `45febaa9`，端点修复与实机驱动提交 `2d1dd42d`（重编号为 `FEAT-271`，准备随 `0.135.0` 部分交付发版）。
+- 关键缺陷修复：在线 G2 实机首轮发现 66 站固定缺 4 个端点站（两边 `t=0,1` 均报 `inward_probe_both_outside`，`angle_failures=4`，`g1_status` 与 G2 被拖成 `incomplete`）。根因是 `ProSurfaceUvpntVerify` 在边界精度容差带内返回 `PRO_UV_AMBIGUOUS=-1`，被 `inside` 回调映射为 `0`（与外侧同值），原端点内移步长 `1e-4`（30 mm 边仅 0.003 mm）仍在容差带内。修复为端点递进内移（`1e-3 / 5e-3 / 1e-2`）判定 `inward` 方向后投影回精确端点切向/法向坐标系（不偏移端点位置、法向或切向），并在 `tests/native/test_surface_quality_core.cpp` 补端点容差带离线回归用例。`seam_g1.py` / `seam_g2.py` 的 `passed` / `incomplete` 判定阈值未放宽。
+- 实机证据（Creo 12.4.0.0，`release_numeric=44`，**非 Creo 10**）：新增可复现驱动 `tools/live_tests/test_feat271_surface_quality_live.py`（无参离线校验计划 schema 与解析基准；`--live --confirm-session-usable` 实机）。Run 4 **41/41 PASS**（`190.02s`，`build/feat270_surface_quality_live_20261229-211847/report.json`）；补齐 30° 斜平面后的 Run 5 **44/44 全项 PASS**（`182.32s`，`passed=True`、`stage_errors=[]`），报告 `build/feat270_surface_quality_live_20261229-212254/report.json`，`worker_sha256=c1f63a682e67e5db1c954e63ee880a00915ad60cb5ae5a60185e4d77b3f9e112`。合并 `origin/main`（`v0.134.0` / `d20cc1c7`）并重编合并后 `creo_worker.exe`（`worker_sha256=71e3c66a89af145196194ad71bd922c35f720b68b72342adf0ec4f35d3bc71f1`）再次复验，**44/44 全项 PASS**（`208.19s`，提交 `c65433f3`，受控文件干净；报告 `git_dirty=true` 仅因根目录存在未跟踪本地笔记），报告 `build/feat271_surface_quality_live_20261229-221016/report.json`。12 个建模模型全部 `saved_file_reloaded_and_verified=true`，全部接缝与面检查前后 `revision` 不变。
+  - Task 1.1A：等曲率 R20 圆弧正例 `measured=66/66`、`g1_status=passed`、`status=passed`、`max_abs_curvature_diff_per_mm=0.0`（最差站 `(0,0,0)`），二次保存重载结果重复一致；共面平面 `max_abs_diff=0.0`、`relative_diff=0.0`（`relative_epsilon_per_mm` 保护无除零）；平面 vs R20 相切圆柱 `g1_status=passed`、`status=failed`（`curvature_jump_exceeds_tolerance`）、`max_abs_diff=0.05/mm`、`relative_diff=1.0` 且最差点位于接缝线；90° 折痕 `g1_status=failed`、`status=failed`（`g1_failed`、`tangent_plane_mismatch`）且曲率差保持 `null`。在线回执默认摘要（`include_samples=false`）保留 `sampled_g2`。
+  - Task 1.1B：竖直平面 `K/H=0`、`near_planar` 占比 1.0、`risk=pass`、pull Z 拔模 `0°`，pull `±[1,1,0]` 精确 `±45°`（倒扣方向 225/225 负角与欠拔模样本）；30° 斜平面拔模 `30.0000001°`（225/225 一致）、`K/H≈0`；R20 圆柱 `H=-0.025/mm`、`K≈0`、轴向拔模 `0°`；R8 球面 `K=1/64=0.015625/mm²`、`|H|=0.125/mm`、凸面占比 1.0、凹半径 `null`、风险 `pass`；双曲抛物面鞍面 `K<0`、鞍面占比 1.0、`local_min_concave_radius_mm=20.0 mm`（原点主曲率 `1/0.05` 精确对应）、Draft 范围 `[-90°, -56.58°]`；带 R2.3 / R1.5 通孔实体顶面 `measured=224, outside=1, failures=0`（合计 225，孔内 UV 外点正确剔除），孔壁凹半径分别为 `2.3 mm`（`warning`）与 `1.5 mm`（`hard_fail`）。
+- 离线门禁：完整 `tools/dev_check.py`（`build/development_check.json`）风格 0 回归（`lint_findings=0`、`unformatted_files=0`、133 个 C++ 文件过 `clang-format`），离线验收 `test_update_check`/`test_model_reconciliation`/`test_mcp` 3/3 通过；全量单测 6502 例仅 2 例失败（`test_sheetmetal_candidates...test_native_target_decisions` 与 `test_surface_boundary_fill_contract...test_real_native_helper_endpoint_and_direction_behavior`），失败原因均为两测试硬编码调用 `vcvars64.bat` 需 `reg.exe` 探测 SDK，而沙箱黑名单拦截 `reg.exe` 导致缺 UCRT 路径报 `crtdbg.h` C1083；按沙箱规则未绕过黑名单，另用纯磁盘 MSVC/UCRT `INCLUDE/LIB/PATH` 环境原封不动复跑这两个 unittest 方法，2/2 `OK`（C++ 断言全部通过）。文档检查 `check_doc_links.py`（459 链接 0 断链）、`check_backlog_counts.py`（开放 4 项一致）、`check_doc_drift.py` 全部 `consistent=true`。
+- 未交付边界：Creo 10 实机未测（本机未安装）；Task 1.2、2、3、4 均未开发；Quilt 开面法向朝向为内核约定；`local_thicken_risk_level` 仅为局部加厚风险指标。下一步为 Task 1.2 探针或在具备 Creo 10 的环境补跑本驱动复核版本一致性。

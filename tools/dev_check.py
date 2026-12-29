@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -88,9 +89,41 @@ def lint_entries(diagnostics: list[dict], root: Path) -> list[dict]:
     ]
 
 
+def tracked_relative_paths(root: Path) -> set[str] | None:
+    """Return Git-tracked POSIX relative paths, or ``None`` outside a Git root."""
+    try:
+        proc = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return {name for name in proc.stdout.split("\0") if name}
+
+
 def collect_styles(root: Path) -> dict:
     # Import lazily: guard tests can run without launching a formatter or Creo.
     from clang_format import get_executable
+
+    root = root.resolve()
+    tracked = tracked_relative_paths(root)
+
+    def is_tracked(path: Path) -> bool:
+        if tracked is None:
+            return True
+        try:
+            rel = path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            return False
+        return rel in tracked
 
     tool_versions = {name: importlib.metadata.version(name) for name in ("ruff", "clang-format")}
     for line in (root / "requirements-dev.txt").read_text(encoding="utf-8").splitlines():
@@ -99,38 +132,54 @@ def collect_styles(root: Path) -> dict:
             if name in tool_versions and tool_versions[name] != expected:
                 raise RuntimeError(f"Install requirements-dev.txt: {name} must be {expected}")
     ruff = [sys.executable, "-m", "ruff"]
-    lint = json.loads(
-        command(ruff + ["check", ".", "--output-format", "json"], cwd=root, accepted=(0, 1))
-    )
-    formatted = json.loads(
-        command(
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        lint_future = pool.submit(
+            command, ruff + ["check", ".", "--output-format", "json"], cwd=root, accepted=(0, 1)
+        )
+        format_future = pool.submit(
+            command,
             ruff + ["format", "--check", "--output-format", "json", "."],
             cwd=root,
             accepted=(0, 1),
         )
-    )
+        show_future = pool.submit(command, ruff + ["check", "--show-files", "."], cwd=root)
+        lint = [
+            item for item in json.loads(lint_future.result()) if is_tracked(Path(item["filename"]))
+        ]
+        formatted = [
+            item
+            for item in json.loads(format_future.result())
+            if is_tracked(Path(item["filename"]))
+        ]
+        python_lines = show_future.result().splitlines()
+
     formatting = {}
     for item in formatted:
         path = Path(item["filename"]).resolve()
-        formatting[path.relative_to(root.resolve()).as_posix()] = source_hash(path)
+        formatting[path.relative_to(root).as_posix()] = source_hash(path)
+    python_files = [
+        Path(line).resolve() for line in python_lines if line.strip() and is_tracked(Path(line))
+    ]
     cpp_files = sorted(
         path
         for path in (root / "native").rglob("*")
         if path.suffix in {".cpp", ".h", ".hpp", ".c", ".cxx"}
         and "third_party" not in path.relative_to(root / "native").parts
+        and is_tracked(path)
     )
-    for path in cpp_files:
+    clang_format_bin = get_executable("clang-format")
+
+    def cpp_unformatted(path: Path) -> tuple[Path, bool]:
         rendered = command(
-            [get_executable("clang-format"), "--style=file", "--fallback-style=none", str(path)],
+            [clang_format_bin, "--style=file", "--fallback-style=none", str(path)],
             cwd=root,
         )
-        if rendered != read_source(path):
-            formatting[path.relative_to(root).as_posix()] = source_hash(path)
-    python_files = [
-        Path(line)
-        for line in command(ruff + ["check", "--show-files", "."], cwd=root).splitlines()
-        if line.strip()
-    ]
+        return path, rendered != read_source(path)
+
+    with ThreadPoolExecutor(max_workers=min(16, (os.cpu_count() or 4))) as pool:
+        for path, mismatched in pool.map(cpp_unformatted, cpp_files):
+            if mismatched:
+                formatting[path.relative_to(root).as_posix()] = source_hash(path)
     source = hashlib.sha256()
     for path in sorted(python_files + cpp_files):
         source.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")

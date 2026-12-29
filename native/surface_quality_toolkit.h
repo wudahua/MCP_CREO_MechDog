@@ -67,6 +67,26 @@ inline sq::FaceEval make_face_eval(ProSolid solid, ProSurface surface, double sc
         normal = sq::v3(nrm[0], nrm[1], nrm[2]);
         return sq::finite3(point) && sq::finite3(du) && sq::finite3(dv) && sq::finite3(normal);
     };
+    out.eval_jet = [surface, scale_to_mm](const double uv[2], sq::SurfaceJet &jet) -> bool {
+        ProUvParam uv_in = {uv[0], uv[1]};
+        ProVector xyz = {0.0, 0.0, 0.0};
+        ProVector deriv1[2] = {};
+        ProVector deriv2[3] = {};
+        if (ProSurfaceXyzdataEval(surface, uv_in, xyz, deriv1, deriv2, nullptr) != PRO_TK_NO_ERROR)
+            return false;
+        auto scaled = [scale_to_mm](const ProVector v) {
+            return sq::v3(v[0] * scale_to_mm, v[1] * scale_to_mm, v[2] * scale_to_mm);
+        };
+        jet.point = scaled(xyz);
+        jet.du = scaled(deriv1[0]);
+        jet.dv = scaled(deriv1[1]);
+        // Toolkit orders the second derivatives as UU, VV, mixed UV.
+        jet.duu = scaled(deriv2[0]);
+        jet.dvv = scaled(deriv2[1]);
+        jet.duv = scaled(deriv2[2]);
+        return sq::finite3(jet.point) && sq::finite3(jet.du) && sq::finite3(jet.dv) &&
+               sq::finite3(jet.duu) && sq::finite3(jet.duv) && sq::finite3(jet.dvv);
+    };
     out.inside = [solid, surface](const double uv[2]) -> int {
         ProUvParam uv_in = {uv[0], uv[1]};
         ProUvStatus status = PRO_UV_OUTSIDE;
@@ -110,6 +130,17 @@ inline sq::CurvatureFace make_curvature_face(ProSolid solid, ProSurface surface,
         kmax = cmax / scale_to_mm;
         kmin = cmin / scale_to_mm;
         return sq::finite3(point) && std::isfinite(kmax) && std::isfinite(kmin);
+    };
+    out.normal = [surface](const double uv[2], sq::Vec3 &normal) -> bool {
+        ProUvParam uv_in = {uv[0], uv[1]};
+        ProVector xyz = {0.0, 0.0, 0.0};
+        ProVector deriv1[2] = {};
+        ProVector deriv2[3] = {};
+        ProVector nrm = {0.0, 0.0, 0.0};
+        if (ProSurfaceXyzdataEval(surface, uv_in, xyz, deriv1, deriv2, nrm) != PRO_TK_NO_ERROR)
+            return false;
+        normal = sq::v3(nrm[0], nrm[1], nrm[2]);
+        return sq::finite3(normal);
     };
     return out;
 }

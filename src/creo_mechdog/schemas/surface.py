@@ -19,6 +19,15 @@ class FillOp(StrictModel):
     op: Literal["surface_fill"]
     label: Label
     sketch: SketchRef
+    follow_sketch: SketchRef | None = Field(
+        default=None,
+        description=(
+            "FEAT-270: slave this fill's boundary sketch to another sketch with part "
+            "relations (dimension by dimension, by creation order) so the fill follows "
+            "edits of that sketch. Used for an associative open offset sheet: the two "
+            "sketches must have the same dimension count and values."
+        ),
+    )
 
 
 class ThickenOp(StrictModel):

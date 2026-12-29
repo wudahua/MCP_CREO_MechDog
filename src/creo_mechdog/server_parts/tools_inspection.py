@@ -277,6 +277,8 @@ async def creo_inspect_surface_quality(
     curvature_jump_threshold_per_mm: float = 0.005,
     curvature_relative_factor: float = 3.0,
     include_samples: bool = False,
+    curvature_tolerance_per_mm: Annotated[float, Field(gt=0.0)] = 0.005,
+    relative_epsilon_per_mm: Annotated[float, Field(gt=0.0)] = 1e-9,
     offline_g2_snapshot: Annotated[
         dict[str, Any] | None,
         Field(
@@ -286,6 +288,17 @@ async def creo_inspect_surface_quality(
             )
         ),
     ] = None,
+    pull_direction: Annotated[
+        list[float] | None,
+        Field(
+            min_length=3,
+            max_length=3,
+            description="Optional non-unit-accepted [dx,dy,dz]; normalized before signed Draft sampling.",
+        ),
+    ] = None,
+    draft_tolerance_deg: Annotated[float, Field(ge=0.0)] = 0.0,
+    wall_thickness_mm: Annotated[float, Field(gt=0.0)] = 2.5,
+    curvature_epsilon_per_mm: Annotated[float, Field(gt=0.0)] = 1e-9,
 ) -> dict[str, Any]:
     """Inspect two-edge seam quality and/or face smoothness (read-only).
 
@@ -293,11 +306,27 @@ async def creo_inspect_surface_quality(
     bidirectional seam sampling: max_gap_mm, max_normal_angle_deg, worst
     positions, valid sample counts and partial-overlap coverage ranges.
     seam.sampled_g1 reports passed, failed or incomplete for both entire sampled
-    boundaries using the recorded gap and angle tolerances. Pass
-    faces (1-8 {kind:'surface',id:N} items) for UV curvature-jump smoothness
-    checking that flags sudden ripples while leaving planes and uniform
-    cylinders unflagged. Per-sample arrays are omitted by default to stay within
-    the MCP response budget; set include_samples=true to receive every sample.
+    boundaries using the recorded gap and angle tolerances. seam.sampled_g2 uses
+    the same stations and both surfaces' first/second derivatives to compare the
+    normal-curvature tensors after tangent-plane alignment. Its primary metric is
+    max_abs_curvature_diff_per_mm; relative_curvature_diff_at_worst divides by
+    max(both tensor norms, relative_epsilon_per_mm), so near-plane stations never
+    divide by zero. curvature_tolerance_per_mm sets the absolute G2 threshold and
+    worst_station carries the measured 3D point. Missing derivatives or incomplete
+    bilateral coverage stay incomplete. Pass
+    faces (1-8 {kind:'surface',id:N} items) for trimmed-UV curvature analysis.
+    Besides curvature-jump smoothness, each face reports gaussian_k_per_mm2,
+    mean_h_per_mm, convex/concave/saddle/near_planar ratios, extrema and sign-change
+    positions without making subjective shape claims. local_min_concave_radius_mm
+    uses positive principal curvature under kernel_surface_normal;
+    local_thicken_risk_level compares that local radius with wall_thickness_mm and
+    0.8*wall_thickness_mm. It is null on any UV failure and is not a global
+    Offset/Shell self-intersection guarantee. Optional pull_direction enables
+    Draft=asin(dot(kernel_surface_normal,unit_pull_direction)) in degrees:
+    positive=normal_release, negative=undercut; draft_tolerance_deg counts samples
+    below the required angle. Open-quilt normals are not claimed to be solid
+    outward normals. Per-sample arrays are omitted by default to stay within the
+    MCP response budget; set include_samples=true to receive every sample.
     Read-only: writes nothing and does not advance the revision.
     """
     if offline_g2_snapshot is not None:
@@ -307,6 +336,9 @@ async def creo_inspect_surface_quality(
             edges is not None
             or faces is not None
             or include_samples
+            or pull_direction is not None
+            or (draft_tolerance_deg, wall_thickness_mm, curvature_epsilon_per_mm)
+            != (0.0, 2.5, 1e-9)
             or (
                 edge_samples,
                 tolerance_mm,
@@ -315,8 +347,10 @@ async def creo_inspect_surface_quality(
                 smoothness_density,
                 curvature_jump_threshold_per_mm,
                 curvature_relative_factor,
+                curvature_tolerance_per_mm,
+                relative_epsilon_per_mm,
             )
-            != (33, 0.01, 1.0, 0.5, 15, 0.005, 3.0)
+            != (33, 0.01, 1.0, 0.5, 15, 0.005, 3.0, 0.005, 1e-9)
         ):
             raise ToolError(
                 "Pass geometry and tolerances inside offline_g2_snapshot for offline inspection."
@@ -342,6 +376,12 @@ async def creo_inspect_surface_quality(
         curvature_jump_threshold_per_mm,
         curvature_relative_factor,
         include_samples,
+        curvature_tolerance_per_mm,
+        relative_epsilon_per_mm,
+        pull_direction,
+        draft_tolerance_deg,
+        wall_thickness_mm,
+        curvature_epsilon_per_mm,
     )
 
 

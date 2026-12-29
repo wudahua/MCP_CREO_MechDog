@@ -1507,6 +1507,12 @@ class SurfaceQualityInspectOp(StrictModel):
     smoothness_density: int = 15
     curvature_jump_threshold_per_mm: float = 0.005
     curvature_relative_factor: float = 3.0
+    curvature_tolerance_per_mm: float = 0.005
+    relative_epsilon_per_mm: float = 1e-9
+    pull_direction: Point3 | None = None
+    draft_tolerance_deg: float = 0.0
+    wall_thickness_mm: float = 2.5
+    curvature_epsilon_per_mm: float = 1e-9
 
     @field_validator("edge_samples", mode="before")
     @classmethod
@@ -1567,6 +1573,11 @@ class SurfaceQualityInspectOp(StrictModel):
             "angle_tolerance_deg",
             "curvature_jump_threshold_per_mm",
             "curvature_relative_factor",
+            "curvature_tolerance_per_mm",
+            "relative_epsilon_per_mm",
+            "draft_tolerance_deg",
+            "wall_thickness_mm",
+            "curvature_epsilon_per_mm",
         ):
             val = getattr(self, name)
             if not math.isfinite(val):
@@ -1581,6 +1592,21 @@ class SurfaceQualityInspectOp(StrictModel):
             raise ValueError("surface_quality_inspect curvature_jump_threshold_per_mm must be > 0")
         if not (self.curvature_relative_factor >= 1.0):
             raise ValueError("surface_quality_inspect curvature_relative_factor must be >= 1.0")
+        if not (self.curvature_tolerance_per_mm > 0.0):
+            raise ValueError("surface_quality_inspect curvature_tolerance_per_mm must be > 0")
+        if not (self.relative_epsilon_per_mm > 0.0):
+            raise ValueError("surface_quality_inspect relative_epsilon_per_mm must be > 0")
+        if not (self.draft_tolerance_deg >= 0.0):
+            raise ValueError("surface_quality_inspect draft_tolerance_deg must be >= 0")
+        if not (self.wall_thickness_mm > 0.0):
+            raise ValueError("surface_quality_inspect wall_thickness_mm must be > 0")
+        if not (self.curvature_epsilon_per_mm > 0.0):
+            raise ValueError("surface_quality_inspect curvature_epsilon_per_mm must be > 0")
+        if self.pull_direction is not None:
+            length = math.sqrt(sum(component * component for component in self.pull_direction))
+            if length <= 1e-12:
+                raise ValueError("surface_quality_inspect pull_direction must be non-zero")
+            self.pull_direction = [component / length for component in self.pull_direction]
         return self
 
 

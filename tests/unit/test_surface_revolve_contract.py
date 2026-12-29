@@ -94,7 +94,9 @@ class SurfaceRevolveAdmissionTests(unittest.TestCase):
 
 class PlanarFillUnchangedTests(unittest.TestCase):
     def test_fill_accepts_only_a_planar_sketch(self):
-        self.assertEqual(set(FillOp.model_fields), {"op", "label", "sketch"})
+        # FEAT-270 added optional follow_sketch (also a planar SketchRef) for
+        # relation-backed open offset sheets; still no 3D boundary/edges channel.
+        self.assertEqual(set(FillOp.model_fields), {"op", "label", "sketch", "follow_sketch"})
 
     def test_fill_refuses_a_nonplanar_boundary_channel(self):
         # There is no 3D closed-boundary input at all: every attempt to carry

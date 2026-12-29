@@ -28,7 +28,12 @@ from version import VERSION
 NAME = "MCP_CREO_MechDog"
 
 
-def source_files(root: Path | None = None):
+def source_files(root: Path | None = None, *, tracked_only: bool = False):
+    """Collect allowlisted source files; with ``tracked_only`` exclude untracked files.
+
+    Official release builds pass ``tracked_only=True`` so local untracked notes
+    under ``docs/`` or ``.agents/skills/`` never leak into the source archive.
+    """
     root = Path(root) if root is not None else ROOT
     names = (
         "README.md",
@@ -112,7 +117,37 @@ def source_files(root: Path | None = None):
     for path in files:
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"Missing source file or unexpected symlink: {path}")
+    if tracked_only:
+        tracked = tracked_paths(root)
+        files = [p for p in files if p.resolve().relative_to(root.resolve()).as_posix() in tracked]
     return sorted(set(files))
+
+
+def tracked_paths(root: Path) -> set[str]:
+    """Return ``git ls-files`` relative POSIX paths for ``root`` (must be a Git root)."""
+    proc = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+    )
+    if proc.returncode != 0:
+        raise ValueError(f"tracked_only requires a Git checkout at {root}: {proc.stderr.strip()}")
+    top = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+    )
+    if top.returncode != 0 or Path(top.stdout.strip()).resolve() != root.resolve():
+        raise ValueError(f"tracked_only requires {root} to be the Git repository root")
+    return {name for name in proc.stdout.split("\0") if name}
 
 
 #: DEV-130: golden-snapshot suites that must pass from the unpacked source ZIP.
@@ -203,6 +238,11 @@ def main():
         type=Path,
         help="Unit test evidence file; defaults to <source-root>/build/unit_test_report.json",
     )
+    parser.add_argument(
+        "--tracked-only",
+        action="store_true",
+        help="Only package Git-tracked files (exclude untracked local notes/scratch)",
+    )
     args = parser.parse_args()
     source_root = args.source_root.resolve() if args.source_root else ROOT
     unit_report = args.unit_report.resolve() if args.unit_report else None
@@ -213,7 +253,11 @@ def main():
         print(f"Source package refused: {error}", file=sys.stderr)
         raise SystemExit(2) from None
     try:
-        files = source_files(source_root)
+        files = (
+            source_files(source_root, tracked_only=True)
+            if args.tracked_only
+            else source_files(source_root)
+        )
     except ValueError as error:
         print(f"Source package refused: {error}", file=sys.stderr)
         raise SystemExit(2) from None
