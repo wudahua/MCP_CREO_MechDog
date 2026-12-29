@@ -133,7 +133,7 @@ def _compile_and_check(loaded: Mapping[str, tuple[dict[str, Any], str]]) -> dict
 
 
 @dataclass(frozen=True)
-class MockSnapshot:
+class PipeSnapshot:
     model_id: str
     revision: int
     file_sha256: str
@@ -142,6 +142,276 @@ class MockSnapshot:
     wall_thickness_m: float
     kept_angle_rad: float
     metrics: dict[str, float]
+    part_file: str | None = None
+    saved_reloaded: bool = True
+
+
+# Backwards-compatible alias for mock callers
+MockSnapshot = PipeSnapshot
+
+
+class CreoLivePilot02Backend:
+    """Live Creo 10 backend executing Pilot #2 serially over the Toolkit single channel."""
+
+    def __init__(self) -> None:
+        from version import VERSION
+
+        self.cad_version = "Creo 10.0.0.0"
+        self.server_label = f"MCP_CREO_MechDog {VERSION}"
+        self._startup_verified = False
+        self._cache: dict[str, Any] = {}
+
+    def _ensure_ready(self) -> None:
+        if self._startup_verified:
+            return
+        import asyncio
+        import time
+
+        from creo_mechdog import server
+
+        st = asyncio.run(server.creo_startup_status(retry=True, detail="compact"))
+        deadline = time.monotonic() + 120.0
+        transient = {"checking", "waiting_for_connection", "starting", "building", "probing"}
+        while True:
+            state = st.get("state") or st.get("status")
+            if state == "ready" or st.get("connected") is True:
+                self._startup_verified = True
+                return
+            if (state not in transient and st.get("coordinator_running") is not True) or (
+                time.monotonic() >= deadline
+            ):
+                raise RuntimeError(f"Creo session not ready: {st}")
+            time.sleep(1.5)
+            st = asyncio.run(server.creo_startup_status(retry=False, detail="compact"))
+
+    @staticmethod
+    def _wait_job(sub: Any) -> dict[str, Any]:
+        import asyncio
+
+        from creo_mechdog import server
+
+        if hasattr(sub, "structured_content") and isinstance(sub.structured_content, dict):
+            sub = sub.structured_content
+        res = dict(sub)
+        jid = res.get("job_id")
+        if jid and res.get("status") in ("queued", "running"):
+            while True:
+                res = asyncio.run(
+                    server.creo_get_job(job_id=str(jid), detail="summary", limit=50, wait_seconds=60)
+                )
+                if isinstance(res, dict) and res.get("status") not in ("queued", "running"):
+                    break
+        return res
+
+    @staticmethod
+    def _job_result_dict(job_summary: Mapping[str, Any]) -> Mapping[str, Any]:
+        raw_res = job_summary.get("result")
+        if isinstance(raw_res, Mapping):
+            return raw_res
+        if job_summary.get("job_id"):
+            jf = REPO_ROOT / "jobs" / str(job_summary["job_id"]) / "job.json"
+            if jf.is_file():
+                man = json.loads(jf.read_text(encoding="utf-8"))
+                if isinstance(man.get("result"), Mapping):
+                    return man["result"]
+        return {}
+
+    def _verify_saved_reloaded(self, job_summary: Mapping[str, Any]) -> None:
+        if job_summary.get("status") != "succeeded":
+            raise RuntimeError(
+                f"Creo job failed: status={job_summary.get('status')} error={job_summary.get('error')}"
+            )
+        jr = self._job_result_dict(job_summary)
+        if jr.get("saved_file_reloaded_and_verified") is not True:
+            raise RuntimeError(
+                f"Job {job_summary.get('job_id')} missing saved_file_reloaded_and_verified=true: "
+                f"{jr.get('saved_file_reloaded_and_verified')!r}"
+            )
+
+    def _read_disk_prt_sha256(self, model_id: str) -> tuple[str, str, int]:
+        from creo_mechdog import generic_bridge
+
+        info = generic_bridge.model_info(model_id)
+        part_file = info.get("part_file")
+        if not isinstance(part_file, str) or not Path(part_file).is_file():
+            raise RuntimeError(f"Saved .prt missing for {model_id}: {part_file!r}")
+        disk_sha = hashlib.sha256(Path(part_file).read_bytes()).hexdigest()
+        recorded = info.get("part_sha256")
+        if isinstance(recorded, str) and recorded != disk_sha:
+            raise RuntimeError(
+                f"Disk SHA-256 mismatch vs model.json for {model_id}: disk={disk_sha} recorded={recorded}"
+            )
+        rev = int(info.get("revision") or 0)
+        if rev <= 0:
+            raise RuntimeError(f"Invalid revision on {model_id}: {info}")
+        return part_file, disk_sha, rev
+
+    def build_ir(self, graph: Mapping[str, Any], *, model_name: str) -> tuple[str, dict[str, Any]]:
+        import asyncio
+
+        from creo_mechdog import server
+
+        self._ensure_ready()
+        sub = self._wait_job(
+            asyncio.run(
+                server.creo_execute_ir(
+                    ir=dict(graph),
+                    model_name=model_name,
+                    replace_if_exists=True,
+                    response_detail="summary",
+                    wait_seconds=120,
+                )
+            )
+        )
+        self._verify_saved_reloaded(sub)
+        mid = str(sub["model_id"])
+        self._cache[mid] = {"revision": int(sub.get("revision") or 0)}
+        return mid, sub
+
+    def inspect_quilts(self, model_id: str) -> list[dict[str, Any]]:
+        from creo_mechdog import generic_bridge, model_queries
+
+        info = generic_bridge.model_info(model_id)
+        full = model_queries.full_inspection_of_model(info) or {}
+        return [dict(q) for q in (full.get("quilts") or []) if isinstance(q, Mapping)]
+
+    def snapshot_solid(
+        self,
+        model_id: str,
+        *,
+        bend_radius_m: float,
+        inner_radius_m: float,
+    ) -> PipeSnapshot:
+        import asyncio
+
+        from creo_mechdog import generic_bridge, model_queries, server
+
+        part_file, disk_sha, rev = self._read_disk_prt_sha256(model_id)
+        info = generic_bridge.model_info(model_id)
+        full = model_queries.full_inspection_of_model(info) or {}
+        mp_raw = asyncio.run(server.creo_get_mass_properties(model_id=model_id))
+        mp = mp_raw.get("mass_properties", mp_raw) if isinstance(mp_raw, dict) else {}
+        vol_mm3 = float(
+            mp.get("volume_mm3")
+            if mp.get("volume_mm3") is not None
+            else (full.get("volume_mm3") or 0.0)
+        )
+        area_mm2 = float(
+            mp.get("surface_area_mm2")
+            if mp.get("surface_area_mm2") is not None
+            else (full.get("total_surface_area_mm2") or 0.0)
+        )
+        analytic = _analytic_bent_pipe(bend_radius_m, inner_radius_m)
+        metrics = {
+            "volume_m3": vol_mm3 * 1e-9,
+            "surface_area_m2": area_mm2 * 1e-6,
+            "wrong_inward_volume_m3": analytic["wrong_inward_volume_m3"],
+            "wrong_30deg_sheet_area_m2": analytic["wrong_30deg_sheet_area_m2"],
+            "kept_60deg_sheet_area_m2": analytic["kept_60deg_sheet_area_m2"],
+        }
+        return PipeSnapshot(
+            model_id=model_id,
+            revision=rev,
+            file_sha256=disk_sha,
+            bend_radius_m=float(bend_radius_m),
+            inner_radius_m=float(inner_radius_m),
+            wall_thickness_m=WALL_THICKNESS_M,
+            kept_angle_rad=KEPT_ANGLE_RAD,
+            metrics=metrics,
+            part_file=part_file,
+            saved_reloaded=True,
+        )
+
+    def _find_dim(
+        self, model_id: str, *, feature_upper: str, expected_mm: float
+    ) -> tuple[dict[str, Any], int]:
+        from creo_mechdog import generic_bridge, model_queries
+
+        info = generic_bridge.model_info(model_id)
+        rev = int(info["revision"])
+        full = model_queries.full_inspection_of_model(info) or {}
+        for f in full.get("features") or []:
+            if not isinstance(f, Mapping):
+                continue
+            if str(f.get("name") or "").upper() != feature_upper:
+                continue
+            cands = [
+                dict(d)
+                for d in (f.get("dimensions") or [])
+                if isinstance(d, Mapping)
+                and d.get("editable") is not False
+                and isinstance(d.get("value"), (int, float))
+                and abs(float(d["value"]) - expected_mm) <= 1e-3
+            ]
+            if len(cands) == 1:
+                return cands[0], rev
+            raise RuntimeError(
+                f"Expected unique dim ~{expected_mm} mm on {feature_upper}, found {cands}"
+            )
+        raise RuntimeError(f"Feature {feature_upper!r} not found on {model_id}")
+
+    def edit_dimension(
+        self,
+        model_id: str,
+        *,
+        feature_upper: str,
+        expected_before_mm: float,
+        new_value_mm: float,
+    ) -> tuple[dict[str, Any], str]:
+        import asyncio
+
+        from creo_mechdog import server
+
+        dim, rev = self._find_dim(
+            model_id, feature_upper=feature_upper, expected_mm=expected_before_mm
+        )
+        sel: dict[str, Any] = {
+            "id": int(dim["id"]),
+            "value": float(new_value_mm),
+            "expected_value": float(dim["value"]),
+            "expected_owner": feature_upper,
+        }
+        sym = str(dim.get("symbol") or "").strip()
+        if sym:
+            sel["expected_symbol"] = sym
+        res = self._wait_job(
+            asyncio.run(
+                server.creo_set_dimensions(
+                    model_id=model_id,
+                    expected_revision=rev,
+                    values=[sel],
+                )
+            )
+        )
+        self._verify_saved_reloaded(res)
+        return res, f"{feature_upper}.{sym or dim['id']}"
+
+    def clear_session_cache(self, model_id: str | None = None) -> None:
+        import asyncio
+
+        from creo_mechdog import generic_bridge, server
+
+        self._cache.clear()
+        if model_id:
+            info = generic_bridge.model_info(model_id)
+            mname = str(info.get("model_name") or "").strip()
+            if mname:
+                asyncio.run(
+                    server.creo_erase_session_models(
+                        targets=[{"name": mname, "model_type": "part"}]
+                    )
+                )
+
+    def reopen_from_disk(
+        self,
+        model_id: str,
+        *,
+        bend_radius_m: float,
+        inner_radius_m: float,
+    ) -> PipeSnapshot:
+        return self.snapshot_solid(
+            model_id, bend_radius_m=bend_radius_m, inner_radius_m=inner_radius_m
+        )
 
 
 class MockPilot02Backend:
@@ -522,14 +792,195 @@ def run_mock(crosscad_ir_dir: Path, out_dir: Path) -> int:
 
 
 def run_live(crosscad_ir_dir: Path, out_dir: Path) -> int:
-    _ = (crosscad_ir_dir, out_dir)
-    print(
-        "Live Creo 10 execution for Pilot #2 is intentionally deferred in FEAT-268 C1 "
-        "(offline-only branch). Wait until the Creo 10 channel is released, then wire "
-        "the MCP backend honoring Rule #14 (never spoof full-chain with segmented sheets).",
-        file=sys.stderr,
+    spec, loaded = _load_fixtures(crosscad_ir_dir)
+    compile_summaries = _compile_and_check(loaded)
+    full_sha = loaded["bent_pipe_full"][1]
+
+    backend = CreoLivePilot02Backend()
+
+    # 1. Stage 1 live verification (open surface_sweep, 600*pi^2 = 5921.762641 mm^2)
+    s1_mid, _ = backend.build_ir(loaded["bent_pipe_stage1_sweep"][0], model_name="p02_s1_sweep")
+    s1_quilts = backend.inspect_quilts(s1_mid)
+    s1_expected_mm2 = float(spec["stage_baselines"]["stage1_sweep"]["surface_area_m2"]) * 1e6
+    if not any(
+        isinstance(q.get("area_mm2"), (int, float))
+        and abs(float(q["area_mm2"]) - s1_expected_mm2) < 0.05
+        for q in s1_quilts
+    ):
+        raise RuntimeError(
+            f"Stage 1 quilt area mismatch: expected {s1_expected_mm2:.6f} mm^2, got {s1_quilts}"
+        )
+
+    # 2. Stage 2 live verification (planar quilt trim, 400*pi^2 = 3947.841760 mm^2, NOT 200*pi^2)
+    s2_mid, _ = backend.build_ir(loaded["bent_pipe_stage2_trim"][0], model_name="p02_s2_trim")
+    s2_quilts = backend.inspect_quilts(s2_mid)
+    s2_expected_mm2 = float(spec["stage_baselines"]["stage2_trim"]["surface_area_m2"]) * 1e6
+    s2_wrong_mm2 = float(spec["stage_baselines"]["stage2_trim"]["wrong_kept_30deg_area_m2"]) * 1e6
+    s2_match = [
+        float(q["area_mm2"])
+        for q in s2_quilts
+        if isinstance(q.get("area_mm2"), (int, float))
+        and abs(float(q["area_mm2"]) - s2_expected_mm2) < 0.05
+    ]
+    if not s2_match or abs(s2_match[0] - s2_wrong_mm2) < 100.0:
+        raise RuntimeError(
+            f"Stage 2 trimmed quilt area mismatch: expected {s2_expected_mm2:.6f} mm^2 "
+            f"(not 30deg {s2_wrong_mm2:.6f}), got {s2_quilts}"
+        )
+
+    # 3. Stage 3 Full Chain live build + 2-step L4 in-place edits
+    seq = {entry["step_index"]: entry for entry in spec["edit_sequence"]}
+    s0_spec, s1_spec, s2_spec = seq[0], seq[1], seq[2]
+
+    full_mid, _ = backend.build_ir(loaded["bent_pipe_full"][0], model_name="p02_full_pipe")
+    snap0 = backend.snapshot_solid(
+        full_mid,
+        bend_radius_m=float(s0_spec["bend_radius_m"]),
+        inner_radius_m=float(s0_spec["inner_radius_m"]),
     )
-    return 2
+    if abs(snap0.metrics["volume_m3"] - float(s0_spec["volume_m3"])) > 1e-8:
+        raise RuntimeError(
+            f"Step 0 volume mismatch: {snap0.metrics['volume_m3']} vs {s0_spec['volume_m3']}"
+        )
+
+    # Step 1: bend radius R 60 -> 75 mm on SK_PATH
+    _, dim1_ref = backend.edit_dimension(
+        full_mid,
+        feature_upper="SK_PATH",
+        expected_before_mm=float(s1_spec["expected_before_m"]) * 1000.0,
+        new_value_mm=float(s1_spec["requested_value_m"]) * 1000.0,
+    )
+    snap1 = backend.snapshot_solid(
+        full_mid,
+        bend_radius_m=float(s1_spec["bend_radius_m"]),
+        inner_radius_m=float(s1_spec["inner_radius_m"]),
+    )
+    if snap1.file_sha256 == snap0.file_sha256:
+        raise RuntimeError("Step 1 did not change saved .prt SHA-256")
+
+    r1 = _build_receipt(
+        trial_id="creo-pilot02-step1",
+        step_index=1,
+        edit_track="in_place_l4",
+        previous_trial_id=None,
+        session_cleared=False,
+        fixture_sha256=full_sha,
+        before_snap=snap0,
+        after_snap=snap1,
+        target_node_id=s1_spec["target_node_id"],
+        parameter=s1_spec["parameter"],
+        expected_before=float(s1_spec["expected_before_m"]),
+        requested_value=float(s1_spec["requested_value_m"]),
+        match_basis=[
+            "node_id:sk_path",
+            "parameter:arc_radius",
+            f"creo_dim:{dim1_ref}",
+        ],
+        expected_vol_m3=float(s1_spec["volume_m3"]),
+        expected_area_m2=float(s1_spec["surface_area_m2"]),
+        notes=(
+            f"Live Creo 10 Pilot #2 step 1 (R 60->75 mm via {dim1_ref}, 1100*pi^2 mm^3). "
+            f"Stage 1 open sweep verified ({s1_expected_mm2:.6f} mm^2) and Stage 2 planar-quilt "
+            f"trim verified ({s2_match[0]:.6f} mm^2 = 400*pi^2, keep_side='one')."
+        ),
+        cad_version=backend.cad_version,
+        server=backend.server_label,
+        operator="MCP_CREO_MechDog:creo10-live",
+    )
+
+    # Clear Creo session & in-memory cache before stateless Step 2
+    backend.clear_session_cache(full_mid)
+    snap1_reloaded = backend.reopen_from_disk(
+        full_mid,
+        bend_radius_m=float(s1_spec["bend_radius_m"]),
+        inner_radius_m=float(s1_spec["inner_radius_m"]),
+    )
+    if snap1_reloaded.file_sha256 != snap1.file_sha256:
+        raise RuntimeError("Reloaded .prt SHA-256 mismatch after session clear")
+
+    # Step 2: section diameter 20 -> 24 mm (r 10 -> 12 mm) on SURF_PIPE inline section
+    _, dim2_ref = backend.edit_dimension(
+        full_mid,
+        feature_upper="SURF_PIPE",
+        expected_before_mm=float(s2_spec["expected_before_m"]) * 1000.0,
+        new_value_mm=float(s2_spec["requested_value_m"]) * 1000.0,
+    )
+    snap2 = backend.snapshot_solid(
+        full_mid,
+        bend_radius_m=float(s2_spec["bend_radius_m"]),
+        inner_radius_m=float(s2_spec["inner_radius_m"]),
+    )
+    if snap2.file_sha256 == snap1_reloaded.file_sha256:
+        raise RuntimeError("Step 2 did not change saved .prt SHA-256")
+
+    r2 = _build_receipt(
+        trial_id="creo-pilot02-step2",
+        step_index=2,
+        edit_track="ai_stateless_second_edit",
+        previous_trial_id="creo-pilot02-step1",
+        session_cleared=True,
+        fixture_sha256=full_sha,
+        before_snap=snap1_reloaded,
+        after_snap=snap2,
+        target_node_id=s2_spec["target_node_id"],
+        parameter=s2_spec["parameter"],
+        expected_before=float(s2_spec["expected_before_m"]),
+        requested_value=float(s2_spec["requested_value_m"]),
+        match_basis=[
+            "node_id:sk_section",
+            "parameter:diameter",
+            f"creo_inline_section_dim:{dim2_ref}",
+        ],
+        expected_vol_m3=float(s2_spec["volume_m3"]),
+        expected_area_m2=float(s2_spec["surface_area_m2"]),
+        notes=(
+            f"Live Creo 10 Pilot #2 stateless step 2 (r 10->12 mm / D 20->24 mm via {dim2_ref}, "
+            "1300*pi^2 mm^3) after creo_erase_session_models + disk reload. "
+            "Honest Rule #14 disclosure: INLINE_SWEEP_SECTION documented in feature_substitutions."
+        ),
+        cad_version=backend.cad_version,
+        server=backend.server_label,
+        operator="MCP_CREO_MechDog:creo10-live",
+    )
+
+    # Assert both receipts passed every expected_change and invariant
+    for rcpt in (r1, r2):
+        for ec in rcpt["dependency_audit"]["expected_changes"]:
+            if not ec["passed"]:
+                raise RuntimeError(f"Expected change failed on {rcpt['trial_id']}: {ec}")
+        for inv in rcpt["dependency_audit"]["invariants"]:
+            if not inv["passed"]:
+                raise RuntimeError(f"Invariant failed on {rcpt['trial_id']}: {inv}")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    p1 = out_dir / "creo_pilot02_step1_bend_radius.trial.json"
+    p2 = out_dir / "creo_pilot02_step2_section_radius.trial.json"
+    p1.write_bytes((json.dumps(r1, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+    p2.write_bytes((json.dumps(r2, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    _verify_with_crosscad_ir(crosscad_ir_dir, [p1, p2])
+
+    print(
+        json.dumps(
+            {
+                "mode": "live",
+                "compile_summaries": compile_summaries,
+                "stage1_quilts": s1_quilts,
+                "stage2_trimmed_area_mm2": s2_match[0],
+                "step0_metrics": snap0.metrics,
+                "step1_metrics": snap1.metrics,
+                "step2_metrics": snap2.metrics,
+                "dim_refs": [dim1_ref, dim2_ref],
+                "receipts": [str(p1), str(p2)],
+                "sha256_chain": [snap0.file_sha256, snap1.file_sha256, snap2.file_sha256],
+                "crosscad_ir_edit_trial_verified": True,
+                "creo_live_executed": True,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

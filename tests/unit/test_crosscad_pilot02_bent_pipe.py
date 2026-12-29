@@ -184,10 +184,8 @@ class Pilot02BentPipeCompileTests(unittest.TestCase):
         self.assertEqual(trim["label"], "surf_pipe_trimmed")
         self.assertEqual(trim["target"], {"kind": "quilt_feature", "label": "surf_pipe"})
         self.assertEqual(trim["tool"], {"kind": "quilt_feature", "label": "surf_trim_plane"})
-        for actual, expected in zip(
-            trim["keep_near_point"], [60.6217782649107, 35.0, 0.0], strict=True
-        ):
-            self.assertAlmostEqual(actual, expected, places=6)
+        self.assertEqual(trim["keep_side"], "one")
+        self.assertNotIn("keep_near_point", trim)
         warn_codes = [w["code"] for w in compiled.warnings]
         self.assertNotIn("TRIM_TOOL_AS_DATUM", warn_codes)
         self.assertNotIn("TRIM_TOOL_AS_SKETCH_CURTAIN", warn_codes)
@@ -303,7 +301,17 @@ class Pilot02BentPipeCompileTests(unittest.TestCase):
         trim = next(o for o in c.operations if o["op"] == "surface_trim")
         self.assertEqual(trim["target"], {"kind": "quilt_feature", "label": "surf_pipe"})
         self.assertEqual(trim["tool"], {"kind": "quilt_feature", "label": "surf_trim_plane"})
-        self.assertEqual(trim["keep_near_point"], [60.0, 0.0, 10.0])
+        self.assertEqual(trim["keep_side"], "one")
+        self.assertNotIn("keep_near_point", trim)
+        # Opposite pick point (negative side of tool_normal) selects keep_side="two".
+        g_neg = copy.deepcopy(g)
+        g_neg["nodes"][5]["pick_points"] = [[0.06, 0.0, -0.01]]
+        c_neg = compile_sw_graph(g_neg)
+        trim_neg = next(o for o in c_neg.operations if o["op"] == "surface_trim")
+        self.assertEqual(trim_neg["keep_side"], "two")
+        # Single-arc sk_path uses autodim so Creo emits an editable PRO_TK_DIM_RAD.
+        sk_path = next(o for o in c.operations if o.get("label") == "sk_path")
+        self.assertEqual(sk_path["dimensioning"], "autodim")
         warn_codes = [w["code"] for w in c.warnings]
         self.assertNotIn("TRIM_TOOL_AS_DATUM", warn_codes)
         self.assertNotIn("TRIM_TOOL_AS_SKETCH_CURTAIN", warn_codes)

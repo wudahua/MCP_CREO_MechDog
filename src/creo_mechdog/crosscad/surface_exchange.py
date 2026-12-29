@@ -1388,13 +1388,19 @@ def _trim_sketch(
                 "Place pick_points[0] strictly off the trimming plane (>0.001 mm) on the side to keep.",
             )
         # Associative quilt-to-quilt trim: avoids TRIM_TOOL_AS_DATUM decoupling.
+        # FEAT-269: for planar quilt tools (surface_planar/surface_fill) whose plane
+        # normal is known analytically (tool_x x tool_y), derive keep_side directly
+        # from signed_dist_mm (matching native/trim_keep_point.h: Positive -> "one",
+        # Negative -> "two"). This bypasses native surface_trim.cpp keep_point_project
+        # UV-contour false-negative rejections on swept toroidal quilts.
+        keep_side = "one" if signed_dist_mm > 0.0 else "two"
         return [
             dict(
                 op="surface_trim",
                 label=label,
                 target=dict(kind="quilt_feature", label=source),
                 tool=dict(kind="quilt_feature", label=tool),
-                keep_near_point=pick_mm,
+                keep_side=keep_side,
             )
         ]
 

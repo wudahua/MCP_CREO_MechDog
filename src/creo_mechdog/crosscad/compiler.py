@@ -2636,12 +2636,21 @@ def _compile_node(
                     "reference": surface_anchor_to_ref(face_ref),
                     **plane_spec,
                 }
+            # FEAT-269: a standalone single-arc sketch (e.g. sweep bend path) must use
+            # autodim rather than coordinates so Creo emits an editable PRO_TK_DIM_RAD
+            # instead of locking the arc via ProSectionSolveRigid (BUG-242/244 applies
+            # to closed multi-arc loops, not a single open arc).
+            sk_dimensioning = (
+                "autodim"
+                if len(entities) == 1 and entities[0].get("type") == "arc"
+                else "coordinates"
+            )
             ops.append(
                 {
                     "op": "sketch",
                     "label": node_id,
                     "plane": plane_spec,
-                    "dimensioning": "coordinates",
+                    "dimensioning": sk_dimensioning,
                     "endpoint_policy": "weld",
                     "max_endpoint_move_mm": 0.01,
                     "entities": entities,
