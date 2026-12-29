@@ -1,8 +1,8 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.130.2**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 测试与文档变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-150` 将全量单测改为按模块多进程执行，保留 `--jobs 1` 串行诊断和主进程统一写入的发布证据。当前开放台账为 **4** 项。
+最新正式版 **0.132.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe`。交付 `FEAT-269`：CrossCAD C1 单圆弧/单腰形槽草图 `autodim` 与点轴通孔 `both_sides` L4 可编辑性改进，以及 Wave 4 MVP-10 Creo 10 实机 L4 运行器（8/8 任务 16 份回执，6/8 两步全绿、2/8 如实披露 `geometry_only`）。本项已归档，当前开放台账为 **4** 项。
 
-上一版 **0.130.1**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `FEAT-264`（离线平底盲孔 `+Z` 轴向材料区间核验 `check_blind_hole_z`）与 `BUG-409`（PR #27 保留 9 份历史 CRLF 种子报告字节并隔离 `test_stl_export_solid_gate.py` 通道占位文件，修复 Windows R9 误报）。全部归档至[完成档案](BACKLOG_COMPLETED.md)。
+历史版本 **0.130.1**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `FEAT-264`（离线平底盲孔 `+Z` 轴向材料区间核验 `check_blind_hole_z`）与 `BUG-409`（PR #27 保留 9 份历史 CRLF 种子报告字节并隔离 `test_stl_export_solid_gate.py` 通道占位文件，修复 Windows R9 误报）。全部归档至[完成档案](BACKLOG_COMPLETED.md)。
 
 ## 使用与计数
 
@@ -71,6 +71,11 @@
 
 ## 近期动态
 
+- 2026-12-29（v0.132.0）交付并归档 `FEAT-269`（纯 Python，无需重编 `creo_worker.exe`）：`compiler.py` 单圆弧/单腰形槽草图 `dimensioning="autodim"`，点轴 `through_all` 通孔切除统一 `both_sides=True`（替代 `into_material` 单向依赖，宿主加厚改参后仍保持贯穿）；新增 `tools/live_tests/test_mvp10_tasks_live.py` 运行器，Creo 10.0.0.0 实机完成 8/8 MVP-10 冻结任务 16 份 L4 回执（CrossCAD-IR PR #64 双 CI 绿），开放台账维持 **3** 项。
+- 2026-12-29（v0.131.2）交付并归档 `BUG-410`、`BUG-411`、`BUG-412`、`BUG-413` 与 `DEV-153`（重编 `creo_worker.exe`）：装配默认 `fit="tight"` 改按组件实体 tessellation 并集紧包络取景（消除约 5 倍虚大）；`summary`/`compact` 与导出回执统一一份合并精简 `preview` 并去除 `operations[0].preview` 重复；组件记录新增 `source_model_name`；显式 `dir` 且 ≤300° 的 `ARC_MAJOR_SWEEP` 降为 `info`；`creo-modeling` 手册补齐 `plans/*.plan.json` 原生阶段计划交付包重放路由。开放台账维持 **3** 项。
+- 2026-12-29（v0.131.1）归档 `DEV-152`。PR 单测分四组并行执行，汇总时核对测试清单。发布流水线分九步记录进度，正式发布仍使用单机全量单测报告。
+- 2026-12-29（v0.131.0）归档 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。
+- 2026-12-29（v0.130.3）`DEV-151` 启用[团队看板 #29](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)，在 PR 中同步检查状态、审阅意见和合入回执。
 - 2026-12-29（v0.130.2）`DEV-150` 将全量单测改为按模块多进程执行，保留 `--jobs 1` 串行诊断和主进程统一写入的发布证据。
 - 2026-12-29（v0.130.1）纯 Python PATCH（无需重编 `creo_worker.exe`），合入 PR #27 交付并归档 `FEAT-264`（`src/creo_mechdog/blind_hole_check.py` `check_blind_hole_z` 离线核验单零件平底盲孔 `+Z` 材料区间，区分 `BLIND_CLOSED`/`PROFILE_MISMATCH`/`UNKNOWN`）与 `BUG-409`（`.gitattributes` 保留 9 份历史 CRLF 种子报告原字节、`tests/unit/test_stl_export_solid_gate.py` 补 `patch.object(bridge, "ROOT", tmp_path)` 隔离模拟通道占位文件，修复 Windows R9 误报）。开放台账维持 **3** 项。
 - 2026-12-29（v0.130.0）交付 Wave 1 Creo 10 回归修复包（`BUG-404`–`BUG-408`、`DEV-148`、`DEV-149`，全部归档至[完成档案](BACKLOG_COMPLETED.md)，重编 `creo_worker.exe` 与常驻回调 DLL）：崩溃恢复/安全警告弹窗检测与提交前拦截（`blocking_dialogs`）、83 点闭合周期 B 样条 `surface_fill` 端盖修复、Creo 10 `resident_panel` 放样截面/导线引用与提示统一、纯曲面 STL 导出前置拒绝（`STL_REQUIRES_ACTIVE_SOLID`）、`inspection_summary.single_material_solid` 判定、`.ibl` 过时说明清理，以及无警告成功 `compact` 回执压缩（8 步 -46.6%、12 步 -45.2%）。新增黑盒 `s57`–`s61`（总 61 场景）实机全通过。开放台账维持 **3** 项。

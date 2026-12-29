@@ -40,6 +40,15 @@
 - **嵌套子装配原生打包、叶级干涉身份与 `memory` 回滚边界（0.114.0 `BUG-359`/`BUG-361`；0.115.0 `FEAT-251`；0.116.0 `BUG-368`）**：`creo_export_model(format="native_bundle", response_detail="summary")` 递归通过 `component_aliases` 打包全部嵌套子装配及其 `.prt` 闭包；异步 `creo_get_job(detail="summary"|"poll"|"compact")` 均保留 `result.native_bundle` 与不完整 `warning`。`creo_check_interference` 自 0.116.0 `BUG-368` 起对嵌套子装配额外返回 `nested_label_path`、`leaf_component_label`、`leaf_source_model_id`、`leaf_source_revision`（保留 `label=null` 与 `top_component_label` 不误绑）。另外，已有保存基线的模型经 `verify_mode="memory"` 修订后若切回 `final_reload` 失败，会因内存特征数超前于旧 `part_file` 而拒绝回滚（`Saved feature/body count changed`），`compact` 模式下建议分批装配全程用 `verify_mode="final_reload"` 或合并单批提交。
 - **重名组件无需 ALIAS 复制**：MCP 按 `source_model_id` 引用组件，不存在按文件名解析的歧义；跨软件 TXT 附录里的同名零件 ALIAS（如火星车总装 A04 的顶层 `tyre`/`motor`）直接复用同一 `source_model_id` 即可，无需复制零件。
 
+## 组件命名与身份（`C_*` 物理副本名、`label` 与 `source_model_name`）
+
+- **为什么装配树里组件 `model_name` 是 `C_<十六进制>_<序号>`？** `assemble_component` 为避免跨装配/跨版本同名零件冲突并保持独立快照绑定，会为每个组件建立受管物理副本模型，其内部模型名形如 `C_2B534CDCAB74460D_0`。这是**正常的受管命名机制，不是零件损坏或被改名错配**。
+- **该读哪个名字认零件？**
+  - `label`：`assemble_component` 绑定的业务标签（如 `c_001` 或规格书实例名）；多标签/未绑定记录上 `label` 为 `null`，看 `labels`/`bindings`。
+  - `source_model_name`（BUG-412 起）：该组件 `source_model_id` 指向的**本机源零件的 `model_name`**（例如 `cmx_mx_down_pcb`），由服务端在查询时按 `source_model_id` 缓存解析；读取失败、`multi`/`unlabeled` 绑定时为 `null`。`creo_list_components` 与 `creo_inspect_model(detail="full", section="components")` 都返回该字段，`fields` 白名单同样支持 `source_model_name`。
+  - `model_name`：保留原生物理副本名（如 `C_...`），用于和 Creo 原生会话模型/窗口对应；`source_model_id` + `source_revision` 仍是身份强绑定键。
+- **与交付包 README 中“原始模型名”的区别**：跨机交付包 README 表格里写的原始 CAD 模型名（如 `MX_DOWN`）是制作机历史内部名；本机按 `creo_new_part` / 原生计划重建的源零件名（如 `cmx_mx_down_pcb`）才是本机 `source_model_name`。跨机对账请以交付包 `part_key` / `component_part_keys` / `label` 与本机 `model_id` 映射表为准，再用 `source_model_name` 辅助人读核对。
+
 ## 跨 CAD 装配包络对账口径（`obb_corners_bounding_box_mm`，FEAT-212 / 0.99.0）
 
 - Creo `bounding_box_mm`（`solid_face_tessellation`）对每个组件的所有三角化实体顶点执行完整旋转+平移矩阵变换后求极值，是**真实紧致几何 AABB**（例如圆柱绕自身对称轴转 5.11° 半径不变，不会横向变宽）。

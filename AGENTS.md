@@ -13,6 +13,13 @@
 - **文档规范**：历史演进与背景说明见 [GOVERNANCE_HISTORY.md](docs/development/GOVERNANCE_HISTORY.md)；文档归档与防膨胀规则见 [docs/README.md](docs/README.md)。
 - **复杂自由曲面按需路由**：遇到复杂自由曲面需求（边界混合、可变截面扫描、曲面合并实体化等）时，先按需读取 `src/creo_mechdog/recipes/`（或 `creo://recipes/{topic}` / `creo_get_recipe`）对应配方，或调用 `creo_capabilities(category="surface")` 获取操作参数语法与版本边界。
 
+## 本仓团队 PR 协作（DEV-151）
+
+- 开工先用 `gh issue view 29 --repo wudahua/MCP_CREO_MechDog --comments` 读[置顶总看板](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)。按最新适用的 `[TO:PYTHON]`、`[TO:NATIVE]`、`[TO:QA]`、`[TO:DOCS]` 或 `[TO:ALL]` 卡片认领，先核对已有认领与 PR，避免重复。派单、阶段进度留在看板，条目状态仍以 docs/BACKLOG.md 为准。
+- 本仓团队 PR 指向 main，正文独立一行写 `Refs #29`，附卡片链接、条目、变更摘要、版本、门禁证据和未测范围。不要关闭看板。跨仓任务按目标仓库的协议关联。
+- 修补前用 `gh pr view <PR号> --repo wudahua/MCP_CREO_MechDog --comments` 阅读 `[CI:NEEDS_FIX]` 和 `[CHANGES_REQUESTED]`，逐项修复并推回原分支。核对最新评论中的提交号与实际 PR HEAD。
+- 维护者用 `gh pr list --repo wudahua/MCP_CREO_MechDog --label ready-for-review` 查待审。绿标只表示通过自动检查，仍须复核人工意见、实机与发布要求。收到 `[MERGED]` 或 `[MERGED & NEXT]` 后核对合入提交并刷新 origin/main，再读下一卡。详见[协作流程](docs/DEVELOPMENT.md#团队-pr-协作)。
+
 ## CrossCAD-IR 规则（AG-01，必须遵守）
 
 1. 规范的唯一事实源是 [wudahua/CrossCAD-IR](https://github.com/wudahua/CrossCAD-IR)，本仓库不维护独立规范副本（`docs/interop/` 兼容副本除外，保留至 Creo `0.13x`）。
@@ -22,6 +29,14 @@
 5. 改动 Layer 1 Profile 语义（字段、单位、取值、错误码）必须先在 `wudahua/CrossCAD-IR` 提 PR，不得仅在本仓单边修改；依赖以 PEP 508 git tag 直链锁定（禁止未发 PyPI 前使用无源范围写法或指向 `main`）。
 6. 同一个 GAP 最多修 3 轮；同一假设失败 2 次立即换策略。
 7. 实机互转验收必须产出 `crosscad-evidence/1` 证据（`verify_mode != "memory"`，LF 归一化 SHA-256），并提交至 `CrossCAD-IR/evidence/creo/`。
+8. 每完成一次 CrossCAD-IR 里程碑（PR 绿通交卷 / 卡点需拍板 / 切下一阶段），**无需等待用户提醒，直接按下方异步协同规则向活跃 `collab-board` 总看板发 ≤8 行 ``### `[FROM:CREO]` `` 短卡**（中文/反引号统一用 UTF-8 文件配合 `--body-file`，实测明细放 PR 评论区），并在回复中贴出评论链接（不再给待复制转发的 QQ 文案）。
+
+### CrossCAD-IR 异步协同（免 QQ）
+
+- 开工先按 `collab-board` 标签动态查活跃总看板：`gh issue list --repo wudahua/CrossCAD-IR --label collab-board --state open --limit 1 --json number,title`，再跑 `gh issue view <看板号> --repo wudahua/CrossCAD-IR --comments`，仅处理最新 `[TO:CREO]` 或 `[TO:ALL]` 卡片。
+- 提 PR 正文必须包含 `Refs #<看板号>`、改动摘要、门禁结果与实测版本；若改动 `trials/` 回执，分支内同步跑 `python -m crosscad_ir.cli edit-trial summary trials/ --out-md trials/SUMMARY.md`。
+- 修补被打回或 CI 红叉 PR 前先读：`gh pr view <PR号> --repo wudahua/CrossCAD-IR --comments`，按 `[CI:NEEDS_FIX]` / `[CHANGES_REQUESTED]` 逐条修复后推送原分支。
+- 向活跃总看板发 `[FROM:CREO]` 仅发 ≤8 行里程碑短卡（PR 绿通交卷 / 卡点需拍板 / 切下一阶段；明细放 PR 评论区），发中文/反引号内容统一用 UTF-8 文件配合 `--body-file`；看到 PR 评论区 `[MERGED]` 后再拉取最新 `origin/main` 领取下一张任务卡。
 
 ## 构建、测试与开发命令
 

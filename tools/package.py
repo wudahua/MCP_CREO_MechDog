@@ -51,6 +51,7 @@ def source_files(root: Path | None = None):
         ".gitignore",
         ".gitattributes",
         "AGENTS.md",
+        ".github/tests/pr-collab.test.cjs",
         "pyproject.toml",
         ".clang-format",
         ".editorconfig",

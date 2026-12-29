@@ -2610,8 +2610,9 @@ def _compile_node(
 
     if ntype == "sketch":
         frame = node.get("frame")
-        if frame is None and isinstance(node.get("ref"), dict):
-            frame = node["ref"].get("frame")
+        ref = node.get("ref") if isinstance(node.get("ref"), dict) else {}
+        if frame is None:
+            frame = ref.get("frame")
         entities, sk_gaps, sk_warnings = map_sketch_profile(node["profile"], node_id=node_id)
         for g in sk_gaps:
             _add_gap(
@@ -2624,12 +2625,33 @@ def _compile_node(
             )
         warnings.extend(sk_warnings)
         if not sk_gaps:
+            plane_spec = frame_to_analytic_plane(frame)
+            face_ref = ref.get("face")
+            if (
+                isinstance(face_ref, dict)
+                and face_ref.get("kind") == "plane"
+                and is_vec3(face_ref.get("near"))
+            ):
+                plane_spec = {
+                    "reference": surface_anchor_to_ref(face_ref),
+                    **plane_spec,
+                }
+            # FEAT-269: a standalone single-arc or single-slot sketch must use
+            # autodim rather than coordinates so Creo emits editable radius/width
+            # dimensions instead of locking the profile via ProSectionSolveRigid
+            # (BUG-242/244 applies to closed multi-arc loops, not a single open arc
+            # or standard slot).
+            sk_dimensioning = (
+                "autodim"
+                if len(entities) == 1 and entities[0].get("type") in ("arc", "slot")
+                else "coordinates"
+            )
             ops.append(
                 {
                     "op": "sketch",
                     "label": node_id,
-                    "plane": frame_to_analytic_plane(frame),
-                    "dimensioning": "coordinates",
+                    "plane": plane_spec,
+                    "dimensioning": sk_dimensioning,
                     "endpoint_policy": "weld",
                     "max_endpoint_move_mm": 0.01,
                     "entities": entities,
@@ -3225,6 +3247,29 @@ def _compile_node(
         op_dict["propagate"] = (
             "chain" if node.get("propagate_tangent", True) is not False else "single"
         )
+        # FEAT-267: when propagate_tangent=true and all listed edges form a single
+        # coplanar closed filleted loop (equal counts of line + circle edges sharing a
+        # constant principal plane coordinate), passing every edge creates N separate
+        # tangent-propagating chamfer sets that collide on the same loop in Creo 10.
+        # Collapse to one straight seed edge with propagate='chain'.
+        if op_dict["propagate"] == "chain" and len(refs) > 1:
+            raw_edges = node.get("edges") or []
+            if len(raw_edges) == len(refs) and all(
+                isinstance(e, dict)
+                and e.get("kind") in ("line", "circle")
+                and is_vec3(e.get("near"))
+                for e in raw_edges
+            ):
+                line_indices = [i for i, e in enumerate(raw_edges) if e.get("kind") == "line"]
+                circle_indices = [i for i, e in enumerate(raw_edges) if e.get("kind") == "circle"]
+                if line_indices and len(line_indices) == len(circle_indices):
+                    nears = [[float(c) for c in e["near"]] for e in raw_edges]
+                    coplanar = any(
+                        max(pt[ax] for pt in nears) - min(pt[ax] for pt in nears) <= 1e-6
+                        for ax in range(3)
+                    )
+                    if coplanar:
+                        op_dict["references"] = [refs[line_indices[0]]]
         ops.append(op_dict)
         op_nodes.append(node_id)
         produced.append(node_id)
@@ -3272,15 +3317,17 @@ def _compile_node(
                 "label": node_id,
                 "sketch": sk_label,
                 "mode": "cut",
-                "direction": "negative",
             }
             if node.get("through") is True:
                 ext_op["depth_type"] = "through_all"
-                # CATIA and SolidWorks point/axis through-holes can start on either face
-                # with an inward axis (BUG-389).
-                if catia_source or point_hole_into_material:
-                    ext_op["into_material"] = True
+                # Through-all point/axis holes cut through both sides of the fixed
+                # placement plane so (1) either-side inward axes cut material without
+                # needing into_material (BUG-389) and (2) thickening the host boss
+                # beyond hole.point (e.g. mvp_02 pad_1.depth 10 -> 16 mm) preserves
+                # through_holes=true in L4 edits.
+                ext_op["both_sides"] = True
             else:
+                ext_op["direction"] = "negative"
                 ext_op["depth_type"] = "blind"
                 ext_op["depth"] = m_to_mm(node["depth"])
             ops.append(ext_op)
@@ -3499,13 +3546,118 @@ def _compile_node(
                 hint="Mirror the whole body or mirror the base solid feature before applying dress-up features.",
             )
             return ops, op_nodes, produced
+        # FEAT-267: deduplicate pattern leaders when both the pattern and its seed
+        # leader are listed (native generic_mirror replays the leader recursively),
+        # and enable associative=true so source parameter edits link via ProRelset.
+        raw_mirror_feats = list(node["features"])
+        prior_by_id = {
+            n.get("id"): n
+            for n in (graph_nodes or [])
+            if isinstance(n, dict) and isinstance(n.get("id"), str)
+        }
+        covered_leaders: set[str] = set()
+        for fid in raw_mirror_feats:
+            fnode = prior_by_id.get(fid)
+            if isinstance(fnode, dict) and fnode.get("type") in (
+                "linear_pattern",
+                "circular_pattern",
+            ):
+                ldr = fnode.get("feature")
+                if isinstance(ldr, str):
+                    covered_leaders.add(ldr)
+                for ldr_i in fnode.get("features") or []:
+                    if isinstance(ldr_i, str):
+                        covered_leaders.add(ldr_i)
+        dedup_feats = [fid for fid in raw_mirror_feats if fid not in covered_leaders]
+        if not dedup_feats:
+            dedup_feats = raw_mirror_feats
+
+        # FEAT-267: fold symmetric circular-cut 1D linear_pattern + principal origin
+        # mirror into a native Creo 2D linear_pattern so BOTH rows stay associative on
+        # thickness (including top_face counterbores), dir1 spacing, dir1 count, and
+        # seed diameter without native mirror's hardcoded sketch plane / dual-ProRelset crash.
+        if (
+            len(dedup_feats) == 1
+            and isinstance(plane_in, dict)
+            and plane_in.get("datum") in DATUM_TO_NORMAL_VEC
+            and abs(float(plane_in.get("offset", 0.0))) <= 1e-12
+            and plane_in.get("face") is None
+            and isinstance(prior_compiled_ops, list)
+        ):
+            pat_id = dedup_feats[0]
+            pat_node = prior_by_id.get(pat_id)
+            pat_op = next(
+                (
+                    o
+                    for o in prior_compiled_ops
+                    if isinstance(o, dict)
+                    and o.get("op") == "linear_pattern"
+                    and o.get("label") == pat_id
+                    and o.get("direction2") is None
+                ),
+                None,
+            )
+            if (
+                pat_op is not None
+                and isinstance(pat_node, dict)
+                and pat_node.get("type") == "linear_pattern"
+                and isinstance(pat_node.get("feature"), str)
+                and pat_node.get("direction") in CANONICAL_AXIS_VEC
+            ):
+                seed_node = prior_by_id.get(pat_node["feature"])
+                sk_node = (
+                    sketch_nodes.get(seed_node.get("sketch"))
+                    if isinstance(seed_node, dict)
+                    and seed_node.get("type") == "extrude"
+                    and seed_node.get("operation") == "cut"
+                    else None
+                )
+                prof = sk_node.get("profile") if isinstance(sk_node, dict) else None
+                frame = sk_node.get("frame") if isinstance(sk_node, dict) else None
+                if (
+                    isinstance(prof, list)
+                    and len(prof) == 1
+                    and isinstance(prof[0], dict)
+                    and prof[0].get("kind") == "circle"
+                    and isinstance(frame, dict)
+                    and is_vec3(frame.get("origin"))
+                    and is_vec3(frame.get("xdir"))
+                    and is_vec3(frame.get("ydir"))
+                ):
+                    mir_n = [float(c) for c in DATUM_TO_NORMAL_VEC[plane_in["datum"]]]
+                    xdir = [float(c) for c in frame["xdir"]]
+                    ydir = [float(c) for c in frame["ydir"]]
+                    orig = [float(c) for c in frame["origin"]]
+                    n_sk = [
+                        xdir[1] * ydir[2] - xdir[2] * ydir[1],
+                        xdir[2] * ydir[0] - xdir[0] * ydir[2],
+                        xdir[0] * ydir[1] - xdir[1] * ydir[0],
+                    ]
+                    pat_dir = [float(c) for c in CANONICAL_AXIS_VEC[pat_node["direction"]]]
+                    cx = float(prof[0].get("cx", 0.0))
+                    cy = float(prof[0].get("cy", 0.0))
+                    c3 = [orig[i] + cx * xdir[i] + cy * ydir[i] for i in range(3)]
+                    d_perp = vec_dot(c3, mir_n)
+                    if (
+                        abs(vec_dot(n_sk, mir_n)) <= 1e-6
+                        and abs(vec_dot(pat_dir, mir_n)) <= 1e-6
+                        and abs(d_perp) > 1e-6
+                    ):
+                        dir2 = [-mir_n[i] if d_perp > 0.0 else mir_n[i] for i in range(3)]
+                        pat_op["direction2"] = dir2
+                        pat_op["spacing2"] = round(2.0 * abs(d_perp) * 1000.0, 9)
+                        pat_op["count2"] = 2
+                        pat_op["flip2"] = False
+                        return [], [], [pat_id]
+
         ops.append(
             {
                 "op": "mirror",
                 "label": node_id,
                 "plane": plane_ref,
-                "references": [{"kind": "feature", "label": fid} for fid in node["features"]],
+                "references": [{"kind": "feature", "label": fid} for fid in dedup_feats],
                 "keep_original": True,
+                "associative": True,
             }
         )
         op_nodes.append(node_id)

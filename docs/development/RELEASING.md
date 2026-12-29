@@ -33,7 +33,17 @@
 
 ## 版本约定
 
-当前版本为 0.130.2（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 测试与文档变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-150` 将全量单测改为按模块多进程执行，保留 `--jobs 1` 串行诊断和主进程统一写入的发布证据。 [版本说明](../release-notes/RELEASE_NOTES_0.130.2.md) · [发布记录](../validation/RELEASE-0.130.2.md)
+当前版本为 0.132.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。交付 `FEAT-269`（Wave 4 MVP-10 Creo 10 实机 L4 运行器与 CrossCAD C1 编译器 L4 可编辑性改进：单圆弧/单腰形槽草图 `autodim`、点轴 `through_all` 通孔 `both_sides=True`）。 [版本说明](../release-notes/RELEASE_NOTES_0.132.0.md) · [发布记录](../validation/RELEASE-0.132.0.md)
+
+此前的 0.131.2（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，已重编 `creo_worker.exe`。交付 `BUG-410`、`BUG-411`、`BUG-412`、`BUG-413` 与 `DEV-153`：装配 `fit="tight"` 改按实体紧包络取景，`summary`/`compact` 统一精简 `preview` 并去重，组件新增 `source_model_name`，显式 `dir` 的 ≤300° 大弧告警降为 `info`，手册补齐原生阶段计划交付包重放路由。 [版本说明](../release-notes/RELEASE_NOTES_0.131.2.md) · [发布记录](../validation/RELEASE-0.131.2.md)
+
+此前的 0.131.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 与 CI 配置变更，交付 `DEV-152`。PR 单测分四组并行执行，汇总时核对测试清单。发布流水线分九步记录进度，正式发布仍使用单机全量单测报告。 [版本说明](../release-notes/RELEASE_NOTES_0.131.1.md) · [发布记录](../validation/RELEASE-0.131.1.md)
+
+此前的 0.131.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 交付 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。 [版本说明](../release-notes/RELEASE_NOTES_0.131.0.md) · [发布记录](../validation/RELEASE-0.131.0.md)
+
+此前的 0.130.3（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，团队协作流程与 CI 配置变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-151` 启用[团队看板 #29](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)，在 PR 中同步检查状态、审阅意见和合入回执。 [版本说明](../release-notes/RELEASE_NOTES_0.130.3.md) · [发布记录](../validation/RELEASE-0.130.3.md)
+
+此前的 0.130.2（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 测试与文档变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-150` 将全量单测改为按模块多进程执行，保留 `--jobs 1` 串行诊断和主进程统一写入的发布证据。 [版本说明](../release-notes/RELEASE_NOTES_0.130.2.md) · [发布记录](../validation/RELEASE-0.130.2.md)
 
 此前的 0.130.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。合入 PR #27 交付 `FEAT-264`（离线平底盲孔 `+Z` 材料区间核验 `check_blind_hole_z`）与 `BUG-409`（修复 9 份 CRLF 种子报告与 `test_stl_export_solid_gate.py` R9 测试残留）。 [版本说明](../release-notes/RELEASE_NOTES_0.130.1.md) · [发布记录](../validation/RELEASE-0.130.1.md)
 

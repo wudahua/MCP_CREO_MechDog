@@ -1,6 +1,7 @@
 """Run the full offline suite and publish release evidence from the parent only."""
 
 import argparse
+import hashlib
 import io
 import multiprocessing
 import os
@@ -52,6 +53,69 @@ SERIAL_MODULES = {
     "unit.test_window_observations",
 }
 
+# Measured Windows CI/local weights (seconds) for deterministic LPT shard balancing.
+MODULE_WEIGHT_HINTS: dict[str, float] = {
+    "unit.test_model_registry": 46.0,
+    "unit.test_reconciliation_mcp": 36.0,
+    "test_installation_validation": 30.0,
+    "unit.test_adoption": 28.0,
+    "tests.test_creo_startup": 26.0,
+    "test_creo_startup": 25.0,
+    "unit.test_stdio_lifecycle": 25.0,
+    "unit.test_job_query_protocol": 24.0,
+    "unit.test_guarded_live_run": 24.0,
+    "unit.test_file_adoption": 24.0,
+    "unit.test_release_integrity": 23.0,
+    "unit.test_setup_prerequisite_stderr": 22.0,
+    "unit.test_release_package_stage": 21.0,
+    "unit.test_setup_native_stderr": 20.0,
+    "unit.test_release_package_default": 16.0,
+    "unit.test_dev040_blackbox_fixture": 14.0,
+    "unit.test_toolkit_channel": 12.0,
+    "tests.unit.test_toolkit_channel": 12.0,
+}
+
+
+def inventory_case_ids(suite: unittest.TestSuite) -> list[str]:
+    """Return every discovered case ID in discovery order, keeping duplicates and loader errors."""
+    return [case.id() for case in iter_cases(suite)]
+
+
+def inventory_digest(case_ids: list[str]) -> str:
+    payload = "\n".join(case_ids).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def partition_modules(
+    modules: dict[str, unittest.TestSuite],
+    shard_count: int,
+) -> list[list[str]]:
+    """Deterministically partition modules across ``shard_count`` shards via LPT bin-packing."""
+    if shard_count < 1:
+        raise ValueError("shard_count must be positive")
+    if shard_count == 1:
+        return [list(modules.keys())]
+    # Weight each module by historical hint or case count, tie-breaking by module name.
+    weighted: list[tuple[float, str]] = []
+    for name, suite in modules.items():
+        case_count = sum(1 for _ in iter_cases(suite))
+        weight = MODULE_WEIGHT_HINTS.get(name, max(1.0, case_count * 0.05))
+        weighted.append((weight, name))
+    weighted.sort(key=lambda item: (-item[0], item[1]))
+
+    bins: list[list[str]] = [[] for _ in range(shard_count)]
+    loads = [0.0] * shard_count
+    for weight, name in weighted:
+        idx = min(range(shard_count), key=lambda i: (loads[i], i))
+        bins[idx].append(name)
+        loads[idx] += weight
+
+    # Preserve original discovery order inside each shard for deterministic output.
+    order = {name: i for i, name in enumerate(modules)}
+    for shard in bins:
+        shard.sort(key=lambda name: order[name])
+    return bins
+
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -64,9 +128,44 @@ def parse_args(argv):
         help="Worker count (1 runs serially, default from CREO_MCP_UNIT_JOBS or CPU count)",
     )
     parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument(
+        "--shard-index",
+        type=int,
+        default=0,
+        help="Zero-based shard index when splitting across multiple runners",
+    )
+    parser.add_argument(
+        "--shard-count",
+        type=int,
+        default=1,
+        help="Total number of shards (1 runs the full suite and writes release evidence)",
+    )
+    parser.add_argument(
+        "--shard-output",
+        type=Path,
+        default=None,
+        help="Output path for shard JSON (default: build/shards/shard_<idx>_of_<count>.json)",
+    )
+    parser.add_argument(
+        "--plan-id",
+        default=None,
+        help="Shared CI run/plan identifier bound into shard reports",
+    )
+    parser.add_argument(
+        "--modules",
+        nargs="+",
+        default=None,
+        help="Run only specific test module names (PR targeted mode; never writes release evidence)",
+    )
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if args.shard_count < 1:
+        parser.error("--shard-count must be positive")
+    if not (0 <= args.shard_index < args.shard_count):
+        parser.error("--shard-index must satisfy 0 <= shard-index < shard-count")
+    if args.modules and args.shard_count > 1:
+        parser.error("--modules cannot be combined with --shard-count > 1")
     return args
 
 
@@ -190,8 +289,101 @@ def run_modules(modules, jobs, verbose=False):
     return total, timings
 
 
+def _run_targeted_modules(args, source: dict) -> int:
+    started = time.monotonic()
+    suite = unittest.defaultTestLoader.loadTestsFromNames(args.modules)
+    modules = group_modules(suite)
+    result, timings = run_modules(modules, args.jobs, args.verbose)
+    duration = time.monotonic() - started
+    out_path = args.shard_output or (ROOT / "build" / "targeted_unit_report.json")
+    unit_evidence.write_json_atomic(
+        out_path,
+        {
+            "schema_version": 1,
+            "mode": "targeted",
+            "version": VERSION,
+            "modules_requested": list(args.modules),
+            "tests_run": result.testsRun,
+            "success": result.wasSuccessful(),
+            "failures": len(result.failures),
+            "errors": len(result.errors),
+            "skipped": len(result.skipped),
+            "skipped_tests": [{"test": str(t), "reason": r} for t, r in result.skipped],
+            "duration_seconds": duration,
+            "module_timings": timings,
+            "source": unit_evidence.source_identity(source),
+        },
+    )
+    print(
+        f"Ran {result.testsRun} targeted tests in {duration:.2f}s "
+        f"(modules={len(args.modules)}, failures={len(result.failures)}, "
+        f"errors={len(result.errors)}, skipped={len(result.skipped)})",
+        file=sys.stderr,
+    )
+    return 0 if result.wasSuccessful() else 1
+
+
+def _run_sharded(args, source: dict) -> int:
+    started = time.monotonic()
+    run_id = uuid.uuid4().hex
+    suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
+    full_inventory = inventory_case_ids(suite)
+    inv_sha = inventory_digest(full_inventory)
+    plan_id = args.plan_id or inv_sha[:16]
+    all_modules = group_modules(suite)
+    partitions = partition_modules(all_modules, args.shard_count)
+    assigned_module_names = partitions[args.shard_index]
+    shard_modules = {name: all_modules[name] for name in assigned_module_names}
+    assigned_case_ids = [
+        case.id() for name in assigned_module_names for case in iter_cases(all_modules[name])
+    ]
+
+    result, timings = run_modules(shard_modules, args.jobs, args.verbose)
+    duration = time.monotonic() - started
+    out_path = args.shard_output or (
+        ROOT / "build" / "shards" / f"shard_{args.shard_index}_of_{args.shard_count}.json"
+    )
+    payload = {
+        "schema_version": 1,
+        "shard_index": args.shard_index,
+        "shard_count": args.shard_count,
+        "plan_id": plan_id,
+        "run_id": run_id,
+        "version": VERSION,
+        "timestamp": time.time(),
+        "duration_seconds": duration,
+        "source": unit_evidence.source_identity(source),
+        "full_inventory_count": len(full_inventory),
+        "full_inventory_sha256": inv_sha,
+        "full_inventory": full_inventory,
+        "assigned_modules": assigned_module_names,
+        "assigned_case_ids": assigned_case_ids,
+        "tests_run": result.testsRun,
+        "success": result.wasSuccessful(),
+        "failures": [[str(t), tb] for t, tb in result.failures],
+        "errors": [[str(t), tb] for t, tb in result.errors],
+        "skipped": [[str(t), reason] for t, reason in result.skipped],
+        "unexpected_successes": [str(t) for t in result.unexpectedSuccesses],
+        "module_timings": timings,
+    }
+    unit_evidence.write_json_atomic(out_path, payload)
+    print(
+        f"Shard {args.shard_index}/{args.shard_count}: ran {result.testsRun} tests "
+        f"(assigned {len(assigned_case_ids)}) in {duration:.2f}s (jobs={args.jobs}, "
+        f"failures={len(result.failures)}, errors={len(result.errors)}, "
+        f"skipped={len(result.skipped)}, unexpected={len(result.unexpectedSuccesses)})",
+        file=sys.stderr,
+    )
+    return 0 if result.wasSuccessful() else 1
+
+
 def main(argv=()) -> int:
     args = parse_args(argv)
+    if args.modules:
+        return _run_targeted_modules(args, local_provenance(ROOT))
+    if args.shard_count > 1:
+        return _run_sharded(args, local_provenance(ROOT))
+
     report = unit_evidence.report_path(ROOT)
     run_id = uuid.uuid4().hex
     try:
@@ -207,16 +399,15 @@ def main(argv=()) -> int:
             suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"))
             result, timings = run_modules(group_modules(suite), args.jobs, args.verbose)
             duration = time.monotonic() - started
-            unit_evidence.write_json_atomic(
-                report,
-                build_unit_report(
-                    result,
-                    timestamp=time.time(),
-                    duration_seconds=duration,
-                    provenance=source,
-                    run_id=run_id,
-                ),
+            doc = build_unit_report(
+                result,
+                timestamp=time.time(),
+                duration_seconds=duration,
+                provenance=source,
+                run_id=run_id,
             )
+            doc["module_timings"] = {k: round(v, 3) for k, v in timings.items()}
+            unit_evidence.write_json_atomic(report, doc)
             unit_evidence.finish_run(report, run_id=run_id, success=result.wasSuccessful())
         except BaseException as error:
             unit_evidence.interrupt_run(report, run_id=run_id, reason=type(error).__name__)

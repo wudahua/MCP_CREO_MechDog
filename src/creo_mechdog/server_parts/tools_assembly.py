@@ -183,7 +183,8 @@ async def creo_list_components(
         description=(
             "Record keys to return (omit for every key). Keys present depend on the verified "
             "native inspection; common keys: identity, label, labels, label_state, feature_id, "
-            "model_name, model_type, source_model_id, source_revision, bindings, transform "
+            "model_name (physical C_* copy name), source_model_name (source part name), "
+            "model_type, source_model_id, source_revision, bindings, transform "
             "(4x4 row-vector matrix: translation = transform[3][0:3], rotation rows = "
             "transform[0:3][0:3]), initial_transform, transform_source, constraints, packaged, "
             "underconstrained, appearance. An unknown key is refused with the unknown names and "
@@ -211,6 +212,7 @@ async def creo_list_components(
     snapshot of the records, so a revision change refuses the old cursor instead
     of re-slicing a different list. fields selects the record keys to return
     (omit for every key; common keys are identity, label, labels, feature_id,
+    model_name (physical C_* copy name), source_model_name (source part name),
     source_model_id, transform, constraints, packaged, underconstrained - the
     translation of a component is transform[3][0:3] of its 4x4 row-vector
     matrix, the rotation rows are transform[0:3][0:3]); an unknown key is

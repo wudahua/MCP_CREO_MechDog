@@ -773,27 +773,163 @@ def _sweep_path_z(sketches: dict[str, Node], key: Any) -> None:
         )
 
 
+def _arc_3point_geometry_mm(
+    prim: Node,
+) -> tuple[
+    tuple[float, float],
+    tuple[float, float],
+    tuple[float, float],
+    tuple[float, float],
+    float,
+    int,
+]:
+    """Validate an ``arc_3point`` primitive and return geometry in mm.
+
+    Returns ``(p1, pm, p2, center, radius_mm, direction)`` where ``direction``
+    is ``1`` (CCW) or ``-1`` (CW) along ``p1 -> pm -> p2``.
+    """
+    _fields(prim, "kind", "x1", "y1", "xm", "ym", "x2", "y2", "eid", "construction")
+    p1 = (m_to_mm(_number(prim.get("x1"))), m_to_mm(_number(prim.get("y1"))))
+    pm = (m_to_mm(_number(prim.get("xm"))), m_to_mm(_number(prim.get("ym"))))
+    p2 = (m_to_mm(_number(prim.get("x2"))), m_to_mm(_number(prim.get("y2"))))
+    if math.hypot(p2[0] - p1[0], p2[1] - p1[1]) <= 1e-5:
+        raise SurfaceGap(
+            "Degenerate or closed arc_3point segment.",
+            "Provide an open arc_3point with distinct start and end points.",
+        )
+    ax, ay = p1
+    bx, by = pm
+    cx, cy = p2
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) <= 1e-12:
+        raise SurfaceGap(
+            "Collinear or degenerate arc_3point segment.",
+            "Provide three non-collinear points defining a valid circular arc.",
+        )
+    a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+    ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+    uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+    r = math.hypot(ax - ux, ay - uy)
+    if r <= 0.01:
+        raise SurfaceGap("Degenerate sweep arc radius.", "Use an arc radius above 0.01 mm.")
+    cross_z = (ax - ux) * (by - uy) - (ay - uy) * (bx - ux)
+    if abs(cross_z) <= 1e-12:
+        raise SurfaceGap(
+            "Degenerate arc_3point midpoint.",
+            "Place the arc midpoint strictly between the start and end points.",
+        )
+    direction = 1 if cross_z > 0 else -1
+    a1 = math.atan2(ay - uy, ax - ux)
+    am = math.atan2(by - uy, bx - ux)
+    a2_ang = math.atan2(cy - uy, cx - ux)
+    sweep = (a2_ang - a1) % math.tau if direction > 0 else (a1 - a2_ang) % math.tau
+    mid_off = (am - a1) % math.tau if direction > 0 else (a1 - am) % math.tau
+    if sweep <= 1e-9 or not (1e-9 < mid_off < sweep - 1e-9):
+        raise SurfaceGap(
+            "Invalid arc_3point ordering.",
+            "Ensure the midpoint lies strictly on the arc from start to end.",
+        )
+    return p1, pm, p2, (ux, uy), r, direction
+
+
+def _path_start_and_tangent_mm(path_sk: Node, node_id: str) -> tuple[list[float], list[float]]:
+    """Validate a planar open line/arc/arc_3point path sketch and return (start_mm, unit_tangent)."""
+    path_origin_mm, path_x, path_y = _ortho_plane_frame(path_sk)
+    path_real = _real_profile(path_sk.get("profile"))
+    path_ordered = _order_open_chain_2d(path_real, role="path")
+    # Validate path entities offline as well (native sweep uses the trajectory sketch label).
+    _map_chain_entities(path_ordered, node_id, "t")
+
+    first_prim, first_rev = path_ordered[0]
+    s2, e2 = _chain_points_2d_mm(first_prim)
+    p1_local, p2_local = (e2, s2) if first_rev else (s2, e2)
+    p1_w = _local_to_world3(p1_local, path_origin_mm, path_x, path_y)
+    kind = first_prim.get("kind")
+    if kind == "line":
+        tu = p2_local[0] - p1_local[0]
+        tv = p2_local[1] - p1_local[1]
+    elif kind == "arc":
+        cx_local = m_to_mm(_number(first_prim["cx"]))
+        cy_local = m_to_mm(_number(first_prim["cy"]))
+        r1 = math.hypot(s2[0] - cx_local, s2[1] - cy_local)
+        r2 = math.hypot(e2[0] - cx_local, e2[1] - cy_local)
+        if r1 <= 0.01 or abs(r1 - r2) > max(r1, r2) * 0.01 + 1e-3:
+            raise SurfaceGap(
+                "Degenerate or inconsistent sweep arc radius.",
+                "Use an arc radius above 0.01 mm with matching endpoint radii.",
+            )
+        a_start = math.atan2(p1_local[1] - cy_local, p1_local[0] - cx_local)
+        eff_dir = -int(first_prim["dir"]) if first_rev else int(first_prim["dir"])
+        tu = -math.sin(a_start) * eff_dir
+        tv = math.cos(a_start) * eff_dir
+    elif kind == "arc_3point":
+        _p1, _pm, _p2, (cx_local, cy_local), _r, direction = _arc_3point_geometry_mm(first_prim)
+        a_start = math.atan2(p1_local[1] - cy_local, p1_local[0] - cx_local)
+        eff_dir = -direction if first_rev else direction
+        tu = -math.sin(a_start) * eff_dir
+        tv = math.cos(a_start) * eff_dir
+    else:
+        raise SurfaceGap(
+            f"Unsupported sweep curve kind {kind!r}.",
+            "Use only line, arc, and arc_3point segments for the open sweep path chain.",
+        )
+    tang = [tu * path_x[i] + tv * path_y[i] for i in range(3)]
+    tlen = math.sqrt(sum(v * v for v in tang))
+    if tlen <= 1e-9:
+        raise SurfaceGap(
+            "Degenerate path start tangent.", "Use a non-zero-length path start segment."
+        )
+    return p1_w, [v / tlen for v in tang]
+
+
 def _sweep_circle(node: Node, sketches: dict[str, Node]) -> Node:
-    _sweep_path_z(sketches, node["path"])
-    circle = _primitive(sketches, node["sketch"], "circle")
+    path_key = node["path"]
+    prof_key = node["sketch"]
+    path_sk = sketches.get(path_key) if isinstance(path_key, str) else None
+    prof_sk = sketches.get(prof_key) if isinstance(prof_key, str) else None
+    if not isinstance(path_sk, dict) or not isinstance(prof_sk, dict) or path_key == prof_key:
+        raise SurfaceGap(
+            "Cannot prove sweep path or profile sketch geometry.",
+            "Reference two distinct earlier 2D sketch nodes by id for path and profile.",
+        )
+    p1_w, tangent_w = _path_start_and_tangent_mm(path_sk, node["id"])
+    prof_origin_mm, prof_x, prof_y = _ortho_plane_frame(prof_sk)
+    prof_real = _real_profile(prof_sk.get("profile"))
+    if len(prof_real) != 1 or prof_real[0].get("kind") != "circle":
+        raise SurfaceGap(
+            "Ambiguous sketch contour.", "Use exactly one circle without construction entities."
+        )
+    circle = prof_real[0]
     _fields(circle, "kind", "cx", "cy", "radius", "diameter", "eid")
-    if (
-        _number(circle.get("cx", 0)) != 0
-        or _number(circle.get("cy", 0)) != 0
-        or ("radius" in circle) == ("diameter" in circle)
-    ):
+    if ("radius" in circle) == ("diameter" in circle):
         raise SurfaceGap(
             "Invalid sweep alignment or radius.",
-            "Center one XY circle at the +Z path start [0,0,0]. Give either radius or diameter.",
+            "Give either radius or diameter for the circular sweep section.",
         )
     r = _number(circle["radius"]) if "radius" in circle else _number(circle["diameter"]) / 2
     if r <= 1e-5:
         raise SurfaceGap("Degenerate sweep section.", "Use radius greater than 0.01 mm.")
+    if abs(_dot3(prof_x, tangent_w)) > 1e-3 or abs(_dot3(prof_y, tangent_w)) > 1e-3:
+        raise SurfaceGap(
+            "Circular section plane is not normal to the path start tangent.",
+            "Place the circular section sketch on a plane perpendicular to the path at its start.",
+        )
+    cx_mm = m_to_mm(_number(circle.get("cx", 0.0)))
+    cy_mm = m_to_mm(_number(circle.get("cy", 0.0)))
+    circle_center_w = _local_to_world3((cx_mm, cy_mm), prof_origin_mm, prof_x, prof_y)
+    if math.dist(circle_center_w, p1_w) > 0.05:
+        raise SurfaceGap(
+            "Circular section center is not aligned with the sweep path start.",
+            "Center the circular section within 0.05 mm of the sweep path start point.",
+        )
+    # BUG-366: Centered circular sections are rotationally invariant around any
+    # trajectory normal; omit profile_frame (and trajectory_start) to avoid
+    # trajectory_reversed failures in Creo.
     return dict(
         op="sweep",
         label=node["id"],
         mode="surface",
-        trajectory=node["path"],
+        trajectory=path_key,
         capped=False,
         profile=[dict(type="circle", name="e1", center=[0, 0], radius=m_to_mm(r))],
     )
@@ -844,10 +980,13 @@ def _chain_points_2d_mm(prim: Node) -> tuple[tuple[float, float], tuple[float, f
             or direction not in (-1, 1)
         ):
             raise SurfaceGap("Invalid arc direction.", "Use dir=1 (CCW) or dir=-1 (CW).")
+    elif kind == "arc_3point":
+        p1, _pm, p2, _center, _r, _dir = _arc_3point_geometry_mm(prim)
+        return p1, p2
     else:
         raise SurfaceGap(
             f"Unsupported sweep curve kind {kind!r}.",
-            "Use only line and arc segments for the open sweep path/profile chain.",
+            "Use only line, arc, and arc_3point segments for the open sweep path/profile chain.",
         )
     pts = tuple(
         (m_to_mm(_number(prim[f"{a}"])), m_to_mm(_number(prim[f"{b}"])))
@@ -954,7 +1093,7 @@ def _dot3(a: list[float], b: list[float]) -> float:
 
 
 def _sweep_open_section(node: Node, sketches: dict[str, Node]) -> Node:
-    """FEAT-260: open line/arc profile chain along a planar open line/arc path chain."""
+    """FEAT-260: open line/arc profile chain along a planar open line/arc/arc_3point path chain."""
     path_key = node["path"]
     path_sk = sketches.get(path_key) if isinstance(path_key, str) else None
     prof_sk = sketches.get(node["sketch"]) if isinstance(node["sketch"], str) else None
@@ -963,39 +1102,7 @@ def _sweep_open_section(node: Node, sketches: dict[str, Node]) -> Node:
             "Cannot prove sweep path or profile sketch geometry.",
             "Reference two earlier 2D sketch nodes by id for path and profile.",
         )
-    path_origin_mm, path_x, path_y = _ortho_plane_frame(path_sk)
-    path_real = _real_profile(path_sk.get("profile"))
-    path_ordered = _order_open_chain_2d(path_real, role="path")
-    # Validate path arc radii/geometry offline as well (native sweep uses the trajectory sketch label).
-    _map_chain_entities(path_ordered, node["id"], "t")
-
-    # Chain start point and exact unit tangent in world coordinates (mm).
-    first_prim, first_rev = path_ordered[0]
-    s2, e2 = _chain_points_2d_mm(first_prim)
-    p1_local, p2_local = (e2, s2) if first_rev else (s2, e2)
-    p1_w = _local_to_world3(p1_local, path_origin_mm, path_x, path_y)
-    p2_w = _local_to_world3(p2_local, path_origin_mm, path_x, path_y)
-    dx, dy, dz = (p2_w[i] - p1_w[i] for i in range(3))
-    if first_prim.get("kind") == "arc":
-        cx_local = m_to_mm(_number(first_prim["cx"]))
-        cy_local = m_to_mm(_number(first_prim["cy"]))
-        cw = _local_to_world3((cx_local, cy_local), path_origin_mm, path_x, path_y)
-        rx, ry, rz = p1_w[0] - cw[0], p1_w[1] - cw[1], p1_w[2] - cw[2]
-        rlen = math.sqrt(rx * rx + ry * ry + rz * rz)
-        if rlen <= 1e-9:
-            raise SurfaceGap("Degenerate sweep arc radius.", "Use an arc radius above 0.01 mm.")
-        r_hat = [rx / rlen, ry / rlen, rz / rlen]
-        chord = [dx, dy, dz]
-        proj = _dot3(chord, r_hat)
-        tang = [chord[i] - proj * r_hat[i] for i in range(3)]
-    else:
-        tang = [dx, dy, dz]
-    tlen = math.sqrt(sum(v * v for v in tang))
-    if tlen <= 1e-9:
-        raise SurfaceGap(
-            "Degenerate path start tangent.", "Use a non-zero-length path start segment."
-        )
-    tangent_w = [v / tlen for v in tang]
+    p1_w, tangent_w = _path_start_and_tangent_mm(path_sk, node["id"])
 
     prof_origin_mm, prof_x, prof_y = _ortho_plane_frame(prof_sk)
     if abs(_dot3(prof_x, tangent_w)) > 1e-3 or abs(_dot3(prof_y, tangent_w)) > 1e-3:
@@ -1233,27 +1340,82 @@ def _trim_sketch(
     tool = node.get("trim_tool")
     if tool in ("front", "right", "top"):
         raise SurfaceGap(
-            "Ambiguous datum tool.", "Name a crossing line sketch with a non-datum id."
+            "Ambiguous datum tool.",
+            "Name a crossing line sketch or planar sheet with a non-datum id.",
         )
-    if not isinstance(tool, str) or tool not in sketches or sketches[tool].get("type") != "sketch":
+    prior_by_id = {
+        n.get("id"): n for n in prior if isinstance(n, dict) and isinstance(n.get("id"), str)
+    }
+    tool_node = prior_by_id.get(tool) if isinstance(tool, str) else None
+    if not isinstance(tool, str) or tool_node is None:
         raise SurfaceGap(
             "Unsupported trim tool sketch.",
-            "Reference an earlier 2D sketch id in trim_tool (or pass a datum dict to trim_tool).",
+            "Reference an earlier 2D sketch or planar sheet (surface_planar/surface_fill) id "
+            "in trim_tool (or pass a datum dict to trim_tool).",
         )
-    prior_ids = {n.get("id") for n in prior}
-    if tool not in prior_ids:
+
+    src = _resolve_trim_sheet(prior, node, purpose="trim")
+    source = str(src["id"])
+    if tool == source:
         raise SurfaceGap(
-            f"Trim tool sketch {tool!r} is not an earlier sketch before {label!r}.",
-            "Place the tool sketch before trim_surface in the feature graph.",
+            "Trim target and tool must be distinct.",
+            "Reference a different earlier sketch or planar sheet in trim_tool.",
+        )
+
+    tool_type = tool_node.get("type")
+    if tool_type in ("surface_planar", "surface_fill"):
+        if tool_type == "surface_planar":
+            _fields(tool_node, "id", "type", "sketch")
+            tool_sk_id = tool_node.get("sketch")
+        else:
+            tool_sk_id = _boundary(tool_node)
+        tool_sk = sketches.get(tool_sk_id) if isinstance(tool_sk_id, str) else None
+        if not isinstance(tool_sk, dict) or not _real_profile(tool_sk.get("profile")):
+            raise SurfaceGap(
+                f"Trim tool planar sheet {tool!r} lacks a non-empty driving 2D sketch.",
+                "Define the planar trim sheet from an earlier sketch with real profile entities.",
+            )
+        tool_origin_mm, tool_x, tool_y = _ortho_plane_frame(tool_sk)
+        tool_normal = [
+            tool_x[1] * tool_y[2] - tool_x[2] * tool_y[1],
+            tool_x[2] * tool_y[0] - tool_x[0] * tool_y[2],
+            tool_x[0] * tool_y[1] - tool_x[1] * tool_y[0],
+        ]
+        pick_mm = pt3_m_to_mm(picks[0])
+        signed_dist_mm = _dot3([pick_mm[i] - tool_origin_mm[i] for i in range(3)], tool_normal)
+        if abs(signed_dist_mm) <= 1e-3:
+            raise SurfaceGap(
+                "Trim pick_points[0] lies on the trimming plane.",
+                "Place pick_points[0] strictly off the trimming plane (>0.001 mm) on the side to keep.",
+            )
+        # Associative quilt-to-quilt trim: avoids TRIM_TOOL_AS_DATUM decoupling.
+        # FEAT-269: for planar quilt tools (surface_planar/surface_fill) whose plane
+        # normal is known analytically (tool_x x tool_y), derive keep_side directly
+        # from signed_dist_mm (matching native/trim_keep_point.h: Positive -> "one",
+        # Negative -> "two"). This bypasses native surface_trim.cpp keep_point_project
+        # UV-contour false-negative rejections on swept toroidal quilts.
+        keep_side = "one" if signed_dist_mm > 0.0 else "two"
+        return [
+            dict(
+                op="surface_trim",
+                label=label,
+                target=dict(kind="quilt_feature", label=source),
+                tool=dict(kind="quilt_feature", label=tool),
+                keep_side=keep_side,
+            )
+        ]
+
+    if tool_type != "sketch" or tool not in sketches:
+        raise SurfaceGap(
+            f"Unsupported trim tool {tool!r} of type {tool_type!r}.",
+            "Reference an earlier 2D sketch or planar sheet (surface_planar/surface_fill) id "
+            "in trim_tool (or pass a datum dict to trim_tool).",
         )
     if not _real_profile(sketches[tool].get("profile")):
         raise SurfaceGap(
             f"Trim tool sketch {tool!r} has no real profile entities.",
             "Provide a non-construction line, curve, or closed sketch profile as the trim tool.",
         )
-
-    src = _resolve_trim_sheet(prior, node, purpose="trim")
-    source = str(src["id"])
 
     # Keep the exact datum-plane shortcut for canonical XY vertical-line cuts on an
     # XY planar/fill sheet; all other target sheets / sketch tools lower to native
@@ -1383,8 +1545,11 @@ def lower_surface(
         op, warn_code = _sweep(node, sketches)
         if warn_code == "INLINE_SWEEP_SECTION":
             message = (
-                "The circular section is embedded in the sweep. "
-                "Editing the separate sketch will not update it."
+                f"Trajectory remains associatively linked to '{node['path']}', but the circular "
+                "section is embedded inline (PRO_SEC_SKETCH; profile_frame omitted per BUG-366 "
+                "to stay invariant to trajectory_reversed). Editing the separate section sketch "
+                "will not update the sweep; disclose this in dependency_audit.feature_substitutions[] "
+                "for L4 edit trials."
             )
         else:
             message = (

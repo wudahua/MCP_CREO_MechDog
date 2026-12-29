@@ -83,6 +83,7 @@ struct PreviewStepOutcome {
     double viewport_model_bbox_min[3] = {0.0, 0.0, 0.0};
     double viewport_model_bbox_max[3] = {0.0, 0.0, 0.0};
     std::string viewport_bbox_basis;
+    bool viewport_bbox_excludes_hidden_curves = false;
     std::string fit_scope = "solids";
     int hidden_curve_feature_count = 0;
     int hidden_curve_geomitem_count = 0;
@@ -545,31 +546,39 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
         ProMatrix cur_pz = {};
         Pro3dPnt outline[2] = {};
         bool have_outline = ProSolidOutlineGet((ProSolid)model, outline) == PRO_TK_NO_ERROR;
-        const double mm_per_unit = [&]() -> double {
-            MillimeterScale ms = length_scale_to_mm(model, inspect_length_units(model));
-            return (ms.known && ms.scale > 0.0) ? ms.scale : 1.0;
-        }();
+        const MillimeterScale length_scale = length_scale_to_mm(model, inspect_length_units(model));
+        const double mm_per_unit =
+            (length_scale.known && length_scale.scale > 0.0) ? length_scale.scale : 1.0;
         outcome.viewport_bbox_basis = have_outline ? "solid_outline" : "none";
         outcome.fit_scope = solids_only_tight ? "solids" : "all_geometry";
         bool mm_bounds_from_tess = false;
+        bool bounds_from_excluding_outline = false;
         double tess_mm_lo[3]{};
         double tess_mm_hi[3]{};
-        // BUG-386: for tight fit with fit_scope='solids' (default), frame and report the tight
-        // bounding box of active non-construction solid bodies' faces only (excludes standalone
-        // construction quilts, trimming curtains and sketch wireframes). Falls back to
-        // ProSolidOutlineGet when the model has no solid body facets (pure surface / assembly).
+        // BUG-386 / BUG-410: for tight fit with fit_scope='solids' (default), frame and report the
+        // tight bounding box of active non-construction solid bodies' faces only (excludes
+        // standalone construction quilts, trimming curtains and sketch wireframes) for both
+        // PRO_PART and PRO_ASSEMBLY. Assembly tessellation unions component occurrence solids
+        // in root coordinates; ProSolidOutlineGet alone returns ~5x inflated boxes on assemblies
+        // with internal datum/curve geometry. Falls back to ProSolidOutlineCompute excluding
+        // datums and curves, then ProSolidOutlineGet for pure-surface models.
         if (tight_fit && solids_only_tight) {
             ProMdlType mtype = PRO_MDL_UNUSED;
-            if (ProMdlTypeGet(model, &mtype) == PRO_TK_NO_ERROR && mtype == PRO_PART) {
+            if (ProMdlTypeGet(model, &mtype) == PRO_TK_NO_ERROR &&
+                (mtype == PRO_PART || mtype == PRO_ASSEMBLY)) {
                 ProMatrix to_mm = {};
                 to_mm[0][0] = mm_per_unit;
                 to_mm[1][1] = mm_per_unit;
                 to_mm[2][2] = mm_per_unit;
                 to_mm[3][3] = 1.0;
                 solid_bounds::Bounds sb;
-                if (solid_bounds::scan_part((ProSolid)model, to_mm, sb) == PRO_TK_NO_ERROR &&
-                    sb.faces > 0 && sb.facets > 0 && std::isfinite(sb.lo[0]) &&
-                    std::isfinite(sb.hi[0]) && sb.lo[0] < sb.hi[0]) {
+                const ProError scan_code =
+                    (mtype == PRO_PART)
+                        ? solid_bounds::scan_part((ProSolid)model, to_mm, sb)
+                        : solid_bounds::scan_assembly((ProSolid)model, length_scale, sb);
+                if (scan_code == PRO_TK_NO_ERROR && !sb.reason && sb.faces > 0 && sb.facets > 0 &&
+                    std::isfinite(sb.lo[0]) && std::isfinite(sb.hi[0]) && sb.lo[0] < sb.hi[0] &&
+                    sb.lo[1] < sb.hi[1] && sb.lo[2] < sb.hi[2]) {
                     for (int a = 0; a < 3; ++a) {
                         tess_mm_lo[a] = sb.lo[a];
                         tess_mm_hi[a] = sb.hi[a];
@@ -581,7 +590,26 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
                     outcome.viewport_bbox_basis = "solid_tessellation";
                 }
             }
+            if (!mm_bounds_from_tess) {
+                ProSolidOutlExclTypes excludes[] = {
+                    PRO_OUTL_EXC_DATUM_PLANE, PRO_OUTL_EXC_DATUM_POINT, PRO_OUTL_EXC_DATUM_CSYS,
+                    PRO_OUTL_EXC_DATUM_AXES, PRO_OUTL_EXC_ALL_CRVS};
+                ProMatrix identity = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+                Pro3dPnt ex_outline[2] = {};
+                if (ProSolidOutlineCompute((ProSolid)model, identity, excludes, 5, ex_outline) ==
+                    PRO_TK_NO_ERROR) {
+                    for (int a = 0; a < 3; ++a) {
+                        outline[0][a] = std::min(ex_outline[0][a], ex_outline[1][a]);
+                        outline[1][a] = std::max(ex_outline[0][a], ex_outline[1][a]);
+                    }
+                    have_outline = true;
+                    bounds_from_excluding_outline = true;
+                    outcome.viewport_bbox_basis = "solid_outline_excluding_datums_curves";
+                }
+            }
         }
+        outcome.viewport_bbox_excludes_hidden_curves =
+            mm_bounds_from_tess || bounds_from_excluding_outline;
         if (have_outline) {
             outcome.has_viewport_model_bbox = true;
             for (int a = 0; a < 3; ++a) {
@@ -632,8 +660,10 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
                     const double avail_y = 843.75 * 0.90;
                     const double fit_scale = std::min(avail_x / span_x, avail_y / span_y);
                     if (std::isfinite(fit_scale) && fit_scale > 0.0 && cur_pz[0][0] > 0.0) {
+                        // BUG-410: allow large/small ratio corrections when refit's base scale
+                        // started far from the tight envelope (previously clamped to [0.5, 10]).
                         const double ratio =
-                            std::max(0.5, std::min(10.0, fit_scale / cur_pz[0][0]));
+                            std::max(0.05, std::min(200.0, fit_scale / cur_pz[0][0]));
                         base_scale = cur_pz[0][0] * ratio;
                         const double eff_zoom = apply_zoom ? zoom : 1.0;
                         outcome.effective_zoom = ratio * eff_zoom;
@@ -1021,6 +1051,8 @@ static nlohmann::json preview_outcome_json(const PreviewStepOutcome &outcome) {
     if (outcome.has_viewport_model_bbox) {
         result["viewport_model_bbox_basis"] =
             outcome.viewport_bbox_basis.empty() ? "solid_outline" : outcome.viewport_bbox_basis;
+        result["viewport_bbox_excludes_hidden_curves"] =
+            outcome.viewport_bbox_excludes_hidden_curves;
         result["fit_scope"] = outcome.fit_scope;
         result["viewport_model_bbox_mm"] = {
             {"min", nlohmann::json::array({outcome.viewport_model_bbox_min[0],
