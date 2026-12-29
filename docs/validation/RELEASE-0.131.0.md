@@ -21,7 +21,7 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.131
 
 开发基线 `fc54e277` 合并 `ddb1b828`。此前实机证据见 CrossCAD-IR [PR #58](https://github.com/wudahua/CrossCAD-IR/pull/58)、[PR #61](https://github.com/wudahua/CrossCAD-IR/pull/61)、[PR #63](https://github.com/wudahua/CrossCAD-IR/pull/63)。本轮未重跑 Creo 10，未重编 `creo_worker.exe` 或常驻回调 DLL。弯管截面内联（`INLINE_SWEEP_SECTION`），不承诺任意路径或任意截面均可编辑。
 
-发布门禁包括 full 模式 `tools/dev_check.py`、洁净检出的 `tools/test_unit.py --report`、绑定报告的 `tools/package.py` 五套解压冒烟和独立解压全测。两次种子构建摘要一致。最终统计见主干[发布后核对](../development/RELEASE-POSTCHECK-2026-11-07.md)。
+发布门禁包括 full 模式 `tools/dev_check.py`、洁净检出的 `tools/test_unit.py`、绑定 build/unit_test_report.json 的 `tools/package.py` 五套解压冒烟和独立解压全测。两次种子构建摘要一致。最终统计见主干[发布后核对](../development/RELEASE-POSTCHECK-2026-11-07.md)。
 
 原生文件沿用 0.130.0，本机 build 摘要与记录一致。
 
