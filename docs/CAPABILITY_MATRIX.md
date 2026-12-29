@@ -41,7 +41,7 @@
   - `s34_sketch_endpoint_weld_and_line_arc_snap`：线弧微缝焊接与端点吸附
   - `s35_extrude_region_closed_chain_and_interior_point`：多区域草图子域内点选择拉伸
   - `s36_sketch_contour_union_touching_polygons`：相触矩形轮廓自动外环合并
-- **当前开放项**：当前无开放待办（`FEAT-114` 已于 `0.110.0` 交付）。
+- **当前开放项**：`BUG-407`（显式 `dir` 优弧 `ARC_MAJOR_SWEEP` 降级 `info`，开发分支待合入，详见 [BACKLOG](BACKLOG.md#草图与约束)；`FEAT-114` 已于 `0.110.0` 交付）。
 
 ## 2. 基础实体与特征编辑
 
@@ -90,10 +90,10 @@
 ## 7. 装配与干涉
 
 - **核心能力与代表工具**：`creo_new_assembly`、`creo_assemble_component`（`default` 禁止非零平移准入，`packaged` 零约束位姿与旋转矩阵正交化 `orthonormalize`，`reuse_snapshot=true` 多实例同源零件冻结快照缓存复用与去重 `reload_components` 零漂移校验）、`creo_remove_component`、`creo_replace_component`、`creo_list_components`、`creo_recolor_assembly`、`creo_check_interference`（直接返回组件业务身份）、`creo_set_model_archived`。
-- **已知边界**：组件列表大数据自动走分页；跨会话复用以 `(source_model_id, revision)` 强绑定，修改源零件后通过 `reload_components` 去重重载同步。
+- **已知边界**：组件列表大数据自动走分页；跨会话复用以 `(source_model_id, revision)` 强绑定，修改源零件后通过 `reload_components` 去重重载同步；组件 `model_name` 为受管物理副本名（`C_*`），业务名与源零件模型名分别读 `label` 与 `source_model_name`（BUG-406）。
 - **黑盒回归（`s22`、`s23`、`s52`、`s53`）**：
   - `s22_assembly_interference_identity_and_paging_cursor`、`s23_assembly_default_placement_rejects_pose`、`s52_assembly_packaged_orthonormalize_and_bounds_audit`、`s53_assembly_remove_component_and_model_archive_restore`。
-- **当前开放项**：当前无开放待办（`FEAT-124` 已于 `0.111.0` 交付）。
+- **当前开放项**：`BUG-406`（组件 `source_model_name` 投影，开发分支待合入，详见 [BACKLOG](BACKLOG.md#装配与干涉)；`FEAT-124` 已于 `0.111.0` 交付）。
 
 ## 8. 工程图、检测与视觉预览
 
@@ -103,7 +103,7 @@
 - **已知边界**：局部放大图自动继承父视图显示样式；复杂自定义 BOM 模板与多级展开明细按需通过自定义表行构建。
 - **黑盒回归（`s12`、`s14`、`s37`、`s43`、`s44`、`s54`、`s56`）**：
   - `s12_cylinder_envelope_and_mass_properties`、`s14_export_preview_tight_fit`、`s37_negative_coord_bbox_and_datum_plane_fallback`、`s43_set_material_fast_path_and_inertia_tensor`、`s44_probe_points_and_ray_intervals`、`s54_preview_ortho_views_datum_hide_and_view_matrix`、`s56_drawing_new_view_and_annotations`。
-- **当前开放项**：当前无开放待办（`FEAT-013` 已于 `0.111.0` 交付）。
+- **当前开放项**：`BUG-404`（装配 `fit="tight"` 实体 tessellation 紧包络取景）、`BUG-405`（`summary`/`compact` 与导出回执统一完整 `preview` 取景块），均在开发分支待合入（详见 [BACKLOG](BACKLOG.md#工程图检测与视觉预览)；`FEAT-013` 已于 `0.111.0` 交付）。
 
 ## 9. MCP 协议、IR 与工程治理
 
@@ -121,4 +121,4 @@
 - **0.119.0–0.122.0 进展**：`0.119.0` 交付 `creo-analysis/1` 阶段 3B/4B/4C、`dry_run=true`、`plan-assembly` 与 `channel.py` Windows 锁重试；`0.120.0` 交付多环/交叠 `region_anchors`、纯曲面 `quilts[]` 基准直出（`exporter_version="1.3.0"`）、异步回执 `inertia` 与临时副本 `ProPatternElemtreeCreate` 及挖掘机底盘 5/5 零件 + 79/79 实例验收；`0.120.1` 交付 `BUG-371`/`BUG-372`；`0.121.0` 交付 `FEAT-257` 阶段 4B 扩展与 `FEAT-258` 全量 **56/56** 黑盒回归（`run_id=e21456`，`320.578s`）；`0.122.0`（`FEAT-259`，重编 `creo_worker.exe`）交付 PS5 第一梯队自由曲面与片体编辑原生能力（`surface_extend`、`delete_body`、`delete_quilt`、`extrude(mode="surface")` 拔模与 `depth2_type="blind"/"to_surface"`、解除 `BUG-115` 同计划链路限制，固化 `surface_boundary_fill` Creo 10 探针边界［Route A `extract=-18`、Route B `create=-2`］）并升级 CrossCAD Profile `1.2.0`（`crosscad-ir/1.2`、38 词表、C1 **34/38**、级联 `trim_surface`、`surface_cut`、`var_fillet`），Creo 10 实机 `tools/live_tests/test_v0122_surface_tier1_live.py` 7/7 全通过（`41.15s`）。
 - **0.127.0**：`DEV-144`、`BUG-379` 与 `FEAT-257` Creo 侧补证合入：升锁 `crosscad-ir@v1.2.0`（38 夹具对拍 **47/47** 零差异、L1 16/16、L2 14/14），拆除预览豁免严格执行冻结 `surface_cut`/`var_fillet` 契约，缺省 `box` 基准面统一为 `front`（`+Z`）；合入首凸台方向、重开选区、快照实例绑定与装配惯量导出（`native/ir_source_assembly.cpp`）。Creo 10 实机 **7/7** 目标全部 `PASS_CORE_STRICT`（BR-03 `N1~N4`、`surface_cut_var_fillet.json` 与首次真实 `catia -> creo` 两套 CATIA `v1.1.0` 原生交接包），全部 6/6 全非空指标、`verify_mode="final_reload"`。服务声明保持 `"L2"`。见[实测记录](validation/RELEASE-0.127.0.md)。
 - **0.128.0**：针对 Creo 12.4 / MCP 0.127.0 运动眼镜 IR 直通与预览反馈交付 `BUG-380`–`BUG-386`（重编 `creo_worker.exe`，C1 节点仍 **35/38**，`trim_surface` 与 `mirror_body` 子集扩大）：`trim_surface` C1 `surface_bodies`/存活未消耗片解析与草图帘面直裁、NURBS `knots` 优先（BUG-380）；`mirror_body` `combine`/cut 别名账本追踪与独立对称 `thicken` 草图/曲面 op 重放（BUG-381）；`thicken` 单侧半厚/总壁厚口径与 `README_REBUILD.md` 警示（BUG-382）；skill 两类 GAP 区分、`crosscad-package/1` 原生 `.stages.json` 内联 `creo_execute_plan` 串行配方与 `package_route_hint`（BUG-383）；原生 `mirror` 无 `scope`、不支持 `kind='body'`、`plane.axis` 法向勘误（BUG-384）；`combine` cut 标签误告警消除与 compact ≤8 GAP 完整 `message`（BUG-385）；JPEG `fit='tight'` `fit_scope` 实体紧包络与草图/曲线隐藏恢复（BUG-386）。本机 Creo 10 实机 5/5 场景通过；上游 SW 导出器的 `README_REBUILD.md` 模板措辞与 `.ir.json` `surface_bodies`/`manifest` 导出字段属上游生成器职责，已移交上游仓库跟踪。见[发布记录](validation/RELEASE-0.128.0.md)。
-- **当前开放项**：[BACKLOG#MCP 协议、IR 与工程治理](BACKLOG.md#mcp-协议ir-与工程治理)（当前仅 `FEAT-257` 部分交付项待独立机器 B / SW 消费端跨端复核；`DEV-144`/`BUG-379` 已于 `0.127.0` 交付归档，`FEAT-259` 已于 `0.122.0` 交付归档，`FEAT-258` 已于 `0.121.0` 交付归档，`BUG-371`/`BUG-372` 已于 `0.120.1` 交付归档，`BUG-369` 已于 `0.120.0` 闭环归档，`BUG-370` 已于 `0.118.0` 闭环归档，`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付）。
+- **当前开放项**：[BACKLOG#MCP 协议、IR 与工程治理](BACKLOG.md#mcp-协议ir-与工程治理)（另有开发分支待合入的 `DEV-148` 原生阶段计划交付包路由与建模手册更新；`FEAT-257` 部分交付项待独立机器 B / SW 消费端跨端复核；`DEV-144`/`BUG-379` 已于 `0.127.0` 交付归档，`FEAT-259` 已于 `0.122.0` 交付归档，`FEAT-258` 已于 `0.121.0` 交付归档，`BUG-371`/`BUG-372` 已于 `0.120.1` 交付归档，`BUG-369` 已于 `0.120.0` 闭环归档，`BUG-370` 已于 `0.118.0` 闭环归档，`FEAT-021` 与 `FEAT-236` 已于 `0.112.0` 交付）。

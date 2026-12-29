@@ -6,7 +6,7 @@
 
 1. **契约**：job `status="succeeded"`，正式交付要求 `saved_file_reloaded_and_verified=true`（仅在 `verify_mode="memory"` 的中间草稿迭代时可暂时为 false）；留意 `zero_material_delta_count`、`warnings`、`degraded`。
 2. **数值锚点**：拿 `response_detail="summary"` 顶层直出的 `volume_mm3`、`bounding_box_mm`、`center_of_gravity_mm`、`counts` 对照事先按解析式算好的锚点表（实测 vs 估算分开记）。
-3. **多视角看图（或无图替代路径）**：用 `creo_export_model(format="jpeg")` 导出正交 + 等轴测视图，实际打开/读取 `preview.path` 图像检查形状、朝向、缺件、多料。**若调用端环境无法看图（纯文本 Agent）**：
+3. **多视角看图（或无图替代路径）**：用 `creo_export_model(format="jpeg", response_detail="summary")` 导出正交 + 等轴测视图，实际打开/读取 `preview.path`（`creo_export_model` 精简回执顶层 `preview.path`；若是 `creo_get_job(detail="summary")` 轮询回执则在 `result.preview.path`）图像检查形状、朝向、缺件、多料。**若调用端环境无法看图（纯文本 Agent）**：
    - 装配体：调用 `creo_inspect_model(detail="full", section="component_bounds")` 取得每个组件旋转后的紧 AABB（与 STL 紧包络等价），配合规格书判别点（用 R 不对称实例验算 `p_parent = p_local * M + T`）+ 整机标量极值断言 + `creo_check_interference` 完成等价闭环；
    - 复杂单零件（如多孔/槽/阵列凸台）：用 `creo_inspect_model`（体积/包络/质心/计数/`outline_vs_tessellation`）+ `probe_points` **探点组合矩阵**（≤64 点/次，经 `creo_execute_plan(operations=[{"op":"probe_points",...}])` 只读调用不升 revision：批量验证孔心/槽底=空、站间壁/凸台脊背=实、射线区间世界坐标命中设计范围）完成闭环，并仍导出多视角 JPEG 留档。
 4. **局部核对**：按需查孔/圆柱面、特征范围、探点空腔、装配干涉（见下文）。
@@ -30,13 +30,17 @@
 
 - `jpeg_options.view` 可取 `isometric`（别名 `iso`）、`front`、`back`、`top`、`bottom`、`left`、`right`（`right` 为沿 -X 看 YZ 面）。
 - 自定义视角用 `view_matrix`（3×3 右手正交旋转矩阵，行主序，`v_screen = v_model * M`）；非正交矩阵会被拒。
-- `fit="tight"`（或 `"bbox"`）按 8 角点投影贴边取景，宽/竖屏自动过采样居中裁切；回执预览块带 `effective_zoom`、`aspect_crop_applied` 与 `viewport_model_bbox_mm` 便于确认没有裁掉零件。可选 `zoom`（0.1–20）与 `target_mm`（模型坐标 mm，居中目标点）。
+- `fit="tight"`（或 `"bbox"`）按 8 角点投影贴边取景，宽/竖屏自动过采样居中裁切；`fit_scope="solids"`（默认）下**零件和装配都按激活非构造实体 tessellation 紧包络**计算（装配为各组件实体并集，回执 `viewport_model_bbox_basis="solid_tessellation"`、`viewport_bbox_excludes_hidden_curves=true`），不再把远端草图/内部曲线或 `ProSolidOutlineGet` 的虚大装配轮廓混进取景框（`0.128.10` 及更早版本装配曾因此把 ~25 mm 实体框成 ~135 mm，模型在图上只占 ~13% 宽）。无实体曲面的纯曲面件回退到排除基准与曲线的轮廓（`solid_outline_excluding_datums_curves`）；只有 `fit_scope="all_geometry"` 才取全几何窗口轮廓。可选 `zoom`（0.1–20）与 `target_mm`（模型坐标 mm，居中目标点）。
 - `width_px` / `height_px` 各为 200–2400。建议至少导出 `isometric` + `front` + `right` + `top` 四张（大长宽比零件可把长边定向到横屏）。
-- 读取 `creo_export_model` 结果的 `result.preview`（或 job 回执 `preview`）：
-  - `status="written"` 才看 `path` 对应图像；
-  - `status="skipped_no_geometry"` 表示没有可渲染几何（建模实际失败或为空件）；
-  - `status="failed"` 时看 `failed_step` / `failed_code`，不要继续把它当“图没生成”忽略；
-  - 只读预览会自动隐藏基准并恢复，核对 `datum_display.hide_status="hidden"` 与 `restore_status="restored"`；用 `view_matrix` 时核对 `view_matrix_matches=true`。
+- **预览块的准确读取路径（BUG-405 起统一）**：
+  - `creo_export_model(format="jpeg", response_detail="summary")`（或 `"compact"`）：若作业在 `wait_seconds` 内联完成（`status="succeeded"`），直接读回执**顶层 `preview`**（如 `preview.path`；同时提供扁平别名 `preview_path`、`preview_status`），以及 `preview.effective_zoom`、`preview.requested_fit`、`preview.requested_zoom`、`preview.fit_scope`、`preview.aspect_crop_applied`、`preview.viewport_model_bbox_mm`、`preview.viewport_model_bbox_basis`、`preview.datum_display`。若返回 `status="running"`（带 `poll_hint`），**不要当成失败或没有图**，调 `creo_get_job(job_id, detail="summary")` 轮询到终态后读 **`result.preview`**（不是顶层 `preview`）。
+  - `creo_get_job(detail="compact")` 同样只输出一份合并完整的 `result.preview`；与 `result.preview` 同路径的 `operations[0].preview` 不再重复出现（`operations[0].preview_code` 仍保留）。精简 `preview` 去掉了 `datum_display.options` 逐项配置表和 `file_check` 以控制体积，但完整保留 `hide_status`/`restore_status`/`hidden_curve_feature_count`/`hidden_curve_geomitem_count`；需要原始逐项回执可传 `detail="full"`。
+  - 字段判读：
+    - `status="written"` 才看 `path` 对应图像；
+    - `status="skipped_no_geometry"` 表示没有可渲染几何（建模实际失败或为空件）；
+    - `status="failed"` 时看 `failed_step` / `failed_code`，不要继续把它当“图没生成”忽略；
+    - 只读预览会自动隐藏基准/草图曲线并恢复，核对 `datum_display.hide_status="hidden"` 与 `restore_status="restored"`；`hidden_curve_feature_count` 是本次临时隐藏的曲线特征数（正常非零计数，不是未恢复告警）；用 `view_matrix` 时核对 `view_matrix_matches=true`。
+  - **旧版兼容注意**：在 ≤0.128.10 旧构建上，`normalize_preview` 曾把 `effective_zoom`/`viewport_model_bbox_mm` 从顶层 `result.preview` 过滤掉（只剩 `operations[0].preview` 里有），且装配 `tight` 取景框虚大时可用显式 `zoom` 临时补偿并看图确认。
 - **只读预览隐藏基准与坐标系（`FEAT-187`）**：Creo 10 中旧选项 `DISPLAY_COORDINATE_SYS` 不控制默认坐标系三角架显示；原生预览已补齐 Creo 10 实际配置项（`DISPLAY_COORD_SYS`、`DISPLAY_COORD_SYS_TAGS`、`DISPLAY_PLANES`、`DISPLAY_AXES`、`DISPLAY_POINTS`、`SPIN_CENTER_DISPLAY` 等），核对 `datum_display.hide_status="hidden"` 与 `restore_status="restored"`，并实际看图确认无遮挡。
 - **Y-up 模型视角映射提醒**：Creo 默认世界系按 Z-up 解读 `front`/`top`/`left`/`right` 预设视角；当规格书为 **Y-up**（如四旋翼机身/斯图尔特平台顶面在 `+Y`、水平面在 XZ）时，预设 `top` 拍到的是侧视（看 XY 面），预设 `front` 拍到的是仰/俯视。需要严格 Y-up 视图时，直接传自定义 `jpeg_options.view_matrix`（3×3 行主序右手正交矩阵，`v_screen = v_model * M`：**第 0 列 = 屏幕右、第 1 列 = 屏幕上、第 2 列 = 朝向镜头**）：
   | 期望 Y-up 视图 | 推荐 `view_matrix` | 说明 |
@@ -76,7 +80,7 @@
 | 质量/密度/惯量 | `creo_get_mass_properties(model_id, density_g_cm3=7.85)` → `volume_mm3`、`surface_area_mm2`、`mass_g`、`density_source`、`center_of_mass_mm`、`center_of_volume_mm`、`inertia.about_cg`/`principal_moments`；未指定密度且无材料时 `mass_g=null` 并给出 `mass_unavailable_reason`，不要假定质量 |
 | 实体内部/空腔/壁厚 | `creo_probe_points`（或 compact 下 `creo_execute_plan(operations=[{"op":"probe_points","points":[[x,y,z],...],"direction":[0,0,1]}])`，≤64 点/次，只读不升 revision；**0.102.0 `FEAT-221`/`BUG-338` 起同时支持零件与装配体并在 compact 回执直接保留 `probe_points`**；≤0.101.0 仅支持 part 且需 `creo_get_job(detail="full", section="operations_result[0]")` 读取）→ `results[].inside_solid`（三非轴向射线投票）、`on_boundary`、装配模式额外返回 `hit_components`、`material_intervals_mm`（**沿单位射线相对探点 `point_mm` 的有符号偏移 `t`，非全局坐标**）、`interval_origin_mm` 与 **`material_intervals_world_mm`**（`start_mm`/`end_mm`/`length_mm`） |
 | 装配干涉 | `creo_check_interference(model_id)`（**默认 `compact` 模式未暴露独立工具，改走 `creo_execute_plan(model_id=..., expected_revision=..., operations=[{"op": "check_interference"}])`**） → `method`、`exact_check_available`、`has_interference`、`interference_count`、`total_interference_volume_mm3`、`interferences[].part_1/part_2`（`label`/`source_model_id`/`source_revision`/`label_state`） |
-| 装配组件包围盒/位姿 | `creo_inspect_model(detail="full", section="component_bounds", limit=..., cursor=...)`；或 `creo_list_components(model_id, fields=["label","source_model_id","transform"], limit=..., cursor=...)`，翻页到 `complete=true` |
+| 装配组件包围盒/位姿 | `creo_inspect_model(detail="full", section="component_bounds", limit=..., cursor=...)`；或 `creo_list_components(model_id, fields=["label","model_name","source_model_name","source_model_id","transform"], limit=..., cursor=...)`，翻页到 `complete=true`（`source_model_name` 为源零件 `model_name`，`model_name` 为 `C_*` 物理副本名） |
 | 尺寸修改与再生（低频） | `creo_lookup_constants(prefix=...)` 查常量；`creo_create_feature_tree` 属高级低层入口，普通建模优先 `creo_execute_plan` |
 
 - 对账顺序：先 `Σ material_delta_mm3`（含 `material_removed_mm3`）与目标体积差，再与 `creo_get_mass_properties.volume_mm3` 闭合；对不上先查哪一步的 ΔV=0（切在空区/被前序特征吞掉）或方向反了，不要先写外部积分器。

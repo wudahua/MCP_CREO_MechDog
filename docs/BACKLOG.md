@@ -6,23 +6,25 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **8**（BUG **4**、FEAT **3**、DEV **1**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 草图与约束 | 0 |
+| 草图与约束 | 1 |
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
 | 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
-| 装配与干涉 | 0 |
-| 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 1 |
+| 装配与干涉 | 1 |
+| 工程图、检测与视觉预览 | 2 |
+| MCP 协议、IR 与工程治理 | 2 |
 
 ## 草图与约束
 
-当前无开放待办（`FEAT-114` 已于 `0.110.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| BUG-407 | P3 | 开发中（分支 `codex/bug404-407-preview-replay-skill` 待合入） | 未发布（开发分支） | `ARC_MAJOR_SWEEP` 区分 `dir` 来源：`source=="explicit"` 且扫掠角 ≤300° 降为 `info`（文案说明显式方向建优弧、仅在想要劣弧时翻转 `dir`），`default`/`auto` 保持 `medium`、`>300°` 保持 `high` 与 `suggested_fix`；补回归单测。 |
 
 ## 基础实体与特征编辑
 
@@ -50,19 +52,27 @@
 
 ## 装配与干涉
 
-当前无开放待办（`FEAT-124` 已于 `0.111.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| BUG-406 | P2 | 开发中（分支 `codex/bug404-407-preview-replay-skill` 待合入） | 未发布（开发分支） | 组件记录投影补 `source_model_name`（由 `source_model_id` 懒加载受管 control 的 `model_name` 并缓存，失败/多绑定为 `None`），`creo_list_components`/`creo_inspect_model(section="components")` 与 `fields` 可用；手册披露 `model_name` 为 `C_*` 物理副本名。 |
 
 ## 工程图、检测与视觉预览
 
-当前无开放待办（`FEAT-013` 已于 `0.111.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| BUG-404 | P1 | 开发中（分支 `codex/bug404-407-preview-replay-skill` 待合入） | 未发布（开发分支） | 装配 JPEG `fit="tight"`/`fit_scope="solids"` 取景框虚大约 5 倍：`solid_bounds::scan_assembly` 为装配计算实体 tessellation 紧包络，回退轮廓用 `ProSolidOutlineCompute` 排除基准/曲线，放宽 tight `ratio` 钳制并透出 `viewport_bbox_excludes_hidden_curves`；重编 `creo_worker.exe` 实机验收。 |
+| BUG-405 | P1 | 开发中（分支 `codex/bug404-407-preview-replay-skill` 待合入） | 未发布（开发分支） | `preview.py` 白名单补透传 `effective_zoom`/`aspect_crop_applied`/`viewport_model_bbox_mm`/`fit_scope` 等取景字段与曲线隐藏计数；`summary_job`/`compact_job`/`creo_export_model(response_detail="summary"/"compact")` 统一输出精简完整 `preview` 并去重 `operations[].preview`；修正 `visual_check.md` 路径说明。 |
 
 ## MCP 协议、IR 与工程治理
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
+| DEV-148 | P2 | 开发中（分支 `codex/bug404-407-preview-replay-skill` 待合入） | 未发布（开发分支） | `creo-modeling` skill 补“原生阶段计划交付包（`plans/*.plan.json`）”模式路由（裸数组 `plan_file`、不改原包核对 `stages_sha256`、多阶段 `model_id`+`expected_revision`、装配占位 `source_model_id` 替换、IR 仅位姿提示、跨版本 `connected_lumps`/`with_material` 验收口径），同步 `assembly.md`（`C_*` 与 `source_model_name`）与 `visual_check.md`，运行 `check_doc_links.py`。 |
 
 ## 近期动态
+
+- 2026-12-29（开发分支 `codex/bug404-407-preview-replay-skill`，未合 main 未发版）：登记 `BUG-404`、`BUG-405`、`BUG-406`、`BUG-407` 与 `DEV-148`（开放台账由 3 项变为 8 项），处理 CherryMx 跨机原生计划包在 Creo 12.4.0.0 + MCP 0.128.10 重建反馈的 5 类问题。
 
 - 2026-12-28（v0.128.10）交付 `BUG-401`、`BUG-402`、`BUG-403`。修复放样激活失败后的回滚保护、闭合草图和端盖，明确截面特征号与导出来源修订。
 

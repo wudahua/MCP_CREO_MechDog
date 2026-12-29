@@ -592,7 +592,22 @@ def validate_operations(operations: list[dict]) -> list[dict]:
             sweep_deg = float(entry.get("sweep_deg") or 0.0)
             arc_dir = int(entry.get("dir", 1))
             if sweep_deg > 180.0 + 1e-6:
-                severity = "high" if sweep_deg > 300.0 else "medium"
+                arc_source = entry.get("source")
+                # BUG-407: an explicit dir intentionally selects a major arc
+                # (common for ~180-200 deg latch/pin profiles). Keep medium
+                # warning only when direction came from default/auto inference.
+                explicit_major = arc_source == "explicit" and sweep_deg <= 300.0
+                severity = "info" if explicit_major else ("high" if sweep_deg > 300.0 else "medium")
+                message = (
+                    f"Arc '{entry['entity']}' sweeps {sweep_deg:.2f} deg (> 180 deg, "
+                    f"dir={arc_dir}, source={arc_source}). "
+                    + (
+                        "Explicit dir was supplied and honored as a major arc; "
+                        f"flip dir to {-arc_dir} only if a minor arc was intended."
+                        if explicit_major
+                        else f"Major arcs are valid, but if a minor arc was intended flip dir to {-arc_dir}."
+                    )
+                )
                 sketch_warnings.append(
                     {
                         "code": "ARC_MAJOR_SWEEP",
@@ -602,12 +617,9 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         "entity": entry["entity"],
                         "sweep_deg": entry["sweep_deg"],
                         "dir": arc_dir,
+                        "source": arc_source,
                         "suggested_fix": {"name": entry["entity"], "dir": -arc_dir},
-                        "message": (
-                            f"Arc '{entry['entity']}' sweeps {sweep_deg:.2f} deg (> 180 deg, "
-                            f"dir={arc_dir}). Major arcs are valid, but if a minor arc was "
-                            f"intended flip dir to {-arc_dir}."
-                        ),
+                        "message": message,
                     }
                 )
             elif abs(sweep_deg - 180.0) <= 0.1:

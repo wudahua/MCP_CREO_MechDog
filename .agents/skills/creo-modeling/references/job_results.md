@@ -7,7 +7,7 @@
 | 目的 | 调用 |
 |---|---|
 | 等结果 | `detail="poll"`，`sections=["inspection_summary"]`，`wait_seconds=60`（长轮询不占通道；常见 MCP 客户端超时 ~180 s，建议 `60..90` 循环轮询勿传 `180..300`；不传 `sections` 时 `detail="poll"` 默认省略 `step_verifications`，需查看时显式传 `sections=["step_verifications"]`） |
-| 只要体积/包络/保存校验（或 `native_bundle` 完整性） | `detail="summary"`（0.115.0 `FEAT-251` 起 `native_bundle` 导出任务亦直出 `result.native_bundle` 及不完整 `warning`） |
+| 只要体积/包络/保存校验（或 `native_bundle` 完整性，或预览取景 `result.preview`） | `detail="summary"`（0.115.0 `FEAT-251` 起 `native_bundle` 导出任务亦直出 `result.native_bundle` 及不完整 `warning`；BUG-405 起含预览作业直出合并精简后的 `result.preview`，含 `path`/`effective_zoom`/`viewport_model_bbox_mm`） |
 | 看各 op 的结果（ΔV、方向、圆角落地数） | `detail="compact"`，`sections=["operations"]`；也可点名单个块，如 `"extrude_depth"`、`"profile"`、`"parameters"` |
 | 逐条完整记录 | `detail="full"`，`section="operations_result"`，配 `limit`/`cursor` 翻页 |
 | 装配逐组件包围盒/圆柱轴 | `creo_inspect_model(detail="full", section="component_bounds"\|"component_cylindrical_axes")` 读顶层 `data.<section>`（带 `label`/`source_model_id`/`feature_id`/`bounding_box_mm`），或 `creo_get_job(detail="compact", sections=["component_bounds"])` |

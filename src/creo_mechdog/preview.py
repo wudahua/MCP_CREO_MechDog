@@ -58,6 +58,52 @@ DATUM_DISPLAY_KEYS = (
     "restore_status",
     "options",
     "config_file_written",
+    "hidden_curve_feature_count",
+    "hidden_curve_geomitem_count",
+)
+# BUG-405: framing diagnostics produced by native/preview.h::preview_outcome_json
+# were silently dropped by the result-level whitelist, leaving result.preview
+# without effective_zoom / viewport_model_bbox_mm while operations[0].preview
+# had them.
+PREVIEW_FRAMING_KEYS = (
+    "effective_zoom",
+    "aspect_crop_applied",
+    "requested_fit",
+    "requested_zoom",
+    "fit_scope",
+    "viewport_model_bbox_basis",
+    "viewport_model_bbox_mm",
+    "viewport_bbox_excludes_hidden_curves",
+    "requested_target_mm",
+    "requested_view_matrix",
+)
+COMPACT_PREVIEW_KEYS = (
+    "status",
+    "path",
+    "bytes",
+    "file_verified",
+    "codes",
+    "effective_zoom",
+    "requested_zoom",
+    "requested_fit",
+    "fit_scope",
+    "aspect_crop_applied",
+    "viewport_model_bbox_mm",
+    "viewport_model_bbox_basis",
+    "viewport_bbox_excludes_hidden_curves",
+    "requested_view",
+    "requested_size_px",
+    "failed_step",
+    "failed_code",
+)
+COMPACT_DATUM_DISPLAY_KEYS = (
+    "model_type",
+    "applicable",
+    "attempted",
+    "hide_status",
+    "restore_status",
+    "hidden_curve_feature_count",
+    "hidden_curve_geomitem_count",
 )
 
 
@@ -200,10 +246,63 @@ def normalize_preview(
         "view_matrix_matches",
         "requested_view",
         "requested_size_px",
+        *PREVIEW_FRAMING_KEYS,
     ):
         if isinstance(native, dict) and native.get(key) is not None:
             block[key] = native[key]
     return block
+
+
+def compact_preview(result: Any) -> dict[str, Any] | None:
+    """Return one merged, compact preview block for summary/compact receipts (BUG-405).
+
+    Pure and non-mutating: combines the normalized top-level ``result["preview"]``
+    with the per-operation export preview (``operations[i].preview``) so framing
+    fields (``effective_zoom``, ``viewport_model_bbox_mm``, ``fit_scope``, ...)
+    are present in one place without the verbose per-option ``datum_display.options``
+    array or ``file_check`` block. ``None`` when no preview exists.
+    """
+    if not isinstance(result, dict):
+        return None
+    top = result.get("preview") if isinstance(result.get("preview"), dict) else None
+    op_preview = None
+    for op in result.get("operations") or ():
+        if isinstance(op, dict) and isinstance(op.get("preview"), dict):
+            op_preview = op["preview"]
+            break
+    if top is None and op_preview is None and not isinstance(result.get("preview_file"), str):
+        return None
+
+    merged: dict[str, Any] = {}
+    if op_preview is not None:
+        merged.update(op_preview)
+    if top is not None:
+        # Top-level normalized block is authoritative for verification/status,
+        # while operation preview fills any framing fields the normalizer missed.
+        merged.update(top)
+    for key in PREVIEW_FRAMING_KEYS:
+        if isinstance(op_preview, dict) and op_preview.get(key) is not None:
+            same_target = top is None or top.get("path") in (None, op_preview.get("path"))
+            if same_target or merged.get(key) is None:
+                merged[key] = op_preview[key]
+        if merged.get(key) is None and top is not None and top.get(key) is not None:
+            merged[key] = top[key]
+    if not isinstance(merged.get("path"), str) and isinstance(result.get("preview_file"), str):
+        merged["path"] = result["preview_file"]
+
+    out = {key: merged[key] for key in COMPACT_PREVIEW_KEYS if key in merged}
+    raw_datums: dict[str, Any] = {}
+    if isinstance(top, dict) and isinstance(top.get("datum_display"), dict):
+        raw_datums.update(top["datum_display"])
+    if isinstance(op_preview, dict) and isinstance(op_preview.get("datum_display"), dict):
+        for key, value in op_preview["datum_display"].items():
+            if key not in raw_datums or raw_datums[key] is None:
+                raw_datums[key] = value
+    if raw_datums:
+        datums = {key: raw_datums[key] for key in COMPACT_DATUM_DISPLAY_KEYS if key in raw_datums}
+        if datums:
+            out["datum_display"] = datums
+    return out
 
 
 def apply_preview_projection(

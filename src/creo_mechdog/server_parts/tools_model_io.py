@@ -107,9 +107,10 @@ async def creo_export_model(
                 "target_mm ([x, y, z] model point in mm to center in the viewport). Optional "
                 "fit_scope ('solids' default | 'all_geometry'): 'tight'/'bbox' and "
                 "viewport_model_bbox_mm use active non-construction solid body tight bounds "
-                "for 'solids' (falling back to solid outline for pure-surface/assembly models), "
-                "and 'all_geometry' uses the full model outline. Sketch/curve features and datum "
-                "axes are temporarily hidden during rasterization and restored afterwards."
+                "for 'solids' (assembly unions component solids; pure-surface fallback uses "
+                "outline excluding datums/curves), and 'all_geometry' uses the full model "
+                "outline. Sketch/curve features and datum axes are temporarily hidden "
+                "during rasterization and restored afterwards."
             )
         ),
     ] = None,
@@ -123,10 +124,11 @@ async def creo_export_model(
         Field(
             default=None,
             description=(
-                "FEAT-226: optional response projection. Pass 'summary' (recommended for "
-                "format='jpeg' visual self-checks) to return only job_id, status, format, "
-                "success, preview/export path and byte size without the full inspection block. "
-                "Omit or pass 'full' for the complete job receipt."
+                "FEAT-226/BUG-405: optional response projection. Pass 'summary' (recommended for "
+                "format='jpeg' visual self-checks) to return job_id, status, format, success, "
+                "preview (with path/effective_zoom/viewport_model_bbox_mm/datum_display) and "
+                "export byte size without the full inspection block. Omit or pass 'full' "
+                "for the complete job receipt."
             ),
         ),
     ] = None,
@@ -140,7 +142,10 @@ async def creo_export_model(
     ``status="skipped_no_geometry"`` and a render failure reports ``status="failed"``
     with ``failed_step``/``failed_code`` instead of a picture.
     Part and assembly JPEG exports accept ``jpeg_options`` with a view and dimensions in pixels.
-    Pass ``response_detail="summary"`` to get a compact receipt with ``preview.path`` directly.
+    Pass ``response_detail="summary"`` to get a compact receipt with ``preview.path``,
+    ``preview_path``, ``preview.effective_zoom`` and ``preview.viewport_model_bbox_mm``
+    directly (when the job finishes inline; otherwise poll ``creo_get_job(detail="summary")``
+    and read ``result.preview``).
 
     STL requires active material-bearing solids. Export open quilts as STEP.
     Read result.export_source for the model revision and session/checkpoint source.
@@ -189,10 +194,22 @@ async def creo_export_model(
         summary["export_source"] = res["export_source"]
     if "success" in res:
         summary["success"] = res["success"]
-    if isinstance(res.get("preview"), dict):
-        summary["preview"] = res["preview"]
-    elif isinstance(payload.get("preview"), dict):
-        summary["preview"] = payload["preview"]
+    from creo_mechdog.preview import compact_preview
+
+    preview_source = res if isinstance(res.get("preview"), dict) else payload
+    summary_preview = compact_preview(preview_source)
+    if summary_preview is not None:
+        summary["preview"] = summary_preview
+    if isinstance(summary.get("preview"), dict):
+        if isinstance(summary["preview"].get("path"), str):
+            summary["preview_path"] = summary["preview"]["path"]
+        if summary["preview"].get("status") is not None:
+            summary["preview_status"] = summary["preview"]["status"]
+    elif isinstance(res.get("preview_file"), str):
+        summary["preview_file"] = res["preview_file"]
+        summary["preview_path"] = res["preview_file"]
+        if res.get("preview_status") is not None:
+            summary["preview_status"] = res["preview_status"]
     if isinstance(res.get("native_bundle"), dict):
         bundle = res["native_bundle"]
         summary["native_bundle"] = bundle
@@ -230,6 +247,11 @@ async def creo_export_model(
         summary["error"] = payload.get("error") or res.get("error")
     if payload.get("message") or res.get("message"):
         summary["message"] = payload.get("message") or res.get("message")
+    if not res and payload.get("status") in ("queued", "running"):
+        summary["poll_hint"] = (
+            'Job is still running; poll creo_get_job(job_id=..., detail="summary") '
+            "and read result.preview."
+        )
     return summary
 
 
