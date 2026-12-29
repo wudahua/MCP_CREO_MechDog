@@ -8,13 +8,15 @@
 - 在规范仓运行 `crosscad-ir conformance run --level L2 --cad creo --adapter "python -m creo_mechdog.crosscad conformance-adapter"`，L1 同理。解释器需已安装本项目。
 - 在 Creo 仓运行 `python tools/crosscad_evidence.py --run-live --repo-root ../CrossCAD-IR --output-dir ../CrossCAD-IR/evidence/creo --cad-version "Creo 10.0.0.0" --operator <操作者> conformance/valid/core/dual_verified_plate.json`。先核对实机版本，串行执行，busy 即停。已有终态可改用 `--receipt job.json --mass-properties mass.json --inspection inspection.json`。七个内置夹具按 LF 摘要匹配解析基线，其他夹具传 `--baseline baseline.json`（SI）。须有 `final_reload` 及布尔重载成功标志。最后在规范仓运行 `crosscad-ir evidence verify evidence/creo`。
 
+> FEAT-263 开发分支在支持 Profile 1.3 的校验包下增加 `crosscad-ir/1.3` 消费（C1 36/39）。`draft` 仅支持无偏移基准面、轴向拔模和平面锚点。`rib` 仅支持单直线，外置折边限 90° 外尖角总高，开放偏移限 XY 矩形独立平面，无关联偏移历史。正式版仍锁定 v1.2.1。
+
 > 适用边界：本文讲**跨软件特征图互转**（MechDog Exchange Profile `1.2.0` 草案，`schema_version` 支持 `"crosscad-ir/1.2"`、`"crosscad-ir/1.1"`、`"crosscad-ir/1.0"` 或 `"0.8.0-mechdog-draft"`，并自 **0.117.0** `FEAT-257` 起支持单文件分析信封 `"creo-analysis/1"` 直读隔离与 `export-analysis`/`inspect-analysis`/`preflight` CLI，同时禁用同目录伴生文件探测；`.analysis.json` 信封另兼容 `"0.8.0-draft"` 自动归一化与 `ir.graph`/`out2_recipe.graph` 解包）如何通过 `creo_execute_ir`、离线 CLI 与装配管线落到 Creo。当前基线 **0.122.0**（`FEAT-259` 升级 Profile `1.2.0`［38 词表；0.126.0 起 C1 **35/38**］：解除 `BUG-115` 同图 `trim_surface` 末尾限制支持级联 `trim_surface → trim_surface → knit_surface → solidify/thicken`，新增 `surface_cut`（→`solidify(mode="cut")`）与 `var_fillet`（→`round(variable_radii=...)`），`surface_extrude` 支持 `draft_angle`；并交付原生 `surface_extend`、`delete_body`、`delete_quilt` 及 `surface_boundary_fill` Creo 10 探针边界固化；此前 **0.121.0** 含 `FEAT-257` 阶段 4B 扩展与 `FEAT-258` 全量 56/56 黑盒回归 `run_id=e21456`；此前 **0.120.1** 含 `BUG-371`/`BUG-372`；此前 **0.120.0** 闭环 `BUG-369`；此前 **0.119.0**–**0.112.0** 见台账档案）；调用前先用 `creo_server_info` 核对服务版本。
 
 ## 1. 入口：`creo_execute_ir` 与格式政策
 
 `creo_execute_ir` 按 `schema_version` 分流：
 
-- **唯一受支持：`crosscad-ir/1.1`、`crosscad-ir/1.0` 或 `0.8.0-mechdog-draft`（均要求 `units="meters"`，MechDog Exchange Profile）**
+- **正式版支持：`crosscad-ir/1.2`、`crosscad-ir/1.1`、`crosscad-ir/1.0` 或 `0.8.0-mechdog-draft`（均要求 `units="meters"`，MechDog Exchange Profile）**
   - 由 `src/creo_mechdog/crosscad/` 在**提交任务前离线编译**为 Creo 原生 operations，再走标准 job 执行。C4 导出 `normalize_creo_ir_source` 默认输出 `crosscad-ir/1.0`（可传 `schema_version="0.8.0-mechdog-draft"` 回退）。
   - **失败关闭（Fail-Closed）**：任何结构错误或任一节点 GAP → 整张图离线拒收（`CROSSCAD_PROFILE_INVALID` 或 `CROSSCAD_GAP_REJECTED`），**零 Creo 调用（`native_called=false`）、不建半成品、不改模型、不写盘**；回执一次给全 `errors[]`、`gaps[]`（含 `node_id`/`reason_code` 或 `code`/`hint`）与逐节点 `compatibility[]`。
 - **已退场：`creo-ir/1.0`（`0.112.0` `FEAT-236` 移除）**
