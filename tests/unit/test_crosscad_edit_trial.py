@@ -296,9 +296,7 @@ class CrossCadEditTrialTests(unittest.TestCase):
 
     def test_four_stop_write_guards(self) -> None:
         # Guard 01: ambiguous instances
-        g1 = guard_ambiguous_instance(
-            [{"instance_path": "asm/p1"}, {"instance_path": "asm/p2"}]
-        )
+        g1 = guard_ambiguous_instance([{"instance_path": "asm/p1"}, {"instance_path": "asm/p2"}])
         self.assertFalse(g1["allowed"])
         self.assertEqual(g1["candidate_count"], 2)
         self.assertEqual(g1["unresolved_reason"], "MultipleCandidates")

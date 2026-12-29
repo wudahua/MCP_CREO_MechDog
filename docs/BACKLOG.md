@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.130.3**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，团队协作流程与 CI 配置变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-151` 启用[团队看板 #29](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)，在 PR 中同步检查状态、审阅意见和合入回执。开放台账维持 **3** 项。
+最新正式版 **0.131.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 交付 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。三项均已归档，开放台账维持 **3** 项。
 
 
 ## 使用与计数
@@ -66,6 +66,7 @@
 
 ## 近期动态
 
+- 2026-12-29（v0.131.0）归档 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。
 - 2026-12-29（v0.130.3）`DEV-151` 启用[团队看板 #29](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)，在 PR 中同步检查状态、审阅意见和合入回执。
 - 2026-12-29（v0.130.2）`DEV-150` 将全量单测改为按模块多进程执行，保留 `--jobs 1` 串行诊断和主进程统一写入的发布证据。
 - 2026-12-29（v0.130.1）纯 Python PATCH（无需重编 `creo_worker.exe`），合入 PR #27 交付并归档 `FEAT-264`（`src/creo_mechdog/blind_hole_check.py` `check_blind_hole_z` 离线核验单零件平底盲孔 `+Z` 材料区间，区分 `BLIND_CLOSED`/`PROFILE_MISMATCH`/`UNKNOWN`）与 `BUG-409`（`.gitattributes` 保留 9 份历史 CRLF 种子报告原字节、`tests/unit/test_stl_export_solid_gate.py` 补 `patch.object(bridge, "ROOT", tmp_path)` 隔离模拟通道占位文件，修复 Windows R9 误报）。开放台账维持 **3** 项。

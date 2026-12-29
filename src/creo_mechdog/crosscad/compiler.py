@@ -3253,14 +3253,11 @@ def _compile_node(
         # Collapse to one straight seed edge with propagate='chain'.
         if op_dict["propagate"] == "chain" and len(refs) > 1:
             raw_edges = node.get("edges") or []
-            if (
-                len(raw_edges) == len(refs)
-                and all(
-                    isinstance(e, dict)
-                    and e.get("kind") in ("line", "circle")
-                    and is_vec3(e.get("near"))
-                    for e in raw_edges
-                )
+            if len(raw_edges) == len(refs) and all(
+                isinstance(e, dict)
+                and e.get("kind") in ("line", "circle")
+                and is_vec3(e.get("near"))
+                for e in raw_edges
             ):
                 line_indices = [i for i, e in enumerate(raw_edges) if e.get("kind") == "line"]
                 circle_indices = [i for i, e in enumerate(raw_edges) if e.get("kind") == "circle"]

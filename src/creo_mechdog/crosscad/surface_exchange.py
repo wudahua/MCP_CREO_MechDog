@@ -1340,7 +1340,8 @@ def _trim_sketch(
     tool = node.get("trim_tool")
     if tool in ("front", "right", "top"):
         raise SurfaceGap(
-            "Ambiguous datum tool.", "Name a crossing line sketch or planar sheet with a non-datum id."
+            "Ambiguous datum tool.",
+            "Name a crossing line sketch or planar sheet with a non-datum id.",
         )
     prior_by_id = {
         n.get("id"): n for n in prior if isinstance(n, dict) and isinstance(n.get("id"), str)

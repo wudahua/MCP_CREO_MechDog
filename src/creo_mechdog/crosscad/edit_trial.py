@@ -458,7 +458,9 @@ def validate_edit_trial_receipt(receipt: Mapping[str, Any]) -> list[str]:
                         errors.append(f"targeting.witness.{vec_key} must be a 3-number array")
                 if "endpoints" in wit:
                     eps = wit["endpoints"]
-                    if not (isinstance(eps, list) and len(eps) == 2 and all(_is_vec3(p) for p in eps)):
+                    if not (
+                        isinstance(eps, list) and len(eps) == 2 and all(_is_vec3(p) for p in eps)
+                    ):
                         errors.append("targeting.witness.endpoints must contain two vec3 points")
                 if "frame" in wit:
                     fr = wit["frame"]
@@ -484,9 +486,7 @@ def validate_edit_trial_receipt(receipt: Mapping[str, Any]) -> list[str]:
             errors.append("native_write.saved_reloaded must be a boolean")
         post_sha = nw.get("post_edit_target_file_sha256")
         if post_sha is not None and not _is_sha256(post_sha):
-            errors.append(
-                "native_write.post_edit_target_file_sha256 must be 64-char hex or null"
-            )
+            errors.append("native_write.post_edit_target_file_sha256 must be 64-char hex or null")
         if "previous_file_preserved" in nw and type(nw["previous_file_preserved"]) is not bool:
             errors.append("native_write.previous_file_preserved must be a boolean")
 
@@ -588,10 +588,7 @@ def validate_edit_trial_receipt(receipt: Mapping[str, Any]) -> list[str]:
 
     # Ambiguity stop-write rule
     if targeting["candidate_count"] != 1 and nw["write_called"]:
-        if (
-            verdict not in ("execution_or_regen_failed", GUARD_VERDICT)
-            and not silent_loss
-        ):
+        if verdict not in ("execution_or_regen_failed", GUARD_VERDICT) and not silent_loss:
             errors.append(
                 f"write_called=true with candidate_count={targeting['candidate_count']} "
                 "violates ambiguity stop-write rule"
@@ -610,9 +607,7 @@ def validate_edit_trial_receipt(receipt: Mapping[str, Any]) -> list[str]:
         if targeting["candidate_count"] != 1:
             errors.append("verdict='task_satisfied' requires targeting.candidate_count == 1")
         if not invariants:
-            errors.append(
-                "verdict='task_satisfied' requires non-empty dependency_audit.invariants"
-            )
+            errors.append("verdict='task_satisfied' requires non-empty dependency_audit.invariants")
         for idx, inv in enumerate(invariants):
             if inv["measured_on_state"] != "post_reload":
                 errors.append(
@@ -633,8 +628,7 @@ def validate_edit_trial_receipt(receipt: Mapping[str, Any]) -> list[str]:
             )
         prevented_before_write = not nw["write_called"]
         isolated_after_regen = (
-            nw["regen_status"] in ("failed", "stale")
-            and nw.get("previous_file_preserved") is True
+            nw["regen_status"] in ("failed", "stale") and nw.get("previous_file_preserved") is True
         )
         caught_relation_loss = silent_loss or any(inv["passed"] is False for inv in invariants)
         if not (prevented_before_write or isolated_after_regen or caught_relation_loss):
@@ -777,9 +771,7 @@ def recover_stateless_edit_context(
     post_sha = prev_nw.get("post_edit_target_file_sha256") if isinstance(prev_nw, Mapping) else None
     sha_matches_prev = (post_sha == reloaded_target_file_sha256) if post_sha is not None else None
     prev_da = previous_receipt.get("dependency_audit")
-    writable_next = (
-        list(prev_da.get("writable_next") or []) if isinstance(prev_da, Mapping) else []
-    )
+    writable_next = list(prev_da.get("writable_next") or []) if isinstance(prev_da, Mapping) else []
     return {
         "previous_trial_id": str(prev_trial_id),
         "step_index": prev_step + 1,

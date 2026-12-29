@@ -326,9 +326,7 @@ class Pilot02BentPipeCompileTests(unittest.TestCase):
         self.assertFalse(err.payload["native_called"])
         self.assertEqual(err.code, code)
         if msg_substr is not None:
-            haystack = " | ".join(
-                str(item.get("message", "")) for item in (*err.errors, *err.gaps)
-            )
+            haystack = " | ".join(str(item.get("message", "")) for item in (*err.errors, *err.gaps))
             self.assertIn(msg_substr, haystack)
         return err
 
@@ -378,10 +376,20 @@ class Pilot02BentPipeCompileTests(unittest.TestCase):
     def test_rejects_collinear_arc_closed_and_disconnected_paths(self) -> None:
         g_collinear = _bent_pipe_stage1()
         g_collinear["nodes"][0]["profile"] = [
-            {"kind": "arc_3point", "x1": 0.0, "y1": 0.0, "xm": 0.03, "ym": 0.0, "x2": 0.06, "y2": 0.0}
+            {
+                "kind": "arc_3point",
+                "x1": 0.0,
+                "y1": 0.0,
+                "xm": 0.03,
+                "ym": 0.0,
+                "x2": 0.06,
+                "y2": 0.0,
+            }
         ]
         self._assert_rejected(
-            g_collinear, code="CROSSCAD_GAP_REJECTED", msg_substr="Collinear or degenerate arc_3point"
+            g_collinear,
+            code="CROSSCAD_GAP_REJECTED",
+            msg_substr="Collinear or degenerate arc_3point",
         )
 
         g_closed = _bent_pipe_stage1()
@@ -390,7 +398,9 @@ class Pilot02BentPipeCompileTests(unittest.TestCase):
             {"kind": "line", "x1": 0.06, "y1": 0.0, "x2": 0.06, "y2": 0.06},
             {"kind": "line", "x1": 0.06, "y1": 0.06, "x2": 0.0, "y2": 0.0},
         ]
-        self._assert_rejected(g_closed, code="CROSSCAD_GAP_REJECTED", msg_substr="Closed path chain")
+        self._assert_rejected(
+            g_closed, code="CROSSCAD_GAP_REJECTED", msg_substr="Closed path chain"
+        )
 
         g_disc = _bent_pipe_stage1()
         g_disc["nodes"][0]["profile"].append(

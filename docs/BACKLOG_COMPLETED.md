@@ -6,6 +6,9 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-266 | P2 | 已完成（0.131.0 交付） | 0.131.0 | Pilot #0 A/B 孔板 8/8。新增独立改参回执，遇到实例歧义、读回冲突、重生成结果不可靠或通孔完整性异常时拒绝写入。见[发布记录](validation/RELEASE-0.131.0.md)。 |
+| FEAT-267 | P2 | 已完成（0.131.0 交付） | 0.131.0 | Pilot #1 复合安装板 10/10，Pilot #3 可调间距装配 3/3。增强编译与参数定位，通过六自由度探针检查装配的平移和转动约束。见[发布记录](validation/RELEASE-0.131.0.md)。 |
+| FEAT-268 | P2 | 已完成（0.131.0 交付） | 0.131.0 | Pilot #2 弯管 2/2。弯管支持圆弧路径 `surface_sweep` 和以 `surface_planar` 为工具的 `trim_surface`。用法向确定保留侧 `keep_side`，单圆弧路径草图用 `autodim` 暴露半径尺寸，支持裁剪、加厚后修改弯曲半径与管径。见[发布记录](validation/RELEASE-0.131.0.md)。 |
 | DEV-151 | P2 | 已完成（0.130.3 交付） | 0.130.3 | 总看板派单，PR 自动分流与合入回执。见[发布记录](validation/RELEASE-0.130.3.md)。 |
 | DEV-150 | P2 | 已完成（0.130.2 交付） | 0.130.2 | 单测按模块并行，隔离打包和安装测试，主进程绑定全量报告。见[发布记录](validation/RELEASE-0.130.2.md)。 |
 | FEAT-264 | P1 | 已完成（0.130.1 交付） | 0.130.1 | PR #27 新增纯 Python 离线核验 `src/creo_mechdog/blind_hole_check.py`（`check_blind_hole_z`），消费单零件 `creo_probe_points` 回执校对 `+Z` 射线原点/成对交点/世界坐标，区分 `PASS`/`BLIND_CLOSED`（含 `cap_mm`）/`PROFILE_MISMATCH`/`UNKNOWN`，附 8 组单测 `tests/unit/test_blind_hole_check.py`。零工具面/原生/CrossCAD-IR 契约变更。见[发布记录](validation/RELEASE-0.130.1.md)。 |
