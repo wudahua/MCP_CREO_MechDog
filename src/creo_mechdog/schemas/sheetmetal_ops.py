@@ -527,6 +527,16 @@ class SheetmetalFlangeOp(StrictModel):
             "'offset_bend_start'; forbidden otherwise."
         ),
     )
+    bend_position_offset_follows_thickness: bool = Field(
+        default=False,
+        description=(
+            "FEAT-270: bind the bend_position offset dimension to the part parameter "
+            "SMT_THICKNESS with a native relation so editing the wall thickness moves the "
+            "bend with it (a CrossCAD-IR material_outside flange). Requires "
+            "bend_position 'offset_bend_apex'/'offset_bend_start' and an offset equal to the "
+            "current sheet thickness; the receipt reports bend_position_offset_binding."
+        ),
+    )
     y_factor: Annotated[float, Field(gt=0, le=1)] = 0.5
     relief: FlangeRelief | None = Field(
         default=None,
@@ -614,6 +624,11 @@ class SheetmetalFlangeOp(StrictModel):
         if not needs_offset and self.bend_position_offset_mm is not None:
             raise ValueError(
                 "sheetmetal_flange bend_position_offset_mm is only valid with "
+                "bend_position='offset_bend_apex' or 'offset_bend_start'"
+            )
+        if self.bend_position_offset_follows_thickness and not needs_offset:
+            raise ValueError(
+                "sheetmetal_flange bend_position_offset_follows_thickness requires "
                 "bend_position='offset_bend_apex' or 'offset_bend_start'"
             )
         return self

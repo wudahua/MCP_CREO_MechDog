@@ -198,6 +198,27 @@ void generic_fill(const J &op) {
     if (!measured.available || !std::isfinite(measured.value) || measured.value <= 0)
         throw std::runtime_error("SURFACE_FILL_AREA_UNVERIFIED: no positive trimmed area");
     details["surface_area_mm2"] = measured.value;
+    // FEAT-270/mvp_09: an open offset sheet is a fill whose boundary sketch is
+    // slaved to the source sketch with part relations, so it follows the source
+    // outline edits. The area is re-measured after the link regenerates.
+    if (op.contains("follow_sketch") && !op["follow_sketch"].is_null()) {
+        const int src_fid = feature_id(op["follow_sketch"]);
+        details["follow_sketch"] =
+            bind_sketch_section_dimensions(feature_id(op["sketch"]), src_fid);
+        const int linked_quilt_id = verified_feature_quilt(f);
+        if (linked_quilt_id < 0)
+            throw std::runtime_error(
+                "SURFACE_FILL_FOLLOW_LOST_GEOMETRY: the fill lost its quilt after linking");
+        ProQuilt linked = nullptr;
+        CK(ProQuiltInit((ProSolid)board, linked_quilt_id, &linked));
+        const auto relinked = quilt_area_native(linked);
+        if (!relinked.available || !std::isfinite(relinked.value) || relinked.value <= 0)
+            throw std::runtime_error(
+                "SURFACE_FILL_FOLLOW_AREA_UNVERIFIED: no positive area after linking");
+        details["surface_area_mm2"] = relinked.value;
+        quilt_id = linked_quilt_id;
+        details["quilt_id"] = quilt_id;
+    }
     remember(op, f, {{"quilt_id", quilt_id}});
     stage_operation_result(details);
 }

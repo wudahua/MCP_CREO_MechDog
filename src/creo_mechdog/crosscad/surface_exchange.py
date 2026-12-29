@@ -1576,13 +1576,30 @@ def lower_surface(
         # Native surface_offset uses PRO_THIN and would close the sheet.
         if node.get("closed", False) is not False:
             raise SurfaceGap("Expected open sheet.", "Set closed=false.")
+        src_node = _resolve_trim_sheet(prior, {}, purpose="offset")
+        source_sketch = (
+            src_node.get("sketch")
+            if src_node.get("type") == "surface_planar"
+            else _boundary(src_node)
+        )
+        if not isinstance(source_sketch, str) or source_sketch not in sketches:
+            raise SurfaceGap(
+                "Offset source sketch is not an earlier local sketch.",
+                "Reference a surface_planar or surface_fill built on an earlier 2D sketch.",
+            )
         z = m_to_mm(distance) * (-1 if node.get("reversed") else 1)
         key = make_unique_label(label, "_section", reserved)
         warnings.append(
             dict(
                 node_id=label,
-                code="INDEPENDENT_PLANAR_OFFSET",
-                message="Independent translated fill along the sketch normal. No associative offset history.",
+                code="RELATION_LINKED_PLANAR_OFFSET",
+                message=(
+                    "Open offset sheet lowered to a translated surface_fill whose boundary "
+                    "sketch is slaved to the source sketch with native part relations "
+                    "(FEAT-270): editing the source outline or the offset-plane height moves "
+                    "the offset sheet. Toolkit documents only a PRO_THIN solid thicken for a "
+                    "quilt offset, so there is no native offset-surface feature history."
+                ),
             )
         )
         return [
@@ -1594,7 +1611,7 @@ def lower_surface(
                     dict(type="rectangle", name="e1", min=pt2_m_to_mm(lo), max=pt2_m_to_mm(hi))
                 ],
             ),
-            dict(op="surface_fill", label=label, sketch=key),
+            dict(op="surface_fill", label=label, sketch=key, follow_sketch=source_sketch),
         ]
     if kind == "trim_surface":
         if isinstance(node.get("trim_tool"), dict):

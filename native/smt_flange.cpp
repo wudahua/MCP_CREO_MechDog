@@ -1193,12 +1193,19 @@ void generic_sheetmetal_flange(const J &input_op) {
     }
     ProElement wall_height = node(root, PRO_E_SMT_WALL_HEIGHT);
     integer(wall_height, PRO_E_SMT_WALL_HEIGHT_TYPE, height_type_code);
+    const bool offset_follows_thickness =
+        uses_bend_pos_offset && op.value("bend_position_offset_follows_thickness", false);
+    constexpr double kFlangeOffsetMarkerMm = 0.0123;
     if (uses_bend_pos_offset) {
         if (!op.contains("bend_position_offset_mm") || op.at("bend_position_offset_mm").is_null())
             throw std::runtime_error("sheetmetal_flange bend_position=" + bend_position +
                                      " requires bend_position_offset_mm");
+        // FEAT-270/mvp_08: a thickness-following offset is written with a marker
+        // value so its dimension can be found unambiguously and bound to
+        // SMT_THICKNESS after the feature exists.
         real(wall_height, PRO_E_SMT_WALL_HEIGHT_VALUE,
-             op.at("bend_position_offset_mm").get<double>());
+             op.at("bend_position_offset_mm").get<double>() +
+                 (offset_follows_thickness ? kFlangeOffsetMarkerMm : 0.0));
     }
     log("FLANGE_BEND_POSITION mode=%s code=%d\n", bend_position.c_str(), height_type_code);
     const bool flip_thickness = op.value("flip_thickness", false);
@@ -1387,6 +1394,12 @@ void generic_sheetmetal_flange(const J &input_op) {
             extra["bend_deduction_mm"] = fmath.at("bend_deduction_mm");
             extra["k_factor"] = fmath.at("k_factor");
         }
+    }
+    if (offset_follows_thickness) {
+        extra["bend_position_offset_binding"] = bind_flange_offset_to_thickness(
+            f, op.at("bend_position_offset_mm").get<double>() + kFlangeOffsetMarkerMm,
+            op.at("bend_position_offset_mm").get<double>());
+        extra["bend_position_offset_follows_thickness"] = true;
     }
     if (flip_thickness)
         extra["flip_thickness"] = true;

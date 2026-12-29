@@ -91,11 +91,19 @@ class Profile13Tests(unittest.TestCase):
         graph = self.graph("sheet_metal_edge_flange_v13")
         op = compile_sw_graph(graph).operations[-1]
         self.assertEqual(
-            (op["bend_position"], op["bend_position_offset_mm"]), ("offset_bend_apex", 2)
+            (
+                op["bend_position"],
+                op["bend_position_offset_mm"],
+                op["bend_position_offset_follows_thickness"],
+            ),
+            ("offset_bend_apex", 2, True),
         )
         graph["nodes"][-1]["length_type"] = "tangent_bend"
         with self.assertRaises(CrossCADCompilationError):
             compile_sw_graph(graph)
-        ops = compile_sw_graph(self.graph("surface_offset_open_v13")).operations
+        compiled_off = compile_sw_graph(self.graph("surface_offset_open_v13"))
+        ops = compiled_off.operations
         self.assertEqual(ops[-2]["plane"]["origin"], [0, 0, 5])
         self.assertEqual(ops[-1]["op"], "surface_fill")
+        self.assertEqual(ops[-1]["follow_sketch"], ops[0]["label"])
+        self.assertEqual(compiled_off.warnings[0]["code"], "RELATION_LINKED_PLANAR_OFFSET")
