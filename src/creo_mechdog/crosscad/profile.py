@@ -1965,6 +1965,35 @@ def validate_profile(
                     node_id=nid_key,
                     message=f"Unsupported extrude end {end!r}.",
                 )
+            legacy_end = node.get("end_condition")
+            if legacy_end is not None:
+                legacy_path = f"{npath}.end_condition"
+                if sv == PROFILE_130_SCHEMA:
+                    _issue(
+                        errors,
+                        code="CROSSCAD_PROFILE_INVALID",
+                        path=legacy_path,
+                        node_id=nid_key,
+                        message="Profile 1.3 extrude forbids legacy alias 'end_condition'; use canonical 'end' (or run crosscad-ir normalize --target 1.3).",
+                    )
+                if legacy_end not in EXTRUDE_ENDS:
+                    _issue(
+                        errors,
+                        code="INVALID_ENUM",
+                        path=legacy_path,
+                        node_id=nid_key,
+                        message=f"extrude.end_condition must be one of {sorted(EXTRUDE_ENDS)} (got {legacy_end!r}).",
+                    )
+                elif end in EXTRUDE_ENDS and end != legacy_end:
+                    _issue(
+                        errors,
+                        code="CROSSCAD_PROFILE_INVALID",
+                        path=legacy_path,
+                        node_id=nid_key,
+                        message=f"Conflicting extrude termination keys: end={end!r} disagrees with legacy end_condition={legacy_end!r}.",
+                    )
+                elif end is None and sv != PROFILE_130_SCHEMA:
+                    end = legacy_end
             if end == "mid_plane" and not is_positive_number(node.get("depth")):
                 _issue(
                     errors,
@@ -2696,7 +2725,15 @@ def validate_profile(
             elif ntype == "surface_revolve":
                 angle = node.get("angle", math.tau)
                 axis = node.get("axis")
-                if not is_positive_number(angle) or angle > math.tau:
+                if axis is None and sv == PROFILE_130_SCHEMA:
+                    _issue(
+                        errors,
+                        code="CROSSCAD_PROFILE_INVALID",
+                        path=f"{npath}.axis",
+                        node_id=nid_key,
+                        message="Profile 1.3 surface_revolve requires explicit 2D 'axis' {x1, y1, x2, y2}.",
+                    )
+                elif not is_positive_number(angle) or angle > math.tau:
                     problem = "Use an angle in (0,2*pi] radians."
                 elif (
                     not isinstance(axis, dict)
