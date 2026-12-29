@@ -236,6 +236,10 @@ def _slim_clean_success_compact(summary: dict, result: dict) -> None:
                         "hide_status",
                         "restore_status",
                         "config_file_written",
+                        "codes",
+                        "option_count",
+                        "hidden_count",
+                        "restored_count",
                     )
                     if k in dd
                 }
@@ -469,6 +473,16 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
             {key: op[key] for key in operation_keys(op) if key in op}
             for op in result.get("operations", [])
         ]
+        # BUG-411: publish one complete merged preview block instead of the
+        # stripped top-level copy (duplicated again under operations[0].preview).
+        # Explicit ``sections`` selections keep the full stored block (R04):
+        # DEV-149's explicit-selection contract expects datum_display.options.
+        if sections is None:
+            from creo_mechdog.preview import compact_preview
+
+            merged_preview = compact_preview(result)
+            if merged_preview is not None:
+                native["preview"] = merged_preview
         if "operations" in native:
             # Population markers stay visible even before any trim; the budget
             # enforcement updates them when a cut actually happens.
@@ -501,6 +515,18 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
     # run afterwards, so a named block is never re-expanded and failure
     # evidence stays on every record.
     projected_result = summary.get("result")
+    if isinstance(projected_result, dict) and isinstance(projected_result.get("preview"), dict):
+        # Drop only operation preview copies already represented by result.preview
+        # (matching path); distinct multi-export previews stay untouched.
+        top_path = projected_result["preview"].get("path")
+        for op_item in (
+            projected_result["operations"]
+            if isinstance(projected_result.get("operations"), list)
+            else []
+        ):
+            if isinstance(op_item, dict) and isinstance(op_item.get("preview"), dict):
+                if top_path is not None and op_item["preview"].get("path") == top_path:
+                    op_item.pop("preview", None)
     if isinstance(projected_result, dict) and isinstance(projected_result.get("operations"), list):
         projected_result["operations"] = [
             bounded_summary(compact_operation(op)) for op in projected_result["operations"]
@@ -620,6 +646,13 @@ def summary_job(manifest: dict) -> dict:
         if stored_summary is None and inline_summary is None:
             source = assembly_counts_projection(inspection_summary({}))
         projected = {key: result[key] for key in SUMMARY_RESULT_KEYS if key in result}
+        # BUG-411: detail="summary" also exposes the compact framing preview
+        # (result.preview.path / effective_zoom / viewport_model_bbox_mm).
+        from creo_mechdog.preview import compact_preview
+
+        merged_preview = compact_preview(result)
+        if merged_preview is not None:
+            projected["preview"] = merged_preview
         if isinstance(source, dict):
             for key in (
                 "volume_mm3",

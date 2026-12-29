@@ -18,7 +18,9 @@ model or to a newer reinserted record.
 Expression rules:
 
 * exactly one component binding on a record -> label/source_model_id/
-  source_revision mirror that binding and label_state is "single";
+  source_revision mirror that binding and label_state is "single", and
+  source_model_name resolves the source part's model_name from its managed
+  control record (BUG-412; None when unreadable);
 * several bindings on the same feature_id (multi-label) -> label and the
   singular source_* fields are null, label_state is "multi" and every binding
   stays visible in "bindings";
@@ -99,8 +101,33 @@ def _bindings_by_feature_id(
     return bindings_by_id
 
 
+def _source_model_name_for(
+    source_model_id: Any,
+    loader: Callable[[str], dict[str, Any] | None],
+    cache: dict[str, str | None],
+) -> str | None:
+    if not isinstance(source_model_id, str) or not source_model_id:
+        return None
+    if source_model_id in cache:
+        return cache[source_model_id]
+    name: str | None = None
+    try:
+        control = loader(source_model_id)
+        if isinstance(control, dict) and isinstance(control.get("model_name"), str):
+            candidate = control["model_name"].strip()
+            name = candidate or None
+    except Exception:  # noqa: BLE001
+        name = None
+    cache[source_model_id] = name
+    return name
+
+
 def project_component_identities(
-    model: dict[str, Any], components: Any, aliases: Any = None
+    model: dict[str, Any],
+    components: Any,
+    aliases: Any = None,
+    *,
+    model_loader: Callable[[str], dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """Project alias bindings onto one model's component records.
 
@@ -122,6 +149,8 @@ def project_component_identities(
         if feature_id is not None
     }
     bindings_by_id = _bindings_by_feature_id(aliases, component_ids)
+    loader = model_loader or _default_model_loader
+    name_cache: dict[str, str | None] = {}
     projected = []
     for record in records:
         item = dict(record) if isinstance(record, dict) else {}
@@ -140,6 +169,13 @@ def project_component_identities(
         item["label_state"] = label_state
         item["source_model_id"] = single["source_model_id"] if single else None
         item["source_revision"] = single["source_revision"] if single else None
+        # BUG-412: model_name on the record is the physical C_* managed copy
+        # name; expose the human-readable source part model_name alongside it.
+        item["source_model_name"] = (
+            _source_model_name_for(item["source_model_id"], loader, name_cache)
+            if single is not None
+            else None
+        )
         item["bindings"] = bindings
         projected.append(item)
     deleted = []
@@ -163,10 +199,16 @@ def project_component_identities(
 
 
 def decorate_component_records(
-    model: dict[str, Any], components: Any, aliases: Any = None
+    model: dict[str, Any],
+    components: Any,
+    aliases: Any = None,
+    *,
+    model_loader: Callable[[str], dict[str, Any] | None] | None = None,
 ) -> list[dict[str, Any]]:
     """Decorated component records only (the query-section projection)."""
-    return project_component_identities(model, components, aliases)["components"]
+    return project_component_identities(model, components, aliases, model_loader=model_loader)[
+        "components"
+    ]
 
 
 _INTERFERENCE_PART_KEYS = ("part_1", "part_2")
