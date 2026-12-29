@@ -62,7 +62,13 @@ class ProfileValidatorTests(unittest.TestCase):
     def test_schema_version_allowlist_and_units(self) -> None:
         self.assertEqual(
             ALLOWED_SCHEMA_VERSIONS,
-            {"0.8.0-mechdog-draft", "crosscad-ir/1.0", "crosscad-ir/1.1", "crosscad-ir/1.2"},
+            {
+                "0.8.0-mechdog-draft",
+                "crosscad-ir/1.0",
+                "crosscad-ir/1.1",
+                "crosscad-ir/1.2",
+                "crosscad-ir/1.3",
+            },
         )
         box = {"id": "b1", "type": "box", "width": 0.05, "depth": 0.04, "height": 0.02}
         rep_ok = validate_profile(_wrap([box]))

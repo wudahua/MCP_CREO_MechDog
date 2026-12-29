@@ -1,4 +1,4 @@
-"""Unit tests for CrossCAD-IR v1.2.1 contract integration and conformance adapter (CR-02/CR-06)."""
+"""Unit tests for CrossCAD-IR v1.3.0 contract integration and conformance adapter (CR-02/CR-06)."""
 
 from __future__ import annotations
 
@@ -72,8 +72,72 @@ def _surface_revolve_gap_graph() -> dict:
 
 
 class CrossCadIrContractAndConformanceTests(unittest.TestCase):
-    def test_contract_version_is_pinned_v1_2_0(self) -> None:
-        self.assertEqual(crosscad_ir_contract_version(), "1.2.1")
+    def test_extrude_termination_alias_by_profile(self) -> None:
+        invalid = "CROSSCAD_PROFILE_INVALID"
+        for version in ("1.0", "1.1", "1.2", "1.3"):
+            banned = [invalid] if version == "1.3" else []
+            for end, alias, expected in (
+                ("blind", None, []),
+                (None, "blind", banned),
+                ("blind", "blind", banned),
+                (None, "invalid", [*banned, "INVALID_ENUM"]),
+                ("blind", "through_all", [*banned, invalid]),
+            ):
+                with self.subTest(version=version, end=end, alias=alias):
+                    graph = _valid_extrude_graph()
+                    graph.update(
+                        schema_version=f"crosscad-ir/{version}",
+                        profile_version=f"{version}.0",
+                        extrude_direction_basis="sketch_frame",
+                    )
+                    node = graph["nodes"][1]
+                    if end is not None:
+                        node["end"] = end
+                    if alias is not None:
+                        node["end_condition"] = alias
+                    report = validate_profile(graph)
+                    self.assertEqual(
+                        [(e["code"], e["path"]) for e in report.errors],
+                        [(code, "$.nodes[1].end_condition") for code in expected],
+                    )
+                    self.assertFalse(report.gaps)
+
+    def test_profile_13_requires_explicit_revolve_axis(self) -> None:
+        graph = _surface_revolve_gap_graph()
+        graph.update(
+            schema_version="crosscad-ir/1.3",
+            profile_version="1.3.0",
+            extrude_direction_basis="sketch_frame",
+        )
+        self.assertIn(
+            ("CROSSCAD_PROFILE_INVALID", "$.nodes[1].axis"),
+            [(e["code"], e["path"]) for e in validate_profile(graph).errors],
+        )
+
+    def test_unresolved_node_and_nested_anchor(self) -> None:
+        graph = _valid_extrude_graph()
+        graph.update(
+            schema_version="crosscad-ir/1.3",
+            profile_version="1.3.0",
+            extrude_direction_basis="sketch_frame",
+        )
+        graph["nodes"][1]["anchor_unresolved"] = True
+        graph["nodes"].append(
+            dict(
+                id="r",
+                type="fillet",
+                radius=0.001,
+                edges=[dict(near=[0.01, 0, 0], anchor_unresolved=True)],
+            )
+        )
+        report = validate_profile(graph)
+        self.assertEqual(
+            {e["path"] for e in report.gaps if e["code"] == "ANCHOR_UNRESOLVED"},
+            {"$.nodes[1]", "$.nodes[2].edges[0]"},
+        )
+
+    def test_contract_version_is_pinned_v1_3_0(self) -> None:
+        self.assertEqual(crosscad_ir_contract_version(), "1.3.0")
 
     def test_validate_profile_delegates_topology_index_rejection_to_crosscad_ir(self) -> None:
         graph = _valid_extrude_graph()
@@ -106,7 +170,7 @@ class CrossCadIrContractAndConformanceTests(unittest.TestCase):
             self.assertTrue(res["accepted"])
             self.assertFalse(res["compiled"])
             self.assertEqual(res["codes"], [])
-            self.assertEqual(res["crosscad_ir"], "1.2.1")
+            self.assertEqual(res["crosscad_ir"], "1.3.0")
 
     def test_conformance_adapter_l2_compiles_valid_graph(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

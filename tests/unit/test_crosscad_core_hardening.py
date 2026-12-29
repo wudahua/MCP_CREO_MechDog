@@ -94,6 +94,22 @@ class CoreChecks(unittest.TestCase):
         with self.assertRaises(CrossCADCompilationError):
             compile_sw_graph(g)
 
+    def test_profile_13_requires_explicit_origin_verification(self):
+        g = _graph()
+        g.update(
+            schema_version="crosscad-ir/1.3",
+            profile_version="1.3.0",
+            extrude_direction_basis="sketch_frame",
+        )
+        node = g["nodes"][-1]
+        del node["depth"]
+        face = {"near": [0, 0, 0], "normal": [0, 0, -1]}
+        node.update(end="up_to_surface", up_to={"face": face})
+        with self.assertRaisesRegex(CrossCADCompilationError, "FAKE_ZERO_ANCHOR"):
+            compile_sw_graph(g)
+        face["origin_anchor_verified"] = True
+        self.assertEqual(compile_sw_graph(g).raw_operations[-1]["depth_type"], "to_surface")
+
     def test_explicit_cut_inside_prism(self):
         g = _graph()
         section, cut = g["nodes"][-2:]
