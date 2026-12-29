@@ -1,6 +1,5 @@
 """DEV-150: verify real spawn workers with a small, isolated discovery tree."""
 
-import io
 import json
 import os
 import sys
@@ -24,7 +23,8 @@ class ParallelUnitRunnerTests(unittest.TestCase):
         self.enterContext(patch.object(test_unit, "ROOT", self.root))
         self.enterContext(patch.object(test_unit, "local_provenance", return_value={}))
         self.enterContext(patch.object(unittest, "defaultTestLoader", unittest.TestLoader()))
-        self.enterContext(redirect_stderr(io.StringIO()))
+        log = self.enterContext(tempfile.TemporaryFile(mode="w+", encoding="utf-8"))
+        self.enterContext(redirect_stderr(log))
 
     def fixture(self, path, body):
         name = path.replace("/", ".")

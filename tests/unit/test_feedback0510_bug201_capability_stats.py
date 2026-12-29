@@ -60,6 +60,10 @@ def observed_distribution() -> dict:
     return families
 
 
+def tearDownModule():
+    pages.reset_snapshot()
+
+
 class CompactStatisticsTests(unittest.TestCase):
     def setUp(self):
         pages.reset_snapshot()
