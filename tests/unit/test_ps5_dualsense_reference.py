@@ -30,7 +30,9 @@ class DualSenseReferenceGeometryTests(unittest.TestCase):
                 major = section["major_axis_dir"]
                 minor = section["minor_axis_dir"]
                 for vector in (normal, major, minor):
-                    self.assertAlmostEqual(math.sqrt(sum(value * value for value in vector)), 1.0, places=10)
+                    self.assertAlmostEqual(
+                        math.sqrt(sum(value * value for value in vector)), 1.0, places=10
+                    )
                 self.assertAlmostEqual(sum(a * b for a, b in zip(normal, major)), 0.0, places=10)
                 self.assertAlmostEqual(sum(a * b for a, b in zip(normal, minor)), 0.0, places=10)
                 self.assertAlmostEqual(sum(a * b for a, b in zip(major, minor)), 0.0, places=10)

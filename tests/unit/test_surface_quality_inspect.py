@@ -110,7 +110,13 @@ class SurfaceQualitySchemaTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     OPERATIONS.validate_python(
-                        [{"op": "surface_quality_inspect", "faces": [{"kind": "surface", "id": 1}], **bad}]
+                        [
+                            {
+                                "op": "surface_quality_inspect",
+                                "faces": [{"kind": "surface", "id": 1}],
+                                **bad,
+                            }
+                        ]
                     )
 
     def test_requires_edges_or_faces(self):
@@ -323,9 +329,7 @@ class SurfaceQualityPublicSurfaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("midpoint_mm", tools["creo_measure_surface_group"].description)
         self.assertIn("inward_direction", tools["creo_measure_surface_group"].description)
         self.assertIn("sampled_g2", tools["creo_inspect_surface_quality"].description)
-        self.assertIn(
-            "relative_epsilon_per_mm", tools["creo_inspect_surface_quality"].description
-        )
+        self.assertIn("relative_epsilon_per_mm", tools["creo_inspect_surface_quality"].description)
         description = tools["creo_inspect_surface_quality"].description
         self.assertIn("gaussian_k_per_mm2", description)
         self.assertIn("local_min_concave_radius_mm", description)

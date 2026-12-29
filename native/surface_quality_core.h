@@ -509,8 +509,7 @@ inline PairResult inspect_edge_pair(const EdgeEval &edge_a, const FaceEval &face
                 eval_frame(self, *faces[side], sample.t_self, sample.point_self, tangent_self);
             const EdgeFrame frame_other =
                 eval_frame(other, *faces[1 - side], closest.t, closest.point, closest.tangent);
-            sample.jet_self_ok =
-                surface_jet_at(*faces[side], sample.point_self, sample.jet_self);
+            sample.jet_self_ok = surface_jet_at(*faces[side], sample.point_self, sample.jet_self);
             sample.jet_other_ok =
                 surface_jet_at(*faces[1 - side], sample.point_other, sample.jet_other);
             if (frame_self.normal_ok)
@@ -614,7 +613,8 @@ struct CurvatureFace {
     std::function<int(const double uv[2])> inside;
     // Point and signed principal curvatures (kmax >= kmin) at a UV.
     std::function<bool(const double uv[2], Vec3 &point, double &kmax, double &kmin)> curvature;
-    // Kernel surface normal; its orientation is reported, never replaced by a guessed outward normal.
+    // Kernel surface normal; its orientation is reported, never replaced by a guessed outward
+    // normal.
     std::function<bool(const double uv[2], Vec3 &normal)> normal;
 };
 
@@ -638,7 +638,10 @@ enum ShapeClass {
     SHAPE_COUNT
 };
 
-enum SignChangeMetric { SIGN_CHANGE_GAUSSIAN = 0, SIGN_CHANGE_MEAN_H };
+enum SignChangeMetric {
+    SIGN_CHANGE_GAUSSIAN = 0,
+    SIGN_CHANGE_MEAN_H
+};
 
 struct CurvatureSample {
     int iu = 0, iv = 0;
@@ -748,9 +751,9 @@ inline SmoothResult inspect_smoothness(const CurvatureFace &face, const SmoothOp
             const bool positive = kmax > options.curvature_epsilon;
             const bool negative = kmin < -options.curvature_epsilon;
             sample.shape = positive && negative ? SHAPE_SADDLE
-                           : positive             ? SHAPE_CONCAVE
-                           : negative             ? SHAPE_CONVEX
-                                                  : SHAPE_NEAR_PLANAR;
+                           : positive           ? SHAPE_CONCAVE
+                           : negative           ? SHAPE_CONVEX
+                                                : SHAPE_NEAR_PLANAR;
             result.shape_counts[sample.shape]++;
             sample.status = 1;
             const int sample_index = iu * density + iv;

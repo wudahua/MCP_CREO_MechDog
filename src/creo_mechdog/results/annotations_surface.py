@@ -673,9 +673,7 @@ def normalize_surface_quality(receipt: Any) -> dict[str, Any] | None:
             s["worst_angle"] = None
         s["sampled_g1"] = assess_seam(s)
         if isinstance(s.get("samples"), list):
-            s["sampled_g2"] = assess_seam_g2(
-                s, s.get("curvature_tolerance_per_mm", 0.005)
-            )
+            s["sampled_g2"] = assess_seam_g2(s, s.get("curvature_tolerance_per_mm", 0.005))
         cleaned["seam"] = s
     smoothness = cleaned.get("smoothness")
     if isinstance(smoothness, dict):

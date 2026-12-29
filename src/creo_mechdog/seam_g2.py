@@ -10,7 +10,6 @@ from pathlib import Path
 
 from creo_mechdog.seam_g1 import assess_seam, seam_from_receipt
 
-
 DEFAULT_RELATIVE_EPSILON_PER_MM = 1e-9
 
 
