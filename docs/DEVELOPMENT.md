@@ -22,7 +22,7 @@
 
 机器人在同一条评论更新当前提交的状态，点 Development checks 查看日志。缺少独立的 `Refs #29` 行或检查未通过时标 `needs-fix`。修改正文即可重新核对关联。检查未完成或草稿待提交时显示 `[CI:PENDING]`，通过后非草稿显示 `[CI:READY_FOR_REVIEW]` 并标 `ready-for-review`。关闭清除两类标签，仅合入才发 `[MERGED]`。标签不强制阻止合并，也不代替人工批准或 Release。
 
-通知配置在 `.github/workflows/pr-collab-notify.yml`，只读取 GitHub 元数据，使用内置令牌。当前只汇总 `checks.yml` 的 PR 运行。新增独立 CI 工作流时同步调整监听与汇总逻辑。修改通知后执行 `node --test .github/tests/pr-collab.test.cjs`，上线按[验收卡](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8178250500)复核。
+正文编辑、草稿切换及关闭由无写权限的 `pr-collab-event.yml` 传递事件。若事件因冲突或 Fork 审批未运行，维护者可用 `gh workflow run pr-collab-notify.yml --ref main -f pr_number=<PR号>` 按实时状态补发。通知配置在 `.github/workflows/pr-collab-notify.yml`，只读取 GitHub 元数据，使用内置令牌。当前只汇总 `checks.yml` 的 PR 运行。新增独立 CI 工作流时同步调整监听与汇总逻辑。修改通知后执行 `node --test .github/tests/pr-collab.test.cjs`，上线按[验收卡](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8178250500)复核。
 
 ## 架构与环境
 

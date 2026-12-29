@@ -18,5 +18,5 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.130
 ## 验证与前版核对
 
 - 开发基线 `314468c8869f5ee9226020ac8166b1282191fa56`，Windows x64，Python 3.12.10，Node 24.24.0。
-- 4 组通知模拟测试通过，覆盖 Fork、旧提交、重跑、正文、草稿和关闭回执。发布提交使用 `tools/dev_check.py` 全量报告绑定打包。
-- 原生源码、第三方文件及注册路径未变。未运行 Creo 实机。真实 Fork 写入、失败转绿及合入回执仍需上线核对。
+- 5 组通知模拟测试通过，覆盖 Fork、旧提交、重跑、正文、草稿和关闭回执。发布提交使用 `tools/dev_check.py` 全量报告绑定打包。
+- 原生源码、第三方文件及注册路径未变。未运行 Creo 实机。首次合入时 GitHub 拒绝启动 pull_request_target，发布前改用无写权限的 PR 事件和 workflow_run，真实 Fork 与状态切换待验证。

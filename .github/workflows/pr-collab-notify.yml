@@ -2,11 +2,14 @@ name: pr-collab-notify
 
 on:
   workflow_run:
-    workflows: ["Development checks"]
+    workflows: ["Development checks", "PR lifecycle"]
     types: [in_progress, completed]
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft, closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Reconcile one PR from current GitHub metadata
+        required: true
+        type: number
 
 permissions:
   actions: read
@@ -15,11 +18,14 @@ permissions:
 
 jobs:
   reconcile:
-    if: github.event_name == 'pull_request_target' || github.event.workflow_run.event == 'pull_request'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       (github.event.workflow_run.name == 'Development checks' || github.event.action == 'completed'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
-      group: collab-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
+      group: collab-${{ github.event.workflow_run.head_sha || inputs.pr_number }}
       cancel-in-progress: false
     steps:
       # Privileged metadata only. Never check out a PR or interpolate its text into JS.
@@ -27,9 +33,12 @@ jobs:
         with:
           script: |
             const repo = context.repo;
-            const { workflow_run: event, pull_request: target } = context.payload;
+            const { workflow_run: event, inputs } = context.payload;
             const { pulls, issues, actions } = github.rest;
-            const sha = event?.head_sha || target.head.sha;
+            const requested = Number(inputs?.pr_number);
+            if (!event && (!Number.isSafeInteger(requested) || requested < 1)) {
+              throw new Error('Invalid PR number');
+            }
             const labels = ['needs-fix', 'ready-for-review'];
             const list = (method, params) => github.paginate(method, { ...repo, per_page: 100, ...params });
 
@@ -39,7 +48,12 @@ jobs:
                 run.head_repository?.id === pr.head.repo?.id &&
                 (!run.pull_requests?.length || run.pull_requests.some(p => p.number === pr.number));
             }
-            let candidates = target ? [target] : event.pull_requests;
+            let candidates = event ? event.pull_requests : [{ number: requested }];
+            if (!candidates?.length && event?.name === 'PR lifecycle') {
+              // A fork may have no associated PR in workflow_run. Verify the hint against live metadata below.
+              const hint = /^PR ([1-9][0-9]*)$/.exec(event.display_title || '');
+              if (hint) candidates = [{ number: Number(hint[1]) }];
+            }
             if (!candidates?.length) {
               candidates = (await list(pulls.list, { state: 'open', base: 'main' }))
                 .filter(p => matches(event, p));
@@ -47,7 +61,8 @@ jobs:
             for (const { number } of candidates) {
               const get = async () => (await pulls.get({ ...repo, pull_number: number })).data;
               const pr = await get();
-              if (pr.base.ref !== 'main' || pr.head.sha !== sha || (event && !matches(event, pr))) continue;
+              const sha = pr.head.sha;
+              if (pr.base.ref !== 'main' || (event && !matches(event, pr))) continue;
               const issue = { ...repo, issue_number: number };
               async function setLabel(next) {
                 for (const name of labels) {

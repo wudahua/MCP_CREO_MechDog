@@ -66,7 +66,7 @@ test('old SHA, unrelated fork and unrelated PR are ignored', async () => {
 
 test('body edits, drafts and missing checks never inherit a green label', async () => {
   const { pr, runs, sync, labels } = fixture();
-  const changed = () => sync({ pull_request: pr });
+  const changed = () => sync({ inputs: { pr_number: '8' } });
   await changed();
   pr.body = 'Refs #290';
   await changed();
@@ -85,12 +85,23 @@ test('close preserves other labels, merge receipt is idempotent', async () => {
   const { pr, sync, comments, labels } = fixture();
   pr.labels = [{ name: 'bug' }, { name: 'needs-fix' }];
   pr.state = 'closed';
-  await sync({ pull_request: pr });
+  await sync({ inputs: { pr_number: '8' } });
   assert.deepEqual(labels(), ['bug']);
   assert.equal(comments.length, 0);
   Object.assign(pr, { merged: true, merge_commit_sha: 'def456' });
-  await sync({ pull_request: pr });
-  await sync({ pull_request: pr });
+  await sync({ inputs: { pr_number: '8' } });
+  await sync({ inputs: { pr_number: '8' } });
   assert.equal(comments.length, 1);
   assert.match(comments[0].body, /MERGED.*def456/);
+});
+
+test('read-only lifecycle signal reconciles a closed fork, ignoring stale heads', async () => {
+  const { run, pr, comments, sync } = fixture();
+  Object.assign(pr, { state: 'closed', merged: true, merge_commit_sha: 'abcd' });
+  const signal = { ...run, name: 'PR lifecycle', display_title: 'PR 8' };
+  await sync({ workflow_run: { ...signal, head_sha: 'old' } });
+  assert.equal(comments.length, 0);
+  await sync({ workflow_run: signal });
+  assert.match(comments[0].body, /MERGED.*abcd/);
+  await assert.rejects(sync({ inputs: { pr_number: 'invalid' } }), /Invalid PR/);
 });
