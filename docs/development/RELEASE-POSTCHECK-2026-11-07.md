@@ -9,7 +9,20 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.132
 - `MCP_CREO_MechDog-0.132.0-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.132.0-source.zip.sha256`。
 - `MCP_CREO_MechDog-0.132.0-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.132.0-seed-library.zip.sha256`。种子包 SHA256 为 `c5118dc40499541e1997ed465afee4b54833a42023826c10372fccc7e5b7620e`。
 
-远端核对将在发布后执行，当前未验证。
+### v0.132.0 发布后核对
+
+Release `502174853` 于 `2026-12-29T09:51:54Z` 正式发布。发布时远端 main 及本地、远端标签 `v0.132.0`（轻量标签，直接指向冻结提交）均指向 `616f1de0cc7df4c615d69faabaf67e1ef528dc7f`。
+
+流水线远端核对完成时间 `2026-12-29T09:52:07+00:00`（北京时间 `2026-12-29T17:52:07+08:00`），随后在主检出独立复跑。`git ls-remote`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.132.0` 与 `python tools/check_release_assets.py --tag v0.132.0 --version 0.132.0` 均为 exit 0。四个附件远端 API digest 与本地构建实算 SHA256 完全一致。两份 sidecar、发布正文自证及 API digest 核对通过。
+
+| 附件 | 字节 | API digest 与实算 SHA256（一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.132.0-seed-library.zip` | 672554 | `c5118dc40499541e1997ed465afee4b54833a42023826c10372fccc7e5b7620e` |
+| `MCP_CREO_MechDog-0.132.0-seed-library.zip.sha256` | 108 | `acbea7ab1df6a68799f1738bb9160f97a19458a52c1e3f16bb3f1fa06e0d021d` |
+| `MCP_CREO_MechDog-0.132.0-source.zip` | 7098311 | `c7f5f3407ab5755d8be3f8dd430c9e587cb46f2956aa1f5f897c7f45788e27b1` |
+| `MCP_CREO_MechDog-0.132.0-source.zip.sha256` | 102 | `75ea74b945c9c4b11ae266b58c6330191621fd0687f9c8bc7b2a26dc7d7e4b50` |
+
+`FEAT-269` 已归档至 `docs/BACKLOG_COMPLETED.md`（状态「已完成（0.132.0 交付）」），`docs/BACKLOG.md` 开放项仍为 3 项。Windows x64 / Python 3.12.10，在干净临时 worktree（detached HEAD `616f1de0cc7df4c615d69faabaf67e1ef528dc7f`，`dirty=False`）中通过 `tools/release_pipeline.py --version 0.132.0` 走完 9 个阶段，全部 `completed`。`full_validation` 完整执行 `tools/dev_check.py`（Ruff/clang-format 风格检查与 `test_update_check`、`test_model_reconciliation`、`test_mcp` 离线验收全部通过）；官方全量单测在普通 PowerShell 环境执行 `tools/test_unit.py`：version `0.132.0`，`run_id=f049bbe2cd3b4921b1e09f6c1d8c32c4`，`source_fingerprint=1a577b144b2f3a9fbf73d363a6061f93a87aad031e10d813853183fabf75fcfe`，共 6478 项，跳过 22 项，0 失败、0 错误，耗时 119.78 秒；测试提交即冻结提交 `616f1de0cc7df4c615d69faabaf67e1ef528dc7f`。种子包双构建一致（SHA256 `c5118dc40499541e1997ed465afee4b54833a42023826c10372fccc7e5b7620e`），源码包解压冒烟与记录自证门禁通过；未在解压独立虚拟环境重跑全量单测。本轮 `FEAT-269` 的 Creo 10.0.0.0 实机证据（MVP-10 8/8 任务 16/16 回执，6/8 两步 `task_satisfied`）与未闭合边界见[发布记录](../validation/RELEASE-0.132.0.md)。
 
 ## v0.131.2
 
