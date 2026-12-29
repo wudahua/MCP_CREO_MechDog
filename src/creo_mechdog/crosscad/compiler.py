@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from creo_mechdog.crosscad.profile import (
     NEW_SURFACES,
+    PROFILE_130_SCHEMA,
     SURFACE_PRODUCERS,
     infer_datum_frame,
     load_mapping_matrix,
@@ -85,6 +86,7 @@ _CORE_COMPILED_NODES = frozenset(
         "surface_cut",
         "var_fillet",
         "rib",
+        "draft",
         "box",
         "surface_extrude",
         "surface_planar",
@@ -2578,6 +2580,7 @@ def _compile_node(
     catia_source: bool = False,
     point_hole_into_material: bool = False,
     prior_compiled_ops: list[dict[str, Any]] | None = None,
+    profile_13: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     """Compile one validated SW graph node to Creo operation dicts."""
     node_id = str(node["id"])
@@ -3843,7 +3846,115 @@ def _compile_node(
         produced.append(node_id)
         used_labels.add(node_id)
 
+    elif ntype == "draft":
+        plane = node["neutral_plane"]
+        datum = plane.get("datum")
+        normal = DATUM_TO_NORMAL_VEC.get(datum)
+        pull = node["pull_direction"]
+        if (
+            not normal
+            or plane.get("offset", 0)
+            or abs(vec_dot(normal, pull)) < 0.999999
+            or any(
+                not isinstance(face, dict)
+                or face.get("kind") != "plane"
+                or not is_vec3(face.get("near"))
+                for face in node["faces"]
+            )
+        ):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message="Unsupported neutral plane or draft faces.",
+                hint="Use an unshifted datum, axial pull and planar face anchors.",
+            )
+            return ops, op_nodes, produced
+        # Creo positive angles expand along the datum normal. IR positive angles shrink.
+        ref = dict(kind="datum_plane", axis=DATUM_TO_NORMAL_AXIS[datum])
+        ops.append(
+            dict(
+                op="draft",
+                label=node_id,
+                neutral_plane=ref,
+                pull_direction=ref,
+                angle=-math.copysign(rad_to_deg(node["angle"]), vec_dot(normal, pull)),
+                surfaces=[surface_anchor_to_ref(face) for face in node["faces"]],
+            )
+        )
+        op_nodes.append(node_id)
+        produced.append(node_id)
+        used_labels.add(node_id)
+
     elif ntype == "rib":
+        if profile_13:
+            sk = sketch_nodes[node["sketch"]]
+            frame = sk.get("frame", {})
+            lines = sk.get("profile", [])
+            if (
+                len(lines) != 1
+                or lines[0]["kind"] != "line"
+                or not frame
+                or lines[0].get("construction")
+            ):
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    message="Unsupported rib path.",
+                    hint="Use one straight segment with an explicit frame.",
+                )
+                return ops, op_nodes, produced
+            line = lines[0]
+            x, y = frame["xdir"], frame["ydir"]
+            normal = vec_cross(x, y)
+            tangent = [
+                a * (line["x2"] - line["x1"]) + b * (line["y2"] - line["y1"]) for a, b in zip(x, y)
+            ]
+            if math.hypot(*tangent) <= 1e-12:
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    message="Degenerate rib path.",
+                    hint="Use a nonzero line.",
+                )
+                return ops, op_nodes, produced
+            # For a directed line, Creo thin side two follows tangent x normal.
+            # The explicit thickness vector already includes the requested side.
+            lateral = normalize_vec3(vec_cross(tangent, normal))
+            perpendicular = node["direction"] == "normal_to_sketch"
+            material = normal if perpendicular else lateral
+            thickness = lateral if perpendicular else normal
+            side = node.get("thickness_side", "both")
+            md = (
+                vec_dot(material, node["material_direction"])
+                if "material_direction" in node
+                else -1.0
+            )
+            td = vec_dot(thickness, node.get("thickness_direction", thickness))
+            if abs(md) < 0.999999 or abs(td) < 0.999999:
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    message="Oblique rib vector.",
+                    hint="Align vectors with the sketch normal or transverse direction.",
+                )
+                return ops, op_nodes, produced
+            node = {
+                "sketch": node["sketch"],
+                "thickness": node["thickness"],
+                "is_norm_to_sketch": perpendicular,
+                "symmetric": side == "both",
+                "reverse_material_dir": md > 0,
+                "reverse_thickness_dir": td > 0 if perpendicular else side == "side2",
+            }
+
         is_symmetric = bool(node.get("two_sided")) or bool(node.get("symmetric"))
         is_norm_to_sketch = (
             node.get("is_norm_to_sketch") is True
@@ -4540,6 +4651,7 @@ def compile_sw_graph(
                             warnings=warnings,
                             skip_sw_datum_flip=skip_sw_datum_flip,
                             canonical_datum=direction_basis == "canonical_datum",
+                            profile_13=profile_report.schema_version == PROFILE_130_SCHEMA,
                             catia_source=effective_source_cad == "catia",
                             point_hole_into_material=effective_source_cad
                             in ("catia", "solidworks"),
@@ -4558,7 +4670,9 @@ def compile_sw_graph(
                             operations.extend(node_ops)
                             operation_nodes.extend(node_op_ids)
                             node_to_labels[nid] = produced
-    elif isinstance(nodes, list):
+    elif isinstance(nodes, list) and not (
+        errors and profile_report.schema_version == PROFILE_130_SCHEMA
+    ):
         for idx, raw_node in enumerate(nodes):
             if isinstance(raw_node, dict) and isinstance(raw_node.get("id"), str):
                 nodes_order[raw_node["id"]] = idx
@@ -4595,6 +4709,7 @@ def compile_sw_graph(
                 warnings=warnings,
                 skip_sw_datum_flip=skip_sw_datum_flip,
                 canonical_datum=direction_basis == "canonical_datum",
+                profile_13=profile_report.schema_version == PROFILE_130_SCHEMA,
                 catia_source=effective_source_cad == "catia",
                 point_hole_into_material=effective_source_cad in ("catia", "solidworks"),
                 prior_compiled_ops=operations,

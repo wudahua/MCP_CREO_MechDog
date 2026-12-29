@@ -29,9 +29,17 @@ from creo_mechdog.crosscad.units import (
 
 MATRIX_PATH = Path(__file__).resolve().parents[1] / "contracts" / "mapping_matrix.json"
 SURFACE_SCHEMA = "crosscad-ir/1.1"
+PROFILE_130_SCHEMA = "crosscad-ir/1.3"
+PROFILE_130 = "1.3.0"
 PROFILE_120_SCHEMA = "crosscad-ir/1.2"
 ALLOWED_SCHEMA_VERSIONS = frozenset(
-    {"0.8.0-mechdog-draft", "crosscad-ir/1.0", SURFACE_SCHEMA, PROFILE_120_SCHEMA}
+    {
+        "0.8.0-mechdog-draft",
+        "crosscad-ir/1.0",
+        SURFACE_SCHEMA,
+        PROFILE_120_SCHEMA,
+        PROFILE_130_SCHEMA,
+    }
 )
 PROFILE_VERSION = "1.2.0"
 PROFILE_110 = "1.1.0"
@@ -162,7 +170,15 @@ def crosscad_ir_contract_version() -> str:
     return str(crosscad_ir.__version__)
 
 
+def supports_profile(key: str) -> bool:
+    from crosscad_ir.profiles import PROFILES_SUPPORTED
+
+    return key in PROFILES_SUPPORTED
+
+
 def _select_crosscad_ir_profile(schema_version: str | None, profile_version: str) -> str:
+    if schema_version == PROFILE_130_SCHEMA:
+        return "1.3"
     if schema_version == PROFILE_120_SCHEMA:
         return "1.2"
     if schema_version == SURFACE_SCHEMA or profile_version in (PROFILE_110, PROFILE_VERSION):
@@ -223,6 +239,15 @@ def _merge_crosscad_ir_contract_checks(
         return
 
     cx_profile = _select_crosscad_ir_profile(schema_version, profile_version)
+    if not supports_profile(cx_profile):
+        _issue(
+            errors,
+            code="INVALID_PROFILE_VERSION",
+            path="$.schema_version",
+            node_id=None,
+            message=f"Installed crosscad-ir lacks Profile {cx_profile}.",
+        )
+        return
     cx_report = crosscad_ir.validate(
         graph,
         profile=cx_profile,
@@ -327,6 +352,8 @@ def _merge_crosscad_ir_contract_checks(
 
 
 def default_profile_version(schema_version: str | None) -> str:
+    if schema_version == PROFILE_130_SCHEMA:
+        return PROFILE_130
     if schema_version in (SURFACE_SCHEMA, PROFILE_120_SCHEMA):
         return PROFILE_VERSION
     return LEGACY_PROFILE
@@ -822,7 +849,7 @@ def _check_extensions(
             )
             continue
         if ns not in used_set:
-            if schema_version == PROFILE_120_SCHEMA:
+            if schema_version in (PROFILE_120_SCHEMA, PROFILE_130_SCHEMA):
                 _issue(
                     errors,
                     code="EXTENSION_UNDECLARED",
@@ -1465,6 +1492,8 @@ def validate_profile(
     """Validate a SW Feature Graph IR document against the MechDog Exchange Profile."""
     matrix = load_mapping_matrix()
     by_type: dict[str, dict[str, Any]] = matrix["by_type"]
+    if isinstance(graph, dict) and graph.get("schema_version") == PROFILE_130_SCHEMA:
+        by_type = {**by_type, "draft": {"tier": "Core"}}
     registered_types = frozenset(by_type.keys())
 
     errors: list[dict[str, Any]] = []
@@ -1508,7 +1537,11 @@ def validate_profile(
 
     pv = graph.get("profile_version", default_profile_version(schema_version))
     invalid_pv = (
-        pv not in ALLOWED_PROFILE_VERSIONS
+        (
+            pv != PROFILE_130
+            if schema_version == PROFILE_130_SCHEMA
+            else not isinstance(pv, str) or pv not in ALLOWED_PROFILE_VERSIONS
+        )
         or (schema_version == PROFILE_120_SCHEMA and pv != PROFILE_VERSION)
         or (schema_version == SURFACE_SCHEMA and pv not in (PROFILE_110, PROFILE_VERSION))
     )
@@ -1518,8 +1551,8 @@ def validate_profile(
             code="INVALID_PROFILE_VERSION",
             path="$.profile_version",
             message=(
-                "Use Profile 1.0.0, 1.1.0, or 1.2.0. crosscad-ir/1.1 requires 1.1.0/1.2.0; "
-                "crosscad-ir/1.2 requires 1.2.0."
+                "Use Profile 1.0.0, 1.1.0, 1.2.0 or 1.3.0. crosscad-ir/1.1 requires 1.1.0/1.2.0; "
+                "crosscad-ir/1.2 requires 1.2.0 and crosscad-ir/1.3 requires 1.3.0."
             ),
         )
     profile_version = pv if isinstance(pv, str) else default_profile_version(schema_version)
@@ -1571,7 +1604,7 @@ def validate_profile(
                 f"(got {basis!r})."
             ),
         )
-    elif basis is None and schema_version == PROFILE_120_SCHEMA:
+    elif basis is None and schema_version in (PROFILE_120_SCHEMA, PROFILE_130_SCHEMA):
         _issue(
             errors,
             code="MISSING_EXTRUDE_DIRECTION_BASIS",
@@ -1716,7 +1749,7 @@ def validate_profile(
 
         meta = by_type[ntype]
 
-        if ntype in NEW_SURFACES and profile_version not in (PROFILE_110, PROFILE_VERSION):
+        if ntype in NEW_SURFACES and profile_version == LEGACY_PROFILE:
             _issue(
                 gaps,
                 code="GAP_EXT_PRECONDITION_FAILED",
