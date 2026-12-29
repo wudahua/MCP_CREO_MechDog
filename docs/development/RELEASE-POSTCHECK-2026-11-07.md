@@ -6,14 +6,18 @@
 
 ### v0.128.10 发布后核对
 
-待发布与远端核对（`BUG-401` / `BUG-402` / `BUG-403`），目标 Release：
+Release `501696922` 已于 `2026-12-29T01:07:47Z` 发布。本地与远端附注标签 `v0.128.10` 对象 `004e8914f4631f91d4be92d24dd2116c86fca2ba` 均指向 `5b1279f562c953264324dfb28b76f531c883ff39`。
+
+核对时间为 `2026-12-29T01:08:16+00:00`（北京时间 `2026-12-29T09:08:16+08:00`）。`git ls-remote`、`gh release view`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.128.10` 和 `tools/check_release_assets.py --tag v0.128.10` 均返回 `exit 0`。正式版公开可见，远端四件下载与两轮本地构建一致，两份 sidecar 和 Release 正文自证通过。
+
+| 附件 | 字节 | API digest 与远端下载实算 SHA256（一致） | 正文及校验 |
+| --- | ---: | --- | --- |
+| `MCP_CREO_MechDog-0.128.10-seed-library.zip` | 672615 | `ea7a1397ff127760c64e628dd375eea929113f1518e810cc1e8f6aa070f7812c` | 正文、sidecar 均匹配 |
+| `MCP_CREO_MechDog-0.128.10-seed-library.zip.sha256` | 109 | `adb50a6b805a8bb48d3f5397251abcd3bd3a4dc3ec8d4e573bfec419b59c7d44` | 正文列名，内容与 ZIP 匹配 |
+| `MCP_CREO_MechDog-0.128.10-source.zip` | 6872051 | `e70b07aa9ad2ec5e78b2d4c0afda0c77d9fe94d8b851316a3dd52c12223a441b` | 正文、sidecar 均匹配 |
+| `MCP_CREO_MechDog-0.128.10-source.zip.sha256` | 103 | `1ec376dc0ade184c2d06ad910acca86e7d29ad5491ba9dea8d625b5c245c3cf7` | 正文列名，内容与 ZIP 匹配 |
 
 https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.10
-
-- `MCP_CREO_MechDog-0.128.10-seed-library.zip`：`ea7a1397ff127760c64e628dd375eea929113f1518e810cc1e8f6aa070f7812c`
-- `MCP_CREO_MechDog-0.128.10-seed-library.zip.sha256`
-- `MCP_CREO_MechDog-0.128.10-source.zip`（发布前生成并回填）
-- `MCP_CREO_MechDog-0.128.10-source.zip.sha256`
 
 ## v0.128.9
 
