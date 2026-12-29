@@ -60,6 +60,8 @@ class StlExportSolidGateTests(unittest.TestCase):
         orig_is_file = Path.is_file
         with (
             patch.object(general, "MODELS", models_dir),
+            # The mocked runner cannot release a real channel reservation.
+            patch.object(bridge, "ROOT", tmp_path),
             patch.object(bridge, "JOBS", jobs_dir),
             patch.object(
                 bridge,
@@ -117,6 +119,7 @@ class StlExportSolidGateTests(unittest.TestCase):
                 _make_model("2" * 32, has_solid=True, with_material=1, quilts=1),
                 Path(tmp),
             )
+            self.assertTrue((Path(tmp) / bridge.CHANNEL_CLAIM_FILE).is_file())
         self.assertIsNone(exc)
         spawn.assert_called_once()
         self.assertEqual(len(jobs), 1)

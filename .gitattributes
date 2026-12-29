@@ -145,3 +145,15 @@ docs/validation/feedback-0.48.3-2026-11-28/originals/** -text
 *.md text eol=lf
 *.json text eol=lf
 docs/validation/**/originals/** -text
+
+# These nine existing seed reports were committed with CRLF. Preserve their
+# bytes so a fresh checkout is clean under R9. New JSON reports still use LF.
+seed_library/validation/validation_four_smooth.json -text !eol
+seed_library/validation/validation_four_straight.json -text !eol
+seed_library/validation/validation_loft_seed.json -text !eol
+seed_library/validation/validation_loft_smooth.json -text !eol
+seed_library/validation/validation_multisection.json -text !eol
+seed_library/validation/validation_six_smooth.json -text !eol
+seed_library/validation/validation_six_straight.json -text !eol
+seed_library/validation/validation_three_smooth.json -text !eol
+seed_library/validation/validation_three_straight.json -text !eol
