@@ -62,7 +62,7 @@ jobs:
           START_EPOCH="$(date +%s)"
           echo "workflow_started_at=${START_EPOCH}" >> "$GITHUB_OUTPUT"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            SHARDS="2"
+            SHARDS="4"
             MODE="enforce"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             SHARDS="${{ inputs.unit_shards || '2' }}"
