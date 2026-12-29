@@ -29,7 +29,12 @@ def source_file_hashes(
 
 
 def local_provenance(root: Path, extra_names: Iterable[str] = ()) -> dict[str, Any]:
-    """Hash distributed source without inventing a Git identity when unavailable."""
+    """Hash distributed source without inventing a Git identity when unavailable.
+
+    ``source_fingerprint`` and ``dirty`` both cover tracked files only: untracked
+    local notes or scratch files do not affect either value, matching the default
+    of ``tools/check_worktree_clean.py``.
+    """
     from version import VERSION
 
     def git(*args: str) -> str:
@@ -53,7 +58,7 @@ def local_provenance(root: Path, extra_names: Iterable[str] = ()) -> dict[str, A
         )
         commit = git("rev-parse", "HEAD")
         branch = git("branch", "--show-current")
-        dirty = bool(git("status", "--porcelain"))
+        dirty = bool(git("status", "--porcelain", "--untracked-files=no"))
         git_status = "available"
     except (OSError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
         names = {
