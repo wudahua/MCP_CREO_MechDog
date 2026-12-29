@@ -2,6 +2,25 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.130.1
+
+### v0.130.1 发布后核对
+
+Release `501950245` 于 `2026-12-29T06:13:42Z` 正式发布。发布时远端 main、本地及远端附注标签 `v0.130.1`（对象 `54d7d9f2b69adc7dd1f7172c96eb8008a6888655`）均指向 `e603a15deefdab6a5f6b3cf56c074c59cfa43891`。
+
+核对时间 `2026-12-29T06:13:51Z`（北京时间 `2026-12-29T14:13:51+08:00`）。`git ls-remote`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.130.1` 与 `python tools/check_release_assets.py --tag v0.130.1` 均为 exit 0。四件下载内容与本地构建逐字节相同，两份 sidecar 及正文中的 ZIP 摘要核对通过。
+
+| 附件 | 字节 | API digest 与远端下载实算 SHA256（一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.130.1-seed-library.zip` | 672554 | `f75670378473c2bceb8e8e5d8b63faf3dc725e29a47c55d2f0696448177fad47` |
+| `MCP_CREO_MechDog-0.130.1-seed-library.zip.sha256` | 108 | `ba0122a32b8bc396ec2dfd896ccb7aa33324c5fd365652dfc58966eff50001be` |
+| `MCP_CREO_MechDog-0.130.1-source.zip` | 6921364 | `f7a175a48e55801dc905c1d42732bbe3481ed8ba24928f01f3740f7477faafa5` |
+| `MCP_CREO_MechDog-0.130.1-source.zip.sha256` | 102 | `1cc474257ccf452d36f9dcca76fbecce8bffe83cf8ee67e98605834bc6f68c99` |
+
+`FEAT-264`、`BUG-409` 已在完成档案核对，交付版本 0.130.1，开放台账维持 3 项。主工作区 full 工具集 `dev_check.py` 通过（6,423 项、跳过 14 项、0 失败 / 0 错误 / 0 风格回归，`checked_source_sha256='3369b71c6f210e0467cda2e2e4016a43081fd211fc641bb173586c2ab7e39033'`，`toolkit-channel.json` 无残留）。洁净检出（`dirty=false`）运行 `run_id='09714b699b96451fabf2ede1b9ca382d'` 共 6,415 项、跳过 26 项、0 失败 / 0 错误（`source_fingerprint='1c307431f2694fb647da38a03091716b7ffb8f74525956fbac8e5ba8617a26aa'`），`check_worktree_clean.py --include-untracked` 为 clean。`tools/package.py` 打包 1,522 个文件并通过五套解压冒烟；独立解压目录 venv 全量单测 `13cba7fe61a44c7480d90a7e0f21accb` 共 6,415 项、跳过 28 项（1 项 `test_startup_reboot.test_previous_boot_archive_is_durable_before_one_launch` 线程竞态抖动，同环境单独重跑 `test_startup_reboot` 16/16 全部通过）。
+
+https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.130.1
+
 ## v0.130.0
 
 ### v0.130.0 发布后核对
