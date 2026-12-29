@@ -23,7 +23,7 @@
 | [5. 曲面、放样与种子库](#5-曲面放样与种子库) | 12 枚免回调混合种子放样（内部辅助 `loft_append.append_loft_callback_free` 非公开 MCP 入口，公开路线见第 5 节）、空间 3D 曲线、边界混合（含 Creo 10 `resident_panel` 常驻回调实机闭环、`tangent` `stretch∈(0,5]` 与导线边界）/填充/修剪（`BUG-115` 同计划链路已解除）/合并/实体化、`surface_extend`（`same=2`/`tangent=3`）、`delete_body`/`delete_quilt`、`extrude(mode="surface")` 拔模与 `depth2_type="blind"/"to_surface"` | 4 | [0 项](BACKLOG.md#曲面放样与种子库) |
 | [6. 钣金](#6-钣金) | 新建钣金、原生平面首壁、附着折边法兰（`bend_outside` / `corner_relief` / `miter_cuts`，`creo_capabilities` 展开 `nested_fields`）、180° 闭合卷边实体等效配方（`sheetmetal_closed_hem`）、折弯/切口/展平与折回 | 2 | [0 项](BACKLOG.md#钣金) |
 | [7. 装配与干涉](#7-装配与干涉) | 装配创建、`default`/`packaged` 位姿约束（含 `transform_13` 13 元组、正交化与手性诊断）、同源零件冻结快照复用（`reuse_snapshot`）与去重重载零漂移校验、嵌套子装配递归 `native_bundle` 打包与同步/异步摘要透出（`BUG-359`/`FEAT-251`/`BUG-368`）、嵌套子装配干涉叶级标识（`BUG-368`）、SO(3) 组件阵列、删件与替换、分色、实例包围盒、干涉检查与分页 | 4 | [0 项](BACKLOG.md#装配与干涉) |
-| [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、空间弧长/距离查询、`surface_type_summary`、`single_material_solid` 判定、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、纯曲面 STL 导出前置拒绝（`STL_REQUIRES_ACTIVE_SOLID`）、`list_jobs`/`list_models` 增量索引、工程图视图/剖视图/局部放大图/装配自动 BOM 与标注 | 11 | [1 项](BACKLOG.md#工程图检测与视觉预览) |
+| [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、空间弧长/距离查询、`surface_type_summary`、`single_material_solid` 判定、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、纯曲面 STL 导出前置拒绝（`STL_REQUIRES_ACTIVE_SOLID`）、`list_jobs`/`list_models` 增量索引、工程图视图/剖视图/局部放大图/装配自动 BOM 与标注 | 11 | [2 项](BACKLOG.md#工程图检测与视觉预览) |
 | [9. MCP 协议、IR 与工程治理](#9-mcp-协议ir-与工程治理) | compact/full 工具面、能力按需检索、15 篇零件/曲面/钣金/跨软件配方、视觉自检与建模参考 Skill（`0.130.0`）、崩溃恢复/安全警告弹窗实时拦截（`blocking_dialogs`）、无警告成功 `compact` 回执压缩（`DEV-149`）、静态预检、受控长任务取消与通道恢复状态机（`creo_cancel_job(auto_recover=...)`）、`creo_server_info.crosscad` L2 能力声明（`CR-07`）、`creo_execute_ir`（统一 crosscad 路由、`dry_run=true`、`compact`/`summary`/`poll` 离线拒收压缩与 `*.ir_skeleton.json` 骨架识别 `BUG-371`、内联解包 `creo-analysis/1`、升锁 MIT `wudahua/CrossCAD-IR@v1.3.0` 零豁免 Layer 1 契约校验与离线 `conformance-adapter` L1/L2 CI 门禁、Profile `1.2.0` / `crosscad-ir/1.2` 冻结 `surface_cut`/`var_fillet`/严格 `extrude_direction_basis`/缺省 `box` `front` `+Z` 与 `extensions_used`/`extensions_required` 完整语义 `CR-03`/`CR-05`、导出器按需扩展声明与写盘前 `crosscad_ir.validate()` 硬自检 `CR-04`、级联 `trim_surface`）、逆向导出 `1.3.0`、C1 节点编译（**36/39**，含 `FEAT-263` 受限 `draft`、 `FEAT-260` 开放截面 `surface_sweep`、`FEAT-261` 受限 `mirror_body`、`helix.reverse` 与自定义截面螺旋扫掠 `FEAT-255`）、C00–C05 离线硬核验与整装 `run_analysis_file` 入口、`compact` 更新检查提示修复（`BUG-372`）、跨仓双端契约/R9/R12 离线门禁、Creo 10 7/7 L3 实机证据（含首次真实 `catia -> creo` 两套交接包）、`ResultProjector`、飞行记录器、静态 C++ 分派表与四道发版硬门禁 | 11 | [1 项](BACKLOG.md#mcp-协议ir-与工程治理) |
 ---
 
@@ -122,7 +122,27 @@
 - **已知边界**：局部放大图自动继承父视图显示样式；复杂自定义 BOM 模板与多级展开明细按需通过自定义表行构建。
 - **黑盒回归（`s12`、`s14`、`s37`、`s43`、`s44`、`s54`、`s56`）**：
   - `s12_cylinder_envelope_and_mass_properties`、`s14_export_preview_tight_fit`、`s37_negative_coord_bbox_and_datum_plane_fallback`、`s43_set_material_fast_path_and_inertia_tensor`、`s44_probe_points_and_ray_intervals`、`s54_preview_ortho_views_datum_hide_and_view_matrix`、`s56_drawing_new_view_and_annotations`。
-- **当前开放项**：[FEAT-264](BACKLOG.md#工程图检测与视觉预览) 平底盲孔轴向材料核验，待评审。
+- **FEAT-265（离线 Python 核验）**　`creo_mechdog.axial_check` 复用同一份单零件 +Z 原始回执。模型和修订取自已确认的作业，预期坐标和尺寸由设计给出。长度单位为 mm。
+  - `check_through_hole_z` 检查指定孔心与 ±X、±Y 四个孔内偏置点。沿 Z 轴与要求净空区间有正长度交集的材料记入每条线的 `blocked_z_mm`。任一有效测线受阻即 FAIL，其他测线的缺测信息保留。其余情况下缺测、重复或无活动实体依据返回 UNKNOWN。五线 PASS 仅说明路径畅通，方孔或偏移孔也可能通过。另验孔壁、孔径、孔位和阵列数量。
+  - `check_boss_height_z` 在避开孔洞的两处实心位置检查共同底面、板顶及凸台外露高度。两条测线须各有一段连续材料。例如板面 Z=15，凸台顶面 Z=30，实际外露 15，要求 20 时报告 `BOSS_HEIGHT_MISMATCH`。
+
+  ```python
+  from creo_mechdog.axial_check import check_boss_height_z, check_through_hole_z
+
+  part = dict(model_id=expected_id, revision=expected_revision, base_z_mm=0)
+  center = check_through_hole_z(probe, xy_mm=(0, 0), offset_mm=6, top_z_mm=35, **part)
+  boss = check_boss_height_z(
+      probe,
+      plate_xy_mm=(38, 0),
+      boss_xy_mm=(16, 3),
+      top_z_mm=15,
+      height_mm=20,
+      tolerance_mm=0.01,
+      **part,
+  )
+  ```
+
+- **当前开放项**：[FEAT-264、FEAT-265](BACKLOG.md#工程图检测与视觉预览) 平底盲孔、通孔净空及凸台高度核验，待评审。
 
 ## 9. MCP 协议、IR 与工程治理
 
