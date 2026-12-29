@@ -355,7 +355,9 @@ class MigrationSafety(RegistryBase):
         try:
             os.symlink(foreign, link, target_is_directory=True)
         except OSError as error:
-            self.skipTest(f"Directory symlinks unavailable: {error}")
+            # Keep the OS diagnostic without random temporary paths in release evidence.
+            code = getattr(error, "winerror", error.errno)
+            self.skipTest(f"Directory symlinks unavailable: [{code}] {error.strerror}")
         for mode in ("inspect", "apply"):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 registry_ops.migrate(mode, [link.name], "linked-target-01")

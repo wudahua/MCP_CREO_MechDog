@@ -23,7 +23,7 @@
 | 文档、台账 | `.\.venv\Scripts\python.exe tools\check_doc_links.py` 和 `.\.venv\Scripts\python.exe tools\check_backlog_counts.py` |
 | Python / 原生源码统一检查 | `.\.venv\Scripts\python.exe tools\dev_check.py`；含语言、风格基线、离线验收与全部单测。`--skip-unit` 跳过单测，`--strict --skip-unit` 可查全部存量诊断 |
 | 定位单个回归 | `.\.venv\Scripts\python.exe -m unittest tests.unit.<module>.<Case>.<test_method>`；根 `tests/` 下的历史用例用 `-m unittest discover -s tests -p test_job_query.py` |
-| 单独运行全部单测 | `.\.venv\Scripts\python.exe tools\test_unit.py` 输出 `build/unit_test_report.json`；直接发现用 `-m unittest discover -s tests -v` |
+| 单独运行全部单测 | `.\.venv\Scripts\python.exe tools\test_unit.py` 默认按模块并行（CPU 逻辑核数减 2，最少 2、最多 8），用 `-j N` / `--jobs N` 覆盖 `CREO_MCP_UNIT_JOBS`，`-j 1` 串行排查，`-v` 查看逐项结果。主进程输出 `build/unit_test_report.json`；直接发现用 `-m unittest discover -s tests -v` |
 | MCP 契约或会话 | `.\.venv\Scripts\python.exe tools\test_mcp.py --offline` 已纳入统一检查；`--legacy-entry` 测根入口，`--protocol-only` 仅测协议。默认模式等候会话就绪，`--create` 或 `--create --simple` 追加建模 |
 | 原生构建、服务与建模 | `.\.venv\Scripts\python.exe bridge.py build` 编译或复用执行器；`.\.venv\Scripts\python.exe -m creo_mechdog` 启动服务。用 `.\.venv\Scripts\python.exe tools\live_tests\test_general.py` 或相应特征驱动验收 |
 

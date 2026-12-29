@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.130.1
+# MCP_CREO_MechDog 0.130.2
 
-![version](https://img.shields.io/badge/version-0.130.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.130.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.130.1**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。合入 PR #27 交付 `FEAT-264`（离线平底盲孔 `+Z` 轴向材料区间核验 `creo_mechdog.blind_hole_check.check_blind_hole_z`）与 `BUG-409`（`.gitattributes` 保留 9 份既有 CRLF 种子报告原字节并隔离 `test_stl_export_solid_gate.py` 通道占位文件，修复 Windows R9 检出误报）。 [版本说明](docs/release-notes/RELEASE_NOTES_0.130.1.md) · [发布记录](docs/validation/RELEASE-0.130.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.130.1) · [上一版 0.130.0](docs/release-notes/RELEASE_NOTES_0.130.0.md)
+当前正式版 **0.130.2**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 测试与文档变更，无需重编 `creo_worker.exe` 或常驻回调 DLL）。`DEV-150` 将全量单测改为按模块多进程执行，保留 `--jobs 1` 串行诊断和主进程统一写入的发布证据。 [版本说明](docs/release-notes/RELEASE_NOTES_0.130.2.md) · [发布记录](docs/validation/RELEASE-0.130.2.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.130.2) · [上一版 0.130.1](docs/release-notes/RELEASE_NOTES_0.130.1.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
