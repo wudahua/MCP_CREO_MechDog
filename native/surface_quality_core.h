@@ -495,12 +495,33 @@ inline PairResult inspect_edge_pair(const EdgeEval &edge_a, const FaceEval &face
                                   const Vec3 &tan) -> EdgeFrame {
                 EdgeFrame fr = frame_at(f, pt, tan, e.length);
                 if (!fr.inward_ok && (t < 1e-4 || t > 1.0 - 1e-4)) {
-                    const double t_in = t < 1e-4 ? 1e-4 : 1.0 - 1e-4;
-                    Vec3 pt_in, tan_in;
-                    if (e.eval(t_in, pt_in, tan_in) && finite3(pt_in) && finite3(tan_in)) {
-                        EdgeFrame fr_in = frame_at(f, pt_in, tan_in, e.length);
-                        if (fr_in.inward_ok)
+                    // ProSurfaceUvpntVerify returns PRO_UV_AMBIGUOUS (mapped to 0 by the
+                    // inside callback) near boundary-tolerance bands, so a 1e-4 step can
+                    // still read ambiguous on both sides. Probe progressively further
+                    // along the edge to classify the inward side, then project that
+                    // direction back onto the exact endpoint tangent frame so normal and
+                    // tangent stay measured at t=0 / t=1.
+                    const double steps[3] = {1e-3, 5e-3, 1e-2};
+                    for (double step_t : steps) {
+                        const double t_in = t < 1e-4 ? step_t : 1.0 - step_t;
+                        Vec3 pt_in, tan_in;
+                        if (!e.eval(t_in, pt_in, tan_in) || !finite3(pt_in) || !finite3(tan_in))
+                            continue;
+                        const EdgeFrame fr_in = frame_at(f, pt_in, tan_in, e.length);
+                        if (!fr_in.inward_ok)
+                            continue;
+                        if (!fr.normal_ok)
                             return fr_in;
+                        Vec3 inward = fr_in.inward - fr.normal * dot(fr_in.inward, fr.normal);
+                        inward = inward - fr.tangent * dot(inward, fr.tangent);
+                        if (!normalize(inward))
+                            continue;
+                        fr.inward = inward;
+                        fr.inward_ok = true;
+                        fr.probe_step = fr_in.probe_step;
+                        fr.probe_attempts = fr_in.probe_attempts;
+                        fr.reason = nullptr;
+                        return fr;
                     }
                 }
                 return fr;

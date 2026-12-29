@@ -177,10 +177,12 @@ python -m creo_mechdog.seam_g1 native_result.json
 
 ## 双边接缝的采样 G2
 
-在 `creo_inspect_surface_quality` 的 `offline_g2_snapshot` 中传入与工具参数相同的 `model_id`、项目指定的 `curvature_tolerance_per_mm`（单位 1/mm）以及下列一种几何输入。这个模式在本地计算，不连接 Creo。返回值在 `sampled_g2` 中。
+在线模式（FEAT-270 Task 1.1A）直接调用 `creo_inspect_surface_quality(model_id=..., edges=[边A, 边B], ...)` 且不传 `offline_g2_snapshot`：原生在接缝配对采样的同时采集两侧 `jet_self` / `jet_other`（含 `du, dv, duu, duv, dvv`），并在本地由同一 `seam_g2` 判定逻辑输出 `seam.sampled_g2`。默认摘要（`include_samples=false`）保留 `seam.sampled_g2` 结论、最大绝对曲率差 `max_abs_curvature_diff_per_mm`、相对差 `relative_curvature_diff_at_worst`、`worst_station.point_mm` 与 `measured_stations` / `expected_stations`；传 `include_samples=true` 可额外取得 `seam.samples` 明细与双侧导数。`curvature_tolerance_per_mm`（默认 `0.005` 1/mm）控制法曲率跳变限值，`relative_epsilon_per_mm`（默认 `1e-9` 1/mm）保护相对差分母，两侧曲率均接近零时不会除零。要求 `g1_status="passed"` 且双向覆盖完整才返回 `passed`；G0/G1 已失败保留 `failed` 并将 `max_abs_curvature_diff_per_mm` 置 `null`（仅 G1 折角超限判 `tangent_plane_mismatch` 时已测曲率差仍按实测报告）；缺导数、参数化退化或覆盖不全且无已证实反例时返回 `incomplete`。
+
+离线模式在 `creo_inspect_surface_quality` 的 `offline_g2_snapshot` 中传入与工具参数相同的 `model_id`、项目指定的 `curvature_tolerance_per_mm`（单位 1/mm）以及下列一种几何输入。这个模式在本地计算，不连接 Creo。返回值在 `sampled_g2` 中。
 
 - **两张双三次 Bézier 曲面片**。用 `patches` 提供两张非有理曲面片，每张的 `control_points_mm[u][v]` 为 4×4 个模型坐标系 XYZ 控制点。`boundary` 取 `u0`、`u1`、`v0` 或 `v1`，指定固定哪个参数以及取 0 端还是 1 端。为两条开放边分别按弧长取站，再在另一条三次边界上寻找最近点。程序自动判断同向或反向并检查两侧覆盖。可保留 `reverse` 以指定参数读数方向。默认每侧 33 站，可在 5–129 之间设置 `stations`。快照中的 `tolerance_mm` 默认为 0.01，`angle_tolerance_deg` 默认为 0.5。
-- **带双侧导数的测量回执**。保留原始 `seam`、双向覆盖和 `seam.samples` 明细；每个已配对站的 `jet_self`、`jet_other` 分别对应本行 `point_self_mm`、`point_other_mm`。两者均含 `du,dv,duu,duv,dvv` 五个模型空间 XYZ 向量，即曲面位置对各自局部 UV 的一、二阶导数，位置单位统一为 mm。原生历史回执未采集这五个向量；仅有面内 UV 栅格的主曲率摘要无法补齐接缝数据。
+- **带双侧导数的测量回执**。保留原始 `seam`、双向覆盖和 `seam.samples` 明细；每个已配对站的 `jet_self`、`jet_other` 分别对应本行 `point_self_mm`、`point_other_mm`。两者均含 `du,dv,duu,duv,dvv` 五个模型空间 XYZ 向量，即曲面位置对各自局部 UV 的一、二阶导数，位置单位统一为 mm。更早的原生历史回执未采集这五个向量（当前在线 `edges` 回执已采集）；仅有面内 UV 栅格的主曲率摘要无法补齐接缝数据。
 
 先检验两侧贴合和相切，再比较同一切平面方向的有符号法曲率。计算会对齐法向，并通过最小旋转对齐容差内的两侧切平面；`max_jump_per_mm` 是所有已测站及所有单位切向上的最大绝对曲率差。数值等于容差时通过。查看 `worst_station` 可定位最差站，`measured_stations` 和 `expected_stations` 表明覆盖情况。已证实的 G1 失败或超限曲率差返回 `failed`；没有反例但缺导数、参数化退化或覆盖不全时返回 `incomplete`；所有采样站通过才返回 `passed`。采样站之间的行为仍需另验。
 
@@ -193,6 +195,15 @@ python -m creo_mechdog.seam_g2 examples/seam_g2/tangent_parabolic_strip.json --t
 ```
 
 CLI 也可读取保存的质量回执或单接缝 `native_result.json`。输入路径换成 `-` 可从标准输入读取。退出码 0 表示通过，1 表示失败或证据不足，2 表示输入无效。
+
+## 裁剪面域 K/H、局部凹曲率半径与 Draft
+
+FEAT-270 Task 1.1B 起，`creo_inspect_surface_quality` 传入 `faces=[{"kind": "surface", "id": <面ID>}, ...]`（每次 1–8 个面，可与 `edges` 同传或单传）即可检查逐面曲率、局部加厚风险与拔模角，结果在 `smoothness.faces[]`（只读，`revision` 不变）：
+
+- **有效 UV 域采样**：按 `[u_min, u_max] × [v_min, v_max]` 取 `smoothness_density`（默认 15，共 `density²` 个点）的 UV 中心栅格，先用 `ProSurfaceUvpntVerify` 判定裁剪面域归属。只有确认在面域内的点计入 `measured_samples` 与曲率统计；面域外点计入 `outside_contour_count`（不进入曲率计算）；`inside` 查询失败或曲率求值失败计入 `failure_count`。守恒关系为 `measured_samples + outside_contour_count + failure_count == density²`。
+- **曲率 `curvature`**：主曲率 `kmax >= kmin` 来自 `ProSurfaceXyzdataEval` 导数与法向（长度量纲已按单位比例换算为 mm，曲率为 1/mm，`gaussian_k_per_mm2` 为 1/mm²）。`curvature` 输出高斯曲率 K 与平均曲率 `H=(k1+k2)/2`（`mean_h_per_mm`）的最小/最大值及对应三维点/UV（`min/max_gaussian_k_per_mm2`、`min/max_mean_h_per_mm` 及 `_point_mm`/`_uv` 字段）、`shape_distribution`（`convex`/`concave`/`saddle`/`near_planar` 的样本数与占比）和符号变号 `sign_changes`（`gaussian_k` 或 `mean_h` 变号的相邻点对与 `midpoint_mm`）。`complete` 为 `true` 仅当无失败样本。面级另输出 `max_abs_curvature_per_mm`、相邻点曲率跳变 `max_jump_per_mm`/`median_jump_per_mm` 和 `hotspots`。只陈述实测分布，不作主观凹瘪结论。
+- **局部凹曲率与加厚风险**：约定 `kernel_surface_normal`（`smoothness.normal_convention` 字段注明），正主曲率视为凹（`positive_principal_curvature_is_concave`）。`local_min_concave_radius_mm = 1/kmax` 取正主曲率样本中的最小凹半径，瓶颈位置在 `local_min_concave_radius_point_mm`；全部为凸/近平面时凹半径为 `null`，风险为 `pass`。有凹半径时：半径 `<= 0.8 * wall_thickness_mm` 判 `hard_fail`，`< wall_thickness_mm` 判 `warning`，其余为 `pass`；存在 UV/曲率求值失败时不发布风险结论（为 `null`）。`wall_thickness_mm` 默认 `2.5` mm，`curvature_epsilon_per_mm` 默认 `1e-9` 1/mm。该等级只表示局部加厚风险，不保证全局加厚无自交。
+- **拔模角 `draft`**：传入非零 `pull_direction`（自动单位化）后启用。`draft_angle = asin(dot(kernel_surface_normal, unit_pull_direction))`（度），正角=正常出模方向，负角=倒扣（`draft.convention` 与 `smoothness.draft_convention` 说明）。输出 `min_angle_deg`、`max_angle_deg`、`measured_samples`、`failure_count`、`negative_samples`、`below_tolerance_samples`（小于 `draft_tolerance_deg`，默认 `0.0`°）及最小角位置 `worst.point_mm`/`worst.angle_deg`、`max_angle_point_mm`。开 Quilt 的法向朝向由内核曲面参数化决定，不伪装成实体外法向；需要按固定外法向解读时应先确认曲面朝向。
 
 ## quilt closure 的三种含义（DEV-098）
 

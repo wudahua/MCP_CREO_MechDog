@@ -209,6 +209,30 @@ static sq::EdgeEval ruled_seam(const RuledStrip &strip, bool reversed) {
     return edge;
 }
 
+static void endpoint_ambiguity_pair_case() {
+    // Mimic ProSurfaceUvpntVerify returning PRO_UV_AMBIGUOUS (mapped to 0 by the
+    // inside callback) within 0.06 mm of the face's end caps at x=0 and x=50.
+    // The old 1e-4 endpoint shift (0.005 mm on a 50 mm edge) stays inside that
+    // band and fails inward probing at all four endpoints.
+    Plane pa{v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0),
+             [](double u, double v) { return 0.06 < u && u < 50.0 - 0.06 && -20.0 < v && v < 0.0; }};
+    Plane pb{v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0),
+             [](double u, double v) { return 0.06 < u && u < 50.0 - 0.06 && 0.0 < v && v < 20.0; }};
+    const sq::FaceEval face_a = plane_face(pa);
+    const sq::FaceEval face_b = plane_face(pb);
+    const sq::EdgeEval edge_a = line_edge(v3(0, 0, 0), v3(50, 0, 0));
+    const sq::EdgeEval edge_b = line_edge(v3(50, 0, 0), v3(0, 0, 0));
+    const sq::PairResult r = sq::inspect_edge_pair(edge_a, face_a, edge_b, face_b, sq::PairOptions{});
+    check(r.angle_samples == 66 && r.angle_failures == 0 && r.max_angle_deg < 1e-6,
+          "endpoint ambiguity band still measures all 66 G1 angles");
+    check(r.samples.size() == 66 && r.samples[0].angle_ok && r.samples[32].angle_ok &&
+              r.samples[33].angle_ok && r.samples[65].angle_ok &&
+              near3(r.samples[0].point_self, v3(0, 0, 0), 1e-12) &&
+              near3(r.samples[32].point_self, v3(50, 0, 0), 1e-12) &&
+              near3(r.samples[0].normal_self, v3(0, 0, 1), 1e-12),
+          "endpoint inward directions use exact endpoint frame");
+}
+
 static void pair_cases() {
     const sq::FaceEval face_a = strip_a_face();
     const sq::EdgeEval edge_a = line_edge(v3(0, 0, 0), v3(50, 0, 0));
@@ -597,6 +621,7 @@ int main() {
     plate_frames();
     holed_plate_frames();
     pair_cases();
+    endpoint_ambiguity_pair_case();
     g2_jet_cases();
     smoothness_cases();
     curvature_distribution_and_risk_cases();
