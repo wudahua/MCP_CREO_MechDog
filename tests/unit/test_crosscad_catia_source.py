@@ -102,21 +102,55 @@ class CatiaSourceTest(unittest.TestCase):
                     "id": "sk_base",
                     "type": "sketch",
                     "ref": {"datum": "front", "offset": 0.0},
-                    "frame": {"origin": [0.0, 0.0, 0.0], "xdir": [1.0, 0.0, 0.0], "ydir": [0.0, 1.0, 0.0]},
-                    "profile": [{"kind": "rectangle", "cx": 0.0, "cy": 0.0, "width": 0.1, "height": 0.06}],
+                    "frame": {
+                        "origin": [0.0, 0.0, 0.0],
+                        "xdir": [1.0, 0.0, 0.0],
+                        "ydir": [0.0, 1.0, 0.0],
+                    },
+                    "profile": [
+                        {"kind": "rectangle", "cx": 0.0, "cy": 0.0, "width": 0.1, "height": 0.06}
+                    ],
                 },
-                {"id": "pad_base", "type": "extrude", "sketch": "sk_base", "operation": "boss", "end": "blind", "depth": 0.012},
+                {
+                    "id": "pad_base",
+                    "type": "extrude",
+                    "sketch": "sk_base",
+                    "operation": "boss",
+                    "end": "blind",
+                    "depth": 0.012,
+                },
                 {
                     "id": "sk_slot",
                     "type": "sketch",
                     "ref": {"datum": "front", "offset": 0.0},
-                    "frame": {"origin": [0.0, 0.0, 0.0], "xdir": [1.0, 0.0, 0.0], "ydir": [0.0, 1.0, 0.0]},
-                    "profile": [{"kind": "slot", "x1": -0.02, "y1": 0.0, "x2": 0.02, "y2": 0.0, "width": 0.012}],
+                    "frame": {
+                        "origin": [0.0, 0.0, 0.0],
+                        "xdir": [1.0, 0.0, 0.0],
+                        "ydir": [0.0, 1.0, 0.0],
+                    },
+                    "profile": [
+                        {
+                            "kind": "slot",
+                            "x1": -0.02,
+                            "y1": 0.0,
+                            "x2": 0.02,
+                            "y2": 0.0,
+                            "width": 0.012,
+                        }
+                    ],
                 },
-                {"id": "cut_slot", "type": "extrude", "sketch": "sk_slot", "operation": "cut", "end": "through_all"},
+                {
+                    "id": "cut_slot",
+                    "type": "extrude",
+                    "sketch": "sk_slot",
+                    "operation": "cut",
+                    "end": "through_all",
+                },
             ],
         }
-        sk_slot = next(op for op in compile_sw_graph(graph).operations if op.get("label") == "sk_slot")
+        sk_slot = next(
+            op for op in compile_sw_graph(graph).operations if op.get("label") == "sk_slot"
+        )
         self.assertEqual(sk_slot["dimensioning"], "autodim")
 
     def test_catia_vertical_rib_lowers_to_thin_extrude_and_from_side_stays_rib(self):

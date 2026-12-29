@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.131.2**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，已重编 `creo_worker.exe`。交付 `BUG-410`、`BUG-411`、`BUG-412`、`BUG-413` 与 `DEV-153`：装配 `fit="tight"` 改按实体紧包络取景、`summary`/`compact` 统一精简 `preview` 并去重、组件新增 `source_model_name`、显式 `dir` 的 ≤300° 大弧告警降为 `info`、手册补齐 `plans/*.plan.json` 原生阶段计划重放路由。本项已归档，开放台账维持 **3** 项。
+最新正式版 **0.132.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe`。交付 `FEAT-269`：CrossCAD C1 单圆弧/单腰形槽草图 `autodim` 与点轴通孔 `both_sides` L4 可编辑性改进，以及 Wave 4 MVP-10 Creo 10 实机 L4 运行器（8/8 任务 16 份回执，6/8 两步全绿、2/8 如实披露 `geometry_only`）。本项已归档，开放台账维持 **3** 项。
 
 
 ## 使用与计数
@@ -66,6 +66,7 @@
 
 ## 近期动态
 
+- 2026-12-29（v0.132.0）交付并归档 `FEAT-269`（纯 Python，无需重编 `creo_worker.exe`）：`compiler.py` 单圆弧/单腰形槽草图 `dimensioning="autodim"`，点轴 `through_all` 通孔切除统一 `both_sides=True`（替代 `into_material` 单向依赖，宿主加厚改参后仍保持贯穿）；新增 `tools/live_tests/test_mvp10_tasks_live.py` 运行器，Creo 10.0.0.0 实机完成 8/8 MVP-10 冻结任务 16 份 L4 回执（CrossCAD-IR PR #64 双 CI 绿），开放台账维持 **3** 项。
 - 2026-12-29（v0.131.2）交付并归档 `BUG-410`、`BUG-411`、`BUG-412`、`BUG-413` 与 `DEV-153`（重编 `creo_worker.exe`）：装配默认 `fit="tight"` 改按组件实体 tessellation 并集紧包络取景（消除约 5 倍虚大）；`summary`/`compact` 与导出回执统一一份合并精简 `preview` 并去除 `operations[0].preview` 重复；组件记录新增 `source_model_name`；显式 `dir` 且 ≤300° 的 `ARC_MAJOR_SWEEP` 降为 `info`；`creo-modeling` 手册补齐 `plans/*.plan.json` 原生阶段计划交付包重放路由。开放台账维持 **3** 项。
 - 2026-12-29（v0.131.1）归档 `DEV-152`。PR 单测分四组并行执行，汇总时核对测试清单。发布流水线分九步记录进度，正式发布仍使用单机全量单测报告。
 - 2026-12-29（v0.131.0）归档 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。

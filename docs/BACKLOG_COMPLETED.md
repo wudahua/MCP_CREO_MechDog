@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-269 | P1 | 已完成（0.132.0 交付） | 0.132.0 | CrossCAD 编译器 L4 可编辑性改进（单圆弧/单槽草图 `autodim`、点轴 `through_all` 通孔 `both_sides=True`）与 Wave 4 MVP-10 Creo 10 实机 L4 运行器；8/8 任务 16/16 回执（6/8 两步 `task_satisfied`，2/8 如实 `geometry_only`/`B_adapter_codec`）。见[发布记录](validation/RELEASE-0.132.0.md)。 |
 | BUG-410 | P1 | 已完成（0.131.2 交付） | 0.131.2 | 装配默认 `fit="tight"`（`fit_scope="solids"`）改按各组件激活非构造实体 tessellation 并集紧包络取景，消除 `ProSolidOutlineGet` 约 5 倍虚大；回执 `viewport_model_bbox_basis="solid_tessellation"`、`viewport_bbox_excludes_hidden_curves=true`。见[发布记录](validation/RELEASE-0.131.2.md)。 |
 | BUG-411 | P1 | 已完成（0.131.2 交付） | 0.131.2 | `summary`/`compact` 与导出回执统一一份合并精简 `preview`（含 `effective_zoom`/`viewport_model_bbox_mm`/`fit_scope` 等取景字段与 `datum_display` 隐藏/恢复计数），去除 `operations[0].preview` 重复，保留 `codes` 与选项计数。见[发布记录](validation/RELEASE-0.131.2.md)。 |
 | BUG-412 | P2 | 已完成（0.131.2 交付） | 0.131.2 | 组件记录新增 `source_model_name`（`source_model_id` 指向的本机源零件模型名）；`creo_list_components` 与 `creo_inspect_model(section="components")` 及 `fields` 白名单支持，`model_name` 仍为受管 `C_*` 物理副本名。见[发布记录](validation/RELEASE-0.131.2.md)。 |

@@ -197,7 +197,9 @@ class CreoLiveMVP10Backend:
             raise RuntimeError(f"Invalid revision for {model_id}: {info}")
         return mfile, disk_sha, rev
 
-    def build_ir_part(self, graph: Mapping[str, Any], *, model_name: str) -> tuple[str, dict[str, Any]]:
+    def build_ir_part(
+        self, graph: Mapping[str, Any], *, model_name: str
+    ) -> tuple[str, dict[str, Any]]:
         from creo_mechdog import server
 
         self.ensure_ready()
@@ -322,16 +324,19 @@ class CreoLiveMVP10Backend:
         for mid in model_ids:
             info = generic_bridge.model_info(mid)
             mname = str(info.get("model_name") or "").strip()
-            mtype = str(info.get("model_type") or ("assembly" if info.get("asm_file") else "part")).strip()
+            mtype = str(
+                info.get("model_type") or ("assembly" if info.get("asm_file") else "part")
+            ).strip()
             key = (mname, mtype)
             if mname and key not in seen:
                 seen.add(key)
                 targets.append({"name": mname, "model_type": mtype})
         if targets:
-            res = self.wait_job(
-                asyncio.run(server.creo_erase_session_models(targets=targets))
-            )
-            if res.get("status") not in ("succeeded", "completed", None) and res.get("erased") is None:
+            res = self.wait_job(asyncio.run(server.creo_erase_session_models(targets=targets)))
+            if (
+                res.get("status") not in ("succeeded", "completed", None)
+                and res.get("erased") is None
+            ):
                 raise RuntimeError(f"creo_erase_session_models failed for {targets}: {res}")
 
     def check_assembly_interference(self, asm_id: str) -> bool:
@@ -476,9 +481,7 @@ class CreoLiveMVP10Backend:
             session_cleared=True,
         )
         if ctx.get("reloaded_sha_matches_previous") is not True:
-            raise RuntimeError(
-                f"Stateless SHA-256 chain broken: {ctx}"
-            )
+            raise RuntimeError(f"Stateless SHA-256 chain broken: {ctx}")
         return str(ctx["initial_target_file_sha256"])
 
     def _finalize_receipt(
@@ -554,7 +557,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:PAD_1", f"dim:{d1.get('symbol') or d1['id']}", "value_mm:10.0"],
+            match_basis=[
+                "feature_name:PAD_1",
+                f"dim:{d1.get('symbol') or d1['id']}",
+                "value_mm:10.0",
+            ],
             resolved_native_target=f"PAD_1.{d1.get('symbol') or d1['id']}",
             readback_before=float(d1["value"]) * 1e-3,
             write_called=True,
@@ -564,14 +571,18 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha1,
             invariants=[
-                _inv("volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4
+                ),
                 _inv("through_holes", True, through1, through1),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol1_m3, "through_holes": through1},
             notes="CATIA->Creo bolt circle flange thickened 10->16 mm; both_sides through_all cut preserved through_holes=true.",
         )
-        r1 = self._finalize_receipt(r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json")
+        r1 = self._finalize_receipt(
+            r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json"
+        )
 
         # Step 2: stateless cache clear + cpat_3.count 4 -> 6 (and pitch 90 -> 60 deg for 360 deg full circle)
         self.clear_session_models([mid])
@@ -641,14 +652,18 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha2,
             invariants=[
-                _inv("volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4
+                ),
                 _inv("hole_count", 6, hole_count, hole_count == 6),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol2_m3, "hole_count": hole_count},
             notes="Stateless second edit after creo_erase_session_models: updated CPAT_3 count 4->6 and pitch 90->60 deg.",
         )
-        r2 = self._finalize_receipt(r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json")
+        r2 = self._finalize_receipt(
+            r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json"
+        )
         return [r1, r2]
 
     def run_mvp_04(
@@ -682,7 +697,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre1,
-            values=[{"id": int(d1["id"]), "value": 4.0, "expected_value": float(d1["value"]), "expected_owner": "SHELL_2"}],
+            values=[
+                {
+                    "id": int(d1["id"]),
+                    "value": 4.0,
+                    "expected_value": float(d1["value"]),
+                    "expected_owner": "SHELL_2",
+                }
+            ],
         )
         mfile1, sha1, _ = self.read_disk_model_sha256(mid)
         mp1 = self.mass_properties(mid)
@@ -711,7 +733,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:SHELL_2", f"dim:{d1.get('symbol') or d1['id']}", "value_mm:3.0"],
+            match_basis=[
+                "feature_name:SHELL_2",
+                f"dim:{d1.get('symbol') or d1['id']}",
+                "value_mm:3.0",
+            ],
             resolved_native_target=f"SHELL_2.{d1.get('symbol') or d1['id']}",
             readback_before=float(d1["value"]) * 1e-3,
             write_called=True,
@@ -721,14 +747,18 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha1,
             invariants=[
-                _inv("volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4
+                ),
                 _inv("cg_x_m", 0.0, cg1_x_m, abs(cg1_x_m) < 1e-5, tolerance=1e-5),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol1_m3, "cg_x_m": cg1_x_m},
             notes="CATIA->Creo shelled rib bracket: SHELL_2 thickness 3->4 mm, symmetry cg_x=0 preserved.",
         )
-        r1 = self._finalize_receipt(r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json")
+        r1 = self._finalize_receipt(
+            r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json"
+        )
 
         # Step 2: stateless cache clear + rib_3.thickness 0.003 -> 0.005 m
         self.clear_session_models([mid])
@@ -739,7 +769,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre2,
-            values=[{"id": int(d2["id"]), "value": 5.0, "expected_value": float(d2["value"]), "expected_owner": "RIB_3"}],
+            values=[
+                {
+                    "id": int(d2["id"]),
+                    "value": 5.0,
+                    "expected_value": float(d2["value"]),
+                    "expected_owner": "RIB_3",
+                }
+            ],
         )
         _, sha2, _ = self.read_disk_model_sha256(mid)
         mp2 = self.mass_properties(mid)
@@ -768,7 +805,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:RIB_3", f"dim:{d2.get('symbol') or d2['id']}", "value_mm:3.0"],
+            match_basis=[
+                "feature_name:RIB_3",
+                f"dim:{d2.get('symbol') or d2['id']}",
+                "value_mm:3.0",
+            ],
             resolved_native_target=f"RIB_3.{d2.get('symbol') or d2['id']}",
             readback_before=float(d2["value"]) * 1e-3,
             write_called=True,
@@ -778,14 +819,18 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha2,
             invariants=[
-                _inv("volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4
+                ),
                 _inv("cg_x_m", 0.0, cg2_x_m, abs(cg2_x_m) < 1e-5, tolerance=1e-5),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol2_m3, "cg_x_m": cg2_x_m},
             notes="Stateless second edit after creo_erase_session_models: RIB_3 thickness 3->5 mm, symmetry cg_x=0 preserved.",
         )
-        r2 = self._finalize_receipt(r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json")
+        r2 = self._finalize_receipt(
+            r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json"
+        )
         return [r1, r2]
 
     def run_mvp_10(
@@ -821,7 +866,9 @@ class CreoLiveMVP10Backend:
             raise RuntimeError(f"Unexpected mate gaps in mvp_10: {mates.mate_gaps}")
 
         r_new = self.wait_job(
-            asyncio.run(server.creo_new_assembly(model_name="mvp10_multi_mate", replace_if_exists=True))
+            asyncio.run(
+                server.creo_new_assembly(model_name="mvp10_multi_mate", replace_if_exists=True)
+            )
         )
         asm_id = str(r_new["model_id"])
         rev = int(generic_bridge.model_info(asm_id)["revision"])
@@ -845,7 +892,11 @@ class CreoLiveMVP10Backend:
             for idx, c in enumerate(comps):
                 t = c.get("transform")
                 orig_mm = None
-                if isinstance(t, list) and len(t) == 4 and all(isinstance(r, list) and len(r) == 4 for r in t):
+                if (
+                    isinstance(t, list)
+                    and len(t) == 4
+                    and all(isinstance(r, list) and len(r) == 4 for r in t)
+                ):
                     orig_mm = [float(t[3][0]), float(t[3][1]), float(t[3][2])]
                 if orig_mm is None:
                     continue
@@ -876,7 +927,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             asm_id,
             expected_revision=rev_pre1,
-            values=[{"id": int(d1["id"]), "value": 20.0, "expected_value": float(d1["value"]), "expected_owner": "SPACER_1"}],
+            values=[
+                {
+                    "id": int(d1["id"]),
+                    "value": 20.0,
+                    "expected_value": float(d1["value"]),
+                    "expected_owner": "SPACER_1",
+                }
+            ],
         )
         mfile1, sha1, _ = self.read_disk_model_sha256(asm_id)
         full1 = self.inspect_model(asm_id)
@@ -907,7 +965,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["component:SPACER_1", f"dim:{d1.get('symbol') or d1['id']}", "value_mm:10.0"],
+            match_basis=[
+                "component:SPACER_1",
+                f"dim:{d1.get('symbol') or d1['id']}",
+                "value_mm:10.0",
+            ],
             resolved_native_target=f"SPACER_1.{d1.get('symbol') or d1['id']}",
             readback_before=float(d1["value"]) * 1e-3,
             write_called=True,
@@ -918,8 +980,20 @@ class CreoLiveMVP10Backend:
             post_edit_target_file_sha256=sha1,
             invariants=[
                 _inv("spacer_origin_z_m", 0.035, spz1, abs(spz1 - 0.035) <= 1e-5, tolerance=1e-5),
-                _inv("base_origin_err_m", 0.0, _vec_dist(orig1["base_1"], [0.0, 0.0, 0.0]), _vec_dist(orig1["base_1"], [0.0, 0.0, 0.0]) <= 1e-5, tolerance=1e-5),
-                _inv("stop_origin_err_m", 0.0, _vec_dist(orig1["stop_1"], [0.035, 0.0, 0.015]), _vec_dist(orig1["stop_1"], [0.035, 0.0, 0.015]) <= 1e-5, tolerance=1e-5),
+                _inv(
+                    "base_origin_err_m",
+                    0.0,
+                    _vec_dist(orig1["base_1"], [0.0, 0.0, 0.0]),
+                    _vec_dist(orig1["base_1"], [0.0, 0.0, 0.0]) <= 1e-5,
+                    tolerance=1e-5,
+                ),
+                _inv(
+                    "stop_origin_err_m",
+                    0.0,
+                    _vec_dist(orig1["stop_1"], [0.035, 0.0, 0.015]),
+                    _vec_dist(orig1["stop_1"], [0.035, 0.0, 0.015]) <= 1e-5,
+                    tolerance=1e-5,
+                ),
                 _inv("constraints_solved", 7, solved1, solved1 == 7),
                 _inv("interference", False, interf1, not interf1),
             ],
@@ -932,7 +1006,9 @@ class CreoLiveMVP10Backend:
             },
             notes="SW->Creo 7-mate assembly: edited SPACER_1 distance mate 10->20 mm; spacer Z moved 25->35 mm, 0 interference.",
         )
-        r1 = self._finalize_receipt(r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json")
+        r1 = self._finalize_receipt(
+            r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json"
+        )
 
         # Step 2: stateless cache clear + mate_distance_3.value 0.02 -> 0.005 m (no sign flip)
         self.clear_session_models([asm_id, *part_mids])
@@ -943,7 +1019,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             asm_id,
             expected_revision=rev_pre2,
-            values=[{"id": int(d2["id"]), "value": 5.0, "expected_value": float(d2["value"]), "expected_owner": "SPACER_1"}],
+            values=[
+                {
+                    "id": int(d2["id"]),
+                    "value": 5.0,
+                    "expected_value": float(d2["value"]),
+                    "expected_owner": "SPACER_1",
+                }
+            ],
         )
         _, sha2, _ = self.read_disk_model_sha256(asm_id)
         full2 = self.inspect_model(asm_id)
@@ -971,7 +1054,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["component:SPACER_1", f"dim:{d2.get('symbol') or d2['id']}", "value_mm:20.0"],
+            match_basis=[
+                "component:SPACER_1",
+                f"dim:{d2.get('symbol') or d2['id']}",
+                "value_mm:20.0",
+            ],
             resolved_native_target=f"SPACER_1.{d2.get('symbol') or d2['id']}",
             readback_before=float(d2["value"]) * 1e-3,
             write_called=True,
@@ -982,8 +1069,20 @@ class CreoLiveMVP10Backend:
             post_edit_target_file_sha256=sha2,
             invariants=[
                 _inv("spacer_origin_z_m", 0.02, spz2, abs(spz2 - 0.02) <= 1e-5, tolerance=1e-5),
-                _inv("base_origin_err_m", 0.0, _vec_dist(orig2["base_1"], [0.0, 0.0, 0.0]), _vec_dist(orig2["base_1"], [0.0, 0.0, 0.0]) <= 1e-5, tolerance=1e-5),
-                _inv("stop_origin_err_m", 0.0, _vec_dist(orig2["stop_1"], [0.035, 0.0, 0.015]), _vec_dist(orig2["stop_1"], [0.035, 0.0, 0.015]) <= 1e-5, tolerance=1e-5),
+                _inv(
+                    "base_origin_err_m",
+                    0.0,
+                    _vec_dist(orig2["base_1"], [0.0, 0.0, 0.0]),
+                    _vec_dist(orig2["base_1"], [0.0, 0.0, 0.0]) <= 1e-5,
+                    tolerance=1e-5,
+                ),
+                _inv(
+                    "stop_origin_err_m",
+                    0.0,
+                    _vec_dist(orig2["stop_1"], [0.035, 0.0, 0.015]),
+                    _vec_dist(orig2["stop_1"], [0.035, 0.0, 0.015]) <= 1e-5,
+                    tolerance=1e-5,
+                ),
                 _inv("constraints_solved", 7, solved2, solved2 == 7),
                 _inv("interference", False, interf2, not interf2),
             ],
@@ -996,7 +1095,9 @@ class CreoLiveMVP10Backend:
             },
             notes="Stateless second edit after creo_erase_session_models: SPACER_1 distance mate 20->5 mm; spacer Z=0.020 m (no sign flip), 0 interference.",
         )
-        r2 = self._finalize_receipt(r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json")
+        r2 = self._finalize_receipt(
+            r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json"
+        )
         return [r1, r2]
 
     def run_mvp_05(
@@ -1019,7 +1120,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre1,
-            values=[{"id": int(d1["id"]), "value": 8.0, "expected_value": float(d1["value"]), "expected_owner": "RIB_DIAG"}],
+            values=[
+                {
+                    "id": int(d1["id"]),
+                    "value": 8.0,
+                    "expected_value": float(d1["value"]),
+                    "expected_owner": "RIB_DIAG",
+                }
+            ],
         )
         mfile1, sha1, _ = self.read_disk_model_sha256(mid)
         full1 = self.inspect_model(mid)
@@ -1046,7 +1154,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:RIB_DIAG", f"dim:{d1.get('symbol') or d1['id']}", "value_mm:4.0"],
+            match_basis=[
+                "feature_name:RIB_DIAG",
+                f"dim:{d1.get('symbol') or d1['id']}",
+                "value_mm:4.0",
+            ],
             resolved_native_target=f"RIB_DIAG.{d1.get('symbol') or d1['id']}",
             readback_before=float(d1["value"]) * 1e-3,
             write_called=True,
@@ -1056,13 +1168,17 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha1,
             invariants=[
-                _inv("volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4
+                ),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol1_m3},
             notes="Profile 1.3 diagonal rib bracket: native Creo RIB_DIAG thickness 4->8 mm.",
         )
-        r1 = self._finalize_receipt(r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json")
+        r1 = self._finalize_receipt(
+            r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json"
+        )
 
         # Step 2: stateless cache clear + pad_l.depth 0.03 -> 0.04 m
         self.clear_session_models([mid])
@@ -1073,7 +1189,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre2,
-            values=[{"id": int(d2["id"]), "value": 40.0, "expected_value": float(d2["value"]), "expected_owner": "PAD_L"}],
+            values=[
+                {
+                    "id": int(d2["id"]),
+                    "value": 40.0,
+                    "expected_value": float(d2["value"]),
+                    "expected_owner": "PAD_L",
+                }
+            ],
         )
         _, sha2, _ = self.read_disk_model_sha256(mid)
         full2 = self.inspect_model(mid)
@@ -1100,7 +1223,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:PAD_L", f"dim:{d2.get('symbol') or d2['id']}", "value_mm:30.0"],
+            match_basis=[
+                "feature_name:PAD_L",
+                f"dim:{d2.get('symbol') or d2['id']}",
+                "value_mm:30.0",
+            ],
             resolved_native_target=f"PAD_L.{d2.get('symbol') or d2['id']}",
             readback_before=float(d2["value"]) * 1e-3,
             write_called=True,
@@ -1110,13 +1237,17 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha2,
             invariants=[
-                _inv("volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4
+                ),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol2_m3},
             notes="Stateless second edit after creo_erase_session_models: PAD_L mid-plane depth 30->40 mm.",
         )
-        r2 = self._finalize_receipt(r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json")
+        r2 = self._finalize_receipt(
+            r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json"
+        )
         return [r1, r2]
 
     def run_mvp_06(
@@ -1139,7 +1270,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre1,
-            values=[{"id": int(d1["id"]), "value": 8.0, "expected_value": float(d1["value"]), "expected_owner": "DRAFT_1"}],
+            values=[
+                {
+                    "id": int(d1["id"]),
+                    "value": 8.0,
+                    "expected_value": float(d1["value"]),
+                    "expected_owner": "DRAFT_1",
+                }
+            ],
         )
         mfile1, sha1, _ = self.read_disk_model_sha256(mid)
         full1 = self.inspect_model(mid)
@@ -1166,7 +1304,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:DRAFT_1", f"dim:{d1.get('symbol') or d1['id']}", "value_deg:5.0"],
+            match_basis=[
+                "feature_name:DRAFT_1",
+                f"dim:{d1.get('symbol') or d1['id']}",
+                "value_deg:5.0",
+            ],
             resolved_native_target=f"DRAFT_1.{d1.get('symbol') or d1['id']}",
             readback_before=math.radians(float(d1["value"])),
             write_called=True,
@@ -1176,13 +1318,17 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha1,
             invariants=[
-                _inv("volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4
+                ),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol1_m3},
             notes="Profile 1.3 drafted housing: DRAFT_1 angle 5->8 deg (0.087266->0.139626 rad), downstream SHELL_1 regenerated cleanly.",
         )
-        r1 = self._finalize_receipt(r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json")
+        r1 = self._finalize_receipt(
+            r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json"
+        )
 
         # Step 2: stateless cache clear + shell_1.thickness 0.003 -> 0.004 m
         self.clear_session_models([mid])
@@ -1193,7 +1339,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre2,
-            values=[{"id": int(d2["id"]), "value": 4.0, "expected_value": float(d2["value"]), "expected_owner": "SHELL_1"}],
+            values=[
+                {
+                    "id": int(d2["id"]),
+                    "value": 4.0,
+                    "expected_value": float(d2["value"]),
+                    "expected_owner": "SHELL_1",
+                }
+            ],
         )
         _, sha2, _ = self.read_disk_model_sha256(mid)
         full2 = self.inspect_model(mid)
@@ -1220,7 +1373,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:SHELL_1", f"dim:{d2.get('symbol') or d2['id']}", "value_mm:3.0"],
+            match_basis=[
+                "feature_name:SHELL_1",
+                f"dim:{d2.get('symbol') or d2['id']}",
+                "value_mm:3.0",
+            ],
             resolved_native_target=f"SHELL_1.{d2.get('symbol') or d2['id']}",
             readback_before=float(d2["value"]) * 1e-3,
             write_called=True,
@@ -1230,13 +1387,17 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha2,
             invariants=[
-                _inv("volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4
+                ),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol2_m3},
             notes="Stateless second edit after creo_erase_session_models: SHELL_1 thickness 3->4 mm on 8 deg drafted housing.",
         )
-        r2 = self._finalize_receipt(r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json")
+        r2 = self._finalize_receipt(
+            r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json"
+        )
         return [r1, r2]
 
     def run_mvp_07(
@@ -1259,7 +1420,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre1,
-            values=[{"id": int(d1["id"]), "value": 20.0, "expected_value": float(d1["value"]), "expected_owner": "PAD_BASE"}],
+            values=[
+                {
+                    "id": int(d1["id"]),
+                    "value": 20.0,
+                    "expected_value": float(d1["value"]),
+                    "expected_owner": "PAD_BASE",
+                }
+            ],
         )
         mfile1, sha1, _ = self.read_disk_model_sha256(mid)
         full1 = self.inspect_model(mid)
@@ -1287,7 +1455,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:PAD_BASE", f"dim:{d1.get('symbol') or d1['id']}", "value_mm:12.0"],
+            match_basis=[
+                "feature_name:PAD_BASE",
+                f"dim:{d1.get('symbol') or d1['id']}",
+                "value_mm:12.0",
+            ],
             resolved_native_target=f"PAD_BASE.{d1.get('symbol') or d1['id']}",
             readback_before=float(d1["value"]) * 1e-3,
             write_called=True,
@@ -1297,14 +1469,18 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha1,
             invariants=[
-                _inv("volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4
+                ),
                 _inv("through_slot", True, through1, through1),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol1_m3, "through_slot": through1},
             notes="Slotted mount thickened 12->20 mm; through_all slot and mounting holes stayed through.",
         )
-        r1 = self._finalize_receipt(r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json")
+        r1 = self._finalize_receipt(
+            r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json"
+        )
 
         # Step 2: stateless cache clear + sk_slot.profile[0].width 0.012 -> 0.016 m (slot radius 6 -> 8 mm)
         self.clear_session_models([mid])
@@ -1315,7 +1491,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre2,
-            values=[{"id": int(d2["id"]), "value": 8.0, "expected_value": float(d2["value"]), "expected_owner": "SK_SLOT"}],
+            values=[
+                {
+                    "id": int(d2["id"]),
+                    "value": 8.0,
+                    "expected_value": float(d2["value"]),
+                    "expected_owner": "SK_SLOT",
+                }
+            ],
         )
         _, sha2, _ = self.read_disk_model_sha256(mid)
         full2 = self.inspect_model(mid)
@@ -1343,7 +1526,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:SK_SLOT", f"dim:{d2.get('symbol') or d2['id']}", "slot_radius_mm:6.0(=width/2)"],
+            match_basis=[
+                "feature_name:SK_SLOT",
+                f"dim:{d2.get('symbol') or d2['id']}",
+                "slot_radius_mm:6.0(=width/2)",
+            ],
             resolved_native_target=f"SK_SLOT.{d2.get('symbol') or d2['id']}",
             readback_before=float(d2["value"]) * 2.0 * 1e-3,
             write_called=True,
@@ -1353,14 +1540,18 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha2,
             invariants=[
-                _inv("volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp2_v, vol2_m3, _rel_err(vol2_m3, exp2_v) < 1e-4, tolerance=1e-4
+                ),
                 _inv("through_slot", True, through2, through2),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol2_m3, "through_slot": through2},
             notes="Stateless second edit after creo_erase_session_models: SK_SLOT radius 6->8 mm (width 12->16 mm) drove CUT_SLOT associatively.",
         )
-        r2 = self._finalize_receipt(r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json")
+        r2 = self._finalize_receipt(
+            r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json"
+        )
         return [r1, r2]
 
     def run_mvp_08(
@@ -1398,7 +1589,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre1,
-            values=[{"id": int(d1["id"]), "value": 35.0, "expected_value": float(d1["value"]), "expected_owner": "FLANGE_1"}],
+            values=[
+                {
+                    "id": int(d1["id"]),
+                    "value": 35.0,
+                    "expected_value": float(d1["value"]),
+                    "expected_owner": "FLANGE_1",
+                }
+            ],
         )
         mfile1, sha1, _ = self.read_disk_model_sha256(mid)
         full1 = self.inspect_model(mid)
@@ -1428,7 +1626,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:FLANGE_1", f"dim:{d1.get('symbol') or d1['id']}", "value_mm:25.0"],
+            match_basis=[
+                "feature_name:FLANGE_1",
+                f"dim:{d1.get('symbol') or d1['id']}",
+                "value_mm:25.0",
+            ],
             resolved_native_target=f"FLANGE_1.{d1.get('symbol') or d1['id']}",
             readback_before=float(d1["value"]) * 1e-3,
             write_called=True,
@@ -1438,14 +1640,18 @@ class CreoLiveMVP10Backend:
             previous_file_preserved=True,
             post_edit_target_file_sha256=sha1,
             invariants=[
-                _inv("volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4),
+                _inv(
+                    "volume_m3", exp1_v, vol1_m3, _rel_err(vol1_m3, exp1_v) < 1e-4, tolerance=1e-4
+                ),
                 _inv("bbox_dx_m", exp1_dx, dx1_m, abs(dx1_m - exp1_dx) <= 1e-5, tolerance=1e-5),
             ],
             feature_substitutions=subs,
             metrics={"volume_m3": vol1_m3, "bbox_dx_m": dx1_m},
             notes="Creo native sheet metal (.prt smt): FLANGE_1 height 25->35 mm; bbox_dx=0.082 m exact.",
         )
-        r1 = self._finalize_receipt(r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json")
+        r1 = self._finalize_receipt(
+            r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json"
+        )
 
         # Step 2: stateless cache clear + wall_1.thickness 0.002 -> 0.003 m
         self.clear_session_models([mid])
@@ -1456,7 +1662,14 @@ class CreoLiveMVP10Backend:
         self.edit_dimensions(
             mid,
             expected_revision=rev_pre2,
-            values=[{"id": int(d2["id"]), "value": 3.0, "expected_value": float(d2["value"]), "expected_owner": "WALL_1"}],
+            values=[
+                {
+                    "id": int(d2["id"]),
+                    "value": 3.0,
+                    "expected_value": float(d2["value"]),
+                    "expected_owner": "WALL_1",
+                }
+            ],
         )
         _, sha2, _ = self.read_disk_model_sha256(mid)
         full2 = self.inspect_model(mid)
@@ -1490,7 +1703,11 @@ class CreoLiveMVP10Backend:
             binding_mode="parameter",
             anchor_state="current",
             candidate_count=1,
-            match_basis=["feature_name:WALL_1", f"dim:{d2.get('symbol') or d2['id']}", "value_mm:2.0"],
+            match_basis=[
+                "feature_name:WALL_1",
+                f"dim:{d2.get('symbol') or d2['id']}",
+                "value_mm:2.0",
+            ],
             resolved_native_target=f"WALL_1.{d2.get('symbol') or d2['id']}",
             readback_before=float(d2["value"]) * 1e-3,
             write_called=True,
@@ -1504,7 +1721,9 @@ class CreoLiveMVP10Backend:
                 _inv("bbox_dx_m", exp2_dx, dx2_m, dx2_ok, tolerance=1e-5),
             ],
             feature_substitutions=subs,
-            lost_relations=[] if all2_ok else ["flange_1.bend_position=material_outside_decoupled_from_wall_thickness"],
+            lost_relations=[]
+            if all2_ok
+            else ["flange_1.bend_position=material_outside_decoupled_from_wall_thickness"],
             issue_class=None if all2_ok else "B_adapter_codec",
             verdict="task_satisfied" if all2_ok else "geometry_only",
             silent_loss_detected=False,
@@ -1525,7 +1744,9 @@ class CreoLiveMVP10Backend:
                 "did not follow wall thickness (honest B_adapter_codec geometry_only disclosure)."
             ),
         )
-        r2 = self._finalize_receipt(r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json")
+        r2 = self._finalize_receipt(
+            r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json"
+        )
         return [r1, r2]
 
     def run_mvp_09(
@@ -1618,7 +1839,9 @@ class CreoLiveMVP10Backend:
         off_area1_m2 = areas1_m2[-1] if areas1_m2 else 0.0
         # Read back Z dims from the offset datum plane post-reload
         z_dims1, _ = self.find_dims(mid, feature_upper=plane_feat_name, expected_value=12.0)
-        offset_z1_m = (sum(float(d["value"]) for d in z_dims1) / len(z_dims1)) * 1e-3 if z_dims1 else 0.0
+        offset_z1_m = (
+            (sum(float(d["value"]) for d in z_dims1) / len(z_dims1)) * 1e-3 if z_dims1 else 0.0
+        )
         open_sheet1 = full1.get("volume_mm3") is None and len(quilts1) == 2
 
         r1 = self._make_receipt(
@@ -1656,8 +1879,20 @@ class CreoLiveMVP10Backend:
             post_edit_target_file_sha256=sha1,
             invariants=[
                 _inv("open_sheet", True, open_sheet1, open_sheet1),
-                _inv("offset_surface_area_m2", 0.0016, off_area1_m2, abs(off_area1_m2 - 0.0016) <= 1e-6, tolerance=1e-6),
-                _inv("offset_z_m", 0.012, offset_z1_m, abs(offset_z1_m - 0.012) <= 1e-6, tolerance=1e-6),
+                _inv(
+                    "offset_surface_area_m2",
+                    0.0016,
+                    off_area1_m2,
+                    abs(off_area1_m2 - 0.0016) <= 1e-6,
+                    tolerance=1e-6,
+                ),
+                _inv(
+                    "offset_z_m",
+                    0.012,
+                    offset_z1_m,
+                    abs(offset_z1_m - 0.012) <= 1e-6,
+                    tolerance=1e-6,
+                ),
             ],
             feature_substitutions=subs,
             metrics={
@@ -1671,7 +1906,9 @@ class CreoLiveMVP10Backend:
                 f"{plane_feat_name}; INDEPENDENT_PLANAR_OFFSET substitution explicitly disclosed."
             ),
         )
-        r1 = self._finalize_receipt(r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json")
+        r1 = self._finalize_receipt(
+            r1, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step1.trial.json"
+        )
 
         # Step 2: stateless cache clear + sk_sf.profile[0].width 0.04 -> 0.06 m
         # Edit SK_SF X-dims (20 -> 30 mm) and observe whether sf_off follows!
@@ -1739,12 +1976,28 @@ class CreoLiveMVP10Backend:
             post_edit_target_file_sha256=sha2,
             invariants=[
                 _inv("open_sheet", True, open_sheet2, open_sheet2),
-                _inv("source_surface_area_m2", 0.0024, src_area2_m2, abs(src_area2_m2 - 0.0024) <= 1e-6, tolerance=1e-6),
-                _inv("offset_surface_area_m2", 0.0024, off_area2_m2, assoc_followed, tolerance=1e-6),
-                _inv("offset_z_m", 0.012, offset_z1_m, abs(offset_z1_m - 0.012) <= 1e-6, tolerance=1e-6),
+                _inv(
+                    "source_surface_area_m2",
+                    0.0024,
+                    src_area2_m2,
+                    abs(src_area2_m2 - 0.0024) <= 1e-6,
+                    tolerance=1e-6,
+                ),
+                _inv(
+                    "offset_surface_area_m2", 0.0024, off_area2_m2, assoc_followed, tolerance=1e-6
+                ),
+                _inv(
+                    "offset_z_m",
+                    0.012,
+                    offset_z1_m,
+                    abs(offset_z1_m - 0.012) <= 1e-6,
+                    tolerance=1e-6,
+                ),
             ],
             feature_substitutions=subs,
-            lost_relations=[] if assoc_followed else ["sf_off_associative_parent_link(INDEPENDENT_PLANAR_OFFSET)"],
+            lost_relations=[]
+            if assoc_followed
+            else ["sf_off_associative_parent_link(INDEPENDENT_PLANAR_OFFSET)"],
             issue_class=None if assoc_followed else "B_adapter_codec",
             verdict="task_satisfied" if assoc_followed else "geometry_only",
             silent_loss_detected=False,
@@ -1770,7 +2023,9 @@ class CreoLiveMVP10Backend:
                 "via INDEPENDENT_PLANAR_OFFSET (native generic_surface_offset uses PRO_THIN solid thicken)."
             ),
         )
-        r2 = self._finalize_receipt(r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json")
+        r2 = self._finalize_receipt(
+            r2, out_dir=out_dir, crosscad_ir_dir=cx_dir, filename=f"creo_{tid}_step2.trial.json"
+        )
         return [r1, r2]
 
 
