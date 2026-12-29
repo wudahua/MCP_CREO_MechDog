@@ -33,7 +33,7 @@
 
 ## 版本约定
 
-当前版本为 0.129.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，无需重编 `creo_worker.exe`）。交付 `FEAT-263`，锁定 CrossCAD-IR v1.3.0。识别 Profile 1.3 的 39 种节点，其中 36 种可在满足前置条件时离线编译。拉伸终止方式统一写作 `end`。 [版本说明](../release-notes/RELEASE_NOTES_0.129.0.md) · [发布记录](../validation/RELEASE-0.129.0.md)
+当前版本为 0.129.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-404`、`BUG-405`、`BUG-406`、`BUG-407` 与 `DEV-148`：修复装配默认 `fit="tight"` 取景虚大约 5 倍、统一 `summary`/`compact` 与导出回执 `preview`、新增组件 `source_model_name`、显式圆弧告警分级，并补齐建模手册原生阶段计划交付包重放路由。 [版本说明](../release-notes/RELEASE_NOTES_0.129.1.md) · [发布记录](../validation/RELEASE-0.129.1.md)
 
 此前的 0.128.8（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `FEAT-262`：打通 CrossCAD-IR 1.2 方向推断原点 `datum_plane`、嵌套子装配路径重写、`tangent` 柱面轴心锚点避缝壁点派生，并将原生 `angle` 配合切至 `PRO_ASM_ALIGN_NODEP_ANGLE`（Creo 10 `final_reload` 实测 `30.000°` 误差 `3.55e-15°`），PR #40 两套 CATIA 二期进阶装配包均通过 `PASS_CORE_STRICT`。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.8.md)与[发布记录](../validation/RELEASE-0.128.8.md)。
 

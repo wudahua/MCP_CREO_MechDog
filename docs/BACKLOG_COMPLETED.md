@@ -6,6 +6,11 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| BUG-404 | P1 | 已完成（0.129.1 交付） | 0.129.1 | 装配 JPEG 默认 `fit="tight"` 由 `solid_bounds::scan_assembly` 按实体 tessellation 合并紧包络，回退 `ProSolidOutlineCompute` 排除基准/曲线并放宽 tight `ratio` 钳制，透出 `viewport_bbox_excludes_hidden_curves`；重编 `creo_worker.exe` 并在 Creo 12.4 实机验证。[验收与边界](validation/RELEASE-0.129.1.md) |
+| BUG-405 | P1 | 已完成（0.129.1 交付） | 0.129.1 | 预览回执白名单补全取景与曲线隐藏字段，`summary`/`compact` 与 `creo_export_model` summary/compact 内联回执统一精简完整 `result.preview`、去重 `operations[].preview` 并补异步 `poll_hint`，修正 `visual_check.md`。[验收与边界](validation/RELEASE-0.129.1.md) |
+| BUG-406 | P2 | 已完成（0.129.1 交付） | 0.129.1 | 组件记录新增 `source_model_name`（由受管 control 的 `model_name` 懒加载并单次缓存），保留 `model_name` 为 `C_*` 物理副本名，支持 `creo_list_components`/`creo_inspect_model` `fields` 投影并同步手册。[验收与边界](validation/RELEASE-0.129.1.md) |
+| BUG-407 | P3 | 已完成（0.129.1 交付） | 0.129.1 | `ARC_MAJOR_SWEEP` 区分方向来源：`source=="explicit"` 且扫掠角 ≤300° 降为 `severity="info"`，`default`/`auto` 保持 `medium`、`>300°` 保持 `high`。[验收与边界](validation/RELEASE-0.129.1.md) |
+| DEV-148 | P2 | 已完成（0.129.1 交付） | 0.129.1 | `creo-modeling` Skill 补齐 `plans/*.plan.json` 原生阶段计划交付包 5 步重放路由（裸数组 `plan_file` 不改原包核对 `stages_sha256`、多阶段 `model_id`+`expected_revision`、装配占位替换、跨版本 body 计数口径）并同步 `assembly.md`、`visual_check.md`。[验收与边界](validation/RELEASE-0.129.1.md) |
 | FEAT-263 | P1 | 已完成（0.129.0 交付） | 0.129.0 | CrossCAD-IR 1.3 消费、校验和 Creo 10 五件重载取证。[验收与边界](validation/RELEASE-0.129.0.md) |
 | BUG-401 | P0 | 已完成（0.128.10 交付） | 0.128.10 | 放样激活前核对窗口所属模型，保护未保存基线，重载检查释放结果，报告阻塞窗口和 IPC 通信异常。 [验收与边界](validation/RELEASE-0.128.10.md) |
 | BUG-402 | P1 | 已完成（0.128.10 交付） | 0.128.10 | 闭合样条统一首尾点，坐标定位折线顶点和 B 样条接缝，填充后核验活动特征、面组与面积。 [验收与边界](validation/RELEASE-0.128.10.md) |
