@@ -2,20 +2,109 @@ name: Development checks
 
 on:
   push:
-    branches: [main, "codex/**"]
+    branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      unit_shards:
+        description: "Unit test shard count for full runs (1, 2, or 4)"
+        required: false
+        default: "2"
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "4"
+      scope_mode:
+        description: "PR change-scope mode (enforce or observe)"
+        required: false
+        default: "enforce"
+        type: choice
+        options:
+          - "enforce"
+          - "observe"
 
 permissions:
   contents: read
 
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  windows-unit-and-style:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      workflow_started_at: ${{ steps.classify.outputs.workflow_started_at }}
+      scope: ${{ steps.classify.outputs.scope }}
+      recommended_scope: ${{ steps.classify.outputs.recommended_scope }}
+      mode: ${{ steps.classify.outputs.mode }}
+      run_quality: ${{ steps.classify.outputs.run_quality }}
+      run_offline: ${{ steps.classify.outputs.run_offline }}
+      run_unit_tests: ${{ steps.classify.outputs.run_unit_tests }}
+      run_unit_merge: ${{ steps.classify.outputs.run_unit_merge }}
+      run_crosscad_parity: ${{ steps.classify.outputs.run_crosscad_parity }}
+      run_crosscad_l1: ${{ steps.classify.outputs.run_crosscad_l1 }}
+      run_crosscad_l2: ${{ steps.classify.outputs.run_crosscad_l2 }}
+      unit_test_mode: ${{ steps.classify.outputs.unit_test_mode }}
+      unit_test_modules: ${{ steps.classify.outputs.unit_test_modules }}
+      unit_shard_count: ${{ steps.classify.outputs.unit_shard_count }}
+      unit_shard_matrix: ${{ steps.classify.outputs.unit_shard_matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Classify change scope and shard plan
+        id: classify
+        shell: bash
+        run: |
+          START_EPOCH="$(date +%s)"
+          echo "workflow_started_at=${START_EPOCH}" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            SHARDS="2"
+            MODE="enforce"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SHARDS="${{ inputs.unit_shards || '2' }}"
+            MODE="${{ inputs.scope_mode || 'enforce' }}"
+          else
+            SHARDS="1"
+            MODE="enforce"
+          fi
+          python3 tools/ci_change_scope.py \
+            --event-name "${{ github.event_name }}" \
+            --mode "${MODE}" \
+            --base "${{ github.event.pull_request.base.sha }}" \
+            --head "${{ github.event.pull_request.head.sha }}" \
+            --unit-shards "${SHARDS}" \
+            --output-json build/scope.json \
+            --github-output "$GITHUB_OUTPUT"
+          python3 tools/ci_timing_summary.py record \
+            --job scope \
+            --started-at "${START_EPOCH}" \
+            --output build/timings/scope.json
+      - name: Upload scope decision
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-scope
+          path: |
+            build/scope.json
+            build/timings/scope.json
+          if-no-files-found: warn
+
+  quality:
+    needs: scope
+    if: needs.scope.outputs.run_quality == 'true'
     runs-on: windows-latest
     env:
       PYTHONUTF8: "1"
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
+      - name: Mark job start
+        id: t0
+        shell: pwsh
+        run: echo "epoch=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@v4
       - name: Test PR collaboration notifications offline
         run: node --test .github/tests/pr-collab.test.cjs
@@ -27,45 +116,486 @@ jobs:
             requirements.lock.txt
             requirements-dev.txt
       - name: Install locked runtime and development dependencies
-        run: python -m pip install -r requirements-dev.txt
-      - name: Check backlog ID counts
-        run: python tools/check_backlog_counts.py
-      - name: Check active documentation links and anchors
-        run: python tools/check_doc_links.py
-      - name: Check registered operation documentation drift
-        run: python tools/check_doc_drift.py
-      - name: Snapshot worktree before tests (R9)
-        run: python tools/check_worktree_clean.py --snapshot build/r9_worktree_baseline.json --include-untracked
-      - name: Run crosscad offline unit tests (pure MIT, no Creo/SW dependency)
-        run: python -m unittest discover -s tests/unit -p "test_crosscad_*.py"
-      - name: Check style regressions and run unit validation
-        run: python tools/dev_check.py
-      - name: Assert worktree is clean after tests (R9)
+        id: install
+        shell: pwsh
         run: |
-          python tools/check_worktree_clean.py --compare-to build/r9_worktree_baseline.json
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+      - name: Run doc, backlog, drift, and style checks
+        id: exec
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python tools/check_backlog_counts.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/check_doc_links.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/check_doc_drift.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/dev_check.py --skip-unit --skip-offline --report build/development_check_style.json
+          $rc = $LASTEXITCODE
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+          exit $rc
+      - name: Record timing
+        if: always()
+        shell: pwsh
+        run: |
+          python tools/ci_timing_summary.py record `
+            --job quality `
+            --started-at "${{ steps.t0.outputs.epoch }}" `
+            --install-seconds "${{ steps.install.outputs.seconds || 0 }}" `
+            --run-seconds "${{ steps.exec.outputs.seconds || 0 }}" `
+            --output build/timings/quality.json
+      - name: Upload quality evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-quality
+          path: |
+            build/development_check_style.json
+            build/timings/quality.json
+          if-no-files-found: warn
+
+  offline:
+    needs: scope
+    if: needs.scope.outputs.run_offline == 'true'
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 10
+    steps:
+      - name: Mark job start
+        id: t0
+        shell: pwsh
+        run: echo "epoch=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock.txt
+            requirements-dev.txt
+      - name: Install locked runtime and development dependencies
+        id: install
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+      - name: Run offline MCP acceptance scripts with R9 worktree guard
+        id: exec
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python tools/check_worktree_clean.py --snapshot build/r9_offline_baseline.json --include-untracked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/dev_check.py --skip-style --skip-unit --report build/development_check_offline.json
+          $rc = $LASTEXITCODE
+          python tools/check_worktree_clean.py --compare-to build/r9_offline_baseline.json
+          if ($LASTEXITCODE -ne 0) { $rc = $LASTEXITCODE }
           python tools/check_worktree_clean.py --include-untracked
-      - name: Checkout CrossCAD-IR v1.3.0 conformance fixtures (CR-06)
+          if ($LASTEXITCODE -ne 0) { $rc = $LASTEXITCODE }
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+          exit $rc
+      - name: Record timing
+        if: always()
+        shell: pwsh
+        run: |
+          python tools/ci_timing_summary.py record `
+            --job offline `
+            --started-at "${{ steps.t0.outputs.epoch }}" `
+            --install-seconds "${{ steps.install.outputs.seconds || 0 }}" `
+            --run-seconds "${{ steps.exec.outputs.seconds || 0 }}" `
+            --output build/timings/offline.json
+      - name: Upload offline evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-offline
+          path: |
+            build/development_check_offline.json
+            build/timings/offline.json
+          if-no-files-found: warn
+
+  unit-tests:
+    needs: scope
+    if: needs.scope.outputs.run_unit_tests == 'true'
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.scope.outputs.unit_shard_matrix) }}
+    steps:
+      - name: Mark job start
+        id: t0
+        shell: pwsh
+        run: echo "epoch=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock.txt
+            requirements-dev.txt
+      - name: Install locked runtime and development dependencies
+        id: install
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+      - name: Run unit tests with R9 worktree guard
+        id: exec
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python tools/check_worktree_clean.py --snapshot build/r9_unit_baseline.json --include-untracked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $mode = "${{ needs.scope.outputs.unit_test_mode }}"
+          $shards = [int]"${{ needs.scope.outputs.unit_shard_count }}"
+          if ($mode -ne "full") {
+            $mods = "${{ needs.scope.outputs.unit_test_modules }}".Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
+            python tools/test_unit.py --modules @mods --shard-output build/unit_test_report.json
+          } elseif ($shards -gt 1) {
+            python tools/test_unit.py `
+              --shard-index "${{ matrix.shard }}" `
+              --shard-count "$shards" `
+              --plan-id "${{ github.run_id }}-${{ github.run_attempt }}" `
+              --shard-output "build/shards/shard_${{ matrix.shard }}_of_${shards}.json"
+          } else {
+            python tools/test_unit.py
+          }
+          $rc = $LASTEXITCODE
+          python tools/check_worktree_clean.py --compare-to build/r9_unit_baseline.json
+          if ($LASTEXITCODE -ne 0) { $rc = $LASTEXITCODE }
+          python tools/check_worktree_clean.py --include-untracked
+          if ($LASTEXITCODE -ne 0) { $rc = $LASTEXITCODE }
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+          exit $rc
+      - name: Record timing
+        if: always()
+        shell: pwsh
+        run: |
+          python tools/ci_timing_summary.py record `
+            --job unit-tests `
+            --shard-index "${{ matrix.shard }}" `
+            --started-at "${{ steps.t0.outputs.epoch }}" `
+            --install-seconds "${{ steps.install.outputs.seconds || 0 }}" `
+            --run-seconds "${{ steps.exec.outputs.seconds || 0 }}" `
+            --output "build/timings/unit-tests-${{ matrix.shard }}.json"
+      - name: Upload unit shard evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-unit-shard-${{ matrix.shard }}
+          path: |
+            build/unit_test_report.json
+            build/shards/*.json
+            build/timings/unit-tests-${{ matrix.shard }}.json
+          if-no-files-found: warn
+
+  unit-merge:
+    needs: [scope, unit-tests]
+    if: always() && needs.scope.outputs.run_unit_merge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mark job start
+        id: t0
+        shell: bash
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      - name: Download unit shard artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ci-unit-shard-*
+          path: build/downloaded-shards
+          merge-multiple: true
+      - name: Merge and verify sharded unit reports
+        id: exec
+        shell: bash
+        run: |
+          START=$(date +%s)
+          python3 tools/merge_unit_reports.py \
+            --input build/downloaded-shards/shards \
+            --output build/unit_test_report.json \
+            --expected-shards "${{ needs.scope.outputs.unit_shard_count }}"
+          RC=$?
+          END=$(date +%s)
+          echo "seconds=$((END - START))" >> "$GITHUB_OUTPUT"
+          exit $RC
+      - name: Record timing
+        if: always()
+        shell: bash
+        run: |
+          python3 tools/ci_timing_summary.py record \
+            --job unit-merge \
+            --started-at "${{ steps.t0.outputs.epoch }}" \
+            --run-seconds "${{ steps.exec.outputs.seconds || 0 }}" \
+            --output build/timings/unit-merge.json
+      - name: Upload merged unit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-unit-merged
+          path: |
+            build/unit_test_report.json
+            build/timings/unit-merge.json
+          if-no-files-found: warn
+
+  crosscad-parity:
+    needs: scope
+    if: needs.scope.outputs.run_crosscad_parity == 'true'
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 10
+    steps:
+      - name: Mark job start
+        id: t0
+        shell: pwsh
+        run: echo "epoch=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock.txt
+            requirements-dev.txt
+      - name: Install locked runtime and development dependencies
+        id: install
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+      - name: Checkout CrossCAD-IR v1.3.0 conformance fixtures (CR-02)
         uses: actions/checkout@v4
         with:
           repository: wudahua/CrossCAD-IR
           ref: v1.3.0
           path: build/crosscad-ir-conformance
       - name: Run CrossCAD-IR parity check (CR-02)
-        run: python tools/crosscad_parity_check.py --conformance-dir build/crosscad-ir-conformance
-      - name: Run CrossCAD-IR L1 conformance (CR-06)
-        working-directory: build/crosscad-ir-conformance
-        run: crosscad-ir conformance run --level L1 --cad creo --adapter "python -m creo_mechdog.crosscad conformance-adapter" --report ../../build/l1.json
-      - name: Run CrossCAD-IR L2 conformance (CR-06)
-        working-directory: build/crosscad-ir-conformance
-        run: crosscad-ir conformance run --level L2 --cad creo --adapter "python -m creo_mechdog.crosscad conformance-adapter" --report ../../build/l2.json
-      - name: Upload development evidence
+        id: exec
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python tools/crosscad_parity_check.py --conformance-dir build/crosscad-ir-conformance
+          $rc = $LASTEXITCODE
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+          exit $rc
+      - name: Record timing
+        if: always()
+        shell: pwsh
+        run: |
+          python tools/ci_timing_summary.py record `
+            --job crosscad-parity `
+            --started-at "${{ steps.t0.outputs.epoch }}" `
+            --install-seconds "${{ steps.install.outputs.seconds || 0 }}" `
+            --run-seconds "${{ steps.exec.outputs.seconds || 0 }}" `
+            --output build/timings/crosscad-parity.json
+      - name: Upload parity evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: development-checks
+          name: ci-crosscad-parity
           path: |
-            build/development_check.json
-            build/unit_test_report.json
+            build/timings/crosscad-parity.json
+          if-no-files-found: warn
+
+  crosscad-l1:
+    needs: scope
+    if: needs.scope.outputs.run_crosscad_l1 == 'true'
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 10
+    steps:
+      - name: Mark job start
+        id: t0
+        shell: pwsh
+        run: echo "epoch=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock.txt
+            requirements-dev.txt
+      - name: Install locked runtime and development dependencies
+        id: install
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+      - name: Checkout CrossCAD-IR v1.3.0 conformance fixtures (CR-06)
+        uses: actions/checkout@v4
+        with:
+          repository: wudahua/CrossCAD-IR
+          ref: v1.3.0
+          path: build/crosscad-ir-conformance
+      - name: Run CrossCAD-IR L1 conformance (CR-06)
+        id: exec
+        working-directory: build/crosscad-ir-conformance
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          crosscad-ir conformance run --level L1 --cad creo --adapter "python -m creo_mechdog.crosscad conformance-adapter" --report ../../build/l1.json
+          $rc = $LASTEXITCODE
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+          exit $rc
+      - name: Record timing
+        if: always()
+        shell: pwsh
+        run: |
+          python tools/ci_timing_summary.py record `
+            --job crosscad-l1 `
+            --started-at "${{ steps.t0.outputs.epoch }}" `
+            --install-seconds "${{ steps.install.outputs.seconds || 0 }}" `
+            --run-seconds "${{ steps.exec.outputs.seconds || 0 }}" `
+            --output build/timings/crosscad-l1.json
+      - name: Upload L1 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-crosscad-l1
+          path: |
             build/l1.json
+            build/timings/crosscad-l1.json
+          if-no-files-found: warn
+
+  crosscad-l2:
+    needs: scope
+    if: needs.scope.outputs.run_crosscad_l2 == 'true'
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 10
+    steps:
+      - name: Mark job start
+        id: t0
+        shell: pwsh
+        run: echo "epoch=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock.txt
+            requirements-dev.txt
+      - name: Install locked runtime and development dependencies
+        id: install
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          python -m pip install -r requirements-dev.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+      - name: Checkout CrossCAD-IR v1.3.0 conformance fixtures (CR-06)
+        uses: actions/checkout@v4
+        with:
+          repository: wudahua/CrossCAD-IR
+          ref: v1.3.0
+          path: build/crosscad-ir-conformance
+      - name: Run CrossCAD-IR L2 conformance (CR-06)
+        id: exec
+        working-directory: build/crosscad-ir-conformance
+        shell: pwsh
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          crosscad-ir conformance run --level L2 --cad creo --adapter "python -m creo_mechdog.crosscad conformance-adapter" --report ../../build/l2.json
+          $rc = $LASTEXITCODE
+          $sw.Stop()
+          echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
+          exit $rc
+      - name: Record timing
+        if: always()
+        shell: pwsh
+        run: |
+          python tools/ci_timing_summary.py record `
+            --job crosscad-l2 `
+            --started-at "${{ steps.t0.outputs.epoch }}" `
+            --install-seconds "${{ steps.install.outputs.seconds || 0 }}" `
+            --run-seconds "${{ steps.exec.outputs.seconds || 0 }}" `
+            --output build/timings/crosscad-l2.json
+      - name: Upload L2 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-crosscad-l2
+          path: |
             build/l2.json
+            build/timings/crosscad-l2.json
+          if-no-files-found: warn
+
+  summary:
+    needs: [scope, quality, offline, unit-tests, unit-merge, crosscad-parity, crosscad-l1, crosscad-l2]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download job evidence and timings
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ci-*
+          path: build/ci-artifacts
+          merge-multiple: true
+        continue-on-error: true
+      - name: Enforce mandatory jobs and publish CI timing dashboard
+        shell: bash
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p build
+          printf '%s' "$NEEDS_JSON" > build/needs.json
+          UNIT_ARG=""
+          if [ -f build/ci-artifacts/unit_test_report.json ]; then
+            UNIT_ARG="--unit-report build/ci-artifacts/unit_test_report.json"
+          fi
+          SCOPE_ARG=""
+          if [ -f build/ci-artifacts/scope.json ]; then
+            SCOPE_ARG="--scope-json build/ci-artifacts/scope.json"
+          fi
+          python3 tools/ci_timing_summary.py summarize \
+            --needs-file build/needs.json \
+            ${SCOPE_ARG} \
+            --timings-dir build/ci-artifacts \
+            ${UNIT_ARG} \
+            --workflow-started-at "${{ needs.scope.outputs.workflow_started_at }}" \
+            --output-json build/ci_summary.json \
+            --github-summary "$GITHUB_STEP_SUMMARY"
+      - name: Upload CI summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: development-checks-summary
+          path: |
+            build/ci_summary.json
           if-no-files-found: warn

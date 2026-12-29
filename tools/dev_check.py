@@ -234,8 +234,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--strict", action="store_true", help="Reject all debt, ignoring the baseline"
     )
+    parser.add_argument("--skip-unit", action="store_true", help="Skip unit validation stage")
     parser.add_argument(
-        "--skip-unit", action="store_true", help="Check styles only; never native proof"
+        "--skip-style", action="store_true", help="Skip Ruff and clang-format style checks"
+    )
+    parser.add_argument(
+        "--skip-offline", action="store_true", help="Skip offline acceptance scripts"
+    )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help="Output JSON report path (default: build/development_check.json)",
     )
     parser.add_argument(
         "--unit-timeout-seconds",
@@ -253,6 +263,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--write-baseline requires --reason with the work-item ID and rationale")
     if args.write_baseline and args.strict:
         parser.error("--write-baseline cannot be combined with --strict")
+    if args.write_baseline and args.skip_style:
+        parser.error("--write-baseline cannot be combined with --skip-style")
+    run_started = time.monotonic()
+    stage_timings: dict[str, float] = {}
     report = {
         "work_item": args.work_item,
         "version": runpy.run_path(str(ROOT / "version.py"))["VERSION"],
@@ -263,6 +277,7 @@ def main(argv: list[str] | None = None) -> int:
         "offline_acceptance": "not_run",
         "unit_tests": "not_run",
         "unit_test_timeout_seconds": args.unit_timeout_seconds,
+        "stage_timings_seconds": stage_timings,
         "success": False,
     }
     # DEV-129: a failing stage is recorded, never a short-circuit. Style
@@ -272,59 +287,66 @@ def main(argv: list[str] | None = None) -> int:
     # all stage verdicts; any failure keeps the exit code at 1.
     stage_errors: list[str] = []
     try:
-        current = collect_styles(ROOT)
-        report["style_summary"] = {
-            "lint_findings": sum(item["count"] for item in current["lint"]),
-            "unformatted_files": len(current["unformatted"]),
-            "cpp_files_checked": current["cpp_files_checked"],
-            "python_files_checked": current["python_files_checked"],
-        }
-        report["source"]["checked_source_sha256"] = current["source_sha256"]
-        report["tools"] = current["tool_versions"]
-        report["configuration"] = current["configuration"]
-        if args.write_baseline:
-            baseline = {
-                **current,
-                "reason": args.reason,
-                "timestamp_utc": report["timestamp_utc"],
-                "source": report["source"],
+        if not args.skip_style:
+            style_started = time.monotonic()
+            current = collect_styles(ROOT)
+            stage_timings["style"] = round(time.monotonic() - style_started, 3)
+            report["style_summary"] = {
+                "lint_findings": sum(item["count"] for item in current["lint"]),
+                "unformatted_files": len(current["unformatted"]),
+                "cpp_files_checked": current["cpp_files_checked"],
+                "python_files_checked": current["python_files_checked"],
             }
-            save_json(ROOT / BASELINE, baseline)
-            report["baseline_written"] = True
-        elif args.strict:
-            if current["lint"] or current["unformatted"]:
-                stage_errors.append(
-                    "Strict style checks failed; see style_summary for remaining debt"
-                )
-        else:
-            baseline = json.loads((ROOT / BASELINE).read_text(encoding="utf-8"))
-            errors = regressions(current, baseline)
-            if errors:
-                report["regressions"] = errors
-                stage_errors.append(
-                    f"{len(errors)} style regression(s); see build/development_check.json"
-                )
+            report["source"]["checked_source_sha256"] = current["source_sha256"]
+            report["tools"] = current["tool_versions"]
+            report["configuration"] = current["configuration"]
+            if args.write_baseline:
+                baseline = {
+                    **current,
+                    "reason": args.reason,
+                    "timestamp_utc": report["timestamp_utc"],
+                    "source": report["source"],
+                }
+                save_json(ROOT / BASELINE, baseline)
+                report["baseline_written"] = True
+            elif args.strict:
+                if current["lint"] or current["unformatted"]:
+                    stage_errors.append(
+                        "Strict style checks failed; see style_summary for remaining debt"
+                    )
+            else:
+                baseline = json.loads((ROOT / BASELINE).read_text(encoding="utf-8"))
+                errors = regressions(current, baseline)
+                if errors:
+                    report["regressions"] = errors
+                    stage_errors.append(
+                        f"{len(errors)} style regression(s); see build/development_check.json"
+                    )
         # Offline gate (BUG-138): independent acceptance scripts run without Creo
         # or network so their tool-count consistency assertions cannot rot across
-        # versions. Runs on every invocation, including --skip-unit.
-        report["offline_acceptance"] = run_offline_acceptance(ROOT)
-        failed = [
-            name
-            for name, entry in report["offline_acceptance"].items()
-            if entry.get("status") != "passed"
-        ]
-        if failed:
-            detail = report["offline_acceptance"][failed[0]]
-            stage_errors.append(
-                f"Offline acceptance failed for {', '.join(failed)}; "
-                f"see build/development_check.json. stderr tail: "
-                f"{detail.get('stderr_tail', '')}"
-            )
+        # versions. Runs unless --skip-offline is explicitly requested.
+        if not args.skip_offline:
+            offline_started = time.monotonic()
+            report["offline_acceptance"] = run_offline_acceptance(ROOT)
+            stage_timings["offline_acceptance"] = round(time.monotonic() - offline_started, 3)
+            failed = [
+                name
+                for name, entry in report["offline_acceptance"].items()
+                if entry.get("status") != "passed"
+            ]
+            if failed:
+                detail = report["offline_acceptance"][failed[0]]
+                stage_errors.append(
+                    f"Offline acceptance failed for {', '.join(failed)}; "
+                    f"see build/development_check.json. stderr tail: "
+                    f"{detail.get('stderr_tail', '')}"
+                )
         if not args.skip_unit:
             if os.name != "nt":
                 stage_errors.append("Run unit validation on Windows; --skip-unit is styles only")
             else:
                 report["unit_tests"] = "running"
+                unit_started = time.monotonic()
                 try:
                     result = subprocess.run(
                         [sys.executable, str(ROOT / "tools/test_unit.py")],
@@ -332,18 +354,24 @@ def main(argv: list[str] | None = None) -> int:
                         timeout=args.unit_timeout_seconds,
                     )
                 except subprocess.TimeoutExpired:
+                    stage_timings["unit_tests"] = round(time.monotonic() - unit_started, 3)
                     report["unit_tests"] = "timed_out"
                     stage_errors.append("Unit validation timed out")
                 else:
+                    stage_timings["unit_tests"] = round(time.monotonic() - unit_started, 3)
                     report["unit_tests"] = "passed" if result.returncode == 0 else "failed"
                     if result.returncode:
                         stage_errors.append("Unit validation failed")
         report["success"] = not stage_errors
     except (OSError, ValueError, RuntimeError, ImportError, subprocess.SubprocessError) as exc:
         stage_errors.append(str(exc))
+    stage_timings["total"] = round(time.monotonic() - run_started, 3)
     if stage_errors:
         report["error"] = "; ".join(stage_errors)
-    save_json(ROOT / "build/development_check.json", report)
+    report_path = args.report if args.report is not None else ROOT / "build/development_check.json"
+    if not report_path.is_absolute():
+        report_path = ROOT / report_path
+    save_json(report_path, report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["success"] else 1
 
