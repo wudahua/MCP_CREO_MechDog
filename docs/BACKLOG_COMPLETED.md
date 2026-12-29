@@ -6,6 +6,8 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-264 | P1 | 已完成（0.130.1 交付） | 0.130.1 | PR #27 新增纯 Python 离线核验 `src/creo_mechdog/blind_hole_check.py`（`check_blind_hole_z`），消费单零件 `creo_probe_points` 回执校对 `+Z` 射线原点/成对交点/世界坐标，区分 `PASS`/`BLIND_CLOSED`（含 `cap_mm`）/`PROFILE_MISMATCH`/`UNKNOWN`，附 8 组单测 `tests/unit/test_blind_hole_check.py`。零工具面/原生/CrossCAD-IR 契约变更。见[发布记录](validation/RELEASE-0.130.1.md)。 |
+| BUG-409 | P2 | 已完成（0.130.1 交付） | 0.130.1 | PR #27 修复两项 Windows R9 检出问题：`.gitattributes` 逐个保留 9 份既有 CRLF 种子报告原字节（新 JSON 仍用 LF，`8887f9c7`），并在 `tests/unit/test_stl_export_solid_gate.py` 补 `patch.object(bridge, "ROOT", tmp_path)` 隔离模拟提交写出的 `toolkit-channel.json`（`348d60d4`），修复 `0.130.0` 引入的 CI R9 测试残留。见[发布记录](validation/RELEASE-0.130.1.md)。 |
 | BUG-404 | P1 | 已完成（0.130.0 交付） | 0.130.0 | 识别 Creo 10 崩溃恢复/安全警告弹窗（含 `HCS16139P` 无子控件 `检索` 提示）并分离连接/回调/UI 阻塞状态，`compact`/`full` 返回 `blocking_dialogs`；提交前实时拦截且不建作业、不调执行器、不自动点击（`busy` 优先）。Creo 10 真实恢复框与黑盒 `s57` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |
 | BUG-405 | P1 | 已完成（0.130.0 交付） | 0.130.0 | 修复 83 控制点闭合周期 B 样条（默认尺寸与全 1 权重 `autodim`）`surface_fill` 端盖失败：`bspline_periodic.py` 归一化一致正权重并按 `1e-9` 对齐首尾点，原生端同步容差判断。Creo 10 四组正例（`V=26442.20` 等）+ 开放反例与黑盒 `s58` 均通过保存重载。见[发布记录](validation/RELEASE-0.130.0.md)。 |
 | BUG-406 | P2 | 已完成（0.130.0 交付） | 0.130.0 | 统一 Creo 10 `surface_loft` `resident_panel` 截面/导线引用（`label`/`feature_id` 整数与字符串/数字标签 + `open_confirmed:true`）与错误提示，消除被禁 `element_tree`/裸字符串误导。Creo 10 六类矩阵（8 拒收零新作业 + 8 放样面积完全一致）与黑盒 `s59` 通过。见[发布记录](validation/RELEASE-0.130.0.md)。 |

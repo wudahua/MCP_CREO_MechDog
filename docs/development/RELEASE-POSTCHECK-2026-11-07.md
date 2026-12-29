@@ -2,6 +2,19 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.130.1
+
+### v0.130.1 发布后核对
+
+发布后执行，当前未验证。待推送 `main` 与 `v0.130.1` 并发布 GitHub Release 四附件后，立即以 `check_release_assets.py --tag v0.130.1` 实测结果回填。
+
+GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.130.1
+
+- `MCP_CREO_MechDog-0.130.1-source.zip`
+- `MCP_CREO_MechDog-0.130.1-source.zip.sha256`
+- `MCP_CREO_MechDog-0.130.1-seed-library.zip`（SHA256 `f75670378473c2bceb8e8e5d8b63faf3dc725e29a47c55d2f0696448177fad47`）
+- `MCP_CREO_MechDog-0.130.1-seed-library.zip.sha256`
+
 ## v0.130.0
 
 ### v0.130.0 发布后核对

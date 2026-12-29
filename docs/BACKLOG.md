@@ -1,12 +1,12 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.130.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，重编 `creo_worker.exe` 与常驻回调 DLL）。交付 Wave 1 Creo 10 回归修复 `BUG-404`–`BUG-408`、`DEV-148`、`DEV-149`（全部归档至[完成档案](BACKLOG_COMPLETED.md)）。该版发布时开放台账为 **3** 项。
+最新正式版 **0.130.1**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `FEAT-264`（离线平底盲孔 `+Z` 轴向材料区间核验 `check_blind_hole_z`）与 `BUG-409`（PR #27 保留 9 份历史 CRLF 种子报告字节并隔离 `test_stl_export_solid_gate.py` 通道占位文件，修复 Windows R9 误报）。全部归档至[完成档案](BACKLOG_COMPLETED.md)，开放台账维持 **3** 项。
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -17,7 +17,7 @@
 | 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
-| 工程图、检测与视觉预览 | 1 |
+| 工程图、检测与视觉预览 | 0 |
 | MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
@@ -54,11 +54,7 @@
 
 ## 工程图、检测与视觉预览
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-264 | P1 | 待评审 | 未排期 | 使用现有点探针回执离线核验平底盲孔的单条 +Z 材料路径，区分孔口封闭、截面不符和证据不足。 |
-
-`BUG-407`、`DEV-148` 已于 `0.130.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)。
+当前无开放待办（`FEAT-264` 已于 `0.130.1` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)；`BUG-407`、`DEV-148` 已于 `0.130.0` 交付并归档）。
 
 ## MCP 协议、IR 与工程治理
 
@@ -68,6 +64,7 @@
 
 ## 近期动态
 
+- 2026-12-29（v0.130.1）纯 Python PATCH（无需重编 `creo_worker.exe`），合入 PR #27 交付并归档 `FEAT-264`（`src/creo_mechdog/blind_hole_check.py` `check_blind_hole_z` 离线核验单零件平底盲孔 `+Z` 材料区间，区分 `BLIND_CLOSED`/`PROFILE_MISMATCH`/`UNKNOWN`）与 `BUG-409`（`.gitattributes` 保留 9 份历史 CRLF 种子报告原字节、`tests/unit/test_stl_export_solid_gate.py` 补 `patch.object(bridge, "ROOT", tmp_path)` 隔离模拟通道占位文件，修复 Windows R9 误报）。开放台账维持 **3** 项。
 - 2026-12-29（v0.130.0）交付 Wave 1 Creo 10 回归修复包（`BUG-404`–`BUG-408`、`DEV-148`、`DEV-149`，全部归档至[完成档案](BACKLOG_COMPLETED.md)，重编 `creo_worker.exe` 与常驻回调 DLL）：崩溃恢复/安全警告弹窗检测与提交前拦截（`blocking_dialogs`）、83 点闭合周期 B 样条 `surface_fill` 端盖修复、Creo 10 `resident_panel` 放样截面/导线引用与提示统一、纯曲面 STL 导出前置拒绝（`STL_REQUIRES_ACTIVE_SOLID`）、`inspection_summary.single_material_solid` 判定、`.ibl` 过时说明清理，以及无警告成功 `compact` 回执压缩（8 步 -46.6%、12 步 -45.2%）。新增黑盒 `s57`–`s61`（总 61 场景）实机全通过。开放台账维持 **3** 项。
 - 2026-12-29（v0.129.0）交付 `FEAT-263`，锁定 CrossCAD-IR v1.3.0。识别 Profile 1.3 的 39 种节点，其中 36 种可在满足前置条件时离线编译。拉伸终止方式统一写作 `end`。开放事项由 4 项减至 3 项。
 - 2026-12-28（v0.128.10）交付 `BUG-401`、`BUG-402`、`BUG-403`。修复放样激活失败后的回滚保护、闭合草图和端盖，明确截面特征号与导出来源修订。
