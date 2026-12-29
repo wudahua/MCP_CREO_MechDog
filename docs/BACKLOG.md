@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.130.1**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `FEAT-264`（离线平底盲孔 `+Z` 轴向材料区间核验 `check_blind_hole_z`）与 `BUG-409`（PR #27 保留 9 份历史 CRLF 种子报告字节并隔离 `test_stl_export_solid_gate.py` 通道占位文件，修复 Windows R9 误报）。全部归档至[完成档案](BACKLOG_COMPLETED.md)，该版发布时开放台账为 **3** 项。
+最新正式版 **0.130.1**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，纯 Python 变更，无需重编 `creo_worker.exe`）。交付 `FEAT-264`（离线平底盲孔 `+Z` 轴向材料区间核验 `check_blind_hole_z`）与 `BUG-409`（PR #27 保留 9 份历史 CRLF 种子报告字节并隔离 `test_stl_export_solid_gate.py` 通道占位文件，修复 Windows R9 误报）。全部归档至[完成档案](BACKLOG_COMPLETED.md)，当前开放台账为 **4** 项。
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
