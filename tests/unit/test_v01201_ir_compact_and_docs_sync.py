@@ -194,7 +194,7 @@ class DocsAndRecipeSyncTests(unittest.TestCase):
         self.assertIn("0.120.1", interop)
         self.assertIn("ir_skeleton.json", interop)
         self.assertIn("0.120.1", matrix)
-        self.assertIn("[1 项](BACKLOG.md#mcp-协议ir-与工程治理)", matrix)
+        self.assertIn("[2 项](BACKLOG.md#mcp-协议ir-与工程治理)", matrix)
 
 
 if __name__ == "__main__":
