@@ -9,7 +9,22 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.131
 - `MCP_CREO_MechDog-0.131.1-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.131.1-source.zip.sha256`。
 - `MCP_CREO_MechDog-0.131.1-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.131.1-seed-library.zip.sha256`。种子包 SHA256 为 `2fdda736111bb93cb7e05e1ef6de38fa42d0c5db60af1d8ca3ea6c33885a9377`。
 
-远端核对将在发布后执行，当前未验证。
+### v0.131.1 发布后核对
+
+2026-12-29 发布 [Release 502106258](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.131.1)。发布时 origin/main 和标签 v0.131.1 均指向 `24cc036c21c5aa95aa3420a8ef497773ac2fce74`。Windows AMD64，Python 3.12.10，dirty=false，源码指纹 `789349c99ddc36cdeeb254c0cb90358c4c366f9b3b023250ad66f30292d702cd`。
+
+`tools/release_pipeline.py --version 0.131.1` 九阶段首次运行累计 170.45 秒。种子双构建一致，全量开发检查 125.53 秒，单机报告 6466 项，跳过 23 项，失败和错误均为 0。源码包解压冒烟通过。完成后执行 `--resume` 复用九阶段，未重复发布。本轮未模拟上传中断。
+
+另将源码 ZIP 解压后在独立虚拟环境安装开发依赖，确认导入路径位于解压目录。全量测试 6466 项，跳过 28 项，失败和错误均为 0。解压环境缺少 Git 元数据及部分仓库专用测试素材。
+
+`tools/check_release_assets.py --tag v0.131.1 --version 0.131.1` 退出码 0。远端恰有四个附件，重新下载校验和 Release 正文校验通过。以下 SHA256 与 GitHub 记录逐项相符。
+
+| 附件 | SHA256 |
+| --- | --- |
+| `MCP_CREO_MechDog-0.131.1-seed-library.zip` | `2fdda736111bb93cb7e05e1ef6de38fa42d0c5db60af1d8ca3ea6c33885a9377` |
+| `MCP_CREO_MechDog-0.131.1-seed-library.zip.sha256` | `eb6e908d67176546d1151989465cb35826f0818b00ca0631292bc4d22c770310` |
+| `MCP_CREO_MechDog-0.131.1-source.zip` | `f34fd22cb252d9740dcdb7cdf3a873ca85dc070b51f073649c20abfda5a0803d` |
+| `MCP_CREO_MechDog-0.131.1-source.zip.sha256` | `2efa42ffcfdd592ac56a7815ee12aa26a3e2b4be4c456024dccea6c7cff87c7f` |
 
 ## v0.131.0
 
