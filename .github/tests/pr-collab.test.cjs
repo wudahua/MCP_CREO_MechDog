@@ -5,6 +5,9 @@ const { join } = require('node:path');
 
 const yaml = readFileSync(join(__dirname, '../workflows/pr-collab-notify.yml'), 'utf8');
 const AsyncFunction = (async () => {}).constructor;
+assert.match(yaml, /^  pull-requests: write$/m);
+assert.match(yaml, /^  issues: write$/m);
+assert.doesNotMatch(yaml, /actions\/checkout|pull_request_target/);
 const reconcile = new AsyncFunction('github', 'context', yaml.split('script: |')[1]);
 
 function fixture() {
