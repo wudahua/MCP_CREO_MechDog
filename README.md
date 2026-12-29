@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.128.10**（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-401`、`BUG-402`、`BUG-403`。修复放样激活失败后的回滚保护、闭合草图和端盖，明确截面特征号与导出来源修订。 [版本说明](docs/release-notes/RELEASE_NOTES_0.128.10.md) · [发布记录](docs/validation/RELEASE-0.128.10.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.10) · [上一版 0.128.9](docs/release-notes/RELEASE_NOTES_0.128.9.md)
+当前正式版 **0.128.10**（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-401`、`BUG-402`、`BUG-403`。修复放样激活失败后的回滚保护、闭合草图和端盖，明确截面特征号与导出来源修订。 [版本说明](docs/release-notes/RELEASE_NOTES_0.128.10.md) · [发布记录](docs/validation/RELEASE-0.128.10.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.10) · [上一版 0.128.9](docs/release-notes/RELEASE_NOTES_0.128.9.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

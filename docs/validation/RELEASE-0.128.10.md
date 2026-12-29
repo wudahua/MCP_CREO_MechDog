@@ -1,7 +1,7 @@
 # RELEASE-0.128.10 发布记录
 
 - **版本**：`0.128.10`（PATCH）- 上一版本：`0.128.9`（Tag `v0.128.9`，Commit `09c48f97773c22a836a51c7aaeb9fcfea5bde8c7`）
-- **发布日期**：2026-12-28
+- **发布日期**：2026-12-29
 - **GitHub Release**：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.128.10
 - **远端核对状态**：发布后执行，当前未验证。
 - **原生构建**：Creo 10 SDK，已重编 `creo_worker.exe`（SHA256 `e7e8eccf58f7252628f5b53d9183bb4a0f3ebf00064b21c1d9757d528b811a12`）。
@@ -33,7 +33,7 @@
 | 项目 | 上一版（0.128.9） | 本版（0.128.10） | 结论 / 注册影响 |
 | --- | --- | --- | --- |
 | `native/third_party` 原字节（含 `json.hpp`、第三方许可） | 未变 | 未变 | 一致，无第三方更新 |
-| 回调指纹（`sha256-repo-lf-v1`） | `68d9a837814b2c11aeb289f5384b42ba6fb5ecf13199e898e3422a7a053413e1` | `7bfa64f8566f80c0387f9e40c14b1fae4cdc8257528797fb3c6bcf65ee314657` | 面板头文件变更，重编回调并复核实时身份 |
+| 回调指纹（`sha256-repo-lf-v1`） | `68d9a837814b2c11aeb289f5384b42ba6fb5ecf13199e898e3422a7a053413e1` | `7d9365d00328fb605691e380ab884fdf35c5843511a7bec7ed4ba71c6dda67eb` | 面板头文件变更，重编回调并复核实时身份 |
 | `creo_worker.exe` | SHA256 `e2dcea254fe1216c4a090e6eeee494083ca72971bdd9227ce327dbf72ca3c1ca` | 已重编，SHA256 `e7e8eccf58f7252628f5b53d9183bb4a0f3ebf00064b21c1d9757d528b811a12` | 升级方需使用新 worker 并重连 MCP |
 | `protk.dat` / 注册表路径 | 取决于部署目录 | 原目录加载器指纹未变 | 迁移目录须重新核对注册路径，勿混用其他目录的 DLL |
 

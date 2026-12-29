@@ -33,7 +33,7 @@
 
 ## 版本约定
 
-当前版本为 0.128.10（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-401`、`BUG-402`、`BUG-403`。修复放样激活失败后的回滚保护、闭合草图和端盖，明确截面特征号与导出来源修订。 [版本说明](../release-notes/RELEASE_NOTES_0.128.10.md) · [发布记录](../validation/RELEASE-0.128.10.md)
+当前版本为 0.128.10（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `BUG-401`、`BUG-402`、`BUG-403`。修复放样激活失败后的回滚保护、闭合草图和端盖，明确截面特征号与导出来源修订。 [版本说明](../release-notes/RELEASE_NOTES_0.128.10.md) · [发布记录](../validation/RELEASE-0.128.10.md)
 
 此前的 0.128.8（2026-12-28 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇，含 C++ 原生变更，已重编 `creo_worker.exe`）。交付 `FEAT-262`：打通 CrossCAD-IR 1.2 方向推断原点 `datum_plane`、嵌套子装配路径重写、`tangent` 柱面轴心锚点避缝壁点派生，并将原生 `angle` 配合切至 `PRO_ASM_ALIGN_NODEP_ANGLE`（Creo 10 `final_reload` 实测 `30.000°` 误差 `3.55e-15°`），PR #40 两套 CATIA 二期进阶装配包均通过 `PASS_CORE_STRICT`。服务声明保持 L2。见[版本说明](../release-notes/RELEASE_NOTES_0.128.8.md)与[发布记录](../validation/RELEASE-0.128.8.md)。
 
