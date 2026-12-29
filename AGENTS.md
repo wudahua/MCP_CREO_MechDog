@@ -13,6 +13,13 @@
 - **文档规范**：历史演进与背景说明见 [GOVERNANCE_HISTORY.md](docs/development/GOVERNANCE_HISTORY.md)；文档归档与防膨胀规则见 [docs/README.md](docs/README.md)。
 - **复杂自由曲面按需路由**：遇到复杂自由曲面需求（边界混合、可变截面扫描、曲面合并实体化等）时，先按需读取 `src/creo_mechdog/recipes/`（或 `creo://recipes/{topic}` / `creo_get_recipe`）对应配方，或调用 `creo_capabilities(category="surface")` 获取操作参数语法与版本边界。
 
+## 本仓团队 PR 协作（DEV-151）
+
+- 开工先用 `gh issue view 29 --repo wudahua/MCP_CREO_MechDog --comments` 读[置顶总看板](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)。按最新适用的 `[TO:PYTHON]`、`[TO:NATIVE]`、`[TO:QA]`、`[TO:DOCS]` 或 `[TO:ALL]` 卡片认领，先核对已有认领与 PR，避免重复。派单、阶段进度留在看板，条目状态仍以 docs/BACKLOG.md 为准。
+- 本仓团队 PR 指向 main，正文独立一行写 `Refs #29`，附卡片链接、条目、变更摘要、版本、门禁证据和未测范围。不要关闭看板。跨仓任务按目标仓库的协议关联。
+- 修补前用 `gh pr view <PR号> --repo wudahua/MCP_CREO_MechDog --comments` 阅读 `[CI:NEEDS_FIX]` 和 `[CHANGES_REQUESTED]`，逐项修复并推回原分支。核对最新评论中的提交号与实际 PR HEAD。
+- 维护者用 `gh pr list --repo wudahua/MCP_CREO_MechDog --label ready-for-review` 查待审。绿标只表示通过自动检查，仍须复核人工意见、实机与发布要求。收到 `[MERGED]` 或 `[MERGED & NEXT]` 后核对合入提交并刷新 origin/main，再读下一卡。详见[协作流程](docs/DEVELOPMENT.md#团队-pr-协作)。
+
 ## CrossCAD-IR 规则（AG-01，必须遵守）
 
 1. 规范的唯一事实源是 [wudahua/CrossCAD-IR](https://github.com/wudahua/CrossCAD-IR)，本仓库不维护独立规范副本（`docs/interop/` 兼容副本除外，保留至 Creo `0.13x`）。

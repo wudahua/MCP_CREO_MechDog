@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Test PR collaboration notifications offline
+        run: node --test .github/tests/pr-collab.test.cjs
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
