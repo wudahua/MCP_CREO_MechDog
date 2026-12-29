@@ -2,13 +2,12 @@
 
 最新正式版 **0.132.0**（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 `creo_worker.exe`。交付 `FEAT-269`：CrossCAD C1 单圆弧/单腰形槽草图 `autodim` 与点轴通孔 `both_sides` L4 可编辑性改进，以及 Wave 4 MVP-10 Creo 10 实机 L4 运行器（8/8 任务 16 份回执，6/8 两步全绿、2/8 如实披露 `geometry_only`）。本项已归档，开放台账维持 **3** 项。
 
-
 ## 使用与计数
 
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **0**、FEAT **3**、DEV **1**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -20,7 +19,7 @@
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 2 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -62,10 +61,12 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| DEV-154 | P1 | 开发中 | 0.133.0 | 主检出直发、发版环境秒级预检、一键元数据准备与发布后回填、风格检查并行与去重复冒烟，压缩纯 Python 版本发版耗时。 |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
 
 ## 近期动态
+
+
+- 2026-12-29（v0.133.0）交付并归档 `DEV-154`：发版流程主检出直发、秒级解释器预检、一键元数据准备与发布后回填、风格检查并行与打包去重，压缩纯 Python 版本发版耗时。。纯 Python 变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。开放台账维持 **3** 项。
 
 - 2026-12-29（v0.132.0）交付并归档 `FEAT-269`（纯 Python，无需重编 `creo_worker.exe`）：`compiler.py` 单圆弧/单腰形槽草图 `dimensioning="autodim"`，点轴 `through_all` 通孔切除统一 `both_sides=True`（替代 `into_material` 单向依赖，宿主加厚改参后仍保持贯穿）；新增 `tools/live_tests/test_mvp10_tasks_live.py` 运行器，Creo 10.0.0.0 实机完成 8/8 MVP-10 冻结任务 16 份 L4 回执（CrossCAD-IR PR #64 双 CI 绿），开放台账维持 **3** 项。
 - 2026-12-29（v0.131.2）交付并归档 `BUG-410`、`BUG-411`、`BUG-412`、`BUG-413` 与 `DEV-153`（重编 `creo_worker.exe`）：装配默认 `fit="tight"` 改按组件实体 tessellation 并集紧包络取景（消除约 5 倍虚大）；`summary`/`compact` 与导出回执统一一份合并精简 `preview` 并去除 `operations[0].preview` 重复；组件记录新增 `source_model_name`；显式 `dir` 且 ≤300° 的 `ARC_MAJOR_SWEEP` 降为 `info`；`creo-modeling` 手册补齐 `plans/*.plan.json` 原生阶段计划交付包重放路由。开放台账维持 **3** 项。
@@ -184,3 +185,4 @@
 
 - [功能能力地图](CAPABILITY_MATRIX.md) · [完成档案](BACKLOG_COMPLETED.md) · [开发入口](DEVELOPMENT.md)
 - 完整 485 份历史工作卡、`0.82.0`–`0.87.0` 发布记录与改版前 497 行全量台账，永久保存在 Git 标签 `archive/pre-feature-ledger-v0.87.1`（更早历史保留在 `archive/pre-docs-cleanup-v0.82.1` 与 `archive/pre-docs-cleanup-v0.60.1`）。
+
