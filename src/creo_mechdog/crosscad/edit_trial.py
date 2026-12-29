@@ -211,6 +211,28 @@ def audit_feature_substitutions(
                     ),
                 }
             )
+        elif ntype == "mirror":
+            for op in mapped_ops:
+                if op.get("op") == "linear_pattern" and op.get("count2") == 2:
+                    substitutions.append(
+                        {
+                            "source_node_id": node_id,
+                            "source_type": "mirror",
+                            "target_op": (
+                                f"linear_pattern ({op['label']}, 2D: "
+                                f"dir1 count={op['count']} spacing={op['spacing']}mm, "
+                                f"dir2 count2={op['count2']} spacing2={op['spacing2']}mm)"
+                            ),
+                            "valid_edit_domain": (
+                                "plate_thickness > 0, hole pattern spacing/count edits along "
+                                "dir1, and seed hole diameter edits"
+                            ),
+                            "breaks_on": (
+                                "moving mirror plane away from origin or shifting seed center "
+                                "perpendicular to mirror plane without recomputing dir2 spacing2"
+                            ),
+                        }
+                    )
         elif ntype == "extrude" and node.get("end") == "through_all":
             ext_ops = [op for op in mapped_ops if op.get("op") == "extrude"]
             if ext_ops and any(op.get("depth_type") != "through_all" for op in ext_ops):
