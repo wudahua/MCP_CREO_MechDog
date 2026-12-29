@@ -32,7 +32,7 @@
 - 自定义视角用 `view_matrix`（3×3 右手正交旋转矩阵，行主序，`v_screen = v_model * M`）；非正交矩阵会被拒。
 - `fit="tight"`（或 `"bbox"`）按 8 角点投影贴边取景，宽/竖屏自动过采样居中裁切；`fit_scope="solids"`（默认）下**零件和装配都按激活非构造实体 tessellation 紧包络**计算（装配为各组件实体并集，回执 `viewport_model_bbox_basis="solid_tessellation"`、`viewport_bbox_excludes_hidden_curves=true`），不再把远端草图/内部曲线或 `ProSolidOutlineGet` 的虚大装配轮廓混进取景框（`0.128.10` 及更早版本装配曾因此把 ~25 mm 实体框成 ~135 mm，模型在图上只占 ~13% 宽）。无实体曲面的纯曲面件回退到排除基准与曲线的轮廓（`solid_outline_excluding_datums_curves`）；只有 `fit_scope="all_geometry"` 才取全几何窗口轮廓。可选 `zoom`（0.1–20）与 `target_mm`（模型坐标 mm，居中目标点）。
 - `width_px` / `height_px` 各为 200–2400。建议至少导出 `isometric` + `front` + `right` + `top` 四张（大长宽比零件可把长边定向到横屏）。
-- **预览块的准确读取路径（BUG-405 起统一）**：
+- **预览块的准确读取路径（BUG-411 起统一）**：
   - `creo_export_model(format="jpeg", response_detail="summary")`（或 `"compact"`）：若作业在 `wait_seconds` 内联完成（`status="succeeded"`），直接读回执**顶层 `preview`**（如 `preview.path`；同时提供扁平别名 `preview_path`、`preview_status`），以及 `preview.effective_zoom`、`preview.requested_fit`、`preview.requested_zoom`、`preview.fit_scope`、`preview.aspect_crop_applied`、`preview.viewport_model_bbox_mm`、`preview.viewport_model_bbox_basis`、`preview.datum_display`。若返回 `status="running"`（带 `poll_hint`），**不要当成失败或没有图**，调 `creo_get_job(job_id, detail="summary")` 轮询到终态后读 **`result.preview`**（不是顶层 `preview`）。
   - `creo_get_job(detail="compact")` 同样只输出一份合并完整的 `result.preview`；与 `result.preview` 同路径的 `operations[0].preview` 不再重复出现（`operations[0].preview_code` 仍保留）。精简 `preview` 去掉了 `datum_display.options` 逐项配置表和 `file_check` 以控制体积，但完整保留 `hide_status`/`restore_status`/`hidden_curve_feature_count`/`hidden_curve_geomitem_count`；需要原始逐项回执可传 `detail="full"`。
   - 字段判读：

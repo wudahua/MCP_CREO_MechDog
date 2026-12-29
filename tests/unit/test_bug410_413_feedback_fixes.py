@@ -1,4 +1,4 @@
-"""Regression tests for BUG-404 / BUG-405 / BUG-406 / BUG-407 (0.128.10 feedback).
+"""Regression tests for BUG-410 / BUG-411 / BUG-412 / BUG-413 (0.128.10 feedback, 0.131.2 delivery).
 
 Offline only: never connects to Creo. Live assembly tight-fit raster evidence is
 captured separately after rebuilding ``creo_worker.exe``.
@@ -72,7 +72,7 @@ def _native_preview(path: str, **overrides) -> dict:
     return block
 
 
-class Bug404AssemblyTightFitNativeSourceTests(unittest.TestCase):
+class Bug410AssemblyTightFitNativeSourceTests(unittest.TestCase):
     def test_assembly_tessellation_and_excluding_outline_are_wired(self) -> None:
         bounds_h = read_native("solid_bounds.h")
         self.assertIn("inline ProError scan_assembly(", bounds_h)
@@ -93,9 +93,9 @@ class Bug404AssemblyTightFitNativeSourceTests(unittest.TestCase):
         self.assertIn("std::min(200.0", "".join(preview_h.split()))
 
 
-class Bug405PreviewReceiptTests(unittest.TestCase):
+class Bug411PreviewReceiptTests(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory(prefix="bug405_")
+        tmp = tempfile.TemporaryDirectory(prefix="bug411_")
         self.addCleanup(tmp.cleanup)
         self.image = Path(tmp.name) / "preview.jpg"
         self.image.write_bytes(b"\xff\xd8\xff" + b"0" * 100)
@@ -123,7 +123,7 @@ class Bug405PreviewReceiptTests(unittest.TestCase):
         stripped_top = preview.normalize_preview(
             {"preview": rich, "preview_code": 0}, directory=self.image.parent
         )
-        # Simulate a legacy stored manifest normalized before BUG-405.
+        # Simulate a legacy stored manifest normalized before BUG-411.
         stripped_top = {
             k: v for k, v in stripped_top.items() if k not in preview.PREVIEW_FRAMING_KEYS
         }
@@ -231,7 +231,7 @@ class Bug405PreviewReceiptTests(unittest.TestCase):
         self.assertIn("poll_hint", out_running)
 
 
-class Bug406SourceModelNameTests(unittest.TestCase):
+class Bug412SourceModelNameTests(unittest.TestCase):
     def _model_and_components(self) -> tuple[dict, list[dict]]:
         model = {"model_id": "a" * 32}
         components = [
@@ -338,7 +338,7 @@ class Bug406SourceModelNameTests(unittest.TestCase):
         self.assertEqual(record["source_model_name"], "cmx_mx_pin")
 
 
-class Bug407MajorArcWarningTests(unittest.TestCase):
+class Bug413MajorArcWarningTests(unittest.TestCase):
     @staticmethod
     def _major_warnings(**extra) -> list[dict]:
         arc = {

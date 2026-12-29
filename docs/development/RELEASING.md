@@ -33,7 +33,9 @@
 
 ## 版本约定
 
-当前版本为 0.131.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 与 CI 配置变更，交付 `DEV-152`。PR 单测分四组并行执行，汇总时核对测试清单。发布流水线分九步记录进度，正式发布仍使用单机全量单测报告。 [版本说明](../release-notes/RELEASE_NOTES_0.131.1.md) · [发布记录](../validation/RELEASE-0.131.1.md)
+当前版本为 0.131.2（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，已重编 `creo_worker.exe`。交付 `BUG-410`、`BUG-411`、`BUG-412`、`BUG-413` 与 `DEV-153`：装配 `fit="tight"` 改按实体紧包络取景，`summary`/`compact` 统一精简 `preview` 并去重，组件新增 `source_model_name`，显式 `dir` 的 ≤300° 大弧告警降为 `info`，手册补齐原生阶段计划交付包重放路由。 [版本说明](../release-notes/RELEASE_NOTES_0.131.2.md) · [发布记录](../validation/RELEASE-0.131.2.md)
+
+此前的 0.131.1（2026-12-29 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 与 CI 配置变更，交付 `DEV-152`。PR 单测分四组并行执行，汇总时核对测试清单。发布流水线分九步记录进度，正式发布仍使用单机全量单测报告。 [版本说明](../release-notes/RELEASE_NOTES_0.131.1.md) · [发布记录](../validation/RELEASE-0.131.1.md)
 
 此前的 0.131.0（2026-12-29 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 交付 `FEAT-266`、`FEAT-267`、`FEAT-268`。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。 [版本说明](../release-notes/RELEASE_NOTES_0.131.0.md) · [发布记录](../validation/RELEASE-0.131.0.md)
 

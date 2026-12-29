@@ -124,7 +124,7 @@ async def creo_export_model(
         Field(
             default=None,
             description=(
-                "FEAT-226/BUG-405: optional response projection. Pass 'summary' (recommended for "
+                "FEAT-226/BUG-411: optional response projection. Pass 'summary' (recommended for "
                 "format='jpeg' visual self-checks) to return job_id, status, format, success, "
                 "preview (with path/effective_zoom/viewport_model_bbox_mm/datum_display) and "
                 "export byte size without the full inspection block. Omit or pass 'full' "

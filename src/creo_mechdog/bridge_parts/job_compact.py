@@ -236,6 +236,10 @@ def _slim_clean_success_compact(summary: dict, result: dict) -> None:
                         "hide_status",
                         "restore_status",
                         "config_file_written",
+                        "codes",
+                        "option_count",
+                        "hidden_count",
+                        "restored_count",
                     )
                     if k in dd
                 }
@@ -469,13 +473,16 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
             {key: op[key] for key in operation_keys(op) if key in op}
             for op in result.get("operations", [])
         ]
-        # BUG-405: publish one complete merged preview block instead of the
+        # BUG-411: publish one complete merged preview block instead of the
         # stripped top-level copy (duplicated again under operations[0].preview).
-        from creo_mechdog.preview import compact_preview
+        # Explicit ``sections`` selections keep the full stored block (R04):
+        # DEV-149's explicit-selection contract expects datum_display.options.
+        if sections is None:
+            from creo_mechdog.preview import compact_preview
 
-        merged_preview = compact_preview(result)
-        if merged_preview is not None:
-            native["preview"] = merged_preview
+            merged_preview = compact_preview(result)
+            if merged_preview is not None:
+                native["preview"] = merged_preview
         if "operations" in native:
             # Population markers stay visible even before any trim; the budget
             # enforcement updates them when a cut actually happens.
@@ -639,7 +646,7 @@ def summary_job(manifest: dict) -> dict:
         if stored_summary is None and inline_summary is None:
             source = assembly_counts_projection(inspection_summary({}))
         projected = {key: result[key] for key in SUMMARY_RESULT_KEYS if key in result}
-        # BUG-405: detail="summary" also exposes the compact framing preview
+        # BUG-411: detail="summary" also exposes the compact framing preview
         # (result.preview.path / effective_zoom / viewport_model_bbox_mm).
         from creo_mechdog.preview import compact_preview
 

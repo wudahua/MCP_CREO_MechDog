@@ -555,7 +555,7 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
         bool bounds_from_excluding_outline = false;
         double tess_mm_lo[3]{};
         double tess_mm_hi[3]{};
-        // BUG-386 / BUG-404: for tight fit with fit_scope='solids' (default), frame and report the
+        // BUG-386 / BUG-410: for tight fit with fit_scope='solids' (default), frame and report the
         // tight bounding box of active non-construction solid bodies' faces only (excludes
         // standalone construction quilts, trimming curtains and sketch wireframes) for both
         // PRO_PART and PRO_ASSEMBLY. Assembly tessellation unions component occurrence solids
@@ -660,7 +660,7 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
                     const double avail_y = 843.75 * 0.90;
                     const double fit_scale = std::min(avail_x / span_x, avail_y / span_y);
                     if (std::isfinite(fit_scale) && fit_scale > 0.0 && cur_pz[0][0] > 0.0) {
-                        // BUG-404: allow large/small ratio corrections when refit's base scale
+                        // BUG-410: allow large/small ratio corrections when refit's base scale
                         // started far from the tight envelope (previously clamped to [0.5, 10]).
                         const double ratio =
                             std::max(0.05, std::min(200.0, fit_scale / cur_pz[0][0]));

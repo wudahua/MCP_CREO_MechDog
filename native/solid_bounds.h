@@ -448,7 +448,7 @@ inline ProError visit_assembly_feature(ProFeature *feature, ProError status, Pro
     return bounds.reason ? PRO_TK_GENERAL_ERROR : PRO_TK_NO_ERROR;
 }
 
-// BUG-404: assembly tight envelope for JPEG fit="tight" / fit_scope="solids".
+// BUG-410: assembly tight envelope for JPEG fit="tight" / fit_scope="solids".
 // Unions active non-construction solid body tessellations of all component
 // occurrences into root-model millimetres (bounds.lo/hi). On failure bounds.reason
 // is set and callers fall back to the datum/curve-excluding regeneration outline.

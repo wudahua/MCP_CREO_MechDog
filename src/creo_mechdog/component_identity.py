@@ -20,7 +20,7 @@ Expression rules:
 * exactly one component binding on a record -> label/source_model_id/
   source_revision mirror that binding and label_state is "single", and
   source_model_name resolves the source part's model_name from its managed
-  control record (BUG-406; None when unreadable);
+  control record (BUG-412; None when unreadable);
 * several bindings on the same feature_id (multi-label) -> label and the
   singular source_* fields are null, label_state is "multi" and every binding
   stays visible in "bindings";
@@ -169,7 +169,7 @@ def project_component_identities(
         item["label_state"] = label_state
         item["source_model_id"] = single["source_model_id"] if single else None
         item["source_revision"] = single["source_revision"] if single else None
-        # BUG-406: model_name on the record is the physical C_* managed copy
+        # BUG-412: model_name on the record is the physical C_* managed copy
         # name; expose the human-readable source part model_name alongside it.
         item["source_model_name"] = (
             _source_model_name_for(item["source_model_id"], loader, name_cache)

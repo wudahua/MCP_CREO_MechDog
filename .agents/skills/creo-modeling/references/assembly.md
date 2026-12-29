@@ -45,7 +45,7 @@
 - **为什么装配树里组件 `model_name` 是 `C_<十六进制>_<序号>`？** `assemble_component` 为避免跨装配/跨版本同名零件冲突并保持独立快照绑定，会为每个组件建立受管物理副本模型，其内部模型名形如 `C_2B534CDCAB74460D_0`。这是**正常的受管命名机制，不是零件损坏或被改名错配**。
 - **该读哪个名字认零件？**
   - `label`：`assemble_component` 绑定的业务标签（如 `c_001` 或规格书实例名）；多标签/未绑定记录上 `label` 为 `null`，看 `labels`/`bindings`。
-  - `source_model_name`（BUG-406 起）：该组件 `source_model_id` 指向的**本机源零件的 `model_name`**（例如 `cmx_mx_down_pcb`），由服务端在查询时按 `source_model_id` 缓存解析；读取失败、`multi`/`unlabeled` 绑定时为 `null`。`creo_list_components` 与 `creo_inspect_model(detail="full", section="components")` 都返回该字段，`fields` 白名单同样支持 `source_model_name`。
+  - `source_model_name`（BUG-412 起）：该组件 `source_model_id` 指向的**本机源零件的 `model_name`**（例如 `cmx_mx_down_pcb`），由服务端在查询时按 `source_model_id` 缓存解析；读取失败、`multi`/`unlabeled` 绑定时为 `null`。`creo_list_components` 与 `creo_inspect_model(detail="full", section="components")` 都返回该字段，`fields` 白名单同样支持 `source_model_name`。
   - `model_name`：保留原生物理副本名（如 `C_...`），用于和 Creo 原生会话模型/窗口对应；`source_model_id` + `source_revision` 仍是身份强绑定键。
 - **与交付包 README 中“原始模型名”的区别**：跨机交付包 README 表格里写的原始 CAD 模型名（如 `MX_DOWN`）是制作机历史内部名；本机按 `creo_new_part` / 原生计划重建的源零件名（如 `cmx_mx_down_pcb`）才是本机 `source_model_name`。跨机对账请以交付包 `part_key` / `component_part_keys` / `label` 与本机 `model_id` 映射表为准，再用 `source_model_name` 辅助人读核对。
 

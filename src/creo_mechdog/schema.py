@@ -593,7 +593,7 @@ def validate_operations(operations: list[dict]) -> list[dict]:
             arc_dir = int(entry.get("dir", 1))
             if sweep_deg > 180.0 + 1e-6:
                 arc_source = entry.get("source")
-                # BUG-407: an explicit dir intentionally selects a major arc
+                # BUG-413: an explicit dir intentionally selects a major arc
                 # (common for ~180-200 deg latch/pin profiles). Keep medium
                 # warning only when direction came from default/auto inference.
                 explicit_major = arc_source == "explicit" and sweep_deg <= 300.0

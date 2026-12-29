@@ -61,7 +61,7 @@ DATUM_DISPLAY_KEYS = (
     "hidden_curve_feature_count",
     "hidden_curve_geomitem_count",
 )
-# BUG-405: framing diagnostics produced by native/preview.h::preview_outcome_json
+# BUG-411: framing diagnostics produced by native/preview.h::preview_outcome_json
 # were silently dropped by the result-level whitelist, leaving result.preview
 # without effective_zoom / viewport_model_bbox_mm while operations[0].preview
 # had them.
@@ -104,6 +104,12 @@ COMPACT_DATUM_DISPLAY_KEYS = (
     "restore_status",
     "hidden_curve_feature_count",
     "hidden_curve_geomitem_count",
+    # DEV-149/DEV-153: keep the per-option counts when the verbose options table
+    # is stripped so compact receipts still prove how many display options were
+    # hidden/restored.
+    "option_count",
+    "hidden_count",
+    "restored_count",
 )
 
 
@@ -254,7 +260,7 @@ def normalize_preview(
 
 
 def compact_preview(result: Any) -> dict[str, Any] | None:
-    """Return one merged, compact preview block for summary/compact receipts (BUG-405).
+    """Return one merged, compact preview block for summary/compact receipts (BUG-411).
 
     Pure and non-mutating: combines the normalized top-level ``result["preview"]``
     with the per-operation export preview (``operations[i].preview``) so framing
@@ -300,6 +306,17 @@ def compact_preview(result: Any) -> dict[str, Any] | None:
                 raw_datums[key] = value
     if raw_datums:
         datums = {key: raw_datums[key] for key in COMPACT_DATUM_DISPLAY_KEYS if key in raw_datums}
+        opts = raw_datums.get("options")
+        if isinstance(opts, list):
+            datums.setdefault("option_count", len(opts))
+            datums.setdefault(
+                "hidden_count",
+                sum(1 for o in opts if isinstance(o, dict) and o.get("hidden") is True),
+            )
+            datums.setdefault(
+                "restored_count",
+                sum(1 for o in opts if isinstance(o, dict) and o.get("restored") is True),
+            )
         if datums:
             out["datum_display"] = datums
     return out
