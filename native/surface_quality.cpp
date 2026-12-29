@@ -37,6 +37,14 @@ static J sq_vec3_json(const sq::Vec3 &v) {
     return J::array({v.x, v.y, v.z});
 }
 
+static J sq_surface_jet_json(const sq::SurfaceJet &jet) {
+    return {{"du", sq_vec3_json(jet.du)},
+            {"dv", sq_vec3_json(jet.dv)},
+            {"duu", sq_vec3_json(jet.duu)},
+            {"duv", sq_vec3_json(jet.duv)},
+            {"dvv", sq_vec3_json(jet.dvv)}};
+}
+
 static int parse_nonneg_int_id(const J &ref, const char *expected_kind, const char *label) {
     if (!ref.is_object() || !ref.contains("kind") || ref.at("kind") != expected_kind)
         throw std::runtime_error(std::string(label) + " must be {kind:\"" + expected_kind +
@@ -51,7 +59,8 @@ static int parse_nonneg_int_id(const J &ref, const char *expected_kind, const ch
 
 static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge_ids,
                                     int edge_samples, double tolerance_mm, double gap_search_mm,
-                                    double angle_tolerance_deg, const InspectionLengthUnits &units,
+                                    double angle_tolerance_deg, double curvature_tolerance,
+                                    double relative_epsilon, const InspectionLengthUnits &units,
                                     const MillimeterScale &scale) {
     ProEdge edge_handles[2] = {nullptr, nullptr};
     ProSurface face_handles[2] = {nullptr, nullptr};
@@ -100,6 +109,8 @@ static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge
                 {"tolerance_mm", tolerance_mm},
                 {"gap_search_mm", gap_search_mm},
                 {"angle_tolerance_deg", angle_tolerance_deg},
+                {"curvature_tolerance_per_mm", curvature_tolerance},
+                {"relative_epsilon_per_mm", relative_epsilon},
                 {"samples_per_edge", edge_samples},
                 {"samples_total", nullptr},
                 {"evaluated_samples", nullptr},
@@ -198,6 +209,8 @@ static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge
              {"paired", s.paired},
              {"gap_mm", s.paired ? J(s.gap) : J(nullptr)},
              {"angle_deg", s.angle_ok ? J(s.angle_deg) : J(nullptr)},
+             {"jet_self", s.jet_self_ok ? sq_surface_jet_json(s.jet_self) : J(nullptr)},
+             {"jet_other", s.jet_other_ok ? sq_surface_jet_json(s.jet_other) : J(nullptr)},
              {"reason", s.reason ? J(s.reason) : J(nullptr)}});
     }
 
@@ -210,6 +223,8 @@ static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge
             {"tolerance_mm", tolerance_mm},
             {"gap_search_mm", gap_search_mm},
             {"angle_tolerance_deg", angle_tolerance_deg},
+            {"curvature_tolerance_per_mm", curvature_tolerance},
+            {"relative_epsilon_per_mm", relative_epsilon},
             {"samples_per_edge", res.samples_per_edge},
             {"samples_total", res.samples_total},
             {"evaluated_samples", res.evaluated_samples},
@@ -224,9 +239,105 @@ static J surface_quality_seam_block(ProSolid solid, const std::vector<int> &edge
             {"samples", samples}};
 }
 
+static const char *sq_shape_name(sq::ShapeClass shape) {
+    switch (shape) {
+    case sq::SHAPE_CONVEX:
+        return "convex";
+    case sq::SHAPE_CONCAVE:
+        return "concave";
+    case sq::SHAPE_SADDLE:
+        return "saddle";
+    default:
+        return "near_planar";
+    }
+}
+
+static J sq_curvature_summary_json(const sq::SmoothResult &res) {
+    if (!res.available)
+        return nullptr;
+    J distribution = J::object();
+    for (int shape = 0; shape < sq::SHAPE_COUNT; shape++) {
+        const int count = res.shape_counts[shape];
+        distribution[sq_shape_name((sq::ShapeClass)shape)] = {
+            {"count", count}, {"ratio", (double)count / (double)res.measured}};
+    }
+    J changes = J::array();
+    for (const auto &change : res.sign_changes) {
+        const sq::CurvatureSample &a = res.samples[change.a];
+        const sq::CurvatureSample &b = res.samples[change.b];
+        changes.push_back(
+            {{"metric", change.metric == sq::SIGN_CHANGE_GAUSSIAN ? "gaussian_k" : "mean_h"},
+             {"a_point_mm", sq_vec3_json(a.point)},
+             {"b_point_mm", sq_vec3_json(b.point)},
+             {"midpoint_mm", sq_vec3_json((a.point + b.point) * 0.5)},
+             {"midpoint_uv", J::array({0.5 * (a.uv[0] + b.uv[0]),
+                                      0.5 * (a.uv[1] + b.uv[1])})}});
+    }
+    auto point = [&](int index) { return sq_vec3_json(res.samples[index].point); };
+    auto uv = [&](int index) {
+        return J::array({res.samples[index].uv[0], res.samples[index].uv[1]});
+    };
+    return {{"complete", res.failures == 0},
+            {"min_gaussian_k_per_mm2", res.samples[res.min_gaussian_index].gaussian_k},
+            {"max_gaussian_k_per_mm2", res.samples[res.max_gaussian_index].gaussian_k},
+            {"min_gaussian_k_point_mm", point(res.min_gaussian_index)},
+            {"max_gaussian_k_point_mm", point(res.max_gaussian_index)},
+            {"min_gaussian_k_uv", uv(res.min_gaussian_index)},
+            {"max_gaussian_k_uv", uv(res.max_gaussian_index)},
+            {"min_mean_h_per_mm", res.samples[res.min_mean_h_index].mean_h},
+            {"max_mean_h_per_mm", res.samples[res.max_mean_h_index].mean_h},
+            {"min_mean_h_point_mm", point(res.min_mean_h_index)},
+            {"max_mean_h_point_mm", point(res.max_mean_h_index)},
+            {"min_mean_h_uv", uv(res.min_mean_h_index)},
+            {"max_mean_h_uv", uv(res.max_mean_h_index)},
+            {"shape_distribution", distribution},
+            {"sign_changes", changes}};
+}
+
+static J sq_draft_summary_json(const sq::SmoothResult &res, bool requested,
+                               double tolerance_deg) {
+    if (!requested)
+        return {{"available", false},
+                {"complete", false},
+                {"reason", "pull_direction_not_provided"},
+                {"tolerance_deg", tolerance_deg}};
+    const bool complete = res.available && res.failures == 0 && res.draft_failures == 0 &&
+                          res.draft_measured == res.measured;
+    J worst = nullptr;
+    J max_point = nullptr;
+    if (res.min_draft_index >= 0) {
+        const sq::CurvatureSample &sample = res.samples[res.min_draft_index];
+        worst = {{"angle_deg", sample.draft_angle},
+                 {"point_mm", sq_vec3_json(sample.point)},
+                 {"uv", J::array({sample.uv[0], sample.uv[1]})}};
+    }
+    if (res.max_draft_index >= 0)
+        max_point = sq_vec3_json(res.samples[res.max_draft_index].point);
+    return {{"available", res.draft_available},
+            {"complete", complete},
+            {"reason", complete ? J(nullptr) : J("uv_or_normal_evaluation_failed")},
+            {"convention", "asin(dot(kernel_surface_normal,unit_pull_direction));positive=normal_release;negative=undercut"},
+            {"tolerance_deg", tolerance_deg},
+            {"measured_samples", res.draft_measured},
+            {"failure_count", res.draft_failures},
+            {"min_angle_deg", res.min_draft_index >= 0
+                                  ? J(res.samples[res.min_draft_index].draft_angle)
+                                  : J(nullptr)},
+            {"max_angle_deg", res.max_draft_index >= 0
+                                  ? J(res.samples[res.max_draft_index].draft_angle)
+                                  : J(nullptr)},
+            {"negative_samples", res.negative_draft_samples},
+            {"below_tolerance_samples", res.below_draft_samples},
+            {"worst", worst},
+            {"max_angle_point_mm", max_point}};
+}
+
 static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int> &surface_ids,
                                           int density, double jump_threshold,
-                                          double relative_factor,
+                                          double relative_factor, double curvature_epsilon,
+                                          double wall_thickness, bool draft_requested,
+                                          const sq::Vec3 &pull_direction,
+                                          double draft_tolerance_deg,
                                           const InspectionLengthUnits &units,
                                           const MillimeterScale &scale) {
     J faces = J::array();
@@ -239,6 +350,11 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
     opts.density = density;
     opts.jump_threshold = jump_threshold;
     opts.relative_factor = relative_factor;
+    opts.curvature_epsilon = curvature_epsilon;
+    opts.wall_thickness = wall_thickness;
+    opts.draft_requested = draft_requested;
+    opts.pull_direction = pull_direction;
+    opts.draft_tolerance_deg = draft_tolerance_deg;
 
     for (int sid : surface_ids) {
         ProSurface surface = nullptr;
@@ -259,6 +375,12 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
                              {"failure_count", nullptr},
                              {"neighbour_pairs", nullptr},
                              {"max_abs_curvature_per_mm", nullptr},
+                             {"curvature", nullptr},
+                             {"local_min_concave_radius_mm", nullptr},
+                             {"local_min_concave_radius_point_mm", nullptr},
+                             {"local_thicken_risk_level", nullptr},
+                             {"local_thicken_risk_complete", false},
+                             {"draft", nullptr},
                              {"max_jump_per_mm", nullptr},
                              {"median_jump_per_mm", nullptr},
                              {"threshold_used_per_mm", nullptr},
@@ -290,6 +412,12 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
                              {"failure_count", 0},
                              {"neighbour_pairs", 0},
                              {"max_abs_curvature_per_mm", nullptr},
+                             {"curvature", nullptr},
+                             {"local_min_concave_radius_mm", nullptr},
+                             {"local_min_concave_radius_point_mm", nullptr},
+                             {"local_thicken_risk_level", nullptr},
+                             {"local_thicken_risk_complete", false},
+                             {"draft", nullptr},
                              {"max_jump_per_mm", nullptr},
                              {"median_jump_per_mm", nullptr},
                              {"threshold_used_per_mm", nullptr},
@@ -340,7 +468,11 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
                                {"uv", J::array({s.uv[0], s.uv[1]})},
                                {"point_mm", sq_vec3_json(s.point)},
                                {"kmax_per_mm", s.kmax},
-                               {"kmin_per_mm", s.kmin}});
+                               {"kmin_per_mm", s.kmin},
+                               {"gaussian_k_per_mm2", s.gaussian_k},
+                               {"mean_h_per_mm", s.mean_h},
+                               {"shape", sq_shape_name(s.shape)},
+                               {"draft_angle_deg", s.draft_ok ? J(s.draft_angle) : J(nullptr)}});
         }
 
         faces.push_back(
@@ -352,6 +484,19 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
              {"failure_count", res.failures},
              {"neighbour_pairs", res.neighbour_pairs},
              {"max_abs_curvature_per_mm", res.available ? J(res.max_abs_curvature) : J(nullptr)},
+             {"curvature", sq_curvature_summary_json(res)},
+             {"local_min_concave_radius_mm", res.min_concave_index >= 0
+                                                 ? J(res.local_min_concave_radius)
+                                                 : J(nullptr)},
+             {"local_min_concave_radius_point_mm", res.min_concave_index >= 0
+                                                       ? sq_vec3_json(
+                                                             res.samples[res.min_concave_index].point)
+                                                       : J(nullptr)},
+             {"local_thicken_risk_level", res.local_thicken_risk_level
+                                              ? J(res.local_thicken_risk_level)
+                                              : J(nullptr)},
+             {"local_thicken_risk_complete", res.local_thicken_risk_level != nullptr},
+             {"draft", sq_draft_summary_json(res, draft_requested, draft_tolerance_deg)},
              {"max_jump_per_mm",
               res.available && res.neighbour_pairs > 0 ? J(res.max_jump) : J(nullptr)},
              {"median_jump_per_mm",
@@ -373,6 +518,14 @@ static J surface_quality_smoothness_block(ProSolid solid, const std::vector<int>
     return {{"status", status},
             {"density", density},
             {"curvature_unit", "1/mm"},
+            {"curvature_epsilon_per_mm", curvature_epsilon},
+            {"wall_thickness_mm", wall_thickness},
+            {"normal_convention", "kernel_surface_normal;positive_principal_curvature_is_concave"},
+            {"local_thicken_risk_policy",
+             "local_only;pass_at_or_above_wall_thickness;warning_between_0.8_and_1.0_wall_thickness;hard_fail_at_or_below_0.8_wall_thickness;null_on_any_UV_failure;no_global_offset_or_shell_self_intersection_guarantee"},
+            {"pull_direction", draft_requested ? sq_vec3_json(pull_direction) : J(nullptr)},
+            {"draft_convention", "asin(dot(kernel_surface_normal,unit_pull_direction));positive=normal_release;negative=undercut"},
+            {"draft_tolerance_deg", draft_tolerance_deg},
             {"jump_threshold_per_mm", jump_threshold},
             {"relative_factor", relative_factor},
             {"all_smooth", g_out.available ? J(all_smooth) : J(nullptr)},
@@ -419,10 +572,17 @@ void generic_surface_quality_inspect(const J &op) {
     const double tolerance_mm = op.value("tolerance_mm", 0.01);
     const double gap_search_mm = op.value("gap_search_mm", 1.0);
     const double angle_tolerance_deg = op.value("angle_tolerance_deg", 0.5);
+    const double curvature_tolerance = op.value("curvature_tolerance_per_mm", 0.005);
+    const double relative_epsilon = op.value("relative_epsilon_per_mm", 1e-9);
     if (!(tolerance_mm > 0.0) || !(gap_search_mm >= tolerance_mm) || !(angle_tolerance_deg >= 0.0))
         throw std::runtime_error(
             "surface_quality_inspect needs tolerance_mm > 0, gap_search_mm >= tolerance_mm, "
             "angle_tolerance_deg >= 0");
+    if (!(curvature_tolerance > 0.0) || !std::isfinite(curvature_tolerance) ||
+        !(relative_epsilon > 0.0) || !std::isfinite(relative_epsilon))
+        throw std::runtime_error(
+            "surface_quality_inspect needs finite curvature_tolerance_per_mm and "
+            "relative_epsilon_per_mm > 0");
 
     const int smoothness_density = op.value("smoothness_density", 15);
     if (smoothness_density < SURFACE_QUALITY_MIN_DENSITY ||
@@ -435,6 +595,32 @@ void generic_surface_quality_inspect(const J &op) {
         throw std::runtime_error(
             "surface_quality_inspect needs curvature_jump_threshold_per_mm > 0 and "
             "curvature_relative_factor >= 1.0");
+    const double curvature_epsilon = op.value("curvature_epsilon_per_mm", 1e-9);
+    const double wall_thickness = op.value("wall_thickness_mm", 2.5);
+    const double draft_tolerance_deg = op.value("draft_tolerance_deg", 0.0);
+    if (!(curvature_epsilon > 0.0) || !std::isfinite(curvature_epsilon) ||
+        !(wall_thickness > 0.0) || !std::isfinite(wall_thickness) ||
+        !(draft_tolerance_deg >= 0.0) || !std::isfinite(draft_tolerance_deg))
+        throw std::runtime_error(
+            "surface_quality_inspect needs finite curvature_epsilon_per_mm and wall_thickness_mm > 0 "
+            "and finite draft_tolerance_deg >= 0");
+    const bool draft_requested =
+        op.contains("pull_direction") && !op.at("pull_direction").is_null();
+    sq::Vec3 pull_direction = sq::v3(0.0, 0.0, 1.0);
+    if (draft_requested) {
+        const J &values = op.at("pull_direction");
+        if (!values.is_array() || values.size() != 3)
+            throw std::runtime_error("surface_quality_inspect pull_direction must be three finite numbers");
+        for (int index = 0; index < 3; index++) {
+            if (!values[index].is_number() || !std::isfinite(values[index].get<double>()))
+                throw std::runtime_error(
+                    "surface_quality_inspect pull_direction must be three finite numbers");
+        }
+        pull_direction = sq::v3(values[0].get<double>(), values[1].get<double>(),
+                                values[2].get<double>());
+        if (!sq::normalize(pull_direction))
+            throw std::runtime_error("surface_quality_inspect pull_direction must be non-zero");
+    }
 
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
@@ -446,11 +632,13 @@ void generic_surface_quality_inspect(const J &op) {
     if (has_edges)
         details["seam"] =
             surface_quality_seam_block((ProSolid)board, edge_ids, edge_samples, tolerance_mm,
-                                       gap_search_mm, angle_tolerance_deg, units, scale);
+                                       gap_search_mm, angle_tolerance_deg, curvature_tolerance,
+                                       relative_epsilon, units, scale);
     if (has_faces)
-        details["smoothness"] =
-            surface_quality_smoothness_block((ProSolid)board, surface_ids, smoothness_density,
-                                             jump_threshold, relative_factor, units, scale);
+        details["smoothness"] = surface_quality_smoothness_block(
+            (ProSolid)board, surface_ids, smoothness_density, jump_threshold, relative_factor,
+            curvature_epsilon, wall_thickness, draft_requested, pull_direction,
+            draft_tolerance_deg, units, scale);
 
     stage_operation_result(details);
 }

@@ -11,6 +11,9 @@ from pathlib import Path
 from creo_mechdog.seam_g1 import assess_seam, seam_from_receipt
 
 
+DEFAULT_RELATIVE_EPSILON_PER_MM = 1e-9
+
+
 def vector(value):
     if (
         not isinstance(value, (list, tuple))
@@ -80,6 +83,17 @@ def compare_jets(a, b):
     return plane_angle, jump
 
 
+def _jet_spectral_norm(jet):
+    """Largest absolute normal curvature of one jet in any tangent direction."""
+    _, _, _, (aa, ab, ac) = frame(jet)
+    return abs(aa / 2 + ac / 2) + math.hypot(aa / 2 - ac / 2, ab)
+
+
+def _protected_relative_difference(a, b, jump, epsilon):
+    scale = max(_jet_spectral_norm(a), _jet_spectral_norm(b), epsilon)
+    return jump / scale
+
+
 def _limits(gap, angle, curvature):
     if (
         any(
@@ -93,15 +107,34 @@ def _limits(gap, angle, curvature):
         )
 
 
-def _measure(rows, g1, gap_tol, angle_tol, tol, expected, *, analytic_roundoff_ulps=0):
+def _measure(
+    rows,
+    g1,
+    gap_tol,
+    angle_tol,
+    tol,
+    expected,
+    *,
+    relative_epsilon=DEFAULT_RELATIVE_EPSILON_PER_MM,
+    analytic_roundoff_ulps=0,
+):
+    if (
+        type(relative_epsilon) not in (float, int)
+        or not math.isfinite(relative_epsilon)
+        or relative_epsilon <= 0
+    ):
+        raise ValueError("expected a positive finite relative_epsilon_per_mm")
     result = {
         "status": "incomplete",
         "g1_status": g1,
         "scope": "sampled_seam",
         "curvature_tolerance_per_mm": tol,
+        "relative_epsilon_per_mm": relative_epsilon,
         "expected_stations": expected,
         "measured_stations": 0,
         "max_jump_per_mm": None,
+        "max_abs_curvature_diff_per_mm": None,
+        "relative_curvature_diff_at_worst": None,
         "worst_station": None,
         "first_unmeasured": None,
         "reasons": [],
@@ -111,6 +144,7 @@ def _measure(rows, g1, gap_tol, angle_tol, tol, expected, *, analytic_roundoff_u
     if analytic_roundoff_ulps and angle_tol:
         angle_limit += analytic_roundoff_ulps * math.ulp(angle_tol)
     chosen_jump = None
+    chosen_relative = None
     if g1 == "failed":
         reasons.append("g1_failed")
     elif g1 != "passed":
@@ -137,6 +171,9 @@ def _measure(rows, g1, gap_tol, angle_tol, tol, expected, *, analytic_roundoff_u
             angle = fold
             if fold <= angle_limit:
                 angle, jump = compare_jets(row["jet_self"], row["jet_other"])
+                relative = _protected_relative_difference(
+                    row["jet_self"], row["jet_other"], jump, relative_epsilon
+                )
             if angle > angle_limit:
                 result["g1_status"] = "failed"
                 result.setdefault("first_g1_failure", station)
@@ -160,9 +197,17 @@ def _measure(rows, g1, gap_tol, angle_tol, tol, expected, *, analytic_roundoff_u
                 and list(p) < result["worst_station"]["point_mm"]
             )
         ):
-            result["worst_station"] = {**station, "point_mm": list(p)}
+            result["worst_station"] = {
+                **station,
+                "point_mm": list(p),
+                "abs_curvature_diff_per_mm": jump,
+                "relative_curvature_diff": relative,
+            }
             chosen_jump = jump
+            chosen_relative = relative
     jump = result["max_jump_per_mm"]
+    result["max_abs_curvature_diff_per_mm"] = jump
+    result["relative_curvature_diff_at_worst"] = chosen_relative
     # Analytic patch derivatives can round differently under a UV change. Keep
     # measured receipt thresholds exact and keep the actual jump in the result.
     allowance = analytic_roundoff_ulps * math.ulp(tol) if tol else 0.0
@@ -212,6 +257,7 @@ def assess_receipt(seam, tol):
         seam.get("angle_tolerance_deg"),
         tol,
         expected,
+        relative_epsilon=seam.get("relative_epsilon_per_mm", DEFAULT_RELATIVE_EPSILON_PER_MM),
     )
 
 

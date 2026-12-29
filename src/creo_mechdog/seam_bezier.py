@@ -3,7 +3,15 @@
 import math
 from fractions import Fraction
 
-from creo_mechdog.seam_g2 import _limits, _measure, cross, dot, unit, vector
+from creo_mechdog.seam_g2 import (
+    DEFAULT_RELATIVE_EPSILON_PER_MM,
+    _limits,
+    _measure,
+    cross,
+    dot,
+    unit,
+    vector,
+)
 from creo_mechdog.seam_pairing import boundary_point, pair_edges
 
 
@@ -172,7 +180,16 @@ def assess_patches(data, tol):
                 "jet_other": b,
             }
         )
-    result = _measure(rows, g1, gap_tol, angle_tol, tol, n, analytic_roundoff_ulps=16)
+    result = _measure(
+        rows,
+        g1,
+        gap_tol,
+        angle_tol,
+        tol,
+        n,
+        relative_epsilon=data.get("relative_epsilon_per_mm", DEFAULT_RELATIVE_EPSILON_PER_MM),
+        analytic_roundoff_ulps=16,
+    )
     if result["worst_station"] is not None:
         worst = result["worst_station"]
         worst["point_mm"] = [p + x for p, x in zip(worst["point_mm"], origin)]
