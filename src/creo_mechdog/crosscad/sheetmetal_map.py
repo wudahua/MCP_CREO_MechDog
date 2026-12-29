@@ -300,6 +300,15 @@ def lower_sheet(nodes: list[Node], warnings: list[Node]) -> tuple[list[Node], di
     n = nodes[-1]
     flange = n["type"] == "edge_flange"
     fields = {"length", "edge", "edges"} if flange else {"sketch", "fixed"}
+    if flange:
+        fields.update({"bend_position", "length_type"})
+        if (
+            n.get("bend_position", "material_outside") != "material_outside"
+            or n.get("length_type", "outer_virtual_sharp") != "outer_virtual_sharp"
+        ):
+            raise SheetGap(
+                n, "Unsupported flange convention.", "Use material_outside and outer_virtual_sharp."
+            )
     _only(n, n, fields | {"type", "id", "angle", "radius", "bend_radius"})
     angle = n.get("angle", math.pi / 2)
     r = n.get("radius", n.get("bend_radius", default_r))
@@ -307,7 +316,8 @@ def lower_sheet(nodes: list[Node], warnings: list[Node]) -> tuple[list[Node], di
         ("radius" in n and "bend_radius" in n)
         or not is_positive_number(r)
         or r > 1000
-        or angle != math.pi / 2
+        or not is_positive_number(angle)
+        or not math.isclose(angle, math.pi / 2, rel_tol=1e-10)
     ):
         raise SheetGap(
             n,
@@ -316,10 +326,37 @@ def lower_sheet(nodes: list[Node], warnings: list[Node]) -> tuple[list[Node], di
         )
     common = dict(label=n["id"], radius=m_to_mm(r), y_factor=k * math.pi / 2)
     if flange:
+        if n.get("bend_position") == "material_outside":
+            # Align the inner flange face to the edge by shifting the outer apex.
+            common.update(bend_position="offset_bend_apex", bend_position_offset_mm=m_to_mm(t))
         edges = n.get("edges", [n.get("edge")])
         if ("edge" in n and "edges" in n) or not isinstance(edges, list) or len(edges) != 1:
             raise SheetGap(n, "Ambiguous flange selection.", "Use edge or a single entry in edges.")
-        x, y, z = _near(n, edges[0])
+        anchor = edges[0]
+        if isinstance(anchor, dict) and anchor.get("kind") == "line":
+            x, y, z = _near(
+                n, {k: v for k, v in anchor.items() if k not in ("kind", "dir", "length")}
+            )
+            vertical = x in (x0, x1)
+            length = y1 - y0 if vertical else x1 - x0
+            direction = anchor.get("dir")
+            if (
+                "length" in anchor
+                and (
+                    not is_positive_number(anchor["length"])
+                    or not math.isclose(anchor["length"], length)
+                )
+            ) or (
+                direction is not None
+                and (
+                    not is_vec3(direction)
+                    or not math.isclose(abs(direction[int(vertical)]), 1)
+                    or not math.isclose(math.hypot(*direction), 1)
+                )
+            ):
+                raise SheetGap(n, "Inconsistent flange edge.", "Check line direction and length.")
+        else:
+            x, y, z = _near(n, edges[0])
         if not is_positive_number(n.get("length")) or not r + t < n["length"] <= 1000:
             raise SheetGap(
                 n, "Invalid flange length.", "Use outer height greater than radius + thickness."

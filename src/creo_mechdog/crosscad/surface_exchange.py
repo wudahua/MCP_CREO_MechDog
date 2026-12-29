@@ -1401,13 +1401,16 @@ def lower_surface(
         return [dict(op="surface_fill", label=label, sketch=key)]
     if kind == "surface_offset":
         source, lo, hi = _source(prior, sketches, purpose="offset")
-        _fields(node, "type", "id", "surface", "distance", "reversed")
+        _fields(node, "type", "id", "surface", "distance", "reversed", "closed")
         distance = _number(node["distance"])
         if node["surface"] != source or distance <= 1e-5:
             raise SurfaceGap(
                 "Invalid offset reference or distance.",
                 "Select the sole planar sheet and offset it by more than 0.01 mm.",
             )
+        # Native surface_offset uses PRO_THIN and would close the sheet.
+        if node.get("closed", False) is not False:
+            raise SurfaceGap("Expected open sheet.", "Set closed=false.")
         z = m_to_mm(distance) * (-1 if node.get("reversed") else 1)
         key = make_unique_label(label, "_section", reserved)
         warnings.append(

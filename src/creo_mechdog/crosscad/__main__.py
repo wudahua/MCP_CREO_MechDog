@@ -38,6 +38,7 @@ from creo_mechdog.crosscad.profile import (
     _select_crosscad_ir_profile,
     crosscad_ir_contract_version,
     load_ir_document,
+    supports_profile,
     validate_profile,
 )
 
@@ -107,11 +108,13 @@ def _run_conformance_adapter(level: str, input_file: Path, output_file: Path) ->
     sv = graph.get("schema_version") if isinstance(graph.get("schema_version"), str) else None
     pv = graph.get("profile_version") if isinstance(graph.get("profile_version"), str) else ""
     cx_profile = _select_crosscad_ir_profile(sv, pv)
-    cx_report = crosscad_ir.validate(graph, profile=cx_profile)
+    cx_report = (
+        crosscad_ir.validate(graph, profile=cx_profile) if supports_profile(cx_profile) else None
+    )
     creo_report = validate_profile(graph, infer_missing_datum_frames=False)
 
     codes: list[str] = []
-    for err in cx_report.errors:
+    for err in cx_report.errors if cx_report else ():
         code = str(err.get("code") or "")
         if code and code not in codes:
             codes.append(code)
@@ -122,17 +125,17 @@ def _run_conformance_adapter(level: str, input_file: Path, output_file: Path) ->
 
     gaps: list[dict[str, object]] = list(creo_report.gaps)
     seen_gap_keys = {(g.get("code"), g.get("path")) for g in gaps}
-    for cx_gap in cx_report.gaps:
+    for cx_gap in cx_report.gaps if cx_report else ():
         key = (cx_gap.get("code"), cx_gap.get("path"))
         if key not in seen_gap_keys:
             gaps.append(dict(cx_gap))
             seen_gap_keys.add(key)
 
     warnings: list[dict[str, object]] = list(creo_report.warnings)
-    for cx_warn in cx_report.warnings:
+    for cx_warn in cx_report.warnings if cx_report else ():
         warnings.append(dict(cx_warn))
 
-    accepted = (not cx_report.errors) and (not creo_report.errors)
+    accepted = cx_report is not None and (not cx_report.errors) and (not creo_report.errors)
     compiled = False
 
     if level == "L2" and accepted and not gaps:

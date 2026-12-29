@@ -29,7 +29,7 @@
 
 Git仅用于补充commit/branch/dirty，不是MCP服务、原生编译或离线单测的必需条件。源码ZIP没有`.git`或PATH中没有Git时，证据工具使用分发目录源码SHA256，Git身份明确为null；目录哈希不代表Git提交。`creo_check_environment.development_tools.git_available`只作开发提示，不影响ready_to_build。
 
-全量单测依机器和夹具耗时而变，已有实测约6–18分钟；用`build/unit_test_report.json`的`duration_seconds`、`skipped`和`skipped_tests`核对本次耗时与跳过项。较慢机器可执行`python tools/dev_check.py --unit-timeout-seconds 1800`。移除Git时请保留PowerShell等系统工具；不要把精简PATH造成的命令缺失当作产品故障。离线重建editable包需提前缓存`pyproject.toml`指定的构建wheel，使用`PIP_NO_INDEX=1`和`PIP_FIND_LINKS`指向本地wheel目录；本项目不要求单测时下载依赖。跨软件互通契约校验包通过 `requirements.lock.txt` 固定在 MIT 协议标签 `crosscad-ir @ git+https://github.com/wudahua/CrossCAD-IR@v1.2.1`，离线安装环境请一并缓存对应 wheel。
+全量单测依机器和夹具耗时而变，已有实测约6–18分钟；用`build/unit_test_report.json`的`duration_seconds`、`skipped`和`skipped_tests`核对本次耗时与跳过项。较慢机器可执行`python tools/dev_check.py --unit-timeout-seconds 1800`。移除Git时请保留PowerShell等系统工具；不要把精简PATH造成的命令缺失当作产品故障。离线重建editable包需提前缓存`pyproject.toml`指定的构建wheel，使用`PIP_NO_INDEX=1`和`PIP_FIND_LINKS`指向本地wheel目录；本项目不要求单测时下载依赖。跨软件互通契约校验包通过 `requirements.lock.txt` 固定在 MIT 协议标签 `crosscad-ir @ git+https://github.com/wudahua/CrossCAD-IR@v1.3.0`，离线安装环境请一并缓存对应 wheel。
 
 服务会话记录`session_activity.json`是本机运行数据，不随新提交或源码包分发，实际路径保持不变。升级仍跟踪此文件的旧版本前先备份本机记录；不要删除当前会话文件来完成升级。
 

@@ -29,9 +29,17 @@ from creo_mechdog.crosscad.units import (
 
 MATRIX_PATH = Path(__file__).resolve().parents[1] / "contracts" / "mapping_matrix.json"
 SURFACE_SCHEMA = "crosscad-ir/1.1"
+PROFILE_130_SCHEMA = "crosscad-ir/1.3"
+PROFILE_130 = "1.3.0"
 PROFILE_120_SCHEMA = "crosscad-ir/1.2"
 ALLOWED_SCHEMA_VERSIONS = frozenset(
-    {"0.8.0-mechdog-draft", "crosscad-ir/1.0", SURFACE_SCHEMA, PROFILE_120_SCHEMA}
+    {
+        "0.8.0-mechdog-draft",
+        "crosscad-ir/1.0",
+        SURFACE_SCHEMA,
+        PROFILE_120_SCHEMA,
+        PROFILE_130_SCHEMA,
+    }
 )
 PROFILE_VERSION = "1.2.0"
 PROFILE_110 = "1.1.0"
@@ -162,7 +170,15 @@ def crosscad_ir_contract_version() -> str:
     return str(crosscad_ir.__version__)
 
 
+def supports_profile(key: str) -> bool:
+    from crosscad_ir.profiles import PROFILES_SUPPORTED
+
+    return key in PROFILES_SUPPORTED
+
+
 def _select_crosscad_ir_profile(schema_version: str | None, profile_version: str) -> str:
+    if schema_version == PROFILE_130_SCHEMA:
+        return "1.3"
     if schema_version == PROFILE_120_SCHEMA:
         return "1.2"
     if schema_version == SURFACE_SCHEMA or profile_version in (PROFILE_110, PROFILE_VERSION):
@@ -223,6 +239,15 @@ def _merge_crosscad_ir_contract_checks(
         return
 
     cx_profile = _select_crosscad_ir_profile(schema_version, profile_version)
+    if not supports_profile(cx_profile):
+        _issue(
+            errors,
+            code="INVALID_PROFILE_VERSION",
+            path="$.schema_version",
+            node_id=None,
+            message=f"Installed crosscad-ir lacks Profile {cx_profile}.",
+        )
+        return
     cx_report = crosscad_ir.validate(
         graph,
         profile=cx_profile,
@@ -327,6 +352,8 @@ def _merge_crosscad_ir_contract_checks(
 
 
 def default_profile_version(schema_version: str | None) -> str:
+    if schema_version == PROFILE_130_SCHEMA:
+        return PROFILE_130
     if schema_version in (SURFACE_SCHEMA, PROFILE_120_SCHEMA):
         return PROFILE_VERSION
     return LEGACY_PROFILE
@@ -822,7 +849,7 @@ def _check_extensions(
             )
             continue
         if ns not in used_set:
-            if schema_version == PROFILE_120_SCHEMA:
+            if schema_version in (PROFILE_120_SCHEMA, PROFILE_130_SCHEMA):
                 _issue(
                     errors,
                     code="EXTENSION_UNDECLARED",
@@ -1376,6 +1403,30 @@ def _check_thin(
         )
 
 
+def normalize_legacy_back_face(graph: dict[str, Any]) -> dict[str, Any]:
+    """Carry Creo's geometric proof into both validators without changing the input."""
+    if not isinstance(graph, dict) or graph.get("schema_version") not in (
+        "crosscad-ir/1.0",
+        "crosscad-ir/1.1",
+        PROFILE_120_SCHEMA,
+        "0.8.0-mechdog-draft",
+    ):
+        return graph
+    nodes = graph.get("nodes")
+    if not isinstance(nodes, list) or len(nodes) < 4 or not isinstance(nodes[3], dict):
+        return graph
+    target = nodes[3]
+    up_to = target.get("up_to")
+    if target.get("type") != "extrude" or not isinstance(up_to, dict):
+        return graph
+    face = up_to.get("face")
+    if not _base_origin_is_interior(nodes, face):
+        return graph
+    normalized = nodes.copy()
+    normalized[3] = dict(target, up_to=dict(up_to, face=dict(face, origin_anchor_verified=True)))
+    return dict(graph, nodes=normalized)
+
+
 def _base_origin_is_interior(nodes: list[Any], face: Any) -> bool:
     """Prove the origin lies strictly inside the sole rectangular boss's back face."""
     if not isinstance(face, dict) or face != {"near": [0, 0, 0], "normal": [0, 0, -1]}:
@@ -1465,6 +1516,8 @@ def validate_profile(
     """Validate a SW Feature Graph IR document against the MechDog Exchange Profile."""
     matrix = load_mapping_matrix()
     by_type: dict[str, dict[str, Any]] = matrix["by_type"]
+    if isinstance(graph, dict) and graph.get("schema_version") == PROFILE_130_SCHEMA:
+        by_type = {**by_type, "draft": {"tier": "Core"}}
     registered_types = frozenset(by_type.keys())
 
     errors: list[dict[str, Any]] = []
@@ -1508,7 +1561,11 @@ def validate_profile(
 
     pv = graph.get("profile_version", default_profile_version(schema_version))
     invalid_pv = (
-        pv not in ALLOWED_PROFILE_VERSIONS
+        (
+            pv != PROFILE_130
+            if schema_version == PROFILE_130_SCHEMA
+            else not isinstance(pv, str) or pv not in ALLOWED_PROFILE_VERSIONS
+        )
         or (schema_version == PROFILE_120_SCHEMA and pv != PROFILE_VERSION)
         or (schema_version == SURFACE_SCHEMA and pv not in (PROFILE_110, PROFILE_VERSION))
     )
@@ -1518,8 +1575,8 @@ def validate_profile(
             code="INVALID_PROFILE_VERSION",
             path="$.profile_version",
             message=(
-                "Use Profile 1.0.0, 1.1.0, or 1.2.0. crosscad-ir/1.1 requires 1.1.0/1.2.0; "
-                "crosscad-ir/1.2 requires 1.2.0."
+                "Use Profile 1.0.0, 1.1.0, 1.2.0 or 1.3.0. crosscad-ir/1.1 requires 1.1.0/1.2.0; "
+                "crosscad-ir/1.2 requires 1.2.0 and crosscad-ir/1.3 requires 1.3.0."
             ),
         )
     profile_version = pv if isinstance(pv, str) else default_profile_version(schema_version)
@@ -1571,7 +1628,7 @@ def validate_profile(
                 f"(got {basis!r})."
             ),
         )
-    elif basis is None and schema_version == PROFILE_120_SCHEMA:
+    elif basis is None and schema_version in (PROFILE_120_SCHEMA, PROFILE_130_SCHEMA):
         _issue(
             errors,
             code="MISSING_EXTRUDE_DIRECTION_BASIS",
@@ -1716,7 +1773,7 @@ def validate_profile(
 
         meta = by_type[ntype]
 
-        if ntype in NEW_SURFACES and profile_version not in (PROFILE_110, PROFILE_VERSION):
+        if ntype in NEW_SURFACES and profile_version == LEGACY_PROFILE:
             _issue(
                 gaps,
                 code="GAP_EXT_PRECONDITION_FAILED",
@@ -1932,6 +1989,35 @@ def validate_profile(
                     node_id=nid_key,
                     message=f"Unsupported extrude end {end!r}.",
                 )
+            legacy_end = node.get("end_condition")
+            if legacy_end is not None:
+                legacy_path = f"{npath}.end_condition"
+                if sv == PROFILE_130_SCHEMA:
+                    _issue(
+                        errors,
+                        code="CROSSCAD_PROFILE_INVALID",
+                        path=legacy_path,
+                        node_id=nid_key,
+                        message="Profile 1.3 extrude forbids legacy alias 'end_condition'; use canonical 'end' (or run crosscad-ir normalize --target 1.3).",
+                    )
+                if legacy_end not in EXTRUDE_ENDS:
+                    _issue(
+                        errors,
+                        code="INVALID_ENUM",
+                        path=legacy_path,
+                        node_id=nid_key,
+                        message=f"extrude.end_condition must be one of {sorted(EXTRUDE_ENDS)} (got {legacy_end!r}).",
+                    )
+                elif end in EXTRUDE_ENDS and end != legacy_end:
+                    _issue(
+                        errors,
+                        code="CROSSCAD_PROFILE_INVALID",
+                        path=legacy_path,
+                        node_id=nid_key,
+                        message=f"Conflicting extrude termination keys: end={end!r} disagrees with legacy end_condition={legacy_end!r}.",
+                    )
+                elif end is None and sv != PROFILE_130_SCHEMA:
+                    end = legacy_end
             if end == "mid_plane" and not is_positive_number(node.get("depth")):
                 _issue(
                     errors,
@@ -1964,8 +2050,6 @@ def validate_profile(
                 )
             if isinstance(node.get("up_to"), dict) and node["up_to"].get("face") is not None:
                 face = node["up_to"]["face"]
-                if pos == 3 and _base_origin_is_interior(nodes, face):
-                    face = dict(face, origin_anchor_verified=True)
                 _check_anchor(
                     face,
                     path=f"{npath}.up_to.face",
@@ -2663,7 +2747,15 @@ def validate_profile(
             elif ntype == "surface_revolve":
                 angle = node.get("angle", math.tau)
                 axis = node.get("axis")
-                if not is_positive_number(angle) or angle > math.tau:
+                if axis is None and sv == PROFILE_130_SCHEMA:
+                    _issue(
+                        errors,
+                        code="CROSSCAD_PROFILE_INVALID",
+                        path=f"{npath}.axis",
+                        node_id=nid_key,
+                        message="Profile 1.3 surface_revolve requires explicit 2D 'axis' {x1, y1, x2, y2}.",
+                    )
+                elif not is_positive_number(angle) or angle > math.tau:
                     problem = "Use an angle in (0,2*pi] radians."
                 elif (
                     not isinstance(axis, dict)
