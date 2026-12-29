@@ -4,7 +4,7 @@
   "previous_version": "0.131.1",
   "previous_release_tag": "v0.131.1",
   "previous_release_commit": "24cc036c21c5aa95aa3420a8ef497773ac2fce74",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-410",
     "BUG-411",

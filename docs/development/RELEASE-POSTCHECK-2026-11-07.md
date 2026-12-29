@@ -9,7 +9,20 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.131
 - `MCP_CREO_MechDog-0.131.2-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.131.2-source.zip.sha256`。
 - `MCP_CREO_MechDog-0.131.2-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.131.2-seed-library.zip.sha256`。种子包 SHA256 为 `0e96d9574b8aa8cb3ce6ddd665b1dd2560166b665400824fc6bd6307b148a508`。
 
-远端核对将在发布后执行，当前未验证。
+### v0.131.2 发布后核对
+
+Release `502154427` 于 `2026-12-29T09:33:48Z` 正式发布。发布时远端 main 及本地、远端附注标签 `v0.131.2`（对象 `924d672a11809e667606c8fcc22e2213da7ab582`）均指向 `d6d56fcf4dcbdeb0d9c5b84e7c38b10a381df899`。
+
+核对时间 `2026-12-29T09:34:20+00:00`（北京时间 `2026-12-29T17:34:20+08:00`）。`git ls-remote`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.131.2` 与 `python tools/check_release_assets.py --tag v0.131.2 --version 0.131.2` 均为 exit 0。四个附件下载后与本地构建逐字节相同。两份 sidecar、发布正文及 API digest 核对通过。
+
+| 附件 | 字节 | API digest 与远端下载实算 SHA256（一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.131.2-seed-library.zip` | 672554 | `0e96d9574b8aa8cb3ce6ddd665b1dd2560166b665400824fc6bd6307b148a508` |
+| `MCP_CREO_MechDog-0.131.2-seed-library.zip.sha256` | 108 | `16b5988de3ed44426d9e417517050214a7b7defa5d25d716bc0a4ded4c8490ea` |
+| `MCP_CREO_MechDog-0.131.2-source.zip` | 7120564 | `fb162cbc4592861587e71d61cb4d51b0a74d2a6c2edbc4bc0c4f13e5b46846ea` |
+| `MCP_CREO_MechDog-0.131.2-source.zip.sha256` | 102 | `80fbf836065e4ec26bb9abe1556c0e5da31ac22d7567e4167e8acad94312928f` |
+
+`BUG-410`、`BUG-411`、`BUG-412`、`BUG-413`、`DEV-153` 已归档，开放项仍为 3 项。Windows x64 / Python 3.12.10，`tools/dev_check.py --skip-unit` 通过，风格诊断和未格式化文件均为 0。官方全量单测在普通 PowerShell 执行 `tools/test_unit.py`：version `0.131.2`，`run_id=46255144354e47a9a0fb21efa8e15fa8`，`source_fingerprint=4975237210442815c16efbd7b8c835e4393e6158b0b571a8a432101611f6c815`，共 6485 项，跳过 29 项，0 失败、0 错误，耗时 180.08 秒（6 进程）；测试提交 `34410793cbf414be283e6cc3ba524882c6cc74f4`，随后合入远端 v0.131.1 回填文档 `c9fe8245`（仅 3 个文档/JSON 文件，源码指纹不变）。种子包双构建一致，源码包解压冒烟 5 套通过；未在解压独立虚拟环境重跑全量单测。Creo 12.4.0.0 实机复验通过：两套装配 `tight` 包围盒 `[25.0, 25.0, 25.1492]`/`[15.6, 15.6, 18.6]` mm、宽像素占比 `0.341`/`0.342`，8 个组件 `source_model_name` 全部返回，`summary`/`compact` `preview` 一致且无重复。本轮 `DEV-153` 交付手册与实机证据见[发布记录](../validation/RELEASE-0.131.2.md)。
 
 ## v0.131.1
 
