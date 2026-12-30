@@ -226,9 +226,22 @@
 
 ### Task 3.3：`surface_round` 高阶选项
 
-- [ ] 在现有 Quilt 常量圆角上分别探针 Chordal、Conic 和 G2，不重复开发已完成的 `surface_extend` 或实体圆角。
-- [ ] 回读 Conic 参数和实际面数；Chordal 核对弦长，G2 使用 Task 1.1A 的接缝曲率检查。
-- [ ] 非相邻面、退化边、过大尺寸和不支持的边链保持明确拒绝并回滚。
+- [x] 在现有 Quilt 常量圆角上分别探针 Chordal、Conic 和 G2，不重复开发已完成的 `surface_extend` 或实体圆角。
+- [x] 回读 Conic 参数和实际面数；Chordal 核对弦长，G2 使用 Task 1.1A 的接缝曲率检查。（Chordal 与 Conic 实机通过并已公开转正；G2 因实测接缝曲率差 `0.033761 /mm > 0.005 /mm` 继续保持 Fail-Closed）
+- [x] 非相邻面、退化边、过大尺寸和不支持的边链保持明确拒绝并回滚。
+
+  - **Creo 10.0.0.0（`release_numeric=42`）实机探针与分项转正收口（2026-12-30，分支 `codex/feat-271-task33-surface-round-advanced`，合入 `origin/main` `v0.137.0`/`2ec13a8b`，增量重编工作树 `creo_worker.exe`，不改常驻回调 DLL）**：
+    - **原生缺陷修复**：修复 `native/surface_round.cpp` 成功分支漏写 `details["surface_round_probe"] = probe_block;`、修复 `make_isolated_face_copy` 将 `std::vector<int>*` 误传给按 `J*` 解引用的 `collect_geom_ids` 回调崩溃，并放开 `ProSurfaceToNURBS` 无 contour 阵列的前置拦截（保留导入后的端点与长度强匹配校验）。
+    - **探针实测（`build/t33-live10.json`，22/23 PASS，仅 G2 未达 0.005/mm 门槛）**：
+      - **Chordal（PASS → 转正开放）**：job `17f2b6b2f22f462bbdac15daf010ee85`，`PRO_ROUND_TYPE_CHORDAL=(1<<18)` + `PRO_E_RNDCH_LEG_VALUE=7.0`，3 截面站实测弦长均为精确 `7.0 mm`（`abs_error_mm=0.0`，`chord_spread_mm=0.0`），元素树回读 `is_chordal_shape=true`，实证 `LEG_VALUE` 为弦长语义；`saved_file_reloaded_and_verified=true`。
+      - **Conic（PASS → 转正开放）**：job `df259ad617d54bff859bffd0657dd4e1`，`PRO_ROUND_CONIC_ENABLE + PRO_ROUND_CONIC_INDEPENDENT + LEG2 + PRO_ROUND_ROLLING_BALL`，元素树回读 `conic_type=1`、`conic_value=0.3`（`rho_abs_error=0.0`），面数 `2→3`；`saved_file_reloaded_and_verified=true`。
+      - **G2（未达门槛 → 严格保留 Fail-Closed）**：常量圆角对照（`R=5`）经 `creo_inspect_surface_quality` 实测 `g1_status=passed`、`max_abs_curvature_diff_per_mm=0.2 /mm`（66/66 站，精确等于 `1/5`），证实在线 G2 测量链有效；G2 探针（job `68241789009a4e7c84da9c86a88ddcba`，元素树回读 `conic_type=3` / `conic_dep_opt=0` / `conic_value=0.5`）虽创建成功并保存重载通过，但 `creo_inspect_surface_quality` 实测 66/66 站 `g1_status=passed`、`max_abs_curvature_diff_per_mm=0.033761 /mm`（虽较常量圆角 `0.2 /mm` 下降约 6 倍，仍超 `0.005 /mm` 容差，且原面 `111` 自身近边曲率采样 `job 8ffdf7b3daf44dde80c56945ecb779ea` 亦证实存在非零残余曲率）。因此严格保持 `SURFACE_ROUND_G2_UNVERIFIED` Fail-Closed。
+      - **异常与回滚（全部 PASS）**：超大弦长、非相邻面（U 型 3 面面组 `[67, 118]`）、异面组成员面、非法探针 token 均失败回滚（`rollback_succeeded=true`、`inspection_source="rollback_verified"`，修订号与面数不变），且同模型与新模型公开常量圆角恢复通过。
+    - **公开黑盒 E2E（`tools/live_tests/test_feat271_task33_public_e2e.py --live --confirm-session-usable --report build/t33-public-e2e.json`，4/4 PASS，无探针 token）**：
+      - 公开 `creo_execute_plan` Chordal 7.0 mm（job `7e66aa2c78ce4a1ca991d31810a83807`）：`chord_mean_mm=7.0`、`face_count 2→3`、`saved_file_reloaded_and_verified=true`；
+      - 公开 `creo_surface_round` Conic `rho=0.3`（job `d66e495f1ad74fb5ae019604170cacca`）：`readback_rho=0.3`、`conic_type=1`、`face_count 2→3`、`saved_file_reloaded_and_verified=true`；
+      - 公开 MCP `creo_execute_plan` G2 三种写法（`round_type="g2"` / `g2=true` / `curvature_continuous=true`）全部排队前拒绝 `SURFACE_ROUND_G2_UNVERIFIED`（0 新作业）；
+      - 公开超大弦长 200 mm（job `d2300a5dd7cf404ea34e79e8edd64cbe`）：`status="failed"`、`rollback_succeeded=true`、`inspection_source="rollback_verified"`、修订号 `1` 不变。
 
 **阶段完成标准**：每类算子均有独立解析几何证据、保存重载和失败回滚；任一子项未通过不阻塞其它已独立交付子项，也不得越级宣称阶段全部完成。
 

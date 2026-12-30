@@ -180,25 +180,29 @@ def surface_families() -> dict:
             "enabled": True,
             "tool": "creo_surface_round",
             "scope": (
-                "one constant round on the edge shared by two member faces of one quilt "
-                "(PRO_FEAT_ROUND with PRO_ROUND_REF_SURF_SURF); the result stays on the "
-                "same quilt and reports its measured face count, area and closure"
+                "one constant, chordal (round_type='chordal', chordal_length_mm) or conic "
+                "(round_type='conic', conic_rho in [0.05, 0.95]) round on the edge shared by "
+                "two member faces of one quilt (PRO_FEAT_ROUND with PRO_ROUND_REF_SURF_SURF); "
+                "the result stays on the same quilt and reports its measured face count, area "
+                "and closure"
             ),
             "native_test": (
-                "2026-11-08 Creo 12.4.0.0 probe through the generic round tree: a 4-face "
-                "open quilt of 1200 mm2, R3 on adjacent face pairs (68,66) and (66,64), "
-                "became 5 faces / 1187.1238898038469 mm2 (analytic 1200-60+pi/2*3*10) with "
-                "saved_file_reloaded_and_verified=true; a non-adjacent pair failed "
-                "regeneration and rolled back to 4 faces / 1200 mm2"
+                "2026-11-08 Creo 12.4.0.0 constant round (4-face quilt -> 5 faces, "
+                "saved_file_reloaded_and_verified=true); 2026-12-30 Creo 10.0.0.0 (release 42) "
+                "FEAT-271 Task 3.3 live verification: Chordal 7.0 mm measured exact 7.000 mm "
+                "chord across 3 stations (0.0 mm error, saved_reloaded=true), Conic rho=0.3 "
+                "read back exact 0.3 via ProFeatureElemtreeExtract with face_count 2->3 "
+                "(saved_reloaded=true), and oversize/non-adjacent/foreign-face negatives "
+                "rolled back cleanly (rollback_succeeded=true, inspection_source=rollback_verified)"
             ),
             "limits": (
-                "exactly two member faces of one quilt with one shared edge, one constant "
-                "radius, one reference set; the kernel decides adjacency (H08 measured the "
-                "non-adjacent pair failing regeneration and rolling back); no variable "
-                "radius, full/chordal/through-curve radius, edge chain, transitions, "
-                "multi-set or solid target; edge-chain input is not accepted: the route takes "
-                "face pairs only (quilt edge ids are now listed by creo_measure_surface_group "
-                "open_edge_records, but no edge-chain round route is proved); "
+                "exactly two member faces of one quilt with one shared edge, one reference set; "
+                "Chordal requires explicit chordal_length_mm in (0, 10000] mm; Conic requires "
+                "conic_rho in [0.05, 0.95] (uses radius as leg length); G2 curvature-continuous "
+                "(round_type='g2' / curvature_continuous / g2) remains Fail-Closed "
+                "(SURFACE_ROUND_G2_UNVERIFIED) because Creo 10 live seam inspection measured "
+                "0.033761 /mm max curvature jump (> 0.005 /mm tolerance); no variable radius, "
+                "full/through-curve radius, edge chain, transitions, multi-set or solid target; "
                 "the quilt result is open by nature, so no solid volume is expected"
             ),
         },

@@ -334,35 +334,40 @@ async def creo_surface_round(
     target: dict[str, Any],
     references: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=1)],
     radius: float,
+    round_type: Literal["constant", "chordal", "conic", "g2"] | None = None,
+    chordal_length_mm: float | None = None,
+    conic_rho: float | None = None,
 ) -> dict[str, Any]:
-    """Round the edge shared by two member faces of one quilt with a constant radius.
+    """Round the edge shared by two member faces of one quilt (constant, chordal or conic).
 
     target is one quilt ({kind:'quilt',id:N} or {kind:'quilt_feature',label:...}).
     references is exactly one set: [{'surfaces': [{kind:'surface',id:N},
     {kind:'surface',id:M}]}], matching the face-pair form creo_round already takes.
     Both faces must be distinct member faces of that quilt; a solid face or another
-    quilt's face is refused natively before the feature is created. radius is one
-    constant value in mm and must be finite and greater than zero. Variable radius,
-    full/chordal/through-curve radius, edge chains, transitions and multiple sets are
-    refused before a job exists. Adjacency (one shared edge) is decided by the kernel:
-    the 2026-11-08 H08 probe measured a non-adjacent pair failing regeneration and
-    rolling back to the saved checkpoint. The receipt reports quilt_id, the measured
-    face counts and areas before/after with their statuses, closure, radius, the
-    solid-face evidence and reference_application; the result stays on the same quilt
-    and is not a solid. This route was proved on Creo 12.4.0.0; other versions are
-    unverified.
+    quilt's face is refused natively before the feature is created. radius is a finite
+    positive value in mm. Optional FEAT-271 Task 3.3 high-order modes (Creo 10 live-verified):
+    - Chordal: pass round_type='chordal' and chordal_length_mm (> 0, <= 10000 mm).
+    - Conic: pass round_type='conic' and conic_rho in [0.05, 0.95] (uses radius as leg length).
+    G2 (round_type='g2') remains Fail-Closed (SURFACE_ROUND_G2_UNVERIFIED). Variable radius,
+    full/through-curve radius, edge chains, transitions and multiple sets are refused before a
+    job exists.
     """
+    op_payload: dict[str, Any] = dict(
+        op="surface_round",
+        label=label,
+        target=target,
+        references=references,
+        radius=radius,
+    )
+    if round_type is not None:
+        op_payload["round_type"] = round_type
+    if chordal_length_mm is not None:
+        op_payload["chordal_length_mm"] = chordal_length_mm
+    if conic_rho is not None:
+        op_payload["conic_rho"] = conic_rho
     return await _facade.invoke(
         general.submit,
-        [
-            dict(
-                op="surface_round",
-                label=label,
-                target=target,
-                references=references,
-                radius=radius,
-            )
-        ],
+        [op_payload],
         model_id,
         None,
         expected_revision,
