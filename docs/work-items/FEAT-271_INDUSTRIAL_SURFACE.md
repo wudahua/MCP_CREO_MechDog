@@ -285,10 +285,10 @@
 
 ### Benchmark V1：单色流线白模母体
 
-- [ ] 右半模建立中轴截面、三维握把骨架和主要曲面，镜像合并后 Solidify、`2.0 mm` Shell。
-- [ ] 抽壳成功且无非预期自交；中缝完整采样 `max_g1_angle_deg < 0.1°`。
-- [ ] `Rmin >= 2.5 mm` 为旗舰通过目标；`2.0 < Rmin < 2.5 mm` 不判旗舰通过并给警告，`Rmin <= 2.0 mm` 硬失败。局部半径仍不替代实际抽壳结果。
-- [ ] 检查包络、拓扑闭合、壁厚和保存重载，不只检查正体积或预览图。
+- [x] 右半模建立中轴截面、三维握把骨架和主要曲面，镜像合并后 Solidify、`2.0 mm` Shell。
+- [x] 抽壳成功且无非预期自交；中缝完整采样 `max_g1_angle_deg < 0.1°`。
+- [x] `Rmin >= 2.5 mm` 为旗舰通过目标；`2.0 < Rmin < 2.5 mm` 不判旗舰通过并给警告，`Rmin <= 2.0 mm` 硬失败。局部半径仍不替代实际抽壳结果。
+- [x] 检查包络、拓扑闭合、壁厚和保存重载，不只检查正体积或预览图。
 
 ### Benchmark V2：双色壳、触摸板与渐消棱线
 
@@ -309,6 +309,21 @@
 - 小样 1 通过。模型 cf65b8ae0cf14c2baac6a5eaab04db17，纯曲面无实体包络，先核对曲面组 Z，再追加关联对称加厚 1 mm 作为下游测量件。取 GRIP_DROP 唯一可编辑的 38 mm 深度尺寸，固定所有者、符号、旧值及修订，用 creo_set_dimensions 驱动 38 → 34 → 42 → 38。重载后实体 Zmin 依次 −38、−34、−42、−38，Zmax 均为 0。仅验证简化握把的同模型改参。
 - 小样 2 最小复现。模型 c20f7118dc464b20917159441e17d007。按冻结操作 seam → mirror 执行，分别测 right_q、left_q，从各自 open_edge_records 以两端 X=0、长度 20 mm 唯一配对。修订 2 在线质量作业 5d31e2fb33c14830bc68ede56f818204 双向各 33/33，最大法向夹角 0°，最大曲率差 0/mm。按 join 合并重载（5109c56955b6474588440a6e5bad6f70），outer_q 为一个面、面积 1600 mm²，6 条外缘均不在中缝。修订 3 对原边对仅作只读诊断（c056f9c8e8874d00acbeee722fef1ea5），位置配对 66/66，角度与曲率各 0/66，inward_probe_both_outside，G1/G2 均 incomplete，数值为 null。旧边对不能证明当前曲面连续性。
 - 当前接口要求两条开放边（native/surface_quality.cpp 的 ProEdgeNeighborsGet 邻面检查）。此例合并消除了中缝，保留双邻面的内部边也超出当前接口。建议增加以对称平面与合并面交线为采样路径的双侧极限法向及曲率测量，分开验证单面跨缝与双面共享边，并记录每侧有效站点。保留合并前测量作对照，禁止以其替代合并后验收。按止损条件暂停小样 3 和完整 V1，V2/V3 未测。
+
+### 阶段 5.1 · v0.139.0 续跑闭环：三小样全绿与 PS5 V1 旗舰通过（2026-12-30）
+
+`v0.139.0`（Task 1.1C `shared_edge`/`seam_plane` 合入主干并发布，Release ID `504139400`，`worker_sha256=87dbd7ff919d...`）合入 `codex/feat-271-ps5-v1` 后，在 Creo 10.0.0.0（`release_numeric=42`）完成小样 2 复验、小样 3 与完整 V1 单色流线白模闭环；冻结文件 `examples/ps5_dualsense/v1_frozen_assertions.json` 保持未改。
+
+- **小样 2 复验（PASS）**：新建模型 `c4215944399a4e6eb451ab3c2c4c5e12`（`seam` `5951e2f0...` → `mirror` `a2cdbde5...` → `join` `13bc1195...`），合并后以 `seam_plane`（`X=0`）测 `outer_q`（job `24866b6b...`）：`33/33` 位置/角度/曲率满站，`0.0°` / `0.0 mm⁻¹`，G1/G2 均 `passed`，修订号 `3 → 3`。
+- **小样 3（PASS）**：模型 `f924fb8ca15f40f68c555a627e8b90c6`（8 片放样 + 8 次合并 job `652173ea...`，`boundary_closed=true` job `7eb9b5de...`，5 外表面曲率与 `+Z` 拔模 `local_thicken_risk_level="pass"` job `936da609...` → `solidify + 2.0 mm shell` job `5992dad0...` 成功并重载验证 → 3 处径向壁厚探针 job `3005f6fd...` 精确 `2.0 mm`）。
+- **完整 V1 单色流线白模（PASS，`v1_checks.complete() == True`）**：模型 `9779bbdd6368...`（零硬编码整数拓扑 ID，通过 `v1_checks.validate_chain`；统一单段 4 点三次 Bézier 半椭圆截面 + `X=0..8 mm` 直段中轴平台 + `X=80.0 mm` 同参平面圆盖消除退化极点）：
+  - 建壳链：`right_half`（`278e0d8e...`，rev 1）→ 跨作业 `mirror`（`88078580...`，rev 2）→ 跨作业 `join`（`630039e0...`，rev 3），闭合检查 `boundary_closed=true`、`open_edges=0`、10 面。
+  - 中缝 G1/G2（`seam_plane` `X=0`）：上中缝 `[158, 264]`（`01e6b332...`）与下中缝 `[170, 265]`（`b7620b7d...`）均 `33/33` 满覆盖，`max_normal_angle_deg = 1.21×10⁻⁶° < 0.1°`，`max_abs_curvature_diff_per_mm = 2.78×10⁻¹⁷ mm⁻¹`，G1/G2 双 `passed`。
+  - 全 10 面曲率与正负 Z 拔模（rev `3 → 3` 不变）：`local_min_concave_radius_mm = 2.5896 mm >= 2.5 mm`（旗舰 `pass`），`all_faces_complete=true`、`draft_both_complete=true`。
+  - 实体化与 `2.0 mm` 抽壳（`9067bdcc...`，rev 4）：`single_material_solid=true`、`saved_file_reloaded_and_verified=true`；空心薄壳体积 `56,865.58 mm³`、表面积 `56,882.16 mm²`；外包络 `160.000 × 106.166 × 65.033 mm`、`Zmin = -44.534 mm`（全部命中冻结目标容差）。
+  - 4 处冻结竖直壁厚探针（`[[-4,0,30],[-4,12,30],[4,0,30],[4,12,30]]`，`[0,0,-1]`）：`[2.0187, 2.0008, 2.0187, 2.0008] mm`（全部满足 `2.0 ± 0.1 mm`）。
+  - 四视图 JPEG 导出并人工目视核验通过：`isometric`（`2ea27ce7...`）、`front`（`d531f2ae...`）、`right`（`b35ad4b6...`）、`top`（`d95943e2...`）。
+  - 诚实边界说明：为规避单点圆锥极点 `Rmin = 0.62 mm` 导致的 `2.0 mm` 抽壳退化，V1 握把外端采用 `X=80.0 mm` 同参非退化小端面平面圆盖（`R=8 mm`）替代半球 G2 收口；Benchmark V2/V3 尚未执行。
 
 ## 验收标准
 
