@@ -110,6 +110,7 @@
 - [ ] 先取得三边、五边非平面闭合链的成功参照，验证原生 Fill 与边界混合的适用差异。
 - [ ] 支持边界链方向、闭合容差及与邻面的 `tangent`/`curvature` 约束；约束未证明前保持拒绝。
 - [ ] 三岔缺口分别验证 G0 位置、G1 法向和 G2 曲率，不能只凭正面积或特征创建成功判通过。
+- 离线核对与框架准备（`codex/feat-271-task31-nonplanar-fill`，未实机验收）：核对 13.4 SDK——`ProFlatSrf.h` 仅平面草图 Fill；`Probbl.h` 仅有 4 个方向端 `PRO_E_BNBLN_TNC_BNDRY` 槽位而非 N 周边槽位，`TAN_COND_*` 宏在头文件中无定义，`PRO_E_BBL_ADD_CLOSED` 为单方向截面循环闭合（DEV-074 已证不能填充周边）；`ProCrvcollection.h` 的 `ADD_ONE` 无逐条反向指令。离线扩展 `native/surface_boundary_topology.h`（`analyze_closed_chain`，N=3..200 重排/方向/闭合容差/自交/折返重叠/非平面判定）及 Python 镜像 `boundary_fill_probe.py`（含三岔缺口、五边基准与 `judge_g0_position`/`judge_g1_normal`/`judge_g2_curvature`）。Schema 放开 3..200 条 `curve` 引用及 `closure_tolerance_mm`/`direction_mode`/`boundary_conditions` 字段，但 `tangent`/`curvature`/`normal` 一律以 `CREO_E_CONTINUITY_UNAVAILABLE` Fail-Closed 拒绝；`UNAVAILABLE_OPERATIONS` 与 `native/surface_boundary_fill.cpp` 4 边守卫不变，公开工具未发布。待 Creo 10 实机执行 `tools/live_tests/test_feat271_task31_nonplanar_fill_live.py --live --confirm-session-usable` 补齐成功参照与三岔缺口 G0/G1/G2 实机证据。
 
 ### Task 3.2：独立 `quilt_offset`
 
