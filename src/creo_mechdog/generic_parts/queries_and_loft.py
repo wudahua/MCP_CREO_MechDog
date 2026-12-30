@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 
 def _gb():
@@ -346,6 +347,10 @@ def inspect_surface_quality(
     draft_tolerance_deg: float = 0.0,
     wall_thickness_mm: float = 2.5,
     curvature_epsilon_per_mm: float = 1e-9,
+    shared_edge: dict[str, Any] | None = None,
+    seam_plane: dict[str, Any] | None = None,
+    seam_faces: list[dict[str, Any]] | None = None,
+    seam_quilt: dict[str, Any] | None = None,
 ) -> dict:
     """FEAT-099/270: read-only two-edge seam G1/G2 and face smoothness check."""
     operation: dict = {
@@ -363,6 +368,11 @@ def inspect_surface_quality(
         "wall_thickness_mm": float(wall_thickness_mm),
         "curvature_epsilon_per_mm": float(curvature_epsilon_per_mm),
     }
+    for key, value in dict(
+        shared_edge=shared_edge, seam_plane=seam_plane, seam_faces=seam_faces, seam_quilt=seam_quilt
+    ).items():
+        if value is not None:
+            operation[key] = value
     if pull_direction is not None:
         operation["pull_direction"] = list(pull_direction)
     if edges is not None:

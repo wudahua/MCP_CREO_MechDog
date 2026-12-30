@@ -15,6 +15,7 @@ from creo_mechdog.results.annotations import (
 )
 from creo_mechdog.results.limits import _finite_number
 from creo_mechdog.seam_g1 import assess_seam
+from creo_mechdog.seam_g2 import assess_merged
 from creo_mechdog.seam_g2 import assess_receipt as assess_seam_g2
 
 
@@ -671,9 +672,12 @@ def normalize_surface_quality(receipt: Any) -> dict[str, Any] | None:
         s["max_normal_angle_deg"] = ang_val if ang_ok and ang_val is not None else None
         if not ang_ok:
             s["worst_angle"] = None
-        s["sampled_g1"] = assess_seam(s)
-        if isinstance(s.get("samples"), list):
-            s["sampled_g2"] = assess_seam_g2(s, s.get("curvature_tolerance_per_mm", 0.005))
+        if s.get("seam_mode") in ("shared_edge", "seam_plane"):
+            assess_merged(s)
+        else:
+            s["sampled_g1"] = assess_seam(s)
+            if isinstance(s.get("samples"), list):
+                s["sampled_g2"] = assess_seam_g2(s, s.get("curvature_tolerance_per_mm", 0.005))
         cleaned["seam"] = s
     smoothness = cleaned.get("smoothness")
     if isinstance(smoothness, dict):

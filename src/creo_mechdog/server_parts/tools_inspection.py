@@ -299,9 +299,17 @@ async def creo_inspect_surface_quality(
     draft_tolerance_deg: Annotated[float, Field(ge=0.0)] = 0.0,
     wall_thickness_mm: Annotated[float, Field(gt=0.0)] = 2.5,
     curvature_epsilon_per_mm: Annotated[float, Field(gt=0.0)] = 1e-9,
+    shared_edge: dict[str, Any] | None = None,
+    seam_plane: dict[str, Any] | None = None,
+    seam_faces: list[dict[str, Any]] | None = None,
+    seam_quilt: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Inspect two-edge seam quality and/or face smoothness (read-only).
 
+    Alternatively use shared_edge (one edge with two distinct adjacent faces),
+    or seam_plane={origin:[x,y,z],normal:[nx,ny,nz]} in mm with seam_faces
+    (1-2 surface refs) or seam_quilt (including a persistent quilt_alias).
+    The three seam modes are mutually exclusive. Missing sides stay incomplete.
     Pass edges (two explicit open boundary edges as {kind:'edge',id:N}) for
     bidirectional seam sampling: max_gap_mm, max_normal_angle_deg, worst
     positions, valid sample counts and partial-overlap coverage ranges.
@@ -333,7 +341,8 @@ async def creo_inspect_surface_quality(
         from creo_mechdog.seam_g2 import analyze_snapshot
 
         if (
-            edges is not None
+            any(x is not None for x in (shared_edge, seam_plane, seam_faces, seam_quilt))
+            or edges is not None
             or faces is not None
             or include_samples
             or pull_direction is not None
@@ -382,6 +391,16 @@ async def creo_inspect_surface_quality(
         draft_tolerance_deg,
         wall_thickness_mm,
         curvature_epsilon_per_mm,
+        **{
+            k: v
+            for k, v in dict(
+                shared_edge=shared_edge,
+                seam_plane=seam_plane,
+                seam_faces=seam_faces,
+                seam_quilt=seam_quilt,
+            ).items()
+            if v is not None
+        },
     )
 
 

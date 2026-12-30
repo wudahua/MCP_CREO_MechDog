@@ -27,6 +27,9 @@
 #include <vector>
 
 #include "surface_quality_toolkit.h"
+#include "merged_seam_core.h"
+#include <ProContour.h>
+#include <map>
 
 static constexpr int SURFACE_QUALITY_MIN_EDGE_SAMPLES = 5;
 static constexpr int SURFACE_QUALITY_MAX_EDGE_SAMPLES = 129;
@@ -527,10 +530,247 @@ static J surface_quality_smoothness_block(
             {"faces", faces}};
 }
 
+namespace {
+struct SeamBoundary {
+    ProSurface face;
+    std::map<int, ProEdge> edges;
+};
+std::map<int, ProEdge> seam_boundary(ProSurface face) {
+    SeamBoundary b{face, {}};
+    CK(ProSurfaceContourVisit(
+        face,
+        [](ProContour contour, ProError status, ProAppData data) -> ProError {
+            if (status)
+                return status;
+            return ProContourEdgeVisit(
+                static_cast<SeamBoundary *>(data)->face, contour,
+                [](ProEdge e, ProError code, ProAppData ptr) -> ProError {
+                    if (code)
+                        return code;
+                    int id = -1;
+                    code = ProEdgeIdGet(e, &id);
+                    if (!code)
+                        static_cast<SeamBoundary *>(ptr)->edges[id] = e;
+                    return code;
+                },
+                nullptr, data);
+        },
+        nullptr, &b));
+    return b.edges;
+}
+
+sq::Vec3 seam_vector(const J &v) {
+    if (!v.is_array() || v.size() != 3)
+        throw std::runtime_error("expected XYZ triple");
+    auto xyz = sq::v3(v.at(0).get<double>(), v.at(1).get<double>(), v.at(2).get<double>());
+    if (!sq::finite3(xyz))
+        throw std::runtime_error("nonfinite XYZ");
+    return xyz;
+}
+J merged_seam(ProSolid solid, const J &op, const InspectionLengthUnits &units,
+              const MillimeterScale &scale) {
+    if (!scale.known)
+        throw std::runtime_error("unit_scale_unknown");
+    const bool cut = op.contains("seam_plane") && !op.at("seam_plane").is_null();
+    sq::SectionPlane plane;
+    std::vector<int> ids;
+    std::vector<ProSurface> faces;
+    ProEdge edge = nullptr;
+    int eid = -1;
+    sq::EdgeEval path;
+    if (cut) {
+        const auto &spec = op.at("seam_plane");
+        plane = {seam_vector(spec.at("origin")), seam_vector(spec.at("normal"))};
+        if (!sq::normalize(plane.normal))
+            throw std::runtime_error("zero seam_plane normal");
+        if (op.contains("seam_quilt") && !op.at("seam_quilt").is_null()) {
+            ProSelection target = resolve_quilt_reference(op.at("seam_quilt"), solid, units, scale);
+            ProModelitem item{};
+            ProError code = ProSelectionModelitemGet(target, &item);
+            CK(ProSelectionFree(&target));
+            CK(code);
+            ProQuilt quilt = nullptr;
+            CK(ProQuiltInit(solid, item.id, &quilt));
+            CK(ProQuiltSurfaceVisit(
+                quilt,
+                [](ProSurface f, ProError status, ProAppData data) -> ProError {
+                    if (status)
+                        return status;
+                    static_cast<std::vector<ProSurface> *>(data)->push_back(f);
+                    return PRO_TK_NO_ERROR;
+                },
+                nullptr, &faces));
+        } else
+            for (const auto &r : op.at("seam_faces")) {
+                ProSurface f = nullptr;
+                CK(ProSurfaceInit(solid, parse_nonneg_int_id(r, "surface", "seam_faces"), &f));
+                faces.push_back(f);
+            }
+        if (faces.empty() || faces.size() > 2)
+            throw std::runtime_error("select one face or a pair of adjacent seam_faces");
+        auto first = seam_boundary(faces[0]);
+        if (faces.size() == 1) {
+            std::vector<sq::Vec3> roots;
+            // Count all trim crossings, including crossings on inner loops.
+            for (auto &kv : first) {
+                if (!sq::section_crossings(sq_tk::make_edge_eval(kv.second, 0, scale.scale), plane,
+                                           roots))
+                    throw std::runtime_error("ProEdgeXyzdataEval failed tracing seam trim");
+            }
+            if (roots.size() == 2)
+                path = sq::section_path(sq_tk::make_face_eval(solid, faces[0], scale.scale), plane,
+                                        roots[0], roots[1]);
+        } else {
+            // Require a common topological edge, not coincident open edges.
+            for (auto &kv : seam_boundary(faces[1])) {
+                if (!first.count(kv.first))
+                    continue;
+                auto candidate = sq_tk::make_edge_eval(kv.second, 0, scale.scale);
+                bool matches = true;
+                for (int i = 0; i <= 16; i++) {
+                    sq::Vec3 p, d;
+                    if (!candidate.eval(i / 16., p, d))
+                        throw std::runtime_error("ProEdgeXyzdataEval failed checking common edge");
+                    if (std::abs(plane.distance(p)) > 1e-7) {
+                        matches = false;
+                        break;
+                    }
+                }
+                if (matches) {
+                    if (edge)
+                        throw std::runtime_error("ambiguous plane seam branches");
+                    edge = kv.second;
+                    eid = kv.first;
+                }
+            }
+        }
+    } else {
+        eid = parse_nonneg_int_id(op.at("shared_edge"), "edge", "shared_edge");
+        CK(ProEdgeInit(solid, eid, &edge));
+    }
+    if (edge) {
+        ProEdge e1 = nullptr, e2 = nullptr;
+        ProSurface f1 = nullptr, f2 = nullptr;
+        CK(ProEdgeNeighborsGet(edge, &e1, &e2, &f1, &f2));
+        if (!f1 || !f2 || f1 == f2)
+            throw std::runtime_error(
+                "shared_edge requires two distinct adjacent faces; use edges for open boundaries");
+        faces = {f1, f2};
+        double len = 0;
+        CK(ProEdgeLengthEval(edge, &len));
+        path = sq_tk::make_edge_eval(edge, len * scale.scale, scale.scale);
+        if (cut) {
+            auto a = sq::edge_frame(path, sq_tk::make_face_eval(solid, f1, scale.scale), 0.5);
+            if (a.inward_ok && sq::dot(a.inward, plane.normal) < 0)
+                std::swap(faces[0], faces[1]);
+        }
+    }
+    for (auto face : faces) {
+        int id = -1;
+        CK(ProSurfaceIdGet(face, &id));
+        ids.push_back(id);
+    }
+    if (ids.size() == 2 && ids[0] == ids[1])
+        throw std::runtime_error("shared_edge needs distinct surface ids");
+    auto a = sq_tk::make_face_eval(solid, faces.front(), scale.scale),
+         b = sq_tk::make_face_eval(solid, faces.back(), scale.scale);
+    int count = op.value("edge_samples", 33), positions = 0, angles = 0, valid_a = 0, valid_b = 0,
+        pairs = 0;
+    double max_angle = -1, max_gap = -1;
+    J rows = J::array(), worst = nullptr, worst_gap = nullptr;
+    for (int i = 0; i < count; ++i) {
+        double t = double(i) / (count - 1);
+        auto r = sq::section_station(path, a, b, t, cut ? &plane : nullptr, faces.size() == 1);
+        positions += r.position;
+        valid_a += r.a.valid;
+        valid_b += r.b.valid;
+        bool paired = r.a.valid && r.b.valid;
+        double gap = sq::norm(r.a.point - r.b.point);
+        J point = r.position ? sq_vec3_json(r.point) : J(nullptr);
+        J row = {{"t_self", t},
+                 {"point_mm", point},
+                 {"paired", paired},
+                 {"side_a_valid", r.a.valid},
+                 {"side_b_valid", r.b.valid},
+                 {"point_self_mm", r.a.valid ? sq_vec3_json(r.a.point) : J(nullptr)},
+                 {"point_other_mm", r.b.valid ? sq_vec3_json(r.b.point) : J(nullptr)},
+                 {"gap_mm", paired ? J(gap) : J(nullptr)},
+                 {"angle_deg", paired ? J(r.angle) : J(nullptr)},
+                 {"jet_self", r.a.jet_ok ? sq_surface_jet_json(r.a.jet) : J(nullptr)},
+                 {"jet_other", r.b.jet_ok ? sq_surface_jet_json(r.b.jet) : J(nullptr)}};
+        if (edge)
+            row["edge_id"] = eid;
+        if (paired) {
+            ++pairs;
+            ++angles;
+            if (r.angle > max_angle) {
+                max_angle = r.angle;
+                worst = {{"point_mm", point}, {"angle_deg", max_angle}, {"t_self", t}};
+            }
+            if (gap > max_gap) {
+                max_gap = gap;
+                worst_gap = {{"point_mm", point}, {"gap_mm", gap}, {"t_self", t}};
+            }
+        } else
+            row["reason"] = !path.eval    ? "no_unique_section"
+                            : !r.position ? "section_eval_failed"
+                                          : "side_probe_incomplete";
+        rows.push_back(row);
+    }
+    MeasurementOutcome measured;
+    measured.available = positions > 0;
+    measured.reason = positions ? nullptr : "no_unique_section";
+    J status = measurement_status_json(measured, units, scale);
+    status["gap_available"] = pairs > 0;
+    status["angle_available"] = angles > 0;
+    status["angle_failure_reason"] =
+        angles == count ? J(nullptr)
+                        : J(!path.eval ? "no_unique_section" : "incomplete_bilateral_coverage");
+    J coverage = J::array();
+    for (int n : {valid_a, valid_b})
+        coverage.push_back({{"evaluated_samples", n},
+                            {"paired_samples", pairs},
+                            {"coverage_ratio", double(n) / count}});
+    return {{"seam_mode", cut ? "seam_plane" : "shared_edge"},
+            {"edge_ids", edge ? J::array({eid}) : J::array()},
+            {"surface_ids", ids},
+            {"status", status},
+            {"samples_per_edge", count},
+            {"samples_total", count},
+            {"parameterization", edge ? "edge_parameter" : "section_chord"},
+            {"gap_search_mm", op.value("gap_search_mm", 1.)},
+            {"position_samples", positions},
+            {"evaluated_samples", positions},
+            {"paired_samples", pairs},
+            {"side_a_valid_samples", valid_a},
+            {"side_b_valid_samples", valid_b},
+            {"angle_samples", angles},
+            {"angle_failures", count - angles},
+            {"max_gap_mm", pairs ? J(max_gap) : J(nullptr)},
+            {"worst_gap_mm", worst_gap},
+            {"max_normal_angle_deg", angles ? J(max_angle) : J(nullptr)},
+            {"worst_angle", worst},
+            {"tolerance_mm", op.value("tolerance_mm", 0.01)},
+            {"angle_tolerance_deg", op.value("angle_tolerance_deg", 0.5)},
+            {"curvature_tolerance_per_mm", op.value("curvature_tolerance_per_mm", 0.005)},
+            {"relative_epsilon_per_mm", op.value("relative_epsilon_per_mm", 1e-9)},
+            {"coverage", coverage},
+            {"samples", rows}};
+}
+} // namespace
+
 void generic_surface_quality_inspect(const J &op) {
     const bool has_edges = op.contains("edges") && !op.at("edges").is_null();
     const bool has_faces = op.contains("faces") && !op.at("faces").is_null();
-    if (!has_edges && !has_faces)
+    const bool shared = op.contains("shared_edge") && !op.at("shared_edge").is_null();
+    const bool cut = op.contains("seam_plane") && !op.at("seam_plane").is_null();
+    const bool section_faces = op.contains("seam_faces") && !op.at("seam_faces").is_null();
+    const bool section_quilt = op.contains("seam_quilt") && !op.at("seam_quilt").is_null();
+    if (int(section_faces) + int(section_quilt) != int(cut))
+        throw std::runtime_error("seam_plane requires exactly one target");
+    if (int(shared) + int(cut) + int(has_edges) > 1)
+        throw std::runtime_error("mutually exclusive seam modes");
+    if (!shared && !cut && !has_edges && !has_faces)
         throw std::runtime_error("surface_quality_inspect requires edges and/or faces");
 
     std::vector<int> edge_ids;
@@ -625,6 +865,8 @@ void generic_surface_quality_inspect(const J &op) {
                  {"unit_name", units.length.name[0] ? J(utf8(units.length.name)) : J(nullptr)},
                  {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)}};
 
+    if (shared || cut)
+        details["seam"] = merged_seam((ProSolid)board, op, units, scale);
     if (has_edges)
         details["seam"] = surface_quality_seam_block(
             (ProSolid)board, edge_ids, edge_samples, tolerance_mm, gap_search_mm,
