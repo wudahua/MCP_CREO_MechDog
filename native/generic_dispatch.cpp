@@ -65,6 +65,8 @@ J dispatch_surface_loft(const J &op, const std::string &) {
     // Only an absent field falls back to the element tree. An unrecognised
     // route is refused, because silently building the tree is exactly the
     // fallback BUG-120 rules out.
+    if (op.contains("control_points") && route != "element_tree")
+        throw std::runtime_error("LOFT_CP_ROUTE");
     if (route == "element_tree")
         generic_surface_loft(op);
     else if (route == "resident_panel")
@@ -99,6 +101,82 @@ J dispatch_datum_plane(const J &op, const std::string &) {
             "{kind:'through_points',points:[label_a,label_b,label_c]}");
     if (plane_ref_kind == "through_points") {
         details = through_points_plane(op);
+    } else if (plane_ref_kind == "normal_to_curve" || plane_ref_kind == "parallel_through_point") {
+        // RFC-003 P0-A5-2: associative datum plane normal to curve at point, or
+        // parallel to reference plane through point (with optional normal alignment).
+        ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
+        integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_DATUM);
+        text(root, PRO_E_STD_FEATURE_NAME, wide(op["label"]).c_str());
+        ProElement constraints = node(root, PRO_E_DTMPLN_CONSTRAINTS);
+        bool effective_flip = op.value("flip", false);
+        if (plane_ref_kind == "normal_to_curve") {
+            ProSelection crv = resolve(plane_reference.at("curve"));
+            ProElement c1 = node(constraints, PRO_E_DTMPLN_CONSTRAINT);
+            integer(c1, PRO_E_DTMPLN_CONSTR_TYPE, PRO_DTMPLN_NORM);
+            ref(c1, PRO_E_DTMPLN_CONSTR_REF, crv);
+            ProSelectionFree(&crv);
+            ProSelection pt = resolve(plane_reference.at("point"));
+            ProElement c2 = node(constraints, PRO_E_DTMPLN_CONSTRAINT);
+            integer(c2, PRO_E_DTMPLN_CONSTR_TYPE, PRO_DTMPLN_THRU);
+            ref(c2, PRO_E_DTMPLN_CONSTR_REF, pt);
+            ProSelectionFree(&pt);
+        } else {
+            ProSelection pln = resolve(plane_reference.at("plane"));
+            if (plane_reference.contains("normal") && plane_reference["normal"].is_array() &&
+                plane_reference["normal"].size() == 3) {
+                V want_n = normalized(vec(plane_reference["normal"]));
+                ProModelitem ref_item = {};
+                if (ProSelectionModelitemGet(pln, &ref_item) == PRO_TK_NO_ERROR) {
+                    ProSurface ref_surf = nullptr;
+                    if (ProSurfaceInit((ProSolid)board, ref_item.id, &ref_surf) ==
+                        PRO_TK_NO_ERROR) {
+                        ProGeomitemdata *ref_data = nullptr;
+                        if (ProSurfaceDataGet(ref_surf, &ref_data) == PRO_TK_NO_ERROR && ref_data) {
+                            auto *shape = ref_data->data.p_surface_data;
+                            if (shape && shape->type == PRO_SRF_PLANE) {
+                                V ref_n = normalized({shape->srf_shape.plane.e3[0],
+                                                      shape->srf_shape.plane.e3[1],
+                                                      shape->srf_shape.plane.e3[2]});
+                                if (dot(ref_n, want_n) < 0.0)
+                                    effective_flip = !effective_flip;
+                            }
+                            ProGeomitemdataFree(&ref_data);
+                        }
+                    }
+                }
+            }
+            ProElement c1 = node(constraints, PRO_E_DTMPLN_CONSTRAINT);
+            integer(c1, PRO_E_DTMPLN_CONSTR_TYPE, PRO_DTMPLN_PRL);
+            ref(c1, PRO_E_DTMPLN_CONSTR_REF, pln);
+            ProSelectionFree(&pln);
+            ProSelection pt = resolve(plane_reference.at("point"));
+            ProElement c2 = node(constraints, PRO_E_DTMPLN_CONSTRAINT);
+            integer(c2, PRO_E_DTMPLN_CONSTR_TYPE, PRO_DTMPLN_THRU);
+            ref(c2, PRO_E_DTMPLN_CONSTR_REF, pt);
+            ProSelectionFree(&pt);
+        }
+        if (effective_flip)
+            integer(root, PRO_E_DTMPLN_FLIP_DIR, PRO_DTMPLN_FLIP_DIR_YES);
+        ProFeature f = create(root);
+        CK(ProElementFree(&root));
+        remember(op, f);
+        planes.clear();
+        if (ProFeatureGeomitemVisit(&f, PRO_SURFACE, geom_cb, nullptr, nullptr) ==
+                PRO_TK_NO_ERROR &&
+            planes.size() == 1) {
+            auto units = inspect_length_units(board);
+            MillimeterScale unit_scale = length_scale_to_mm(board, units);
+            double scale_mm = unit_scale.known ? unit_scale.scale : 1.0;
+            const Plane &surface = planes[0];
+            V normal = normalized(V{surface.n[0], surface.n[1], surface.n[2]});
+            V origin = {surface.o[0] * scale_mm, surface.o[1] * scale_mm, surface.o[2] * scale_mm};
+            details = {{"mode", plane_ref_kind},
+                       {"plane_frame",
+                        {{"surface_id", surface.id},
+                         {"origin", xyz(origin.data())},
+                         {"normal", xyz(normal.data())},
+                         {"effective_flip", effective_flip}}}};
+        }
     } else {
         double angle = op.value("angle", 0.0);
         // BUG-094 backstops; the Python PlaneOp contract rejects these first.
@@ -596,6 +674,26 @@ const std::unordered_map<std::string_view, OpHandler> &operation_registry() {
         {"curve_from_surface_uv",
          [](const J &op, const std::string &) {
              generic_curve_from_surface_uv(op);
+             return J::object();
+         }},
+        {"intersect_curve",
+         [](const J &op, const std::string &) {
+             generic_intersect_curve(op);
+             return J::object();
+         }},
+        {"surface_curve_offset",
+         [](const J &op, const std::string &) {
+             generic_surface_curve_offset(op);
+             return J::object();
+         }},
+        {"project_curve_chain",
+         [](const J &op, const std::string &) {
+             generic_project_curve_chain(op);
+             return J::object();
+         }},
+        {"wireframe_chain_loft",
+         [](const J &op, const std::string &) {
+             generic_wireframe_chain_loft(op);
              return J::object();
          }},
         {"import_geometry",

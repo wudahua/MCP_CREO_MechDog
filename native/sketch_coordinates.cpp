@@ -185,8 +185,18 @@ J coordinate_dimensions(ProSection section, int origin, const std::map<std::stri
     // pin only its offset from a projected datum line. Shared polyline vertices
     // are dimensioned once so adjacent segments cannot over-constrain them.
     std::vector<std::array<double, 2>> placed;
-    if (!origin_already_pinned)
+    double origin_xy[2] = {0.0, 0.0};
+    if (origin_already_pinned) {
+        Pro2dEntdef *orig_def = nullptr;
+        if (ProSectionEntityGet(section, origin, &orig_def) == PRO_TK_NO_ERROR && orig_def &&
+            orig_def->type == PRO_2D_COORD_SYS) {
+            auto *ocs = (Pro2dCoordSysdef *)orig_def;
+            origin_xy[0] = ocs->pnt[0];
+            origin_xy[1] = ocs->pnt[1];
+        }
+    } else {
         pin_coordinate_origin(section, origin, anchors, dimensions);
+    }
     for (auto row : snapshot) {
         int entity = row["id"];
         std::string prefix = "coord_" + row["name"].get<std::string>();
@@ -256,14 +266,15 @@ J coordinate_dimensions(ProSection section, int origin, const std::map<std::stri
                 int axis = axes[label_axis], ids[] = {origin, entity}, dim;
                 ProSectionPointType endpoint = (ProSectionPointType)point["sense"].get<int>(),
                                     points[] = {PRO_ENT_CENTER, endpoint};
-                double value = point["xy"][axis];
+                double value = point["xy"][axis].get<double>() - origin_xy[axis];
                 if (endpoint == PRO_ENT_END && row["points"].size() == 2 &&
-                    fabs(value - row["points"][0]["xy"][axis].get<double>()) < 1e-12) {
+                    fabs(point["xy"][axis].get<double>() -
+                         row["points"][0]["xy"][axis].get<double>()) < 1e-12) {
                     log("COORDINATE_AXIS_LINE_SHARED=%s axis=%d\n", prefix.c_str(), axis);
                     continue;
                 }
                 ProSecdimType type = axis ? PRO_TK_DIM_PNT_PNT_VERT : PRO_TK_DIM_PNT_PNT_HORIZ;
-                if (endpoint == PRO_ENT_CENTER && fabs(value) < 1e-10)
+                if (!origin_already_pinned && endpoint == PRO_ENT_CENTER && fabs(value) < 1e-10)
                     for (int anchor : anchors) {
                         Pro2dEntdef *def = nullptr;
                         CK(ProSectionEntityGet(section, anchor, &def));

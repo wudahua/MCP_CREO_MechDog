@@ -69,7 +69,7 @@ inline const char *panel_stage_name(PanelStage stage) {
 struct PanelTicket {
     std::string ticket_id;
     int slot = 0;
-    //: 0 = first direction (sections), 1 = second direction (guides). It only
+    //: 0 = sections, 1 = guides, 2 = one control cell per pick. It only
     //: decides the selection action; the ticket identity stays request/nonce/slot.
     int direction = 0;
     //: True for the first position of its direction: the collector starts empty (or
@@ -125,7 +125,8 @@ class PanelSelectionState {
                          const std::string &nonce, const std::string &model_name,
                          const std::string &model_id, const std::vector<int> &slots,
                          bool tickets_registered,
-                         const std::vector<int> &directions = std::vector<int>()) {
+                         const std::vector<int> &directions = std::vector<int>(),
+                         int control_width = 0) {
         if (stage_ != PanelStage::Idle)
             // Not sticky: refusing a second Prepare must not destroy the run that
             // already owns the dialog.
@@ -137,9 +138,11 @@ class PanelSelectionState {
             return detail::refusal(
                 "PANEL_PREPARE_IDENTITY",
                 "Prepare needs the request id, job, nonce, model name and model id");
-        if (slots.size() < 2 || slots.size() > (size_t)position_limit)
+        if (slots.size() < 2 ||
+            slots.size() > (size_t)(control_width ? control_slot_limit : position_limit))
             return refuse("PANEL_SLOT_COUNT_OUT_OF_RANGE",
-                          "the panel route takes 2-" + std::to_string(position_limit) +
+                          "the panel route takes 2-" +
+                              std::to_string(control_width ? control_slot_limit : position_limit) +
                               " positions, received " + std::to_string(slots.size()));
         if ((int)slots.size() > ticket_capacity)
             return refuse("PANEL_TICKET_CAPACITY_EXCEEDED",
@@ -153,7 +156,17 @@ class PanelSelectionState {
                                                               std::to_string(slots[index]) +
                                                               " was prepared twice");
         }
-        if (!directions.empty()) {
+        if (control_width) {
+            if (control_width < 2 || control_width > control_limit ||
+                directions.size() != slots.size() || slots.size() % control_width ||
+                slots.size() / control_width < 2 ||
+                slots.size() / control_width > control_limit + 1)
+                return refuse("PANEL_CONTROL_COUNT", "each set needs one point per section");
+            for (size_t i = 0; i < slots.size(); ++i)
+                if (directions[i] != (i < (size_t)control_width ? 0 : control_direction))
+                    return refuse("PANEL_CONTROL_ORDER",
+                                  "sections must precede complete point sets");
+        } else if (!directions.empty()) {
             // BUG-120/D7: the run has one collector switch, so the groups must be 0
             // then 1, in order; a direction that restarts would ask for a second
             // switch the recorded macro does not contain.
@@ -187,8 +200,8 @@ class PanelSelectionState {
             ticket.ticket_id = ticket_identity(request_id, nonce, slots[index]);
             ticket.slot = slots[index];
             ticket.direction = directions.empty() ? 0 : directions[index];
-            ticket.override =
-                index == 0 || ticket.direction != (directions.empty() ? 0 : directions[index - 1]);
+            ticket.override = ticket.direction == control_direction || index == 0 ||
+                              ticket.direction != (directions.empty() ? 0 : directions[index - 1]);
             ticket.job_id = job_id;
             ticket.nonce = nonce;
             ticket.model_name = model_name;

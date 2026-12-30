@@ -952,6 +952,34 @@
       "gap_reason_code": "GAP_ANCHOR_MATCH_FAILED",
       "sw_phase2_op": "var_fillet",
       "notes": "Profile 1.2.0: lowers to round(variable_radii=..., references=..., transitions=...)."
+    },
+    {
+      "index": 39,
+      "node_type": "cosmetic_thread",
+      "domain": "part",
+      "tier": "Ext",
+      "secondary_tier": null,
+      "creo_op": "cosmetic_thread",
+      "creo_ops": [
+        "cosmetic_thread"
+      ],
+      "required_fields": [
+        "id",
+        "type",
+        "placement",
+        "face",
+        "designation",
+        "major_diameter",
+        "pitch"
+      ],
+      "preconditions": [
+        "crosscad-ir/1.4 (Profile 1.4.0)",
+        "face is a cylindrical faceAnchor; blind mode requires planar start_face",
+        "volume- and area-neutral metadata (dV=0, dA=0)"
+      ],
+      "gap_reason_code": "GAP_EXT_PRECONDITION_FAILED",
+      "sw_phase2_op": "cosmetic_thread",
+      "notes": "Profile 1.4.0 (RFC-003 P0-A2): lowers to native ProThread.h cosmetic_thread."
     }
   ]
 }

@@ -30,6 +30,7 @@ from creo_mechdog import (
 from creo_mechdog.capabilities import (
     WORKER_CONDITIONAL_OPERATIONS,
     is_panel_route,
+    probe_permit_for_operations,
     require_available,
     require_kernel_completion,
     require_panel_directions,
@@ -290,6 +291,7 @@ def submit(
     verify_mode: str = "final_reload",
     replace_if_exists: bool = False,
     skip_preview: bool = False,
+    allow_unavailable_probe_ops: tuple[str, ...] = (),
 ) -> dict:
     # FEAT-023: the detail level is validated before any job exists, so a
     # malformed value can never reserve a model or a Toolkit channel.
@@ -341,7 +343,16 @@ def submit(
     operations, _contour_union_adaptation = auto_union_touching_contours(operations)
     operations = validate_operations(operations)
     validate_save_position(operations)
-    require_available(operations)
+    # FEAT-271 Task 2.1: probe-only candidates stay blocked by default. The non-MCP
+    # Python kwarg above is bound exactly to new-model probe ops and injected into
+    # request.json only (never operation dicts or manifest.operations).
+    probe_permit_ops = probe_permit_for_operations(
+        operations, allow_unavailable_probe_ops, new=(model_id is None)
+    )
+    if probe_permit_ops:
+        require_available(operations, allow_probe_ops=frozenset(probe_permit_ops))
+    else:
+        require_available(operations)
     # BUG-124/C1: the documented importer creates the model itself. A plan that
     # points it at an existing model, mixes it with other operations, or runs it
     # read-only has no meaning on that API, so it is refused before a job exists.
@@ -1134,6 +1145,8 @@ def submit(
             "timeout_seconds": effective_timeout,
             "timeout_source": timeout_source,
         }
+        if probe_permit_ops:
+            request["native_probe_permit_ops"] = probe_permit_ops
         if loft_seed:
             request["loft_seed"] = loft_seed
         if region_adaptation:
@@ -1242,6 +1255,8 @@ def submit(
                     "done_macro": str(panel_admission.get("done_macro") or ""),
                     "done_command": str(panel_admission.get("done_command") or ""),
                 }
+                if operation.get("control_points") is not None:
+                    operation["panel"]["control_points"] = operation.pop("control_points")
             try:
                 guard = panel_session_guard.reserve(
                     job_id,

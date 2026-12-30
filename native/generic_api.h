@@ -316,6 +316,11 @@ void generic_surface_quality_inspect(const J &op);
 void generic_curve_from_points(const J &op);
 void generic_curve_two_projections(const J &op);
 void generic_curve_from_surface_uv(const J &op);
+// FEAT-271 Task 2.1 probe-only candidates (UNAVAILABLE_OPERATIONS; require job permit).
+void generic_intersect_curve(const J &op);
+void generic_surface_curve_offset(const J &op);
+void generic_project_curve_chain(const J &op);
+void generic_wireframe_chain_loft(const J &op);
 J generic_edge_nearest(const J &op);
 J generic_probe_points(const J &op);
 J generic_export_ir_source(const J &op);

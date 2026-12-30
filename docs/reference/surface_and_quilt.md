@@ -51,6 +51,56 @@
 
 > surface_trim offset_mm is not published: the documented Thin tree (PRO_SURF_TRIM_THIN with PRO_E_THICKNESS/PRO_E_SRF_OFFS_METHOD) only removes a band of that thickness when the tool is a quilt, keeps both sides instead of the requested keep_side, and offset_side has no observable effect (2026-11-06 six direction variants all produced the same band; negative thickness fails regeneration)
 
+## 三维求交曲线与面上法向偏移（`intersect_curve` / `surface_curve_offset`，FEAT-271 Task 2.1）
+
+两者均通过 `creo_execute_plan` 的 `operations` 提交（不新增独立 MCP 顶层工具），已通过 Creo 10 实机保存重载与失败回滚验证：
+
+```json
+// intersect_curve：Quilt–Quilt 求交（默认 all_branches，多支逐条返回且 curve_id=null，不静默合并）
+{"op": "intersect_curve",
+ "label": "int_qq",
+ "mode": "quilt_quilt",
+ "first": {"kind": "quilt_feature", "label": "q_cyl"},
+ "second": {"kind": "quilt_feature", "label": "q_plane"},
+ "branch_policy": "all_branches"}
+
+// intersect_curve：多分支时按最近弦中点单选（前两名距离差须严格大于 selection_margin_mm）
+{"op": "intersect_curve",
+ "label": "int_qq_pick",
+ "mode": "quilt_quilt",
+ "first": {"kind": "quilt_feature", "label": "q_cyl"},
+ "second": {"kind": "quilt_feature", "label": "q_plane"},
+ "branch_policy": "nearest_midpoint",
+ "near_point_mm": [10.0, 28.0, 30.0],
+ "selection_margin_mm": 1.0}
+
+// intersect_curve：Quilt–基准面求交（原生固定锁定 PRO_CURVE_TYPE_MULTIPLE_SEL + PRO_SURFACE）
+{"op": "intersect_curve",
+ "label": "int_dp",
+ "mode": "quilt_datum_plane",
+ "first": {"kind": "quilt_feature", "label": "q_cyl"},
+ "second": {"kind": "datum_feature", "label": "plane_xz"},
+ "branch_policy": "all_branches"}
+```
+
+- `branch_policy` 支持 `all_branches`（默认，逐支列出且多支时 `curve_id=null`）、`require_single`（多支时回滚并报 `INTERSECT_BRANCH_AMBIGUOUS`）与 `nearest_midpoint`（配合 `near_point_mm` 与可选 `selection_margin_mm`，等距平局或余量不足时回滚并报 `INTERSECT_BRANCH_SELECTION_AMBIGUOUS`）。
+- `mode="quilt_datum_plane"` 内部固定走 `PRO_CURVE_TYPE_MULTIPLE_SEL + PRO_SURFACE`，`second` 接受 `{"kind":"datum_feature","label":...}` 或 `{"kind":"datum_plane","id"|"name"|"axis"|"normal":...}`（不支持 `datum_plane.label`）。
+
+```json
+// surface_curve_offset：显式沿参考面法向偏移（非测地沿面距离）
+{"op": "surface_curve_offset",
+ "label": "off_pos",
+ "source": {"kind": "feature", "label": "src_crv"},
+ "surface": {"kind": "quilt_feature", "label": "q_plane"},
+ "distance_mm": 6.0,
+ "side": "positive",
+ "offset_semantics": "kernel_normal_to_surface",
+ "branch_policy": "require_single"}
+```
+
+- `offset_semantics` 为必填且仅接受 `"kernel_normal_to_surface"`（底层 `PRO_CURVE_TYPE_OFFSET` / `PRO_OFFSET_FROM_SURFACE` 最小树型），`distance_mm` 为内核法向偏移值（mm），**不是**沿曲面的测地距离或曲面弧长；回执固定标注 `geodesic_verified=false`、`on_surface_offset_verified=false`。
+- 请求测地沿面偏移、边界偏移（`OFFSET_IN_QUILT` / `PRO_OFFSET_BOUNDARY`）或传入 `kind="edge"` 源引用均在提交前结构化拒绝（`SURFACE_OFFSET_SEMANTICS_UNSUPPORTED` / `SURFACE_OFFSET_SOURCE_UNSUPPORTED`）。`project_curve_chain` 与 `wireframe_chain_loft` 继续保持 Fail-Closed，未开放公开调用。
+
 ```json
 // creo_surface_loft：2—32 个截面草图，可选 2—8 条第二方向导线
 {"sections": ["sec_a", "sec_b"],
@@ -108,6 +158,8 @@ python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed
 `creo_surface_loft`（`surface_loft`）已公开：2—32 个截面草图按提交顺序建一张边界混合曲面，两截面为直纹（`interpolation="straight"`），三截面及以上由内核拟合成一张光滑面，必须显式 `interpolation="smooth"`。`guides` 是可选第二方向：2—8 个草图、每条恰好一条非复合曲线、不得与截面重复；只给一条导线在校验层直接拒绝（实测单条 2DIR 曲线能建特征但不再生）。导线是否穿过截面由内核判定，不穿过就再生失败而不是被忽略。`creo_loft` 本身仍只接受 `mode="add"`，`mode="surface"`、`cut` 与 `new_body=true` 都在入队前拒绝，实体放样与曲面放样是两条独立路线。
 
 **`creation_route`（BUG-120）**：省略或传 `element_tree` 时保持上面的 2—32 截面、2—8 导线与边界条件语义。`resident_panel` 是 Creo 10 / release 42 的独立后端。0.28.0 的认证 profile 是 `creo10-bbl-candidate-2`（仅第一方向 2—8 个草图标签）；2026-11-19 起公开认证 profile 为 `creo10-bbl-candidate-3`（candidate-2 的超集，后者保留为独立认证记录）：第一方向 **2—8 个 MCP 自有草图标签**（每个标签一条开放非复合曲线），或把一个只在首/末的收敛点 `{"kind":"datum_point_feature","label":"..."}` 作为端点（每个放样最多一个）；可选第二方向 **2—8 条导线**；单次最多 **11 个位置**（7 曲线 + 1 点 + 3 导线的上限；已分别验收 7 曲线 + 3 导线 = 10 与 7 曲线 + 1 点 = 8）；2 截面直纹，3 截面及以上需 `interpolation="smooth"`；不接受边界条件或模板。**点与导线不能同时出现在一个特征里**：Creo 10 在该组合上选择成功后再生失败，所以点收敛段要作为共享末截面的第二个放样提交（两段式球鼻艏实例见 BUG-120 T-D）。它需要已部署并注册的 panel callback（protocol 4 / loader ABI 2），缺 profile、部署不匹配或形式超出认证范围时在**提交前**拒绝（profile 没有 `second_direction_macro` 时，带 `guides` 的请求不会建作业），**不回退** `element_tree`。`creo10-bbl-candidate-1` 仍是未认证录制件，仅供开发驱动 `CREO_MECHDOG_PANEL_CANDIDATE` 使用。
+
+**受限公开 `control_points`（FEAT-271，仅 `resident_panel`）**：仅支持 **2 个开放非复合曲线截面、无导线、1—2 组控制点、且常驻回调就绪（`protocol=4`）**。写法为 `[[{"section": 0, "t": 0.79}, {"section": 1, "t": 0.50}]]`（每组覆盖截面 `0` 与 `1`，`t∈[0, 1]`，同截面多组 `t` 严格递增）。执行器自动按弧长比例创建曲线基准点并写入面板控制点表。超出任一边界（非 `resident_panel`、`>=3` 截面、带 `guides`、`>=3` 组、含收敛点截面、回调未就绪或参数越界/重复/逆序）均在提交前返回结构化错误码（`LOFT_CP_ROUTE` / `LOFT_CP_SECTION_COUNT` / `LOFT_CP_GUIDES_UNSUPPORTED` / `LOFT_CP_SET_COUNT` / `LOFT_CP_POINT_SECTION` / `LOFT_CP_RANGE` / `LOFT_CP_DUPLICATE` / `LOFT_CP_ORDER` / `BLEND_CALLBACK_SETUP_REQUIRED`），禁止静默降级。`normal`/`curvature`（G2）仍保持 Fail-Closed。
 
 已识别为 release 41 或 42 的会话中，`element_tree` 仅在当前执行器已有内核完成成功记录时开放。默认请求和 `accept_unverified_completion=true` 使用同一门槛。查询 `creo_capabilities` 可分别检查元素树准入与面板认证状态。
 

@@ -587,7 +587,10 @@ class CrossCADFailClosedTests(unittest.TestCase):
         payload = ctx.exception.payload
         self.assertFalse(payload["native_called"])
         gap_ids = {g["node_id"] for g in payload["gaps"]}
-        self.assertTrue({"hem_1", "chm_dd", "mv_rot", "sk_closed"}.issubset(gap_ids))
+        # Closed spline with points[] is now supported (Profile 1.4 PRO_2D_SPLINE_TAN_PERIODIC),
+        # while hem_1, chm_dd, and mv_rot remain fail-closed GAPs collected in one pass.
+        self.assertTrue({"hem_1", "chm_dd", "mv_rot"}.issubset(gap_ids))
+        self.assertNotIn("sk_closed", gap_ids)
         self.assertEqual(len(payload["compatibility"]), 5)
 
 

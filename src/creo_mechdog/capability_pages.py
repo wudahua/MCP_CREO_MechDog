@@ -86,7 +86,13 @@ _FAMILY_OPERATION_ALIASES: dict[str, tuple[str, ...]] = {
         "solidify",
     ),
     "surface_chain": ("surface_trim", "quilt_merge"),
-    "spatial_curves": ("project_curve", "curve_from_points", "curve_two_projections"),
+    "spatial_curves": (
+        "project_curve",
+        "curve_from_points",
+        "curve_two_projections",
+        "intersect_curve",
+        "surface_curve_offset",
+    ),
     "datums": ("datum_plane", "datum_axis", "datum_csys", "datum_points"),
     "feature_lifecycle": ("feature_state", "group_features", "reorder_features"),
     "placement": (

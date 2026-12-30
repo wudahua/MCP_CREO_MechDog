@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.135.1**（2026-12-30 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。`FEAT-265` 和 `FEAT-272` 已交付归档，当前开放台账为 **4** 项。由 0.135.0 升级无需重编原生程序。
+最新正式版 **0.137.0**（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` 阶段 2（Task 2.1 公开 `intersect_curve` 与受限 `surface_curve_offset`；Task 2.2 VSS 探针与 Creo 10 `trajpar` GAP 留痕，保持 Fail-Closed），当前开放台账为 **4** 项。
 
 历史版本 **0.134.0**（2026-12-29 MINOR）。交付 `FEAT-270`。钣金折边偏移由 `SMT_THICKNESS` 驱动。开放矩形平面偏置通过草图尺寸关系式跟随源宽度，仍使用替代特征 `RELATION_LINKED_PLANAR_OFFSET`，不覆盖任意曲面。须重编 `creo_worker.exe`。
 
@@ -51,7 +51,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-271 | P2 | 部分交付（0.135.0 交付 Task 1.1A/1.1B；Creo 12.4 实机 44/44 通过，Creo 10 未测；其余待开发） | 0.135.0（部分交付） | 在线接缝 G2（`max_abs_curvature_diff_per_mm` 与 `relative_epsilon_per_mm` 保护）与有效 UV 域 K/H、局部凹曲率风险、Draft（原分支编号 `FEAT-270`，因 `v0.134.0` 占用重编号为 `FEAT-271`）；Creo 12.4.0.0 实机 44/44 通过（本机无 Creo 10，经用户确认替代验收）。下一步为 Task 1.2 Loft Normal/G2 探针；Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset 未探针成功前保持 Fail-Closed。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
+| FEAT-271 | P2 | 部分交付（0.135.0 交付 Task 1.1A/1.1B；0.136.0 交付 Task 1.2 方案 A；0.137.0 交付阶段 2 Task 2.1 公开 `intersect_curve` 与受限 `surface_curve_offset`、完成 Task 2.2 VSS 探针与 Creo 10 `trajpar` GAP 留痕；`normal`/`curvature` G2、VSS、多面投影及阶段 3–5 仍开放） | 0.137.0（部分交付） | `0.135.0` 交付 Task 1.1A/1.1B；`0.136.0` 交付 Task 1.2 方案 A 受限公开 `resident_panel` `control_points`；`0.137.0` 交付 Task 2.1 公开 `intersect_curve`（Quilt–Quilt 多分支/单解/最近中点防平局 + Quilt–基准面锁定 `PRO_SURFACE`）与受限公开 `surface_curve_offset`（显式 `kernel_normal_to_surface` 沿面法向偏移），以及 Task 2.2 VSS 离线校验与 Creo 10 实机 4/6 通过、2/6 `trajpar` API 硬缺口 GAP 留痕（保持 Fail-Closed，保留 `variable_section_sweep` 多截面 Loft 配方回退）。`project_curve_chain`、测地沿面偏移、`wireframe_chain_loft`、`normal`/`curvature` G2、VSS、非平面 Fill 和独立 Quilt Offset 保持 Fail-Closed。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
 
 ## 钣金
 
@@ -75,7 +75,11 @@
 
 - [MD02 第二批](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8182406758)（待维护者编号，未计入正式 ID）。在 FEAT-265 和 FEAT-272 基础上，联查重载后的孔壁、孔口与探针回执，见[能力地图第 8 节](CAPABILITY_MATRIX.md#8-工程图检测与视觉预览)。
 
-- 2026-12-30（v0.135.1）合入 PR #28 与 PR #32，交付并归档通孔五线净空与凸台外露高度核验（FEAT-265）及安装孔逐孔比对（FEAT-272 / MD02）。纯 Python 变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。开放台账为 **4** 项。
+- 2026-12-30（v0.137.0）部分交付 `FEAT-271` 阶段 2（Task 2.1 + Task 2.2，未归档；阶段 3–5 与 `normal`/`curvature` G2 仍开放）：合入 `codex/feat-271-task21-3d-wireframe`（公开 `intersect_curve` Quilt–Quilt/Quilt–基准面求交与受限公开 `surface_curve_offset` 显式 `kernel_normal_to_surface` 法向偏移，Creo 10 实机 15/15 探针与 7/7 公开 E2E 通过；`project_curve_chain`、测地偏移与 `wireframe_chain_loft` 保持 Fail-Closed）与 `codex/feat-271-task22-vss`（原生 VSS 离线契约/探针与 Creo 10 实机 4/6 建树通过、2/6 截面 `trajpar` 关系式 API 硬缺口 GAP 留痕，保持 Fail-Closed 并保留多截面 Loft 配方回退）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。开放台账维持 **4** 项。
+
+- 2026-12-30（v0.136.0）交付并归档 `FEAT-273`、部分交付 `FEAT-271`（Task 1.2 方案 A，未归档；`normal`/`curvature` G2 及阶段 2–5 仍开放）：合入 PR #34（`FEAT-273`：CrossCAD-IR `@v1.4.0` 冻结 Profile 1.4 升锁、L1/L2 58/58 合规与 `cosmetic_thread`/平底盲孔螺纹/`driving_radius` 修复）与 `FEAT-271` Task 1.2 方案 A（受限公开 `resident_panel` `control_points` 与 Creo 10 多窗口 `N>1` E2E / 公开黑盒）。含 C++ 原生与常驻回调 DLL 变更，须重编 `creo_worker.exe` 与常驻回调 DLL。开放台账维持 **4** 项。
+
+- 2026-12-30（v0.135.1）交付并归档 `FEAT-265`、`FEAT-272`：合入 PR #28 与 PR #32，交付离线通孔五线净空与凸台外露高度核验（FEAT-265）及安装孔孔型/直径/阵列位置逐孔比对（FEAT-272 / MD02）。。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **4** 项。
 
 - 2026-12-29（v0.135.0）部分交付 `FEAT-271`（Task 1.1A/1.1B，未归档；其余阶段仍开放）：在线接缝 G2、有效 UV 域 K/H 曲率、局部凹半径/加厚风险与 Draft 拔模，修复边界 `PRO_UV_AMBIGUOUS` 端点探针缺陷并补齐 PS5 DualSense 参考几何基准与实机驱动；Creo 12.4.0.0 实机 44/44 通过（Creo 10 未测）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。开放台账维持 **4** 项。
 

@@ -124,6 +124,10 @@ REGISTERED_OPERATIONS = (
     "drawing_gtol",
     "drawing_roughness",
     "drawing_delete",
+    "intersect_curve",
+    "surface_curve_offset",
+    "project_curve_chain",
+    "wireframe_chain_loft",
 )
 
 # FEAT-039: an operation whose native route is not proved on hardware stays out
@@ -146,11 +150,6 @@ SURFACE_TRIM_OFFSET_LIMIT = (
 )
 
 UNAVAILABLE_OPERATIONS: dict[str, str] = {
-    "cosmetic_thread": (
-        "FEAT-123 standalone PRO_FEAT_THREAD stays unregenerated in Creo 10 without a GUI "
-        "reference tree sample; use HoleOp(standard=...) for tapped holes or helical_sweep(mode='cut') "
-        "for real 3D threads"
-    ),
     "curve_pattern": (
         "FEAT-032 native PRO_GENPAT_CRV_DRIVEN stays unregenerated without a GUI reference tree; "
         "use curve_array_extrude for arc-length tangent-aligned curve arrays with skip_instances"
@@ -179,13 +178,93 @@ UNAVAILABLE_OPERATIONS: dict[str, str] = {
         "(feature_status=6, quilt_count=0). Use resident-callback surface_loft (usable_now=true) "
         "or closed double-b_spline sketch + surface_fill + quilt_merge instead."
     ),
+    # FEAT-271 Task 2.1: intersect_curve (quilt_quilt + quilt_datum_plane locked to
+    # MULTIPLE_SEL/PRO_SURFACE) and surface_curve_offset (restricted to explicit
+    # kernel_normal_to_surface, minimal tree) were promoted after Creo 10 live verification.
+    # project_curve_chain and wireframe_chain_loft remain Fail-Closed probe-only ops.
+    "project_curve_chain": (
+        "FEAT-271 T2.1 project_curve_chain stays Fail-Closed: PRO_CURVE_TYPE_PROJECTED is Reserved in "
+        "ProDtmCrv.h and Project has no C TOOLKIT element tree (Datum_curves.html); public project_curve "
+        "remains single-curve/single-quilt via the swept-surface route"
+    ),
+    "wireframe_chain_loft": (
+        "FEAT-271 T2.1 wireframe_chain_loft (two multi-segment chain sections) stays Fail-Closed: "
+        "Creo 10 regenerates the 4-chain collections (members 2,1,1,1) but element_tree surface "
+        "completion returns -1 on both direct complete creation and original-tree redefine; "
+        "public surface_loft with kind=curve_chain remains offline-preflight only"
+    ),
 }
+
+# FEAT-271 Task 2.1: op names that may run natively ONLY inside an isolated new-model
+# probe job admitted through general.submit(allow_unavailable_probe_ops=...).
+PROBE_ONLY_OPERATIONS: frozenset[str] = frozenset(
+    {
+        "project_curve_chain",
+        "wireframe_chain_loft",
+    }
+)
+
+
+def probe_permit_for_operations(
+    operations: list[dict],
+    allow_probe_ops: object,
+    *,
+    new: bool,
+) -> list[str]:
+    """Validate a non-MCP Python probe permit and bind it exactly to plan op names.
+
+    Plan JSON never carries this permit: it is injected only into top-level
+    ``request.json`` (not into operation dicts), and native code re-checks both
+    fresh-model snapshot fields (``model.status == "new"``, ``part_file is None``,
+    ``revision == 0``) and ``native_probe_permit_ops``. Any mismatch raises
+    before model reservation or job creation.
+    """
+    if isinstance(allow_probe_ops, (str, bytes)) or not isinstance(
+        allow_probe_ops, (list, tuple, set, frozenset)
+    ):
+        raise ValueError("allow_unavailable_probe_ops must be a sequence/set of probe op names")
+    requested = list(allow_probe_ops)
+    if any(not isinstance(name, str) for name in requested):
+        raise ValueError("allow_unavailable_probe_ops entries must be strings")
+    if len(set(requested)) != len(requested):
+        raise ValueError("allow_unavailable_probe_ops must not repeat an op name")
+    requested_set = set(requested)
+    unknown = requested_set - PROBE_ONLY_OPERATIONS
+    if unknown:
+        raise ValueError(
+            f"allow_unavailable_probe_ops contains non-probe operations {sorted(unknown)}; "
+            f"permitted set is {sorted(PROBE_ONLY_OPERATIONS)}"
+        )
+    if not requested_set:
+        return []
+    if not new:
+        raise ValueError(
+            "Task 2.1 live-probe operations only run on a new isolated model (model_id=None); "
+            "refusing to run probe branches on an existing model"
+        )
+    present_probe = {op["op"] for op in operations if op.get("op") in PROBE_ONLY_OPERATIONS}
+    if requested_set != present_probe:
+        raise ValueError(
+            "allow_unavailable_probe_ops must equal the exact set of probe operations in the plan "
+            f"(requested {sorted(requested_set)}, plan probe ops {sorted(present_probe)}); "
+            "partial or blanket permits are refused"
+        )
+    return sorted(requested_set)
+
 
 # FEAT-065/M4: see capabilities_parts.data.UNAVAILABLE_FIELDS (same dict object).
 
 
-def require_available(operations: list[dict]) -> None:
-    unavailable = [op["op"] for op in operations if op["op"] in UNAVAILABLE_OPERATIONS]
+def require_available(
+    operations: list[dict], *, allow_probe_ops: frozenset[str] = frozenset()
+) -> None:
+    if allow_probe_ops - PROBE_ONLY_OPERATIONS:
+        raise ValueError("allow_probe_ops may only contain PROBE_ONLY_OPERATIONS names")
+    unavailable = [
+        op["op"]
+        for op in operations
+        if op["op"] in UNAVAILABLE_OPERATIONS and op["op"] not in allow_probe_ops
+    ]
     if unavailable:
         details = "; ".join(
             f"{name}: {UNAVAILABLE_OPERATIONS[name]}" for name in dict.fromkeys(unavailable)

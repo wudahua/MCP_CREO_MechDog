@@ -387,11 +387,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sw.Stop()
           echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
-      - name: Checkout CrossCAD-IR v1.3.0 conformance fixtures (CR-02)
+      - name: Checkout CrossCAD-IR v1.4.0 conformance fixtures (CR-02)
         uses: actions/checkout@v4
         with:
           repository: wudahua/CrossCAD-IR
-          ref: v1.3.0
+          ref: v1.4.0
           path: build/crosscad-ir-conformance
       - name: Run CrossCAD-IR parity check (CR-02)
         id: exec
@@ -451,11 +451,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sw.Stop()
           echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
-      - name: Checkout CrossCAD-IR v1.3.0 conformance fixtures (CR-06)
+      - name: Checkout CrossCAD-IR v1.4.0 conformance fixtures (CR-06)
         uses: actions/checkout@v4
         with:
           repository: wudahua/CrossCAD-IR
-          ref: v1.3.0
+          ref: v1.4.0
           path: build/crosscad-ir-conformance
       - name: Run CrossCAD-IR L1 conformance (CR-06)
         id: exec
@@ -517,11 +517,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sw.Stop()
           echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
-      - name: Checkout CrossCAD-IR v1.3.0 conformance fixtures (CR-06)
+      - name: Checkout CrossCAD-IR v1.4.0 conformance fixtures (CR-06)
         uses: actions/checkout@v4
         with:
           repository: wudahua/CrossCAD-IR
-          ref: v1.3.0
+          ref: v1.4.0
           path: build/crosscad-ir-conformance
       - name: Run CrossCAD-IR L2 conformance (CR-06)
         id: exec

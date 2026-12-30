@@ -1,0 +1,132 @@
+~ Command `ProCmdRedefine@PopupMenuTree`
+! Executed sub-command ProCmdEditRedefFeat.
+!ODUI session starting: Okit widgets are on, Undo/Redo on, Dashboard style on, Tab style off, Mini Dashboard style off. Feature title : 边界混合
+!ODUI session started.
+!%CI为0边界的0段拾取参考曲面
+!%CI为0边界的0段拾取参考曲面
+!%CP选择两条或多条曲线或边链定义曲面第一方向。点或顶点可用来代替第一条或最后一条链。
+~ FocusOut `bbl_12curves.1.0` `PH.Curves1DirTbl`
+~ Activate `main_dlg_cur` `chkbn.bbl_ctrl.0` 1
+~ Trigger `bbl_ctrl.1.0` `PH.CtrlSetsList` `Set 1`
+~ Select `bbl_ctrl.1.0` `PH.CtrlSetsList` 0
+~ Trigger `bbl_ctrl.1.0` `PH.CtrlSetsList` ``
+~ FocusOut `bbl_ctrl.1.0` `PH.CtrlSetsList`
+~ Trigger `bbl_ctrl.1.0` `PH.CtrlPtsRefsTbl` 2 `0` `ctrlptsrefsCol`
+~ FocusOut `bbl_ctrl.1.0` `PH.CtrlSetsList`
+~ Select `bbl_ctrl.1.0` `PH.CtrlPtsRefsTbl` 2 `0` `ctrlptsrefsCol`
+!%CP选择曲线上的基准点或曲线图元的端点。
+~ Trigger `bbl_ctrl.1.0` `PH.CtrlPtsRefsTbl` 2 `` ``
+~ LButtonArm `main_dlg_cur` `proe_win` 9 1242 880 0 1 2171 985 2732 1536 76996239
+~ Move `main_dlg_cur` `proe_win` 9 1242 880 0 1 2171 985 2732 1536 76996248
+~ LButtonDisarm `main_dlg_cur` `proe_win` 9 1242 880 0 0 2171 985 2732 1536 76996255
+@sel_pz_xyz 634.0577411168 89.9428934010 634.0577411168 89.9428934010 0.0000000000
+@ sel view 0
+ 7.869118 7.869118 0.000000 -4.543237 4.543237 9.086475
+ 6.425108 -6.425108 6.425108 476.392646 181.083418 -1594.174734 1.000000 0.000000 0
+@ stack idx 0
+@SEL_REC 0 [ ] 60 45 -1 (0.0000000000 0.0000000000) (20.0000000000 0.0000000000 0.0000000000)
+!终点:曲线:F5
+~ LButtonArm `main_dlg_cur` `proe_win` 9 1242 347 0 1 2171 985 2732 1536 77004171
+~ Move `main_dlg_cur` `proe_win` 9 1242 347 0 1 2171 985 2732 1536 77004182
+~ LButtonDisarm `main_dlg_cur` `proe_win` 9 1242 347 0 0 2171 985 2732 1536 77004188
+@sel_pz_xyz 634.0577411168 546.5101522843 634.0577411168 546.5101522843 0.0000000000
+@ sel view 0
+ 7.869118 7.869118 0.000000 -4.543237 4.543237 9.086475
+ 6.425108 -6.425108 6.425108 476.392646 181.083418 -1594.174734 1.000000 0.000000 0
+@ stack idx 0
+@SEL_REC 0 [ ] 60 53 -1 (0.0000000000 0.0000000000) (20.0000000000 0.0000000000 50.0000000000)
+!终点:曲线:F7
+~ Activate `main_dlg_cur` `dashInst0.Done`
+!ODUI session finished.
+!ProgressBarDlg: Regen Started
+!%CI正在从8 重新生成CP271REF特征8 ...
+!%CICP271REF 重新生成成功完成。
+!ProgressBarDlg: Regen Completed
+!Undo: added rec_id 60 type 5300
+!%CI特征成功重新定义。
+!F8(边界混合_1)
+~ Command `ProCmdRedefine@PopupMenuTree`
+! Executed sub-command ProCmdEditRedefFeat.
+!ODUI session starting: Okit widgets are on, Undo/Redo on, Dashboard style on, Tab style off, Mini Dashboard style off. Feature title : 边界混合
+!ODUI session started.
+!%CI为0边界的0段拾取参考曲面
+!%CI为0边界的0段拾取参考曲面
+!%CP选择两条或多条曲线或边链定义曲面第一方向。点或顶点可用来代替第一条或最后一条链。
+~ FocusOut `bbl_12curves.2.0` `PH.Curves1DirTbl`
+~ Activate `main_dlg_cur` `chkbn.bbl_ctrl.0` 1
+~ Trigger `bbl_ctrl.2.0` `PH.CtrlSetsList` `Set 2`
+~ Select `bbl_ctrl.2.0` `PH.CtrlSetsList` 1 `Set 2`
+~ FocusOut `bbl_ctrl.2.0` `PH.CtrlSetsList`
+~ Trigger `bbl_ctrl.2.0` `PH.CtrlSetsList` ``
+~ Trigger `bbl_ctrl.2.0` `PH.CtrlPtsRefsTbl` 2 `0` `ctrlptsrefsCol`
+~ FocusOut `bbl_ctrl.2.0` `PH.CtrlSetsList`
+~ Select `bbl_ctrl.2.0` `PH.CtrlPtsRefsTbl` 2 `0` `ctrlptsrefsCol`
+!%CP选择曲线上的基准点或曲线图元的端点。
+~ Trigger `bbl_ctrl.2.0` `PH.CtrlPtsRefsTbl` 2 `` ``
+~ LButtonArm `main_dlg_cur` `proe_win` 9 1034 707 0 1 2171 985 2732 1536 77129620
+~ Move `main_dlg_cur` `proe_win` 9 1034 707 0 1 2171 985 2732 1536 77129631
+~ LButtonDisarm `main_dlg_cur` `proe_win` 9 1034 707 0 0 2171 985 2732 1536 77129638
+@sel_pz_xyz 455.8851522843 238.1345177665 455.8851522843 238.1345177665 0.0000000000
+@ sel view 0
+ 7.869118 7.869118 0.000000 -4.543237 4.543237 9.086475
+ 6.425108 -6.425108 6.425108 476.392646 181.083418 -1594.174734 1.000000 0.000000 0
+~ Enter `main_dlg_cur` `dashInst0.Quit`
+~ Activate `main_dlg_cur` `dashInst0.Quit`
+! Message Dialog: Warning
+!               : 确实要取消吗?
+~ Activate `UI Message Dialog` `yes`
+!ODUI session finished.
+~ Command `ProCmdRedefine@PopupMenuTree`
+! Executed sub-command ProCmdEditRedefFeat.
+!ODUI session starting: Okit widgets are on, Undo/Redo on, Dashboard style on, Tab style off, Mini Dashboard style off. Feature title : 边界混合
+!ODUI session started.
+!%CI为0边界的0段拾取参考曲面
+!%CI为0边界的0段拾取参考曲面
+!%CP选择两条或多条曲线或边链定义曲面第一方向。点或顶点可用来代替第一条或最后一条链。
+~ FocusOut `bbl_12curves.3.0` `PH.Curves1DirTbl`
+~ Activate `main_dlg_cur` `chkbn.bbl_ctrl.0` 1
+~ Trigger `bbl_ctrl.3.0` `PH.CtrlSetsList` `Set 1`
+~ Select `bbl_ctrl.3.0` `PH.CtrlSetsList` 0
+~ FocusOut `bbl_ctrl.3.0` `PH.CtrlSetsList`
+~ Trigger `bbl_ctrl.3.0` `PH.CtrlSetsList` ``
+~ Trigger `bbl_ctrl.3.0` `PH.CtrlPtsRefsTbl` 2 `0` `ctrlptsrefsCol`
+~ FocusOut `bbl_ctrl.3.0` `PH.CtrlSetsList`
+~ Select `bbl_ctrl.3.0` `PH.CtrlPtsRefsTbl` 2 `0` `ctrlptsrefsCol`
+!%CP选择曲线上的基准点或曲线图元的端点。
+~ Trigger `bbl_ctrl.3.0` `PH.CtrlPtsRefsTbl` 2 `` ``
+~ Select `main_dlg_cur` `PHTLeft.AssyTree` 1 `T3 9`
+!PNT0
+!PNT0:F8(基准点)
+~ Select `main_dlg_cur` `PHTLeft.AssyTree` 1 `T3 10`
+!PNT1
+!PNT1:F9(基准点)
+~ Activate `main_dlg_cur` `dashInst0.Done`
+!ODUI session finished.
+!ProgressBarDlg: Regen Started
+!%CI正在从10 重新生成CP271INT特征10 ...
+!%CICP271INT 重新生成成功完成。
+!ProgressBarDlg: Regen Completed
+!Undo: added rec_id 78 type 5300
+!%CI特征成功重新定义。
+!F10(边界混合_1)
+~ Command `ProCmdRedefine@PopupMenuTree`
+! Executed sub-command ProCmdEditRedefFeat.
+!ODUI session starting: Okit widgets are on, Undo/Redo on, Dashboard style on, Tab style off, Mini Dashboard style off. Feature title : 边界混合
+!ODUI session started.
+!%CI为0边界的0段拾取参考曲面
+!%CI为0边界的0段拾取参考曲面
+!%CP选择两条或多条曲线或边链定义曲面第一方向。点或顶点可用来代替第一条或最后一条链。
+~ FocusOut `bbl_12curves.3.0` `PH.Curves1DirTbl`
+~ Activate `main_dlg_cur` `chkbn.bbl_ctrl.0` 1
+~ Trigger `bbl_ctrl.3.0` `PH.CtrlPtsRefsTbl` 2 `1` `ctrlptsrefsCol`
+~ Select `bbl_ctrl.3.0` `PH.CtrlPtsRefsTbl` 2 `1` `ctrlptsrefsCol`
+!%CP选择曲线上的基准点或曲线图元的端点。
+~ Trigger `bbl_ctrl.3.0` `PH.CtrlPtsRefsTbl` 2 `` ``
+~ Select `main_dlg_cur` `PHTLeft.AssyTree` 1 `T3 9`
+!PNT0
+~ Enter `main_dlg_cur` `dashInst0.Quit`
+~ Activate `main_dlg_cur` `dashInst0.Quit`
+! Message Dialog: Warning
+!               : 确实要取消吗?
+~ Activate `UI Message Dialog` `yes`
+!ODUI session finished.

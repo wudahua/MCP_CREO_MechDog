@@ -199,10 +199,11 @@ def surface_anchor_to_ref(anchor: dict[str, Any]) -> dict[str, Any]:
         "tolerance_mm": tol_mm,
     }
     direction = anchor.get("dir")
-    if is_vec3(direction) and vec_norm(direction) > 1e-12:
+    has_axis = is_vec3(direction) and vec_norm(direction) > 1e-12
+    if has_axis:
         selector["axis"] = normalize_vec3(direction)
     radius = anchor.get("radius")
-    if is_positive_number(radius):
+    if has_axis and is_positive_number(radius):
         selector["radius_mm"] = m_to_mm(radius)
     return selector
 

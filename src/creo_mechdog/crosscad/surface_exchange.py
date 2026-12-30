@@ -788,7 +788,21 @@ def _arc_3point_geometry_mm(
     Returns ``(p1, pm, p2, center, radius_mm, direction)`` where ``direction``
     is ``1`` (CCW) or ``-1`` (CW) along ``p1 -> pm -> p2``.
     """
-    _fields(prim, "kind", "x1", "y1", "xm", "ym", "x2", "y2", "eid", "construction")
+    _fields(
+        prim,
+        "kind",
+        "x1",
+        "y1",
+        "xm",
+        "ym",
+        "x2",
+        "y2",
+        "eid",
+        "construction",
+        "driving_radius",
+        "lock_center",
+        "lock_angles",
+    )
     p1 = (m_to_mm(_number(prim.get("x1"))), m_to_mm(_number(prim.get("y1"))))
     pm = (m_to_mm(_number(prim.get("xm"))), m_to_mm(_number(prim.get("ym"))))
     p2 = (m_to_mm(_number(prim.get("x2"))), m_to_mm(_number(prim.get("y2"))))
@@ -972,6 +986,10 @@ def _chain_points_2d_mm(prim: Node) -> tuple[tuple[float, float], tuple[float, f
             "dir",
             "eid",
             "construction",
+            "driving_radius",
+            "lock_center",
+            "lock_angles",
+            "radius",
         )
         direction = prim.get("dir")
         if (

@@ -3,6 +3,8 @@
 #include "pch.h"
 #include "generic_api.h"
 #include "generic_internal.h"
+#include <ProHole.h>
+#include <ProThread.h>
 #include "lump_connectivity.h"
 
 static ProError dimension_cb(ProDimension *dim, ProError status, ProAppData data) {
@@ -319,6 +321,66 @@ static ProError inspect_feature(ProFeature *f, ProError status, ProAppData) {
                 ProArrayFree((ProArray *)&cs);
             }
             ProSectionFree(&section);
+        }
+    }
+    if (t == PRO_FEAT_HOLE) {
+        ProElement tree = nullptr;
+        if (ProFeatureElemtreeExtract(f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &tree) ==
+                PRO_TK_NO_ERROR &&
+            tree) {
+            ProError c = PRO_TK_NO_ERROR;
+            ProElement add_th = get_optional(tree, {PRO_E_HLE_COM, PRO_E_HLE_ADD_THREAD}, &c);
+            int add_val = 0;
+            if (c == PRO_TK_NO_ERROR && add_th &&
+                ProElementIntegerGet(add_th, nullptr, &add_val) == PRO_TK_NO_ERROR &&
+                add_val == PRO_HLE_ADD_THREAD) {
+                J ti = {{"add_thread", true}};
+                ProElement td = get_optional(tree, {PRO_E_HLE_COM, PRO_E_HLE_THRDDEPTH}, &c);
+                double td_val = 0.0;
+                if (c == PRO_TK_NO_ERROR && td &&
+                    ProElementDoubleGet(td, nullptr, &td_val) == PRO_TK_NO_ERROR)
+                    ti["thread_depth_mm"] = td_val;
+                ProElement hd = get_optional(tree, {PRO_E_HLE_COM, PRO_E_HLE_HOLEDIAM}, &c);
+                double hd_val = 0.0;
+                if (c == PRO_TK_NO_ERROR && hd &&
+                    ProElementDoubleGet(hd, nullptr, &hd_val) == PRO_TK_NO_ERROR)
+                    ti["tap_drill_mm"] = hd_val;
+                wchar_t *sname = nullptr;
+                if (ProElementHoleThreadSeriesGet(tree, (ProMdl)board, &sname) == PRO_TK_NO_ERROR &&
+                    sname) {
+                    ti["thread_series"] = utf8(sname);
+                    ProWstringFree(sname);
+                }
+                wchar_t *szname = nullptr;
+                if (ProElementHoleScrewSizeGet(tree, (ProMdl)board, &szname) == PRO_TK_NO_ERROR &&
+                    szname) {
+                    ti["screw_size"] = utf8(szname);
+                    ProWstringFree(szname);
+                }
+                item["thread_info"] = ti;
+            }
+            ProFeatureElemtreeFree(f, tree);
+        }
+    } else if (t == PRO_FEAT_THREAD) {
+        ProElement tree = nullptr;
+        if (ProFeatureElemtreeExtract(f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &tree) ==
+                PRO_TK_NO_ERROR &&
+            tree) {
+            J cti = J::object();
+            ProError c = PRO_TK_NO_ERROR;
+            ProElement dm = get_optional(tree, {PRO_E_THRD_DIAM_NEW}, &c);
+            double dm_val = 0.0;
+            if (c == PRO_TK_NO_ERROR && dm &&
+                ProElementDoubleGet(dm, nullptr, &dm_val) == PRO_TK_NO_ERROR)
+                cti["thread_diameter_mm"] = dm_val;
+            ProElement dp =
+                get_optional(tree, {PRO_E_THRD_DEP_COMP_NEW, PRO_E_THRD_DEP_VAL_NEW}, &c);
+            double dp_val = 0.0;
+            if (c == PRO_TK_NO_ERROR && dp &&
+                ProElementDoubleGet(dp, nullptr, &dp_val) == PRO_TK_NO_ERROR)
+                cti["depth_mm"] = dp_val;
+            item["cosmetic_thread_info"] = cti;
+            ProFeatureElemtreeFree(f, tree);
         }
     }
     J geometry = J::array();

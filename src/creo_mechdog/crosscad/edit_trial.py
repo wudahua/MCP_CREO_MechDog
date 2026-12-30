@@ -179,7 +179,27 @@ def audit_feature_substitutions(
         mapped_ops = [op_by_label[lbl] for lbl in labels if lbl in op_by_label]
         op_names = [str(op.get("op") or "") for op in mapped_ops]
 
-        if ntype == "hole" and "sketch" in op_names and "extrude" in op_names:
+        if ntype == "hole" and isinstance(node.get("points"), list) and len(node["points"]) >= 2:
+            substitutions.append(
+                {
+                    "source_node_id": node_id,
+                    "source_type": "hole(points[])",
+                    "target_op": (
+                        f"multi-circle sketch+extrude(cut) ({len(node['points'])} coplanar holes)"
+                        if node.get("thread") is None
+                        else f"{len(node['points'])}x native standard tapped holes"
+                    ),
+                    "valid_edit_domain": (
+                        "Shared hole diameter, blind depth, and thread depth edits across the "
+                        "fixed coplanar point set."
+                    ),
+                    "breaks_on": (
+                        "Adding or removing hole points in-place without regenerating the sketch "
+                        "or point-anchored hole group."
+                    ),
+                }
+            )
+        elif ntype == "hole" and "sketch" in op_names and "extrude" in op_names:
             substitutions.append(
                 {
                     "source_node_id": node_id,
