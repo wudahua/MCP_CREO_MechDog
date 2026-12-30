@@ -6,6 +6,8 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-265 | P1 | 已完成（0.135.1 交付） | 0.135.1 | 新增离线只读函数 check_through_hole_z 与 check_boss_height_z，抽离共享 +Z 探针解析 _z_probe.py 并保留 check_blind_hole_z 兼容性（PR #28）。见[发布记录](validation/RELEASE-0.135.1.md)。 |
+| FEAT-272 | P1 | 已完成（0.135.1 交付） | 0.135.1 | MD02 首批：新增离线只读函数 compare_hole_pattern，按独立设计逐孔核验圆孔/方孔孔型、直径、中心位置与方位角并保留每孔偏差（PR #32）。见[发布记录](validation/RELEASE-0.135.1.md)。 |
 | FEAT-270 | P1 | 已完成（0.134.0 交付） | 0.134.0 | 用 SMT_THICKNESS 驱动折边偏移，用尺寸关系式联动矩形片体，预分配 ProRelsetRelationsGet 数组并复测无状态二改。见[发布记录](validation/RELEASE-0.134.0.md)。 |
 | DEV-154 | P1 | 已完成（0.133.0 交付） | 0.133.0 | 主检出直发（dirty 与风格检查只针对受控文件、打包 tracked-only）、Stage 2 秒级解释器预检、dev_check 风格检查并行（7.3s 降至 1.7s）、消除重复解压冒烟；新增 prepare_release 与 backfill_release 一键脚本并支持 UTF-8 body-file 短卡回读核对。见[发布记录](validation/RELEASE-0.133.0.md)。 |
 | FEAT-269 | P1 | 已完成（0.132.0 交付） | 0.132.0 | CrossCAD 编译器 L4 可编辑性改进（单圆弧/单槽草图 `autodim`、点轴 `through_all` 通孔 `both_sides=True`）与 Wave 4 MVP-10 Creo 10 实机 L4 运行器；8/8 任务 16/16 回执（6/8 两步 `task_satisfied`，2/8 如实 `geometry_only`/`B_adapter_codec`）。见[发布记录](validation/RELEASE-0.132.0.md)。 |
