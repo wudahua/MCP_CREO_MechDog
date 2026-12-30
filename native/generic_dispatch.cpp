@@ -676,6 +676,26 @@ const std::unordered_map<std::string_view, OpHandler> &operation_registry() {
              generic_curve_from_surface_uv(op);
              return J::object();
          }},
+        {"intersect_curve",
+         [](const J &op, const std::string &) {
+             generic_intersect_curve(op);
+             return J::object();
+         }},
+        {"surface_curve_offset",
+         [](const J &op, const std::string &) {
+             generic_surface_curve_offset(op);
+             return J::object();
+         }},
+        {"project_curve_chain",
+         [](const J &op, const std::string &) {
+             generic_project_curve_chain(op);
+             return J::object();
+         }},
+        {"wireframe_chain_loft",
+         [](const J &op, const std::string &) {
+             generic_wireframe_chain_loft(op);
+             return J::object();
+         }},
         {"import_geometry",
          [](const J &op, const std::string &) {
              generic_import_geometry(op);
