@@ -123,6 +123,17 @@
 2. 运行 `python tools/live_tests/test_feat271_task22_vss_probe.py --live --confirm-session-usable` 执行纯树探针（逐项检查 6 项 `VSS_PROBE_BRANCHES`，同一假设失败 2 次即止）；若被内核拒绝，在 Creo 10 取最小成功 VSS 参照件导出 XML 比对并锁定 SHA-256，追加 `--seed <ref.prt>` 走最小 Seed 路线验证引用重绑与重建。
 3. 判定标准：特征树保留 `PRO_SWEEP` + `PRO_SWEEP_VARIABLE_SECTION`、双轨迹 `["grip_spine", "grip_guide"]`、`PRO_FRAME_CONST_Z_DIR / PRO_FRAME_MIN`、截面关系归属 `grip_vss.section` 驱动 `sd3`；以曲面与五站截面平面求交独立测得直径误差 `<= 0.01 mm`（初始 `25 / 32.071068 / 35 / 32.071068 / 25`，振幅改 `12` 后 `25 / 33.485281 / 37 / 33.485281 / 25`）；注入 `sd3 = 25 - 30 * sin(trajpar * 180)` 触发再生失败并验证完整回滚；最终 `saved_file_reloaded_and_verified=true`。任一 GAP 未闭环则保持 Fail-Closed。
 
+**Creo 10.0.0.0（`release_numeric=42`）实机探针结论（2026-12-30，基线 `b44ee10c`）**：
+
+在新建双三维曲线基准件（job `4be42c5482a54a7ea89c5ddaa9476b2d`，模型 `7f7f75fbd28147c991cb0a1140d3a9c5`，`saved_file_reloaded_and_verified=true`，含 `grip_spine` `curve_id=41` 与 `grip_guide` `curve_id=43`）上，通过独立 C++ Toolkit 探针直连 Creo 10 实测纯 Element Tree 建树与 `ProRelSet.h` 关系式绑定，并用独立曲面切片五站直径 + 曲面面积复核：
+
+- **已证实通过（4/6 分支）**：`variable_section_enum`、`multiple_selected_chains`、`origin_and_guide_order`、`frame_direction_reference` 全部实机通过（超出 `ProSweep.h` 保守文档说明）。Creo 10 接受 `PRO_E_SWP_SEC_TYPE = PRO_SWEEP_VARIABLE_SECTION (0)`、两条 `PRO_E_OPT_TRAJ`（`PRO_CURVE 41` + `43`）及 `PRO_FRAME_CONST_Z_DIR (67108864)` + `FRONT` + `PRO_FRAME_MIN (1)`；`ProFeatureWithoptionsCreate=0`、`ProFeatureWithoptionsRedefine=0`、`ProFeatureElemtreeExtract=0`，导出 XML 确认 `PRO_E_SWP_SEC_TYPE=0` 与双轨迹完整保留；生成的 4 面曲面基线面积 `9470.332754 mm²`，中段三站实测直径 `24.997 mm`。
+- **实测阻塞 GAP（2/6 分支，`section_relation_binding` 与 `trajpar_station_mapping`）**：
+  - `ProSection` 为不透明 `section_data*` 句柄且不在 `ProRelObjType` 中，C TOOLKIT 无公开 API 直接读写草绘截面内部关系集。
+  - **对照 A（特征级 `ProRelset` 写入 `sd4 = 25 + 10 * sin(trajpar * 180)`、振幅改 `12` 及负直径 `25 - 30 * sin(trajpar * 180)`）**：`ProRelsetRelationsSet` / `ProRelsetRegenerate` / `ProSolidRegenerate` 均返回 `0`，但 `d4.rel_driven=false`、曲面面积恒为 `9470.332754 mm²`（零变化）、五站直径保持 `~25.0 mm`，负直径亦未触发再生失败。
+  - **对照 B（特征级 `ProRelset` 写入实体尺寸 `d4 = 25 + 10 * sin(trajpar * 180)`）**：`d4.rel_driven` 变为 `true`，但 `trajpar` 在特征级仅按常量 `0` 求值（`d4=25.0`），曲面面积仍恒为 `9470.332754 mm²`，五站直径无渐变。
+- **工程决定**：Task 2.2 严格保持 **Fail-Closed（不开放公开 VSS 工具与能力地图宣称）**，继续保留 `variable_section_sweep` 多截面 Loft 配方回退。后续如需突破 `section_relation_binding` GAP，仅剩两条待评估路线：（1）最小成功 Creo 10 Seed 预埋截面 `trajpar` 关系并由零件参数驱动（仅限固定公式模板）；（2）研究常驻回调 UI 宏进入草绘器关系对话框写入任意截面关系。
+
 ## 阶段 3：补面、独立偏置与 Quilt 高阶圆角
 
 ### Task 3.1：非平面 N 边 Fill
