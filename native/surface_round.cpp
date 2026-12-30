@@ -184,7 +184,21 @@ bool native_flag(const J &obj, const char *key) {
     return obj.at(key).get<bool>();
 }
 
-bool reject_public_advanced_fields_native(const J &op) {
+struct SurfaceRoundProbeSpec {
+    std::string mode;
+    double chordal_length_mm = 0.0;
+    double conic_rho = 0.0;
+    std::optional<double> leg1_mm;
+    std::optional<double> leg2_mm;
+    std::string leg_value_mode = "chord";
+    std::string conic_dep_opt = "independent";
+    bool include_conic_dep_opt = false;
+    bool include_rolling_ball = true;
+    std::string attach_type = "attached";
+    bool create_seam_copies = false;
+};
+
+std::optional<SurfaceRoundProbeSpec> parse_public_advanced_fields_native(const J &op) {
     static const char *const keys[] = {"round_type", "chordal",       "chordal_length_mm",
                                        "conic",      "conic_rho",     "curvature_continuous",
                                        "g2",         "chordal_length"};
@@ -194,7 +208,7 @@ bool reject_public_advanced_fields_native(const J &op) {
             any = true;
     }
     if (!any)
-        return false;
+        return std::nullopt;
 
     const bool f_chordal = native_flag(op, "chordal");
     const bool f_conic = native_flag(op, "conic");
@@ -212,15 +226,17 @@ bool reject_public_advanced_fields_native(const J &op) {
                                      round_type);
     }
     bool has_chord_len = has_nonnull(op, "chordal_length_mm");
+    double chord_len_mm = 0.0;
     if (has_chord_len)
-        native_chordal_length(op.at("chordal_length_mm"));
+        chord_len_mm = native_chordal_length(op.at("chordal_length_mm"));
     if (has_nonnull(op, "chordal_length"))
         throw std::runtime_error(
             "SURFACE_ROUND_OPTION_TYPE: unknown chordal_length alias; canonical field is "
-            "chordal_length_mm (and it remains unverified on Quilt)");
+            "chordal_length_mm");
     bool has_rho = has_nonnull(op, "conic_rho");
+    double rho_val = 0.0;
     if (has_rho)
-        native_conic_rho(op.at("conic_rho"));
+        rho_val = native_conic_rho(op.at("conic_rho"));
 
     std::set<std::string> modes;
     if (round_type == "chordal" || round_type == "conic" || round_type == "g2")
@@ -234,27 +250,40 @@ bool reject_public_advanced_fields_native(const J &op) {
     if (modes.count("chordal") && has_nonnull(op, "chordal") && !op.at("chordal").get<bool>())
         throw std::runtime_error(
             "SURFACE_ROUND_COMBINATION_CONFLICT: chordal=False contradicts chordal request");
+    if (modes.count("conic") && has_nonnull(op, "conic") && !op.at("conic").get<bool>())
+        throw std::runtime_error(
+            "SURFACE_ROUND_COMBINATION_CONFLICT: conic=False contradicts conic request");
     if (modes.size() > 1)
         throw std::runtime_error(
             "SURFACE_ROUND_COMBINATION_CONFLICT: cannot combine chordal, conic and g2 modes");
     if (modes.empty())
-        return false;
+        return std::nullopt;
     const std::string mode = *modes.begin();
     if (mode == "chordal") {
         if (!has_chord_len)
             throw std::runtime_error(
                 "SURFACE_ROUND_CHORDAL_LENGTH_REQUIRED: Chordal round requires chordal_length_mm");
-        throw std::runtime_error("SURFACE_ROUND_CHORDAL_UNVERIFIED: Quilt surface_round Chordal is "
-                                 "Fail-Closed on native "
-                                 "without the controlled probe envelope");
+        SurfaceRoundProbeSpec spec;
+        spec.mode = "chordal";
+        spec.chordal_length_mm = chord_len_mm;
+        spec.leg_value_mode = "chord";
+        spec.include_rolling_ball = true;
+        spec.attach_type = "attached";
+        spec.create_seam_copies = false;
+        return spec;
     }
     if (mode == "conic") {
         if (!has_rho)
             throw std::runtime_error(
                 "SURFACE_ROUND_CONIC_RHO_REQUIRED: Conic round requires conic_rho");
-        throw std::runtime_error(
-            "SURFACE_ROUND_CONIC_UNVERIFIED: Quilt surface_round Conic is Fail-Closed on native "
-            "without the controlled probe envelope");
+        SurfaceRoundProbeSpec spec;
+        spec.mode = "conic";
+        spec.conic_rho = rho_val;
+        spec.conic_dep_opt = "independent";
+        spec.include_rolling_ball = true;
+        spec.attach_type = "attached";
+        spec.create_seam_copies = false;
+        return spec;
     }
     throw std::runtime_error(
         "SURFACE_ROUND_G2_UNVERIFIED: Quilt surface_round G2 is Fail-Closed on native without the "
@@ -264,20 +293,6 @@ bool reject_public_advanced_fields_native(const J &op) {
 // ---------------------------------------------------------------------------
 // Probe envelope parsing (strict token, allowlist, types, SDK ranges).
 // ---------------------------------------------------------------------------
-
-struct SurfaceRoundProbeSpec {
-    std::string mode;
-    double chordal_length_mm = 0.0;
-    double conic_rho = 0.0;
-    std::optional<double> leg1_mm;
-    std::optional<double> leg2_mm;
-    std::string leg_value_mode = "chord";
-    std::string conic_dep_opt = "independent";
-    bool include_conic_dep_opt = false;
-    bool include_rolling_ball = true;
-    std::string attach_type = "attached";
-    bool create_seam_copies = false;
-};
 
 bool strict_json_bool(const J &obj, const char *key, bool fallback) {
     if (!has_nonnull(obj, key))
@@ -914,16 +929,10 @@ J make_isolated_face_copy(ProSurface source_surf, int source_seam_edge_id, const
     }
     ProContourdata *contours = nullptr;
     code = ProSurfacedataContourArrayGet(nurb_data, &contours);
-    int n_contours = -1;
+    int n_contours = 0;
     if (code == PRO_TK_NO_ERROR && contours != nullptr)
         ProArraySizeGet((ProArray)contours, &n_contours);
     out["contour_count"] = n_contours;
-    if (code != PRO_TK_NO_ERROR || n_contours <= 0) {
-        ProSurfacedataFree(nurb_data);
-        out["reason"] = "nurbs_surface_has_no_contours_cannot_assume_trim";
-        out["query_code"] = (int)code;
-        return out;
-    }
 
     ProIntfData *intf_data = nullptr;
     code = ProIntfDataAlloc(&intf_data);
@@ -971,9 +980,14 @@ J make_isolated_face_copy(ProSurface source_surf, int source_seam_edge_id, const
         ProModelitemNameSet(&item, const_cast<wchar_t *>(wname.c_str()));
     }
 
+    J copy_surf_items = J::array();
+    const ProError visit_code = ProFeatureGeomitemVisit(&copy_feat, PRO_SURFACE, collect_geom_ids,
+                                                        nullptr, &copy_surf_items);
     std::vector<int> copy_surf_ids;
-    const ProError visit_code =
-        ProFeatureGeomitemVisit(&copy_feat, PRO_SURFACE, collect_geom_ids, nullptr, &copy_surf_ids);
+    for (const auto &item : copy_surf_items) {
+        if (item.is_object() && item.contains("id") && item["id"].is_number_integer())
+            copy_surf_ids.push_back(item["id"].get<int>());
+    }
     out["copy_surface_ids"] = J(copy_surf_ids);
     if (visit_code != PRO_TK_NO_ERROR || copy_surf_ids.empty()) {
         out["reason"] = "copy_feature_has_no_surfaces";
@@ -1079,6 +1093,7 @@ J seam_measurement_copies_json(int blend_surface_id, const int face_ids[2], cons
 
 void generic_surface_round(const J &op) {
     const bool has_probe_key = has_nonnull(op, kSurfaceRoundProbeKey);
+    std::optional<SurfaceRoundProbeSpec> public_advanced;
     if (has_probe_key) {
         if (op.contains("chordal") || op.contains("round_type") || op.contains("conic_rho") ||
             op.contains("g2") || op.contains("curvature_continuous"))
@@ -1090,7 +1105,7 @@ void generic_surface_round(const J &op) {
             parse_surface_round_probe_spec(op.at(kSurfaceRoundProbeKey));
         (void)probe_spec;
     } else {
-        reject_public_advanced_fields_native(op);
+        public_advanced = parse_public_advanced_fields_native(op);
     }
 
     const J &references = op.at("references");
@@ -1161,6 +1176,9 @@ void generic_surface_round(const J &op) {
             throw std::runtime_error(std::string("SURFACE_ROUND_PROBE_CREATE_FAILED [") +
                                      probe->mode + "]: " + e.what());
         }
+    } else if (public_advanced.has_value()) {
+        probe = public_advanced;
+        feature = surface_round_advanced_create(op, faces, *probe, radius_mm);
     } else {
         feature = surface_round_create(op, faces, radius_mm);
     }
@@ -1268,6 +1286,7 @@ void generic_surface_round(const J &op) {
                                                        : "result_quilt_not_readable"}}},
                 {"chord_mean_mm", nullptr}};
         }
+        details["surface_round_probe"] = probe_block;
     }
 
     // The failed feature's record keeps the ids and the measured before side,

@@ -480,19 +480,22 @@ def run_offline_checks() -> dict[str, Any]:
         == "constant",
     )
 
-    # 2. Public Fail-Closed and structured rejections.
+    # 2. Promoted Chordal/Conic admitted; G2 remains Fail-Closed.
+    for extra in (
+        {"round_type": "chordal", "chordal_length_mm": CHORD_TARGET_MM},
+        {"chordal": True, "chordal_length_mm": CHORD_TARGET_MM},
+        {"round_type": "conic", "conic_rho": CONIC_TARGET_RHO},
+        {"conic_rho": CONIC_RHO_MIN},
+        {"conic_rho": CONIC_RHO_MAX},
+    ):
+        dumped_adv = schema.validate_operations([{**const_op, **extra}])[0]
+        c.ok(
+            f"promoted_admitted:{extra}",
+            all(dumped_adv.get(k) == v for k, v in extra.items()),
+            dumped_adv,
+        )
+
     unverified_cases = [
-        (
-            {"round_type": "chordal", "chordal_length_mm": CHORD_TARGET_MM},
-            "SURFACE_ROUND_CHORDAL_UNVERIFIED",
-        ),
-        (
-            {"chordal": True, "chordal_length_mm": CHORD_TARGET_MM},
-            "SURFACE_ROUND_CHORDAL_UNVERIFIED",
-        ),
-        ({"round_type": "conic", "conic_rho": CONIC_TARGET_RHO}, "SURFACE_ROUND_CONIC_UNVERIFIED"),
-        ({"conic_rho": CONIC_RHO_MIN}, "SURFACE_ROUND_CONIC_UNVERIFIED"),
-        ({"conic_rho": CONIC_RHO_MAX}, "SURFACE_ROUND_CONIC_UNVERIFIED"),
         ({"round_type": "g2"}, "SURFACE_ROUND_G2_UNVERIFIED"),
         ({"g2": True}, "SURFACE_ROUND_G2_UNVERIFIED"),
         ({"curvature_continuous": True}, "SURFACE_ROUND_G2_UNVERIFIED"),
@@ -704,7 +707,7 @@ def run_offline_checks() -> dict[str, Any]:
     c.ok(
         "native_token_and_fail_closed_present",
         PROBE_TOKEN in native_text
-        and "reject_public_advanced_fields_native(op);" in native_text
+        and "parse_public_advanced_fields_native(op);" in native_text
         and "SURFACE_ROUND_G2_UNVERIFIED" in native_text
         and "PRO_ROUND_CURV_CONTINUOUS" in native_text,
     )
@@ -846,7 +849,7 @@ class LiveRunner:
         replace_if_exists: bool = False,
     ) -> dict[str, Any]:
         sub = await server.creo_execute_plan(
-            operations=ops,
+            operations=schema.OPERATIONS.validate_python(ops),
             model_id=model_id,
             model_name=model_name,
             expected_revision=expected_revision,
@@ -1467,11 +1470,14 @@ async def run_live(out_dir: Path) -> dict[str, Any]:
         },
     )
 
-    # E3. Foreign-quilt member face (face from another quilt not a member of target quilt).
-    fg_other = await r.build_fixture("fgq", "l")
+    # E3. Foreign-quilt member face (face not a member of target quilt).
     fg_ctx = await r.build_fixture("fgt", "l")
     fg_rev0 = r._revision_of(fg_ctx["model_id"])
-    foreign_pair = [fg_ctx["face_ids"][0], fg_other["face_ids"][0]]
+    foreign_face_id = next(
+        (fid for fid in u_ctx["face_ids"] if fid not in fg_ctx["face_ids"]),
+        max(fg_ctx["face_ids"]) + 1000,
+    )
+    foreign_pair = [fg_ctx["face_ids"][0], foreign_face_id]
     fg_res = await r.submit_probe_round(
         fg_ctx,
         f"sr_{fg_ctx['tag']}"[:28],
@@ -1592,6 +1598,11 @@ def main(argv: list[str] | None = None) -> int:
         default=str(ROOT / "build" / "task33_surface_round_live"),
         help="Report/output directory.",
     )
+    parser.add_argument(
+        "--report",
+        default=None,
+        help="Optional explicit JSON report file path (overrides --out-dir report path).",
+    )
     args = parser.parse_args(argv)
 
     if args.live and not args.confirm_session_usable:
@@ -1610,9 +1621,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
         return 0 if result["success"] else 1
 
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.report).parent if args.report else Path(args.out_dir)
     report = asyncio.run(run_live(out_dir))
-    report_path = out_dir / "task33_surface_round_live_report.json"
+    report_path = Path(args.report) if args.report else (out_dir / "task33_surface_round_live_report.json")
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8"

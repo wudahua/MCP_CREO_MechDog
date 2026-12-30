@@ -83,32 +83,45 @@ class PublicSchemaAndFailClosedTests(unittest.TestCase):
         params = list(inspect.signature(server.creo_surface_round).parameters)
         self.assertEqual(
             params,
-            ["model_id", "expected_revision", "label", "target", "references", "radius"],
+            [
+                "model_id",
+                "expected_revision",
+                "label",
+                "target",
+                "references",
+                "radius",
+                "round_type",
+                "chordal_length_mm",
+                "conic_rho",
+            ],
         )
         tools = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
         self.assertIn("creo_surface_round", tools)
 
-    def test_unverified_valid_requests_fail_closed_with_codes(self):
-        cases = [
-            (
-                {"round_type": "chordal", "chordal_length_mm": 7.0710678},
-                "SURFACE_ROUND_CHORDAL_UNVERIFIED",
-            ),
-            ({"chordal": True, "chordal_length_mm": 7.0710678}, "SURFACE_ROUND_CHORDAL_UNVERIFIED"),
-            ({"round_type": "conic", "conic_rho": 0.4}, "SURFACE_ROUND_CONIC_UNVERIFIED"),
-            ({"conic": True, "conic_rho": 0.25}, "SURFACE_ROUND_CONIC_UNVERIFIED"),
-            ({"conic_rho": CONIC_RHO_MIN}, "SURFACE_ROUND_CONIC_UNVERIFIED"),
-            ({"conic_rho": CONIC_RHO_MAX}, "SURFACE_ROUND_CONIC_UNVERIFIED"),
-            ({"round_type": "g2"}, "SURFACE_ROUND_G2_UNVERIFIED"),
-            ({"g2": True}, "SURFACE_ROUND_G2_UNVERIFIED"),
-            ({"curvature_continuous": True}, "SURFACE_ROUND_G2_UNVERIFIED"),
+    def test_promoted_chordal_and_conic_admitted_while_g2_stays_fail_closed(self):
+        admitted_cases = [
+            {"round_type": "chordal", "chordal_length_mm": 7.0710678},
+            {"chordal": True, "chordal_length_mm": 7.0710678},
+            {"round_type": "conic", "conic_rho": 0.4},
+            {"conic": True, "conic_rho": 0.25},
+            {"conic_rho": CONIC_RHO_MIN},
+            {"conic_rho": CONIC_RHO_MAX},
         ]
-        for extra, code in cases:
-            with self.subTest(extra=extra):
+        for extra in admitted_cases:
+            with self.subTest(admitted=extra):
+                dumped = schema.validate_operations([base_round(**extra)])[0]
+                for key, val in extra.items():
+                    self.assertEqual(dumped[key], val)
+
+        for extra in (
+            {"round_type": "g2"},
+            {"g2": True},
+            {"curvature_continuous": True},
+        ):
+            with self.subTest(fail_closed=extra):
                 with self.assertRaises(ValueError) as ctx:
                     schema.validate_operations([base_round(**extra)])
-                self.assertIn(code, str(ctx.exception))
-                # No silent fallback: nothing about the request is coerced to radius-only.
+                self.assertIn("SURFACE_ROUND_G2_UNVERIFIED", str(ctx.exception))
 
     def test_parameter_boundaries_and_invalid_values(self):
         cases = [
@@ -211,9 +224,9 @@ class PublicSchemaAndFailClosedTests(unittest.TestCase):
         jobs_dir = Path(bridge.JOBS)
         before = {p.name for p in jobs_dir.iterdir()} if jobs_dir.is_dir() else set()
         for extra, code in [
-            ({"chordal_length_mm": 7.0}, "SURFACE_ROUND_CHORDAL_UNVERIFIED"),
-            ({"conic_rho": 0.3}, "SURFACE_ROUND_CONIC_UNVERIFIED"),
             ({"g2": True}, "SURFACE_ROUND_G2_UNVERIFIED"),
+            ({"round_type": "g2"}, "SURFACE_ROUND_G2_UNVERIFIED"),
+            ({"curvature_continuous": True}, "SURFACE_ROUND_G2_UNVERIFIED"),
         ]:
             with self.subTest(extra=extra):
                 with self.assertRaises(ValueError) as ctx:
@@ -475,7 +488,7 @@ class NativeAndLayoutGuardTests(unittest.TestCase):
         self.assertLessEqual(len(native.splitlines()), 2000)
         for required in (
             "feat271-task33-surface-round-probe-v1",
-            "reject_public_advanced_fields_native(op);",
+            "parse_public_advanced_fields_native(op);",
             "PRO_ROUND_TYPE_CHORDAL",
             "PRO_ROUND_CURV_CONTINUOUS",
             "PRO_ROUND_CONIC_ENABLE",
@@ -489,8 +502,6 @@ class NativeAndLayoutGuardTests(unittest.TestCase):
             "ProEdgeParamEval",
             "ProSurfaceToNURBS",
             "ProImportfeatCreate",
-            "SURFACE_ROUND_CHORDAL_UNVERIFIED",
-            "SURFACE_ROUND_CONIC_UNVERIFIED",
             "SURFACE_ROUND_G2_UNVERIFIED",
             "SURFACE_ROUND_PROBE_TOKEN_INVALID",
         ):

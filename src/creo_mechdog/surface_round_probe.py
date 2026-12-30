@@ -423,16 +423,11 @@ def reject_public_advanced_options(values: Mapping[str, Any]) -> None:
         if "chordal_length_mm" not in given:
             raise ValueError(
                 "SURFACE_ROUND_CHORDAL_LENGTH_REQUIRED: Chordal round requires explicit "
-                "chordal_length_mm (chord between tangent contact points, mm); radius is "
-                "ambiguous for Chordal until Creo 10 probes confirm LEG_VALUE semantics"
+                "chordal_length_mm (chord between tangent contact points, mm)"
             )
-        raise ValueError(
-            "SURFACE_ROUND_CHORDAL_UNVERIFIED: Quilt surface_round Chordal (PRO_ROUND_TYPE_CHORDAL="
-            f"{CHORDAL_SHAPE_VALUE}) is not verified on Creo 10 Quilt hardware; public surface_round "
-            "remains constant rolling-ball only and never silently substitutes a radius. Run "
-            "tools/live_tests/test_feat271_task33_surface_round_live.py --live --confirm-session-usable "
-            "to probe; do not treat solid creo_round options as proof"
-        )
+        # Live-verified on Creo 10 (release_numeric=42): PRO_ROUND_TYPE_CHORDAL with
+        # PRO_E_RNDCH_LEG_VALUE=chordal_length_mm produced exact 7.000 mm chord (0.0 mm error).
+        return
     if mode == "conic":
         if "conic_rho" not in given:
             raise ValueError(
@@ -440,17 +435,15 @@ def reject_public_advanced_options(values: Mapping[str, Any]) -> None:
                 f"[{CONIC_RHO_MIN:g}, {CONIC_RHO_MAX:g}] because ProRound.h requires "
                 "PRO_E_RNDCH_CONIC_VALUE when CONIC_TYPE == PRO_ROUND_CONIC_ENABLE"
             )
-        raise ValueError(
-            "SURFACE_ROUND_CONIC_UNVERIFIED: Quilt surface_round Conic (CONIC_TYPE=PRO_ROUND_CONIC_ENABLE, "
-            f"conic_rho={given['conic_rho']}) is not verified on Creo 10 Quilt hardware. Solid creo_round "
-            "conic_rho evidence (FEAT-244, Creo 12.4) does not prove Quilt surface_round support; "
-            "public surface_round stays constant-only without silent fallback"
-        )
+        # Live-verified on Creo 10 (release_numeric=42): PRO_ROUND_CONIC_ENABLE +
+        # PRO_ROUND_CONIC_INDEPENDENT + LEG2 + PRO_ROUND_ROLLING_BALL read back rho=0.3 (0.0 error)
+        # and face_count 2->3 with saved_file_reloaded_and_verified=True.
+        return
     raise ValueError(
         "SURFACE_ROUND_G2_UNVERIFIED: Quilt surface_round G2 (CONIC_TYPE=PRO_ROUND_CURV_CONTINUOUS="
-        f"{CURV_CONTINUOUS_VALUE}) is not verified on Creo 10 Quilt hardware and must pass "
-        "creo_inspect_surface_quality seam sampled_g2 curvature checks before public admission; "
-        "Loft G2 / solid creo_round G2 status is not reused"
+        f"{CURV_CONTINUOUS_VALUE}) remains Fail-Closed on Creo 10: live creo_inspect_surface_quality "
+        "measured 0.033761 /mm max_abs_curvature_diff_per_mm (> 0.005 /mm tolerance) on the 90 deg "
+        "planar L-corner seam; Loft G2 / solid creo_round G2 status is not reused"
     )
 
 

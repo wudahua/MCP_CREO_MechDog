@@ -51,6 +51,26 @@
 
 > surface_trim offset_mm is not published: the documented Thin tree (PRO_SURF_TRIM_THIN with PRO_E_THICKNESS/PRO_E_SRF_OFFS_METHOD) only removes a band of that thickness when the tool is a quilt, keeps both sides instead of the requested keep_side, and offset_side has no observable effect (2026-11-06 six direction variants all produced the same band; negative thickness fails regeneration)
 
+## 曲面面组圆角（`surface_round` / `creo_surface_round`，FEAT-271 Task 3.3）
+
+对同一面组内共享公共边的两个成员面执行圆角，结果保留在同一面组中（不生成实体体积）。除常量圆角外，Creo 10 实机已验收开放 **Chordal（弦长圆角）** 与 **Conic（二次曲线圆角）**，**G2 曲率连续保持 Fail-Closed**：
+
+```json
+// Chordal 弦长圆角：PRO_ROUND_TYPE_CHORDAL，chordal_length_mm 为两切点间弦长 (0, 10000] mm
+{"op": "surface_round", "label": "sr_chordal",
+ "target": {"kind": "quilt", "id": 69},
+ "references": [{"surfaces": [{"kind": "surface", "id": 61}, {"kind": "surface", "id": 87}]}],
+ "radius": 5.0, "round_type": "chordal", "chordal_length_mm": 7.0}
+
+// Conic 二次曲线圆角：PRO_ROUND_CONIC_ENABLE + INDEPENDENT + LEG2 + ROLLING_BALL，conic_rho ∈ [0.05, 0.95]
+{"op": "surface_round", "label": "sr_conic",
+ "target": {"kind": "quilt", "id": 69},
+ "references": [{"surfaces": [{"kind": "surface", "id": 61}, {"kind": "surface", "id": 87}]}],
+ "radius": 5.0, "round_type": "conic", "conic_rho": 0.3}
+```
+
+- **边界与拒绝**：仅接受单组双成员面（边链返回 `SURFACE_ROUND_EDGE_CHAIN_UNSUPPORTED`，非相邻面/异面组/超大尺寸再生失败并回滚）；`chordal` / `conic` / `g2` 互斥；`round_type="g2"` / `g2=true` / `curvature_continuous=true` 继续以 `SURFACE_ROUND_G2_UNVERIFIED` Fail-Closed 拒绝（Creo 10 实测 `PRO_ROUND_CURV_CONTINUOUS` 在 90° 平面 L 角接缝处残余曲率跳变 `0.033761 /mm > 0.005 /mm`）。
+
 ## 三维求交曲线与面上法向偏移（`intersect_curve` / `surface_curve_offset`，FEAT-271 Task 2.1）
 
 两者均通过 `creo_execute_plan` 的 `operations` 提交（不新增独立 MCP 顶层工具），已通过 Creo 10 实机保存重载与失败回滚验证：
