@@ -58,8 +58,6 @@ from creo_mechdog.wireframe_chain import (  # noqa: E402
 )
 
 PROBE_OPS = (
-    "intersect_curve",
-    "surface_curve_offset",
     "project_curve_chain",
     "wireframe_chain_loft",
 )
@@ -261,7 +259,7 @@ def scenario_specs() -> list[dict[str, Any]]:
             "id": "intersect_qq_all_branches",
             "group": "intersect_quilt_quilt",
             "expect": "success",
-            "permit_ops": ["intersect_curve"],
+            "permit_ops": [],
             "operations": cylinder_and_offset_plane_base()
             + [{**ic_qq_base, "branch_policy": "all_branches"}],
             "oracle": {"kind": "intersect_multi_cylinder_offset_plane"},
@@ -273,7 +271,7 @@ def scenario_specs() -> list[dict[str, Any]]:
             "group": "intersect_quilt_quilt",
             "expect": "failure",
             "expected_error_tokens": ["INTERSECT_BRANCH_AMBIGUOUS"],
-            "permit_ops": ["intersect_curve"],
+            "permit_ops": [],
             "operations": cylinder_and_offset_plane_base()
             + [{**ic_qq_base, "branch_policy": "require_single"}],
             "oracle": {
@@ -288,7 +286,7 @@ def scenario_specs() -> list[dict[str, Any]]:
             "group": "intersect_quilt_quilt",
             "expect": "failure",
             "expected_error_tokens": ["INTERSECT_BRANCH_SELECTION_AMBIGUOUS"],
-            "permit_ops": ["intersect_curve"],
+            "permit_ops": [],
             "operations": cylinder_and_offset_plane_base()
             + [
                 {
@@ -309,7 +307,7 @@ def scenario_specs() -> list[dict[str, Any]]:
             "id": "intersect_qq_nearest_asymmetric_ok",
             "group": "intersect_quilt_quilt",
             "expect": "success",
-            "permit_ops": ["intersect_curve"],
+            "permit_ops": [],
             "operations": cylinder_and_offset_plane_base()
             + [
                 {
@@ -323,66 +321,62 @@ def scenario_specs() -> list[dict[str, Any]]:
         }
     )
 
-    # --- B. Quilt-DatumPlane intersect: only the surface selection verified on Creo 10 ---
-    for sel_type in ("surface",):
+    # --- B. Quilt-DatumPlane intersect (locked to MULTIPLE_SEL + PRO_SURFACE) ---
+    specs.append(
+        {
+            "id": "intersect_datum_plane_surface",
+            "group": "intersect_datum_plane_variant_surface",
+            "expect": "success",
+            "optional_probe_variant": False,
+            "permit_ops": [],
+            "operations": [
+                _circle_sketch("sk_cyl", "XY", CYL_RADIUS_MM),
+                _surface_extrude("q_cyl", "sk_cyl", CYL_HEIGHT_MM),
+                {
+                    "op": "intersect_curve",
+                    "label": "ic_dp",
+                    "mode": "quilt_datum_plane",
+                    "first": {"kind": "quilt_feature", "label": "q_cyl"},
+                    "second": {"kind": "datum_plane", "axis": "y", "offset": 0},
+                    "branch_policy": "all_branches",
+                },
+            ],
+            "oracle": {"kind": "intersect_cylinder_front_plane"},
+        }
+    )
+
+    # --- C. Surface curve offset (normal-to-surface semantics, fixed minimal tree, both sides) ---
+    for side in ("positive", "negative"):
         specs.append(
             {
-                "id": f"intersect_datum_plane_{sel_type}",
-                "group": f"intersect_datum_plane_variant_{sel_type}",
+                "id": f"surface_offset_minimal_{side}",
+                "group": "surface_offset_variant_minimal",
                 "expect": "success",
-                "optional_probe_variant": True,
-                "permit_ops": ["intersect_curve"],
-                "operations": [
-                    _circle_sketch("sk_cyl", "XY", CYL_RADIUS_MM),
-                    _surface_extrude("q_cyl", "sk_cyl", CYL_HEIGHT_MM),
+                "optional_probe_variant": False,
+                "permit_ops": [],
+                "operations": horizontal_plane_and_line_base()
+                + [
                     {
-                        "op": "intersect_curve",
-                        "label": "ic_dp",
-                        "mode": "quilt_datum_plane",
-                        "first": {"kind": "quilt_feature", "label": "q_cyl"},
-                        "second": {"kind": "datum_plane", "axis": "y", "offset": 0},
-                        "datum_plane_selection_type": sel_type,
-                        "branch_policy": "all_branches",
-                    },
+                        "op": "surface_curve_offset",
+                        "label": f"off_{side}",
+                        "source": {"kind": "feature", "label": "src_line"},
+                        "surface": {"kind": "quilt_feature", "label": "q_flat"},
+                        "distance_mm": 6.0,
+                        "side": side,
+                        "offset_semantics": "kernel_normal_to_surface",
+                        "branch_policy": "require_single",
+                    }
                 ],
-                "oracle": {"kind": "intersect_cylinder_front_plane"},
+                "oracle": {
+                    "kind": "offset_normal_to_horizontal_plane",
+                    "side": side,
+                    "distance_mm": 6.0,
+                    "plane_z_mm": 10.0,
+                    "src_start_mm": [-20.0, 0.0, 10.0],
+                    "src_end_mm": [20.0, 0.0, 10.0],
+                },
             }
         )
-
-    # --- C. Surface curve offset (normal-to-surface semantics, two tree variants, both sides) ---
-    for variant in ("minimal", "with_st_end"):
-        for side in ("positive", "negative"):
-            specs.append(
-                {
-                    "id": f"surface_offset_{variant}_{side}",
-                    "group": f"surface_offset_variant_{variant}",
-                    "expect": "success",
-                    "optional_probe_variant": True,
-                    "permit_ops": ["surface_curve_offset"],
-                    "operations": horizontal_plane_and_line_base()
-                    + [
-                        {
-                            "op": "surface_curve_offset",
-                            "label": f"off_{side}",
-                            "source": {"kind": "feature", "label": "src_line"},
-                            "surface": {"kind": "quilt_feature", "label": "q_flat"},
-                            "distance_mm": 6.0,
-                            "side": side,
-                            "offset_semantics": "kernel_normal_to_surface",
-                            "tree_variant": variant,
-                            "branch_policy": "require_single",
-                        }
-                    ],
-                    "oracle": {
-                        "kind": "offset_normal_to_horizontal_plane",
-                        "side": side,
-                        "distance_mm": 6.0,
-                        "plane_z_mm": 10.0,
-                        "src_start_mm": [-20.0, 0.0, 10.0],
-                        "src_end_mm": [20.0, 0.0, 10.0],
-                    },
-                }
-            )
 
     # --- D. Multi-segment chain loft on closed non-coplanar 4-side wireframe ---
     split = edge_mid(QUAD_A, QUAD_B)
@@ -1572,7 +1566,8 @@ async def run_live(args: argparse.Namespace) -> dict:
                 if spec["id"] == "wireframe_saved_skeleton":
                     receipt = {"curves": _find_op_receipts(outcome, "curve_from_points")}
                 else:
-                    receipts = _find_op_receipts(outcome, spec["permit_ops"][0])
+                    target_op = spec["operations"][-1]["op"]
+                    receipts = _find_op_receipts(outcome, target_op)
                     receipt = receipts[-1] if receipts else {}
                 if (
                     outcome["status"] == "succeeded"

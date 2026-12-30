@@ -663,8 +663,7 @@ constexpr const char *kTask21SdkOffset =
     "Datum_curves.html#Curve Offset Normal to a Surface (lines 387-488)";
 
 bool task21_probe_permitted(const std::string &kind) {
-    if (kind != "intersect_curve" && kind != "surface_curve_offset" &&
-        kind != "project_curve_chain" && kind != "wireframe_chain_loft")
+    if (kind != "project_curve_chain" && kind != "wireframe_chain_loft")
         return false;
     try {
         std::ifstream in(generic_job + L"\\request.json", std::ios::binary);
@@ -1036,7 +1035,6 @@ ProCurve task21_curve_handle_from_ref(const J &ref, int &curve_id_out) {
 
 void generic_intersect_curve(const J &op) {
     const std::string label = op.at("label").get<std::string>();
-    task21_require_probe_permit(op, "intersect_curve");
     const auto units = inspect_length_units(board);
     const auto scale = length_scale_to_mm(board, units);
     if (!scale.known || scale.scale <= 0.0)
@@ -1044,8 +1042,7 @@ void generic_intersect_curve(const J &op) {
             "INTERSECT_LENGTH_SCALE_UNKNOWN: length_scale_to_mm unknown; refusing mm conversion");
 
     const std::string mode = op.value("mode", std::string("quilt_quilt"));
-    const std::string dp_sel_type =
-        op.value("datum_plane_selection_type", std::string("datum_plane"));
+    const std::string dp_sel_type = "surface";
     ProSelection sel1 = resolve(op.at("first"));
     ProModelitem item1{};
     CK(ProSelectionModelitemGet(sel1, &item1));
@@ -1082,16 +1079,11 @@ void generic_intersect_curve(const J &op) {
         ProModelitem plane_item{};
         CK(ProSelectionModelitemGet(plane_sel, &plane_item));
         ProElement two = node(root, PRO_E_CRV_IP_COMP_REF2);
-        if (dp_sel_type == "surface") {
-            // ProDtmCrv.h Table 2: PRO_SURFACE selections use MULTIPLE_SEL even for one surface.
-            J refs = J::array({{{"kind", "surface"}, {"id", plane_item.id}}});
-            set_refs(node(two, PRO_E_CRV_IP_REF2), refs);
-            integer(two, PRO_E_CRV_IP_REF_SEL2_TYPE, PRO_CURVE_TYPE_MULTIPLE_SEL);
-        } else {
-            throw std::runtime_error(
-                "INTERSECT_WHOLE_DATUM_UNSUPPORTED: Creo 10 ProModelitemInit(PRO_DATUM_PLANE) "
-                "returned -23; explicitly select surface");
-        }
+        // ProDtmCrv.h Table 2 & Creo 10 live verification: datum-plane intersection
+        // is locked to PRO_CURVE_TYPE_MULTIPLE_SEL + PRO_SURFACE.
+        J refs = J::array({{{"kind", "surface"}, {"id", plane_item.id}}});
+        set_refs(node(two, PRO_E_CRV_IP_REF2), refs);
+        integer(two, PRO_E_CRV_IP_REF_SEL2_TYPE, PRO_CURVE_TYPE_MULTIPLE_SEL);
     }
 
     log("TASK21_INTERSECT_TREE_PLAN={\"label\":\"%s\",\"mode\":\"%s\","
@@ -1270,7 +1262,6 @@ ProSelection task21_offset_surface_selection(const J &srf) {
 
 void generic_surface_curve_offset(const J &op) {
     const std::string label = op.at("label").get<std::string>();
-    task21_require_probe_permit(op, "surface_curve_offset");
     const auto units = inspect_length_units(board);
     const auto scale = length_scale_to_mm(board, units);
     if (!scale.known || scale.scale <= 0.0)
@@ -1291,7 +1282,7 @@ void generic_surface_curve_offset(const J &op) {
     const double native_dist = distance_mm / scale.scale;
     const std::string side = op.value("side", std::string("positive"));
     const int flip_val = side == "negative" ? PRO_OFFSET_DIR_FLIP_FLIP : PRO_OFFSET_DIR_FLIP_OK;
-    const std::string variant = op.value("tree_variant", std::string("minimal"));
+    const std::string variant = "minimal";
     if (!(native_dist > 0.0) || !std::isfinite(native_dist))
         throw std::runtime_error("SURFACE_OFFSET_DISTANCE_INVALID: non-positive native distance");
 
@@ -1305,8 +1296,6 @@ void generic_surface_curve_offset(const J &op) {
     integer(root, PRO_E_CRV_OFFS_DIR_FLIP, flip_val);
     ref(root, PRO_E_CRV_OFFS_CRV_REF, curve_sel);
     real(root, PRO_E_DATUM_CURVE_OFFSET_VAL, native_dist);
-    if (variant == "with_st_end")
-        integer(root, PRO_E_CRV_OFFS_ST_END, PRO_OFFSET_ST_GRAPH);
 
     ProFeature feat{};
     try {

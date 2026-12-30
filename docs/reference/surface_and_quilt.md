@@ -51,6 +51,56 @@
 
 > surface_trim offset_mm is not published: the documented Thin tree (PRO_SURF_TRIM_THIN with PRO_E_THICKNESS/PRO_E_SRF_OFFS_METHOD) only removes a band of that thickness when the tool is a quilt, keeps both sides instead of the requested keep_side, and offset_side has no observable effect (2026-11-06 six direction variants all produced the same band; negative thickness fails regeneration)
 
+## 三维求交曲线与面上法向偏移（`intersect_curve` / `surface_curve_offset`，FEAT-271 Task 2.1）
+
+两者均通过 `creo_execute_plan` 的 `operations` 提交（不新增独立 MCP 顶层工具），已通过 Creo 10 实机保存重载与失败回滚验证：
+
+```json
+// intersect_curve：Quilt–Quilt 求交（默认 all_branches，多支逐条返回且 curve_id=null，不静默合并）
+{"op": "intersect_curve",
+ "label": "int_qq",
+ "mode": "quilt_quilt",
+ "first": {"kind": "quilt_feature", "label": "q_cyl"},
+ "second": {"kind": "quilt_feature", "label": "q_plane"},
+ "branch_policy": "all_branches"}
+
+// intersect_curve：多分支时按最近弦中点单选（前两名距离差须严格大于 selection_margin_mm）
+{"op": "intersect_curve",
+ "label": "int_qq_pick",
+ "mode": "quilt_quilt",
+ "first": {"kind": "quilt_feature", "label": "q_cyl"},
+ "second": {"kind": "quilt_feature", "label": "q_plane"},
+ "branch_policy": "nearest_midpoint",
+ "near_point_mm": [10.0, 28.0, 30.0],
+ "selection_margin_mm": 1.0}
+
+// intersect_curve：Quilt–基准面求交（原生固定锁定 PRO_CURVE_TYPE_MULTIPLE_SEL + PRO_SURFACE）
+{"op": "intersect_curve",
+ "label": "int_dp",
+ "mode": "quilt_datum_plane",
+ "first": {"kind": "quilt_feature", "label": "q_cyl"},
+ "second": {"kind": "datum_feature", "label": "plane_xz"},
+ "branch_policy": "all_branches"}
+```
+
+- `branch_policy` 支持 `all_branches`（默认，逐支列出且多支时 `curve_id=null`）、`require_single`（多支时回滚并报 `INTERSECT_BRANCH_AMBIGUOUS`）与 `nearest_midpoint`（配合 `near_point_mm` 与可选 `selection_margin_mm`，等距平局或余量不足时回滚并报 `INTERSECT_BRANCH_SELECTION_AMBIGUOUS`）。
+- `mode="quilt_datum_plane"` 内部固定走 `PRO_CURVE_TYPE_MULTIPLE_SEL + PRO_SURFACE`，`second` 接受 `{"kind":"datum_feature","label":...}` 或 `{"kind":"datum_plane","id"|"name"|"axis"|"normal":...}`（不支持 `datum_plane.label`）。
+
+```json
+// surface_curve_offset：显式沿参考面法向偏移（非测地沿面距离）
+{"op": "surface_curve_offset",
+ "label": "off_pos",
+ "source": {"kind": "feature", "label": "src_crv"},
+ "surface": {"kind": "quilt_feature", "label": "q_plane"},
+ "distance_mm": 6.0,
+ "side": "positive",
+ "offset_semantics": "kernel_normal_to_surface",
+ "branch_policy": "require_single"}
+```
+
+- `offset_semantics` 为必填且仅接受 `"kernel_normal_to_surface"`（底层 `PRO_CURVE_TYPE_OFFSET` / `PRO_OFFSET_FROM_SURFACE` 最小树型），`distance_mm` 为内核法向偏移值（mm），**不是**沿曲面的测地距离或曲面弧长；回执固定标注 `geodesic_verified=false`、`on_surface_offset_verified=false`。
+- 请求测地沿面偏移、边界偏移（`OFFSET_IN_QUILT` / `PRO_OFFSET_BOUNDARY`）或传入 `kind="edge"` 源引用均在提交前结构化拒绝（`SURFACE_OFFSET_SEMANTICS_UNSUPPORTED` / `SURFACE_OFFSET_SOURCE_UNSUPPORTED`）。`project_curve_chain` 与 `wireframe_chain_loft` 继续保持 Fail-Closed，未开放公开调用。
+
 ```json
 // creo_surface_loft：2—32 个截面草图，可选 2—8 条第二方向导线
 {"sections": ["sec_a", "sec_b"],

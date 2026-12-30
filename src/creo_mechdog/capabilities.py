@@ -178,27 +178,19 @@ UNAVAILABLE_OPERATIONS: dict[str, str] = {
         "(feature_status=6, quilt_count=0). Use resident-callback surface_loft (usable_now=true) "
         "or closed double-b_spline sketch + surface_fill + quilt_merge instead."
     ),
-    # FEAT-271 Task 2.1 offline-only drafts: plan operation schemas and probe native
-    # branches exist, never standalone MCP tools, and stay blocked until Creo 10 --live
-    # evidence promotes a specific route. SDK citations are in surface_ops docstrings.
-    "intersect_curve": (
-        "FEAT-271 T2.1 intersect_curve is an offline/live-probe draft: ProDtmCrv.h INTERSECT tree is "
-        "documented but branch set, datum-plane PRO_DATUM_PLANE vs MULTIPLE_SEL(PRO_SURFACE) ref and "
-        "reload behavior are unverified by this task; run live_tests/test_feat271_task21_wireframe_live.py --live"
-    ),
-    "surface_curve_offset": (
-        "FEAT-271 T2.1 surface_curve_offset is probe-only: PRO_CURVE_TYPE_OFFSET is kernel normal-to-surface "
-        "offset (not geodesic), while OFFSET_IN_QUILT/PRO_OFFSET_BOUNDARY are unsupported by C TOOLKIT; "
-        "requires Creo 10 --live tree-variant and distance probe"
-    ),
+    # FEAT-271 Task 2.1: intersect_curve (quilt_quilt + quilt_datum_plane locked to
+    # MULTIPLE_SEL/PRO_SURFACE) and surface_curve_offset (restricted to explicit
+    # kernel_normal_to_surface, minimal tree) were promoted after Creo 10 live verification.
+    # project_curve_chain and wireframe_chain_loft remain Fail-Closed probe-only ops.
     "project_curve_chain": (
         "FEAT-271 T2.1 project_curve_chain stays Fail-Closed: PRO_CURVE_TYPE_PROJECTED is Reserved in "
         "ProDtmCrv.h and Project has no C TOOLKIT element tree (Datum_curves.html); public project_curve "
         "remains single-curve/single-quilt via the swept-surface route"
     ),
     "wireframe_chain_loft": (
-        "FEAT-271 T2.1 wireframe_chain_loft (two multi-segment chain sections) is probe-only: multi-instruction "
-        "ADD_ONE collection start/direction semantics and Creo 10 quilt regeneration require --live proof; "
+        "FEAT-271 T2.1 wireframe_chain_loft (two multi-segment chain sections) stays Fail-Closed: "
+        "Creo 10 regenerates the 4-chain collections (members 2,1,1,1) but element_tree surface "
+        "completion returns -1 on both direct complete creation and original-tree redefine; "
         "public surface_loft with kind=curve_chain remains offline-preflight only"
     ),
 }
@@ -207,8 +199,6 @@ UNAVAILABLE_OPERATIONS: dict[str, str] = {
 # probe job admitted through general.submit(allow_unavailable_probe_ops=...).
 PROBE_ONLY_OPERATIONS: frozenset[str] = frozenset(
     {
-        "intersect_curve",
-        "surface_curve_offset",
         "project_curve_chain",
         "wireframe_chain_loft",
     }

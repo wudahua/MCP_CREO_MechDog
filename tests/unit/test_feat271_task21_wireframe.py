@@ -37,12 +37,17 @@ from creo_mechdog.wireframe_chain import (
 
 ROOT = Path(__file__).resolve().parents[2]
 
-PROBE_OPS = (
+PUBLIC_OPS = (
     "intersect_curve",
     "surface_curve_offset",
+)
+
+PROBE_OPS = (
     "project_curve_chain",
     "wireframe_chain_loft",
 )
+
+ALL_TASK21_OPS = PUBLIC_OPS + PROBE_OPS
 
 
 def seg(cid: int, a, b, direction: str = "auto", kind: str = "curve") -> dict:
@@ -76,7 +81,6 @@ def valid_probe_payloads() -> dict[str, dict]:
             "distance_mm": 5.0,
             "side": "positive",
             "offset_semantics": "kernel_normal_to_surface",
-            "tree_variant": "minimal",
             "branch_policy": "require_single",
         },
         "project_curve_chain": {
@@ -145,18 +149,19 @@ class SchemaDraftTests(unittest.TestCase):
                     cls.model_validate({**payload, "unexpected_field": 1})
 
     def test_intersect_curve_modes_and_reference_rules(self):
-        # Quilt-datum plane with two explicit datum_plane_selection_type variants.
-        for sel_type in ("datum_plane", "surface"):
-            op = {
-                "op": "intersect_curve",
-                "label": "int_dp",
-                "mode": "quilt_datum_plane",
-                "first": {"kind": "quilt_feature", "label": "q_a"},
-                "second": {"kind": "datum_feature", "label": "FRONT"},
-                "datum_plane_selection_type": sel_type,
-            }
-            validate_operations([op])
-        # datum_plane form (id/name/normal) allowed for second only.
+        # Quilt-datum plane (native path locked to PRO_CURVE_TYPE_MULTIPLE_SEL + PRO_SURFACE).
+        validate_operations(
+            [
+                {
+                    "op": "intersect_curve",
+                    "label": "int_dp",
+                    "mode": "quilt_datum_plane",
+                    "first": {"kind": "quilt_feature", "label": "q_a"},
+                    "second": {"kind": "datum_feature", "label": "FRONT"},
+                }
+            ]
+        )
+        # datum_plane form (id/name/axis/normal) allowed for second only.
         validate_operations(
             [
                 {
@@ -168,7 +173,8 @@ class SchemaDraftTests(unittest.TestCase):
                 }
             ]
         )
-        # Reject list for first/second, self-intersection, wrong mode target, label on datum_plane.
+        # Reject list for first/second, self-intersection, wrong mode target, label on datum_plane,
+        # and removed probe switch datum_plane_selection_type.
         bad_cases = [
             {**valid_probe_payloads()["intersect_curve"], "first": [{"kind": "quilt", "id": 1}]},
             {
@@ -185,6 +191,22 @@ class SchemaDraftTests(unittest.TestCase):
                 "mode": "quilt_datum_plane",
                 "first": {"kind": "quilt_feature", "label": "q_a"},
                 "second": {"kind": "datum_plane", "label": "FRONT"},
+            },
+            {
+                "op": "intersect_curve",
+                "label": "int_dp_removed_switch",
+                "mode": "quilt_datum_plane",
+                "first": {"kind": "quilt_feature", "label": "q_a"},
+                "second": {"kind": "datum_feature", "label": "FRONT"},
+                "datum_plane_selection_type": "datum_plane",
+            },
+            {
+                "op": "intersect_curve",
+                "label": "int_dp_removed_switch2",
+                "mode": "quilt_datum_plane",
+                "first": {"kind": "quilt_feature", "label": "q_a"},
+                "second": {"kind": "datum_feature", "label": "FRONT"},
+                "datum_plane_selection_type": "surface",
             },
             {**valid_probe_payloads()["intersect_curve"], "datum_plane_selection_type": "surface"},
             {
@@ -213,23 +235,27 @@ class SchemaDraftTests(unittest.TestCase):
             with self.subTest(distance=bad_dist):
                 with self.assertRaises(ValidationError):
                     validate_operations([{**base, "distance_mm": bad_dist}])
+        # Removed probe variant switch tree_variant must be rejected (extra='forbid').
+        for old_variant in ("minimal", "with_st_end"):
+            with self.assertRaises(ValidationError):
+                validate_operations([{**base, "tree_variant": old_variant}])
         # Edge / edge-chain source is refused: PRO_E_CRV_OFFS_CRV_REF takes PRO_CURVE only.
         with self.assertRaises(ValidationError) as ctx:
             validate_operations([{**base, "source": {"kind": "edge", "id": 4}}])
         self.assertIn("SURFACE_OFFSET_SOURCE_UNSUPPORTED", str(ctx.exception))
-        # with_st_end explicit probe variant and side negative pass schema.
+        # Negative side with explicit curve/surface ids passes schema.
         out = validate_operations(
             [
                 {
                     **base,
                     "side": "negative",
-                    "tree_variant": "with_st_end",
                     "source": {"kind": "curve", "id": 7},
                     "surface": {"kind": "surface", "id": 12},
                 }
             ]
         )
-        self.assertEqual(out[0]["tree_variant"], "with_st_end")
+        self.assertEqual(out[0]["side"], "negative")
+        self.assertEqual(out[0]["offset_semantics"], "kernel_normal_to_surface")
         # feature_face resolves directly to PRO_SURFACE in native resolve().
         out_ff = validate_operations(
             [
@@ -592,6 +618,10 @@ class BranchSelectionTests(unittest.TestCase):
 class CapabilityAndSubmissionGateTests(unittest.TestCase):
     def test_registered_unavailable_and_probe_sets(self):
         self.assertEqual(capabilities.PROBE_ONLY_OPERATIONS, set(PROBE_OPS))
+        for name in PUBLIC_OPS:
+            self.assertIn(name, capabilities.REGISTERED_OPERATIONS)
+            self.assertNotIn(name, capabilities.UNAVAILABLE_OPERATIONS)
+            self.assertNotIn(name, capabilities.PROBE_ONLY_OPERATIONS)
         for name in PROBE_OPS:
             self.assertIn(name, capabilities.REGISTERED_OPERATIONS)
             self.assertIn(name, capabilities.UNAVAILABLE_OPERATIONS)
@@ -599,6 +629,10 @@ class CapabilityAndSubmissionGateTests(unittest.TestCase):
             self.assertNotIn(legacy, capabilities.PROBE_ONLY_OPERATIONS)
 
     def test_require_available_default_closed_and_probe_subset(self):
+        for name in PUBLIC_OPS:
+            ops = [valid_probe_payloads()[name]]
+            # Promoted public ops pass require_available without any probe permit.
+            capabilities.require_available(ops)
         for name in PROBE_OPS:
             ops = [valid_probe_payloads()[name]]
             with self.assertRaises(ValueError) as ctx:
@@ -615,30 +649,40 @@ class CapabilityAndSubmissionGateTests(unittest.TestCase):
             capabilities.require_available([], allow_probe_ops=frozenset({"loft"}))
 
     def test_probe_permit_strictness(self):
-        p_int = valid_probe_payloads()["intersect_curve"]
+        p_proj = valid_probe_payloads()["project_curve_chain"]
         p_wf = valid_probe_payloads()["wireframe_chain_loft"]
-        # Normal non-probe operations need no permit and remain unaffected.
+        # Normal public operations (including promoted intersect_curve/surface_curve_offset) need no permit.
         self.assertEqual(capabilities.probe_permit_for_operations([], (), new=False), [])
         self.assertEqual(
-            capabilities.probe_permit_for_operations([p_int], ("intersect_curve",), new=True),
-            ["intersect_curve"],
+            capabilities.probe_permit_for_operations(
+                [valid_probe_payloads()["intersect_curve"]], (), new=False
+            ),
+            [],
+        )
+        self.assertEqual(
+            capabilities.probe_permit_for_operations([p_proj], ("project_curve_chain",), new=True),
+            ["project_curve_chain"],
         )
         with self.assertRaises(ValueError):
-            capabilities.probe_permit_for_operations([p_int], ("intersect_curve",), new=False)
-        with self.assertRaises(ValueError):
-            capabilities.probe_permit_for_operations([p_int, p_wf], ("intersect_curve",), new=True)
+            capabilities.probe_permit_for_operations([p_proj], ("project_curve_chain",), new=False)
         with self.assertRaises(ValueError):
             capabilities.probe_permit_for_operations(
-                [p_int], ("intersect_curve", "wireframe_chain_loft"), new=True
+                [p_proj, p_wf], ("project_curve_chain",), new=True
             )
         with self.assertRaises(ValueError):
             capabilities.probe_permit_for_operations(
-                [p_int], ("intersect_curve", "intersect_curve"), new=True
+                [p_proj], ("project_curve_chain", "wireframe_chain_loft"), new=True
             )
         with self.assertRaises(ValueError):
-            capabilities.probe_permit_for_operations([p_int], ("intersect_curve", "loft"), new=True)
+            capabilities.probe_permit_for_operations(
+                [p_proj], ("project_curve_chain", "project_curve_chain"), new=True
+            )
         with self.assertRaises(ValueError):
-            capabilities.probe_permit_for_operations([p_int], "intersect_curve", new=True)
+            capabilities.probe_permit_for_operations(
+                [p_proj], ("project_curve_chain", "loft"), new=True
+            )
+        with self.assertRaises(ValueError):
+            capabilities.probe_permit_for_operations([p_proj], "project_curve_chain", new=True)
 
     def test_general_submit_refuses_before_lock_or_directory_creation(self):
         with tempfile.TemporaryDirectory() as td:
@@ -662,20 +706,20 @@ class CapabilityAndSubmissionGateTests(unittest.TestCase):
                 # Permit on existing model_id -> refused by probe_permit_for_operations.
                 with self.assertRaises(ValueError) as ctx2:
                     general.submit(
-                        [valid_probe_payloads()["intersect_curve"]],
+                        [valid_probe_payloads()["project_curve_chain"]],
                         model_id="0" * 32,
-                        allow_unavailable_probe_ops=("intersect_curve",),
+                        allow_unavailable_probe_ops=("project_curve_chain",),
                     )
                 self.assertIn("model_id=None", str(ctx2.exception))
                 # Permit mismatch (partial permit) -> refused before lock/job.
                 with self.assertRaises(ValueError):
                     general.submit(
                         [
-                            valid_probe_payloads()["intersect_curve"],
+                            valid_probe_payloads()["project_curve_chain"],
                             valid_probe_payloads()["wireframe_chain_loft"],
                         ],
                         model_id=None,
-                        allow_unavailable_probe_ops=("intersect_curve",),
+                        allow_unavailable_probe_ops=("project_curve_chain",),
                     )
                 lock_mock.assert_not_called()
             self.assertEqual(
@@ -689,14 +733,26 @@ class CapabilityAndSubmissionGateTests(unittest.TestCase):
 
         sig = inspect.signature(server.creo_execute_plan)
         self.assertNotIn("allow_unavailable_probe_ops", sig.parameters)
-        for name in PROBE_OPS:
+        for name in ALL_TASK21_OPS:
             self.assertFalse(hasattr(server, f"creo_{name}"))
 
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             plan_file = tmp / "probe_plan.json"
             plan_file.write_text(
-                json.dumps([valid_probe_payloads()["intersect_curve"]]), encoding="utf-8"
+                json.dumps([valid_probe_payloads()["project_curve_chain"]]), encoding="utf-8"
+            )
+            geodesic_plan = tmp / "geodesic_plan.json"
+            geodesic_plan.write_text(
+                json.dumps(
+                    [
+                        {
+                            **valid_probe_payloads()["surface_curve_offset"],
+                            "offset_semantics": "geodesic",
+                        }
+                    ]
+                ),
+                encoding="utf-8",
             )
             from creo_mechdog.server_parts import tools_model
 
@@ -723,6 +779,14 @@ class CapabilityAndSubmissionGateTests(unittest.TestCase):
                         )
                     )
                 self.assertIn("no native job was queued", str(ctx.exception))
+                # Geodesic offset request also fails closed at schema validation before any job.
+                with self.assertRaises(Exception) as ctx_geo:
+                    asyncio.run(
+                        server.creo_execute_plan(
+                            plan_file=str(geodesic_plan), model_name="feat271_t21_geo_refuse"
+                        )
+                    )
+                self.assertIn("SURFACE_OFFSET_SEMANTICS_UNSUPPORTED", str(ctx_geo.exception))
                 from tools.live_tests import test_feat271_task21_wireframe_live as driver
 
                 with patch.object(driver, "server", server, create=True):
@@ -730,7 +794,9 @@ class CapabilityAndSubmissionGateTests(unittest.TestCase):
                 self.assertTrue(gate["passed"], gate)
                 self.assertTrue(gate["zero_new_jobs_queued"])
                 lock_mock.assert_not_called()
-            self.assertEqual(sorted(p.name for p in tmp.iterdir()), ["probe_plan.json"])
+            self.assertEqual(
+                sorted(p.name for p in tmp.iterdir()), ["geodesic_plan.json", "probe_plan.json"]
+            )
 
 
 class ProbeEvidenceTests(unittest.TestCase):
@@ -799,13 +865,21 @@ class NativeWiringAndRepositoryBoundaryTests(unittest.TestCase):
         api_h = (ROOT / "native/generic_api.h").read_text(encoding="utf-8")
         dispatch = (ROOT / "native/generic_dispatch.cpp").read_text(encoding="utf-8")
         sc = (ROOT / "native/spatial_curve.cpp").read_text(encoding="utf-8")
-        for op_name in PROBE_OPS:
+        for op_name in ALL_TASK21_OPS:
             self.assertIn(f"generic_{op_name}(const J &op);", api_h)
             self.assertIn(f'"{op_name}"', dispatch)
             self.assertIn(f"void generic_{op_name}(const J &op) {{", sc)
         self.assertIn('#include "wireframe_chain_math.h"', sc)
         self.assertIn("task21_require_probe_permit", sc)
         self.assertIn('"native_probe_permit_ops"', sc)
+
+        # Promoted public ops must NOT require a probe permit and must lock verified routes.
+        i_start = sc.index("void generic_intersect_curve(const J &op) {")
+        i_end = sc.index("struct Task21QuiltSurfaceIds {", i_start)
+        ibody = sc[i_start:i_end]
+        self.assertNotIn("task21_require_probe_permit", ibody)
+        self.assertIn("PRO_CURVE_TYPE_MULTIPLE_SEL", ibody)
+        self.assertNotIn("PRO_DATUM_PLANE", ibody)
 
         # project_curve_chain native function must refuse without calling any create API.
         m_start = sc.index("void generic_project_curve_chain(const J &op) {")
@@ -816,20 +890,22 @@ class NativeWiringAndRepositoryBoundaryTests(unittest.TestCase):
         self.assertNotRegex(body, r"ProFeatureWithoptionsCreate\s*\(")
         self.assertNotRegex(body, r"\bredefine\s*\(")
 
-        # Offset probe creates ONLY PRO_CURVE_TYPE_OFFSET (normal-to-surface), never
-        # OFFSET_IN_QUILT or BOUNDARY.
+        # Offset op creates ONLY PRO_CURVE_TYPE_OFFSET (normal-to-surface, minimal tree),
+        # never OFFSET_IN_QUILT or BOUNDARY, and does not require a probe permit.
         o_start = sc.index("void generic_surface_curve_offset(const J &op) {")
         o_end = sc.index("void generic_project_curve_chain(const J &op) {", o_start)
         obody = sc[o_start:o_end]
+        self.assertNotIn("task21_require_probe_permit", obody)
         self.assertIn("PRO_CURVE_TYPE_OFFSET);", obody)
         self.assertIn("PRO_OFFSET_FROM_SURFACE", obody)
+        self.assertNotIn("PRO_E_CRV_OFFS_ST_END", obody)
         self.assertNotRegex(obody, r"integer\([^;]*OFFSET_IN_QUILT")
         self.assertNotRegex(obody, r"integer\([^;]*PRO_OFFSET_BOUNDARY")
         self.assertIn("geodesic_verified", obody)
         self.assertIn('"geodesic_verified", false', obody)
 
-        # Probe permit check precedes creation in each function body.
-        for op_name in ("intersect_curve", "surface_curve_offset", "wireframe_chain_loft"):
+        # Probe permit check precedes creation in remaining probe-only op(s).
+        for op_name in ("wireframe_chain_loft",):
             fstart = sc.index(f"void generic_{op_name}(const J &op) {{")
             fend = sc.find("\nvoid generic_", fstart + 20)
             fbody = sc[fstart : fend if fend != -1 else len(sc)]

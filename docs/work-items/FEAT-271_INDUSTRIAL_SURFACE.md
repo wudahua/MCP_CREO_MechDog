@@ -120,7 +120,9 @@
 | `project_curve_chain`（硬拒绝 PASS） | `1162b7c2...` | 原生直接返回 `PROJECT_CURVE_CHAIN_ELEMENT_TREE_UNAVAILABLE`（`feature_created=false`、`native_tree_attempted=false`），无 C TOOLKIT 树，继续 Fail-Closed。 |
 
 - **常驻回调现状与未测项**：本轮 `creo_callback_status` 返回 `readiness="unknown"`、`probe_readiness="not_loaded"`（`probe_reason="recorded_application_not_active"`、`reason="service_source_changed"`），按约定未自行重启或修改配置，因此未执行 `composite_curve` + `surface_loft(creation_route="resident_panel")` 铺闭合四边三维线框实测。
-- **转正评估（本轮不改 `version.py` 与公开 Schema）**：`intersect_curve`（Quilt–Quilt 与基准面 `PRO_SURFACE`）与 `surface_curve_offset`（显式限定 `kernel_normal_to_surface` 语义）已具备转正公开条件；`project_curve_chain`、测地沿面偏移与 `element_tree` 多段链铺面继续保持 Fail-Closed，4 个草案 op 暂留 `UNAVAILABLE_OPERATIONS` 待审批转正。
+- **转正收口与公开黑盒实机证据（2026-12-30，不改动 `version.py` 与常驻回调 DLL，仅增量重编 `creo_worker.exe` `ba6e7f449648`）**：
+  - 已将 `intersect_curve`（基准面固定锁定 `PRO_CURVE_TYPE_MULTIPLE_SEL + PRO_SURFACE`，移除 `datum_plane_selection_type` 探针开关）与受限 `surface_curve_offset`（显式限定 `offset_semantics="kernel_normal_to_surface"` 与固定最小树型，移除 `tree_variant` 探针开关）移出 `UNAVAILABLE_OPERATIONS` / `PROBE_ONLY_OPERATIONS`，并同步更新 `creo_capabilities`、`docs/CAPABILITY_MATRIX.md` 与 `docs/reference/surface_and_quilt.md`。
+  - 公开 `creo_execute_plan` 黑盒实机驱动 `tools/live_tests/test_feat271_task21_public_e2e.py --live --confirm-session-usable --report build/t21-public-e2e.json`（Creo 10 / `release_numeric=42`）**7/7 PASS**：Quilt–Quilt 求交（`067c7c30...`，2 支不合并）、Quilt–基准面求交（`7eff4397...`，2 支 `surface` 路径）、法向偏移 `+6 mm` / `-6 mm`（`28db87c4...` / `d81225e5...`，Z=`16.0/4.0 mm`、间距 `12.0 mm`）全部 `saved_file_reloaded_and_verified=true`；已保存模型断言失败回滚（`effa8589...`）确认 `rollback_succeeded=true`、`inspection_source="rollback_verified"`、修订号 `1` 与 `part_sha256` 不变；`project_curve_chain`、`wireframe_chain_loft`、测地偏移（`offset_semantics="geodesic"`）与已移除开关 `datum_plane_selection_type` 均在公开入口 0 排队 Fail-Closed 拒绝。
 
 ### Task 2.2：原生可变截面扫描 VSS
 

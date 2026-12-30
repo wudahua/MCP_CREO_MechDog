@@ -1954,13 +1954,14 @@ def _datum_plane_ref_problem(ref: dict[str, Any]) -> str | None:
 
 
 class IntersectCurveOp(StrictModel):
-    """Draft/probe schema for Quilt–Quilt / Quilt–datum-plane intersection (FEAT-271 Task 2.1).
+    """Schema for Quilt–Quilt / Quilt–datum-plane intersection (FEAT-271 Task 2.1).
 
-    NOT published. Listed in UNAVAILABLE_OPERATIONS and guarded natively by a job-scoped
-    probe permit. SDK basis: ``ProDtmCrv.h`` lines 144-234 (INTERSECT tree and Table 2
-    selection rules), lines 686-728 (``PRO_CURVE_TYPE_INTSRF=2``, ``ProCrvIpSelType``
-    ``MULTIPLE_SEL=1`` / ``WHOLE=2``) and Creo 10 ``protkdoc/manual0/Datum_curves.html``
-    "Intersect Curves". Branches are reported individually and never merged.
+    Published plan op (Creo 10 live-verified). SDK basis: ``ProDtmCrv.h`` lines
+    144-234 (INTERSECT tree and Table 2 selection rules), lines 686-728
+    (``PRO_CURVE_TYPE_INTSRF=2``, ``ProCrvIpSelType`` ``MULTIPLE_SEL=1`` / ``WHOLE=2``)
+    and Creo 10 ``protkdoc/manual0/Datum_curves.html`` "Intersect Curves".
+    ``mode='quilt_datum_plane'`` is locked to ``PRO_CURVE_TYPE_MULTIPLE_SEL`` +
+    ``PRO_SURFACE``. Branches are reported individually and never merged.
     """
 
     op: Literal["intersect_curve"]
@@ -1971,9 +1972,6 @@ class IntersectCurveOp(StrictModel):
     branch_policy: Literal["all_branches", "require_single", "nearest_midpoint"] = "all_branches"
     near_point_mm: Point3 | None = None
     selection_margin_mm: float | None = Field(default=None, strict=True, gt=0, le=10000)
-    # Explicit datum-plane reference typing probe switch (ProDtmCrv.h Table 2 lists
-    # PRO_DATUM_PLANE under WHOLE and PRO_SURFACE under MULTIPLE_SEL). Never auto-switched.
-    datum_plane_selection_type: Literal["datum_plane", "surface"] | None = None
 
     @field_validator("first", "second", mode="before")
     @classmethod
@@ -2004,10 +2002,6 @@ class IntersectCurveOp(StrictModel):
             )
             if same_id or same_label:
                 raise ValueError("INTERSECT_SELF_REFERENCE: first and second name the same quilt")
-            if "datum_plane_selection_type" in self.model_fields_set:
-                raise ValueError(
-                    "datum_plane_selection_type is only used with mode='quilt_datum_plane'"
-                )
         else:
             dp_problem = _datum_plane_ref_problem(self.second)
             if dp_problem:
@@ -2019,17 +2013,15 @@ class IntersectCurveOp(StrictModel):
 
 
 class SurfaceCurveOffsetOp(StrictModel):
-    """Draft/probe schema for kernel normal-to-surface curve offset (FEAT-271 Task 2.1).
+    """Restricted-public schema for kernel normal-to-surface curve offset (FEAT-271 Task 2.1).
 
-    NOT published. Only ``kernel_normal_to_surface`` (``PRO_CURVE_TYPE_OFFSET=13`` with
-    ``PRO_E_CRV_OFFS_FEAT_TYPE = PRO_OFFSET_FROM_SURFACE=1``) has a documented C TOOLKIT
-    element tree (``ProDtmCrv.h:331-445``, ``Datum_curves.html`` "Curve Offset Normal to a
-    Surface"). Its distance is the kernel normal offset value in mm, never geodesic or
-    on-surface arc length. Offset along a quilt (``PRO_CURVE_TYPE_OFFSET_IN_QUILT=52`` /
+    Published plan op (Creo 10 live-verified) restricted strictly to
+    ``offset_semantics='kernel_normal_to_surface'`` (``PRO_CURVE_TYPE_OFFSET=13`` with
+    ``PRO_E_CRV_OFFS_FEAT_TYPE = PRO_OFFSET_FROM_SURFACE=1``, fixed minimal tree).
+    Its ``distance_mm`` is the kernel normal-to-surface offset value in mm, never geodesic
+    or on-surface arc length. Offset along a quilt (``PRO_CURVE_TYPE_OFFSET_IN_QUILT=52`` /
     ``PRO_OFFSET_TANGENT=0``), Boundary Offset (``PRO_OFFSET_BOUNDARY=2``) and legacy
-    tangent offset creation are explicitly unsupported by C TOOLKIT and refused here.
-    ``tree_variant`` exposes the header Table 2 vs user-guide required-field discrepancy
-    (``GRAPH_REF``/``ST_END``) as explicit probe variants, never silent fallback.
+    tangent offset creation are explicitly unsupported by C TOOLKIT and refused Fail-Closed.
     """
 
     op: Literal["surface_curve_offset"]
@@ -2039,7 +2031,6 @@ class SurfaceCurveOffsetOp(StrictModel):
     distance_mm: Positive
     side: Literal["positive", "negative"] = "positive"
     offset_semantics: Literal["kernel_normal_to_surface"]
-    tree_variant: Literal["minimal", "with_st_end"] = "minimal"
     branch_policy: Literal["all_branches", "require_single", "nearest_midpoint"] = "require_single"
     near_point_mm: Point3 | None = None
     selection_margin_mm: float | None = Field(default=None, strict=True, gt=0, le=10000)
