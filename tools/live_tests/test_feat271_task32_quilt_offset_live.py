@@ -159,27 +159,31 @@ def main(argv=None, *, adapter=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--confirm-session-usable", action="store_true")
+    parser.add_argument("--report", default=None, help="Optional JSON report output path.")
     args = parser.parse_args(argv)
     if args.live and not args.confirm_session_usable:
         parser.error("--live requires --confirm-session-usable")
     report = offline()
+    exit_code = 0
     if args.live:
         if adapter is None:
-            print(
-                json.dumps(
-                    {
-                        **report,
-                        "status": "blocked",
-                        "native_called": False,
-                        "reason": "standard_offset_reference_and_adapter_missing",
-                    }
-                )
-            )
-            return 2
-        run_live(adapter)
-        report["live"] = "passed"
-    print(json.dumps(report))
-    return 0
+            report = {
+                **report,
+                "status": "blocked",
+                "native_called": False,
+                "reason": "standard_offset_reference_and_adapter_missing",
+            }
+            exit_code = 2
+        else:
+            run_live(adapter)
+            report["live"] = "passed"
+    payload = json.dumps(report, ensure_ascii=False, indent=2)
+    if args.report:
+        out_path = Path(args.report)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(payload + "\n", encoding="utf-8")
+    print(payload)
+    return exit_code
 
 
 if __name__ == "__main__":
