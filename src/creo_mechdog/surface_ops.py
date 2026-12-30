@@ -1329,8 +1329,11 @@ class SurfaceRoundOp(StrictModel):
     reference set uses the same shape the generic round already takes
     (``[{"surfaces": [{kind:"surface",id:N}, {kind:"surface",id:M}]}]``), so
     one operation has exactly one set and exactly two faces. An edge chain, a
-    second set, variable radii, full/chordal/through-curve radii and custom
-    transitions have no field here and are refused before a job exists.
+    second set, variable radii and custom transitions are refused before a job
+    exists. Chordal / Conic / G2 fields exist only to emit structured Fail-Closed
+    refusals before a job exists (FEAT-271 Task 3.3): they are unverified on Creo
+    10 Quilt hardware and never silently fall back to constant radius. Validated
+    plans dump with ``exclude_none=True``, so constant requests stay unchanged.
 
     The pair must be two distinct member faces of the target quilt. Face
     membership is checked natively against the quilt's own face visit, which
@@ -1345,6 +1348,22 @@ class SurfaceRoundOp(StrictModel):
     target: dict[str, Any]
     references: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=1)]
     radius: Positive
+    round_type: Literal["constant", "chordal", "conic", "g2"] | None = None
+    chordal: bool | None = None
+    chordal_length_mm: float | None = None
+    conic: bool | None = None
+    conic_rho: float | None = None
+    curvature_continuous: bool | None = None
+    g2: bool | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def refuse_unverified_advanced(cls, values: Any) -> Any:
+        from creo_mechdog.surface_round_probe import reject_public_advanced_options
+
+        if isinstance(values, dict):
+            reject_public_advanced_options(values)
+        return values
 
     @field_validator("radius", mode="before")
     @classmethod
@@ -1370,20 +1389,25 @@ class SurfaceRoundOp(StrictModel):
             raise ValueError("surface_round references[0] must be a {'surfaces':[...]} object")
         if set(reference) != {"surfaces"}:
             raise ValueError(
-                "surface_round references[0] accepts only the 'surfaces' key; edge chains, "
-                "variable radii and transitions are not supported"
+                "SURFACE_ROUND_EDGE_CHAIN_UNSUPPORTED: surface_round references[0] accepts only "
+                "the 'surfaces' key; edge chains, variable radii and transitions are not supported"
             )
         faces = reference.get("surfaces")
         if not isinstance(faces, list) or len(faces) != 2:
             raise ValueError(
-                "surface_round requires exactly two member faces as "
-                "{'surfaces':[{kind:'surface',id:N}, {kind:'surface',id:M}]}"
+                "SURFACE_ROUND_REFERENCE_PAIR_INVALID: surface_round requires exactly two "
+                "member faces as {'surfaces':[{kind:'surface',id:N}, {kind:'surface',id:M}]}"
             )
         ids = set()
         for index, face in enumerate(faces):
             if not isinstance(face, dict) or face.get("kind") != "surface":
+                code = (
+                    "SURFACE_ROUND_EDGE_CHAIN_UNSUPPORTED"
+                    if isinstance(face, dict) and face.get("kind") in ("edge", "curve")
+                    else "SURFACE_ROUND_FACE_REF_INVALID"
+                )
                 raise ValueError(
-                    f"surface_round faces[{index}] must be {{kind:'surface',id:N}}; an edge, "
+                    f"{code}: surface_round faces[{index}] must be {{kind:'surface',id:N}}; an edge, "
                     "a plane or a body is not a member face"
                 )
             if set(face) != {"kind", "id"}:

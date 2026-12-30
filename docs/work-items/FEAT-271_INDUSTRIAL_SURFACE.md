@@ -123,6 +123,8 @@
 - [ ] 回读 Conic 参数和实际面数；Chordal 核对弦长，G2 使用 Task 1.1A 的接缝曲率检查。
 - [ ] 非相邻面、退化边、过大尺寸和不支持的边链保持明确拒绝并回滚。
 
+  - **离线准备记录（分支 `codex/feat-271-task33-surface-round-advanced`，基于 `v0.136.0` / `b50cc93c`，未实机）**：核对 `ProRound.h`（Creo 10 与本地 13.4 一致）与 `Round_chamfer.html`——`PRO_ROUND_TYPE_CHORDAL=(1<<18)` 是 `SHAPE_OPTIONS` 位标志而非独立组，Chordal 下 `PRO_E_RNDCH_LEG_VALUE` 代表弦长还是腿/半径在 SDK 中未写明；Conic `CONIC_VALUE`（`rho`）合法区间 `0.05–0.95`，`CONIC_INDEPENDENT` 要求 `PRO_E_RNDCH_LEG2` 与 `PRO_ROUND_ROLLING_BALL`（实体 `generic_round.cpp` 设了 `INDEPENDENT` 但漏建 `LEG2` 与 `BALL_SPINE`）；G2 为 `CONIC_TYPE=PRO_ROUND_CURV_CONTINUOUS(3)` 且不填 `CONIC_VALUE`。公开 `surface_round` 对高阶选项做三层 Fail-Closed（Schema/原生/包络门禁），先对非法参数、越界 `rho`/弦长、非法组合、边链和重复面给出结构化错误码，合法但未实机证实的请求以 `SURFACE_ROUND_*_UNVERIFIED` 拒绝，常量圆角 dump 不变。新增纯几何模块 `native/surface_round_math.h` 与 `src/creo_mechdog/surface_round_probe.py`（Chordal 弦长/等效半径验算、Conic 肩点 `rho` 与树回读归一化，未知保持 `None`），`native/surface_round.cpp` 仅受控探针包络（精确 token）可建探针树并回读树参数、接缝弦长及 NURBS 单面隔离副本开边界边。实机驱动 `tools/live_tests/test_feat271_task33_surface_round_live.py` 无参离线自测通过（50 项检查）；`--live --confirm-session-usable`（限 Creo 10 `release_numeric=42`）覆盖 Chordal 实测弦长、Conic `rho`+面数回读、G2 经 `creo_inspect_surface_quality` 测接缝曲率（附 `constant_control` 曲率跳变对照）、非相邻/外来面/过大弦长/错误 token 回滚及同模型公开常量圆角恢复验证。**Creo 10 实机 `--live` 尚未运行（当前无实机），公开选项继续保持 Fail-Closed，上方勾选不变。**
+
 **阶段完成标准**：每类算子均有独立解析几何证据、保存重载和失败回滚；任一子项未通过不阻塞其它已独立交付子项，也不得越级宣称阶段全部完成。
 
 ## 阶段 4：持久拓扑引用与工程配方
