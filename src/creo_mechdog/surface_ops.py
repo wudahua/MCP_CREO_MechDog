@@ -16,6 +16,10 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
+from creo_mechdog.boundary_fill_probe import CONTINUITY_UNAVAILABLE_CODE
+from creo_mechdog.boundary_fill_probe import (
+    analyze_boundary_fill_chain as analyze_boundary_fill_chain,
+)
 from creo_mechdog.schema_base import Label, Point2, Point3, Positive, StrictModel
 from creo_mechdog.seam_g1 import SURFACE_QUALITY_MAX_EDGE_SAMPLES, SURFACE_QUALITY_MIN_EDGE_SAMPLES
 from creo_mechdog.wireframe_chain import validate_member_refs
@@ -1245,8 +1249,9 @@ class ProjectCurveOp(StrictModel):
         return self
 
 
-BOUNDARY_FILL_MIN_CURVES = 4
-BOUNDARY_FILL_MAX_CURVES = 4
+BOUNDARY_FILL_MIN_CURVES = 3
+BOUNDARY_FILL_MAX_CURVES = 200
+BOUNDARY_FILL_MAX_TOLERANCE_MM = 10.0
 
 
 def _boundary_fill_curve_problem(reference: Any, index: int) -> str | None:
@@ -1279,31 +1284,64 @@ def _boundary_fill_curve_problem(reference: Any, index: int) -> str | None:
     return None
 
 
-class SurfaceBoundaryFillOp(StrictModel):
-    """Unavailable offline four-sided patch candidate.
+class SurfaceBoundaryFillCondition(StrictModel):
+    """Perimeter-side continuity condition; non-free modes stay Fail-Closed."""
 
-    Four ordered perimeter curves form one closed loop. Opposite sides feed
-    two Boundary Blend directions, each with ADD_CLOSED=false. The closed
-    flag describes the perimeter, never cyclic blending of sections. Native
-    endpoint checks enforce closure and compatible parameter direction.
-    Arbitrary N-sided patches, holes and G1 constraints are unsupported.
+    side: int = Field(ge=0, strict=True)
+    type: Literal["free", "tangent", "curvature", "normal"]
+
+    @model_validator(mode="after")
+    def continuity_requires_live_proof(self):
+        if self.type != "free":
+            raise ValueError(
+                f"surface_boundary_fill boundary condition '{self.type}' on side {self.side} "
+                f"is unavailable before live G0/G1/G2 geometric proof "
+                f"({CONTINUITY_UNAVAILABLE_CODE}): Probbl.h only documents four direction "
+                "end tangent slots rather than N perimeter sides, and TAN_COND_* enum "
+                "macros are absent from Creo SDK headers. Neighbor tangent/curvature/"
+                "normal constraints stay Fail-Closed; only type='free' is schema-valid."
+            )
+        return self
+
+
+class SurfaceBoundaryFillOp(StrictModel):
+    """Gated N-sided closed-perimeter boundary fill contract (FEAT-271 Task 3.1).
+
+    Offline Schema accepts 3 to 200 distinct PRO_CURVE geometry ids in one closed
+    loop. The public operation remains in ``UNAVAILABLE_OPERATIONS`` and the native
+    ``surface_boundary_fill.cpp`` executor keeps its 4-curve guard until Creo 10
+    hardware proves an N-sided nonplanar route. ``closure_tolerance_mm`` bounds
+    endpoint chain closure (mm); ``direction_mode`` requests either the submitted
+    order or topology-derived reorder (native must still verify endpoint reality).
+    Neighbor ``tangent``/``curvature``/``normal`` boundary conditions are refused
+    with ``CREO_E_CONTINUITY_UNAVAILABLE`` before a job exists until live G0/G1/G2
+    evidence exists. Holes and nested loops remain unsupported.
     """
 
     op: Literal["surface_boundary_fill"]
     label: Label
     boundary: Annotated[list[dict[str, Any]], Field()]
-    closed: bool = True
+    closed: bool = Field(default=True, strict=True)
+    closure_tolerance_mm: float = Field(
+        default=0.01, gt=0.0, le=BOUNDARY_FILL_MAX_TOLERANCE_MM, strict=True
+    )
+    direction_mode: Literal["submitted", "reorder"] = "submitted"
+    boundary_conditions: list[SurfaceBoundaryFillCondition] | None = Field(
+        default=None, max_length=BOUNDARY_FILL_MAX_CURVES
+    )
 
     @model_validator(mode="after")
-    def one_ordered_closed_curve_chain(self):
-        if not self.closed:
+    def closed_perimeter_shape(self):
+        if self.closed is not True:
             raise ValueError(
-                "surface_boundary_fill only builds a closed boundary; an open chain cannot be "
-                "filled - use surface_loft for a surface through two or more sections"
+                "surface_boundary_fill requires a closed perimeter (closed=true); open chain "
+                "cannot be filled - use surface_loft for a surface through two or more sections"
             )
-        if len(self.boundary) != BOUNDARY_FILL_MIN_CURVES:
+        count = len(self.boundary)
+        if not BOUNDARY_FILL_MIN_CURVES <= count <= BOUNDARY_FILL_MAX_CURVES:
             raise ValueError(
-                "surface_boundary_fill needs exactly 4 ordered perimeter curves; "
+                f"surface_boundary_fill needs {BOUNDARY_FILL_MIN_CURVES} to "
+                f"{BOUNDARY_FILL_MAX_CURVES} ordered perimeter curves (got {count}); "
                 "use surface_loft for two or more sections"
             )
         ids: list[int] = []
@@ -1319,6 +1357,19 @@ class SurfaceBoundaryFillOp(StrictModel):
                 + ", ".join(str(value) for value in duplicates)
                 + ". Remove the duplicate edges from the chain"
             )
+        if self.boundary_conditions:
+            seen_sides: set[int] = set()
+            for cond in self.boundary_conditions:
+                if cond.side >= count:
+                    raise ValueError(
+                        "surface_boundary_fill boundary_conditions side out of range: "
+                        f"{cond.side} >= boundary curve count {count}"
+                    )
+                if cond.side in seen_sides:
+                    raise ValueError(
+                        f"surface_boundary_fill duplicate boundary_conditions side {cond.side}"
+                    )
+                seen_sides.add(cond.side)
         return self
 
 

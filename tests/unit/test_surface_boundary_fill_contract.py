@@ -52,9 +52,12 @@ class BoundaryFillSchemaTests(unittest.TestCase):
         )
         self.assertTrue(validated[0]["closed"])
 
-    def test_rejects_every_non_four_curve_count(self):
-        for count in (0, 1, 2, 3, 5, 200):
-            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "exactly 4"):
+    def test_rejects_counts_outside_three_to_two_hundred(self):
+        for count in (0, 1, 2, 201):
+            with (
+                self.subTest(count=count),
+                self.assertRaisesRegex(ValueError, "ordered perimeter curves"),
+            ):
                 self.validate(
                     boundary_fill(
                         boundary=[{"kind": "curve", "id": value} for value in range(count)]
