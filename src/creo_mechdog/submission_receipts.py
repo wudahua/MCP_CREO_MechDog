@@ -44,6 +44,7 @@ _COMPACT_KEYS = (
     "region_adaptation",
     "b_spline_cut_adaptation",
     "mirror_adaptation",
+    "semantic_edge_selector_resolutions",
     "construction",
     # FEAT-148: top-level sketch warnings (>180 deg arcs, self-intersections)
     # must always survive compact submission receipts.

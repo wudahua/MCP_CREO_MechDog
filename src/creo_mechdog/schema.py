@@ -992,6 +992,8 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                     geometry_selectors.validate_semantic_ref(x, path)
                 elif k == geometry_selectors.EDGE_FILTER_KIND:
                     geometry_selectors.validate_edge_filter(x, path)
+                elif k in geometry_selectors.SEMANTIC_EDGE_SELECTOR_KINDS:
+                    geometry_selectors.validate_semantic_edge_selector(x, path)
                 elif k == "auto_planar_neighbor":
                     # FEAT-189: chamfer distance_angle per-edge planar neighbor resolver.
                     if not path.endswith(".angle_reference"):

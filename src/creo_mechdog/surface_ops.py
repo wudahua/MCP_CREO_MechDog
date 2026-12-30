@@ -9,6 +9,7 @@ re-exports these classes, so both import paths stay valid.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 from pathlib import Path
@@ -16,6 +17,10 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
+from creo_mechdog.geometry_selectors import (
+    is_semantic_edge_selector,
+    validate_semantic_edge_selector,
+)
 from creo_mechdog.schema_base import Label, Point2, Point3, Positive, StrictModel
 from creo_mechdog.seam_g1 import SURFACE_QUALITY_MAX_EDGE_SAMPLES, SURFACE_QUALITY_MIN_EDGE_SAMPLES
 from creo_mechdog.wireframe_chain import validate_member_refs
@@ -325,6 +330,12 @@ def loft_input_problem(
     """
     if not isinstance(value, dict):
         return None
+    if is_semantic_edge_selector(value):
+        try:
+            validate_semantic_edge_selector(value, where)
+        except ValueError as exc:
+            return str(exc)
+        return None
     kind = value.get("kind")
     if not isinstance(kind, str) or not kind:
         return f"{where} must carry a string kind; use {LOFT_INPUT_FORMS}"
@@ -371,6 +382,8 @@ def loft_input_problem(
 def loft_input_key(value: Any) -> tuple[str, Any]:
     """Identity of one section/guide entry for the distinctness checks."""
     if isinstance(value, dict):
+        if is_semantic_edge_selector(value):
+            return (str(value.get("kind")), json.dumps(value, sort_keys=True, ensure_ascii=True))
         kind = value.get("kind")
         if kind is None and "label" in value:
             # BUG-120/D1: a panel section object is still a sketch reference; its

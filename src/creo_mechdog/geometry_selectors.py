@@ -61,6 +61,22 @@ import math
 import re
 from typing import Any
 
+from creo_mechdog.semantic_edge_selectors import (  # noqa: F401
+    BBOX_SLICE_EDGES_KIND,
+    FACING_DIRECTION_EDGES_KIND,
+    OPEN_LOOP_NEAREST_KIND,
+    SEMANTIC_EDGE_SELECTOR_KINDS,
+    SHARED_INTERFACE_EDGES_KIND,
+    SemanticEdgeSelectorError,
+    assert_plan_has_no_hardcoded_geometry_ids,
+    has_semantic_edge_selectors,
+    is_semantic_edge_selector,
+    prepare_operations_semantic_edge_selectors,
+    resolve_plan_semantic_edge_selectors,
+    resolve_semantic_edge_selector,
+    validate_semantic_edge_selector,
+)
+
 GEOMETRY_SELECTOR_KIND = "geometry_selector"
 SEMANTIC_REF_KIND = "semantic_ref"
 SEMANTIC_REF_TARGETS = ("surface", "edge", "curve")
@@ -1017,6 +1033,11 @@ def validate_reference_list(
                 f"{where} is a bare edge_filter; wrap it in an edge slot: "
                 '{"edge": {"kind": "edge_filter", ...}}'
             )
+        if is_semantic_edge_selector(reference):
+            raise ValueError(
+                f"{where} is a bare semantic edge selector ({reference.get('kind')!r}); "
+                'wrap it in an edge slot: {"edge": {"kind": ..., ...}}'
+            )
         if "edge_filter" in reference and "edge" not in reference:
             raise ValueError(
                 f"{where} uses 'edge_filter' as a wrapper key; wrap it inside 'edge' with "
@@ -1067,10 +1088,13 @@ def _validate_full_round_reference_list(references: list[dict[str, Any]], path: 
                     f"{ref_path}.edges must contain 2 edge references (the pair a full round "
                     "joins) or 1 edge_filter that resolves to 2 (or 2*k opposing twin) edges"
                 )
-            if len(edges) == 1 and not is_edge_filter(edges[0]):
+            if len(edges) == 1 and not (
+                is_edge_filter(edges[0]) or is_semantic_edge_selector(edges[0])
+            ):
                 raise ValueError(
-                    f"{ref_path}.edges has 1 entry which is not an edge_filter; a full round "
-                    "needs either 2 edge references or 1 edge_filter resolving to 2 (or 2*k twin) edges"
+                    f"{ref_path}.edges has 1 entry which is not an edge_filter or semantic edge "
+                    "selector; a full round needs either 2 edge references or 1 selector "
+                    "resolving to 2 (or 2*k twin) edges"
                 )
             for slot, edge in enumerate(edges):
                 where = f"{ref_path}.edges[{slot}]"
@@ -1129,6 +1153,9 @@ def _op_of(path: str) -> str:
 def _validate_edge_reference(edge: Any, where: str) -> None:
     if is_edge_filter(edge):
         validate_edge_filter(edge, where)
+        return
+    if is_semantic_edge_selector(edge):
+        validate_semantic_edge_selector(edge, where)
         return
     if is_semantic_ref(edge):
         normalized = validate_semantic_ref(edge, where)

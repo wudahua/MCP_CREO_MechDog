@@ -874,6 +874,43 @@ def submit(
 
         validate_source_bindings(operations, models_root=MODELS)
         aliases = model_registry.aliases_of(model) if not new else {}
+        from creo_mechdog import geometry_selectors as _geometry_selectors
+
+        semantic_edge_selector_resolutions: list[dict[str, Any]] = []
+        if _geometry_selectors.has_semantic_edge_selectors(operations):
+            if new:
+                raise _geometry_selectors.SemanticEdgeSelectorError(
+                    "MISSING_SNAPSHOT_DATA",
+                    "Semantic edge selectors require an existing model_id with a verified "
+                    "inspection snapshot; create base geometry first, then reference its edges",
+                )
+            from creo_mechdog import inspection_refs as _inspection_refs
+
+            saved_inspection = _inspection_refs.full_inspection(model)
+            if not isinstance(saved_inspection, dict) or not saved_inspection:
+                raise _geometry_selectors.SemanticEdgeSelectorError(
+                    "MISSING_SNAPSHOT_DATA",
+                    f"Model {model_id} has no verified inspection snapshot for semantic edge "
+                    "selector resolution; run creo_inspect_model first",
+                )
+            resolution_snapshot: dict[str, Any] = {
+                **saved_inspection,
+                "model_id": model_id,
+                "revision": model["revision"],
+                "aliases": aliases,
+            }
+            if isinstance(model.get("quilt_aliases"), dict):
+                resolution_snapshot["quilt_aliases"] = model["quilt_aliases"]
+            operations, semantic_edge_selector_resolutions = (
+                _geometry_selectors.prepare_operations_semantic_edge_selectors(
+                    operations,
+                    resolution_snapshot,
+                    expected_revision=(
+                        expected_revision if expected_revision is not None else model["revision"]
+                    ),
+                    expected_model_id=model_id,
+                )
+            )
         if any(op["op"] == "update_airfoil" for op in operations) and aliases != (
             prior_aliases_for_expand or {}
         ):
@@ -1159,6 +1196,8 @@ def submit(
             request["mirror_adaptation"] = mirror_adaptation
         if _symmetric_draft_adaptation:
             request["expansion_map"] = _symmetric_draft_adaptation
+        if semantic_edge_selector_resolutions:
+            request["semantic_edge_selector_resolutions"] = semantic_edge_selector_resolutions
         if panel_admission:
             # BUG-120/D1: which frozen profile and which mode (certified or
             # candidate) this job was admitted with. The native side ignores it; it
@@ -1216,6 +1255,8 @@ def submit(
             manifest["mirror_adaptation"] = mirror_adaptation
         if _symmetric_draft_adaptation:
             manifest["expansion_map"] = _symmetric_draft_adaptation
+        if semantic_edge_selector_resolutions:
+            manifest["semantic_edge_selector_resolutions"] = semantic_edge_selector_resolutions
         plan_warnings: list[dict] = []
         for op_entry in operations:
             if isinstance(op_entry, dict) and isinstance(op_entry.get("sketch_warnings"), list):
