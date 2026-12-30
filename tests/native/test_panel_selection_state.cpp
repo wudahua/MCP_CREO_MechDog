@@ -436,6 +436,13 @@ void test_second_direction_actions() {
                actions[3] == panel::PanelSelectionAction::Toggle,
            "the first position of each direction replaces, later ones toggle");
 
+    // FEAT-271: the control point collector has no direction in protocol 4.
+    panel::PanelSelectionState controls;
+    expect_code(controls.prepare("req-dir", "job-dir", "nonce-dir", "panel_part", "session-7",
+                                 slots, true, {0, 0, 2, 2}),
+                "PANEL_DIRECTION_INVALID", "a third collector must not consume selection tickets");
+    expect(controls.tickets().empty(), "invalid control point directions issue no tickets");
+
     panel::PanelSelectionState wrong;
     expect_code(wrong.prepare("req-dir", "job-dir", "nonce-dir", "panel_part", "session-7", slots,
                               true, {0, 1}),

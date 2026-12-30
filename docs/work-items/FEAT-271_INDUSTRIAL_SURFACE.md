@@ -219,3 +219,24 @@
 - 复现：Creo 10 服务就绪后运行 `.venv/Scripts/python.exe tools/live_tests/test_feat271_loft_control_points.py --live --confirm-session-usable`。仅在独立驱动进程内确认原准入报 -18 后向新模型注入原生测试请求，显式要求允许未验证完成以检查无降级。公开 Schema 不含该参数。
 - 实机：基准 job `8164d833cdab471aad95ed4d5594c3cc` 的两条 40 mm 草绘线相距 20 mm，保存重载通过。job `ba88595dcdc04cd18e29688fcccae03d` 两组 t=0.25/0.75 均匹配，基础特征创建 0，`ProFeatureElemtreeExtract` 和 `ProFeatureElemtreeCreate` 均 -18，`SURFACE_LOFT_EXTRACT_UNSUPPORTED`。未写入控制点，放样 `saved_file_reloaded_and_verified=false`，无防扭转或自交结论。
 - 另 9 例在创建前拒绝：索引 SECTION、参数/坐标 RANGE、重复 DUPLICATE、逆序 ORDER、空组表/缺点 COUNT、跨截面重合/偏离指定参数 MAPPING（均带 `LOFT_CP_` 前缀）。10 例均 `rollback_succeeded=true`、`inspection_source=rollback_verified`，9 个特征 ID、类型、状态和完整性与基准一致，曲面与面组均为 0，revision 保持 1。下一步需有非空配对的参照与支持读树的宿主。
+
+2026-12-30（Task 1.2 独立 `resident_panel` 控制点排查，基线 `65ba2abf`，Creo 10.0.0.0 / release 42）：
+
+**结论**：Creo 10 界面能设置控制点，已在已有边界混合的独立副本上通过「编辑定义」确认几何改变。当前协议 4 没有控制点收集阶段，未验证由常驻回调自动创建带配对的放样。公开 `control_points` 保持 `LOFT_CP_ROUTE` 拒绝。未更改 Normal/G2、stretch、DLL、认证配置或公开能力。
+
+- `native/surface_loft_panel.h` 的 ready 只表示后端已编译。`panel_run.h` 依次打开、选截面、可选切换第二方向并选导引线、完成。`panel_references.h` 和 `panel_references_sdk.h` 以标签定位单点特征并验证唯一 PRO_POINT，仅允许第一方向首尾之一作为收敛点。不能把它塞到链中间冒充一组配对。
+- `blend_sync.cpp` 能用 point_id 构造 PRO_POINT，调用 `ProSelectionAlloc` 和 `ProSelectExternalselectionRecord`。实际选中与否受当前收集器过滤。10 版 `ProSelection.h` 的 `ProSelectionUvParamSet` 只适用于面，`ProSelectionPoint3dSet` 设置选取位置，未证明能创建链上的参照。`panel_selection_state.h` 只允许方向 0、1，第三方向测试报 `PANEL_DIRECTION_INVALID` 且无票。需要扩展 worker 与回调的阶段、点集和逐行回执，或验证另一条稳定绑定路径。不能直接复用现有截面票。
+- 实机 `creo_callback_status` 为 `version_mismatch / loaded_deployment_differs`，已加载 callback / loader 的 SHA-256 前缀为 `072eb82939d4 / 221347b187b6`，本地构建为 `f6f13573d4c2 / 654d956e39f1`。保留有其他已修改模型的会话，未重启或更换 DLL。独立驱动直线与坐标点样件 job `b54279b29c4a4cd6af534ab9d3d4c738` 重载通过，普通面板基线提交被 `BLEND_CALLBACK_SETUP_REQUIRED` 在建任务前拦截，修订、文件摘要、末次任务未变。坐标重合不能证明曲线依赖。
+- [实机 trail 摘录](../../tests/unit/fixtures/feat271_panel_controls.trail.txt) 来自本机 `trail.txt.3` 第 24494–24540、24612–24642、24789–24821、24873–24893 行，保留四段实际操作顺序，仅归一化换行和行尾空白。历史 25 次打开面板的记录未看到控制点步骤。本轮第三段记录完整的进入 `chkbn.bbl_ctrl.0`、选择 `PH.CtrlSetsList`、激活 `PH.CtrlPtsRefsTbl` 首行、从模型树选择 PNT0/PNT1、Done 和再生成功。第一行选完自动切到第二行。三窗口实例分别为 `bbl_ctrl.1.0`、`bbl_ctrl.2.0`、`bbl_ctrl.3.0`。树行 T3 9/10 也与模型有关。禁止把这些记录当通用宏回放，尚无新建时稳定的控件寻址证据。
+
+**同一放样的对照实测**：取历史测试 job `1c0bca1eb31e4a0d99f9538a084f1c03` 的两截面自由放样另建副本。分别把下列每对版本复制为不同模型名，通过 `creo_adopt_file` 检查和接管。六个独立托管副本均 `saved_file_reloaded_and_verified=true`，来源文件未被接管过程改写。
+
+| 对照 | 接管父任务 | 重载结果 |
+|---|---|---|
+| 默认与两链对应端点 | `32fdb23ef0fe42bcab22db8b99c920fa` | 重开控制点页仍有集 1，两侧面积均 2117.919373 mm²，不能证明形状改变 |
+| 相同基准点，未配对与配对 | `fed5846390c846d5a0a6258e6fe08740` | 在放样前插入曲线上比例为 0.79、0.50 的两个独立基准点。特征 67、69 分别依赖截面 40、48。仅更改配对后，放样 55 的父项从 40、48 增为 40、48、67、69，单一面组面积 2117.919373 → 2109.548122 mm² |
+| 无基准点的内部点击、把第一链 PNT0 错投第二链 | `47829825592d44e8942c603fe59b1cc5` | 前者留在未定义，后者保留 PNT1。分别取消后会话 modified 仍为 true，另存再重载，特征 ID、类型、状态、完整性、父项和面积与各自原件一致 |
+
+面积与依赖证明这组内点配对生效。未证明普遍防扭转、无自交、裸 t 直接投点、自动新建或回调失败事务回滚。界面取消后复核和任务前拒绝分开记账。
+
+**复现**：在仓库根目录运行 `.venv/Scripts/python.exe -m tools.live_tests.test_feat271_loft_panel_controls --trail tests/unit/fixtures/feat271_panel_controls.trail.txt` 审计记录。改用 `--compare` 并按表序传三枚本地父任务 ID，核验重载结果与检查文件 SHA-256。改用 `--live --confirm-session-usable` 仅在 Creo 10 新建样件、检查回调和普通面板准入，不回放屏幕坐标。另运行 `tools/test_panel_selection_state.py` 验证原生票据边界。
