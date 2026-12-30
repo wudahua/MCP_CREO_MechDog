@@ -107,6 +107,21 @@
 
 离线运行 `python tools/test_wireframe_chain.py`、`python tools/live_tests/test_feat271_task21_wireframe_live.py`。有 MSVC 时可加 `--native-syntax-check --sdk-includes <includes目录>` 到前一命令。实机在已配置的独立检出运行 `python tools/live_tests/test_feat271_task21_wireframe_live.py --live --confirm-session-usable`，缺少本地配置可加 `--config-file <路径>`。检查 `jobs/feat271_task21_live_report.json` 和各作业原始回执。圆柱与平面应得两支，法向偏移应为 ±6 mm。四条非共面直线铺面须检查单张正面积 Quilt、边界采样偏差、保存重载与失败回滚。新模型失败只认原生清理回执和已验证无残留。另在本轮已保存的四边模型上带 `expected_revision` 追加 `composite_curve`，用 `require_solid` 触发断言失败，核对 `rollback_verified`、修订号和文件 SHA256。点到曲面距离仅作采样证据，放开前还须回读真实边界和链方向。多面投影拒绝通过不代表创建可用。
 
+#### Task 2.1 Creo 10 实机最终证据与 Fail-Closed 边界（2026-12-30，分支 `codex/feat-271-task21-3d-wireframe`）
+
+在 Creo Parametric 10.0.0.0（`release_numeric=42`、`worker_sha256=2889384e611f`，会话 `blocking_dialogs=none`）运行 `.venv\Scripts\python.exe tools\live_tests\test_feat271_task21_wireframe_live.py --live --confirm-session-usable --report build\t21-live10.json`（耗时 `1m31s`，退出码 `0`），**15/15 强制场景全绿**，公开计划入口 4/4 草案二次校验均拒绝提交（`zero_new_jobs_queued=true`）：
+
+| 能力 / 场景组 | 关键 Job ID | Creo 10 实机结论与边界 |
+| --- | --- | --- |
+| `intersect_curve`（Quilt–Quilt，4/4 PASS） | `e4ff0b1d...` / `4a2c1655...` / `e00f762c...` / `95782220...` | `all_branches` 返回 2 支不合并且 `curve_id=null`（径向误差 `< 2e-15 mm`，保存重载通过）；`require_single` 报 `INTERSECT_BRANCH_AMBIGUOUS`；等距平局报 `INTERSECT_BRANCH_SELECTION_AMBIGUOUS`；非对称 `nearest_midpoint` 单选目标支并保存重载通过。 |
+| `intersect_curve`（Quilt–基准面，PASS） | `38dd82ca...` | `PRO_CURVE_TYPE_MULTIPLE_SEL` + `PRO_SURFACE` 生成两条 `x=±30` 平行交线并保存重载通过；`PRO_DATUM_PLANE` 选型已证伪移除。 |
+| `surface_curve_offset`（显式 `kernel_normal_to_surface`，4/4 PASS） | `e37031b9...` / `ea51c47e...`（`minimal`）；`bf7002a8...` / `5c0a369b...`（`with_st_end`） | 两组树变体正负 `±6.0 mm` 均通过（两侧间距 `12.0 mm`，源方向保留，保存重载通过）；测地沿面偏移（`OFFSET_IN_QUILT` / `PRO_OFFSET_BOUNDARY`）无 C TOOLKIT 创建树，保持 Fail-Closed。 |
+| `wireframe_chain_loft` 与失败回滚（5/5 PASS） | `d8ed34d0...`（骨架）/ `25b070ac...`（四边探针）/ `e0848d82...` / `c6dcb948...` / `ebeae609...` | 非共面四边（拆段 AB）骨架保存重载通过；4 条边界链（成员 2、1、1、1）集合可再生，但 Creo 10 `element_tree` 直接完整创建与原始树重定义均返回 `-1`，稳定触发 `WIREFRAME_TREE_COMPLETION_UNVERIFIED` 且新模型擦除无残留（`erase_code=0`、`absence_verified=true`）；方向冲突（`CHAIN_DIRECTION_CONFLICT`）、导轨失配（`CHAIN_RAIL_*`）与已保存模型断言失败检查点回滚（`rollback_succeeded=true`、`inspection_source="rollback_verified"`，修订号 `1` 与 `part_sha256` 还原）均通过。 |
+| `project_curve_chain`（硬拒绝 PASS） | `1162b7c2...` | 原生直接返回 `PROJECT_CURVE_CHAIN_ELEMENT_TREE_UNAVAILABLE`（`feature_created=false`、`native_tree_attempted=false`），无 C TOOLKIT 树，继续 Fail-Closed。 |
+
+- **常驻回调现状与未测项**：本轮 `creo_callback_status` 返回 `readiness="unknown"`、`probe_readiness="not_loaded"`（`probe_reason="recorded_application_not_active"`、`reason="service_source_changed"`），按约定未自行重启或修改配置，因此未执行 `composite_curve` + `surface_loft(creation_route="resident_panel")` 铺闭合四边三维线框实测。
+- **转正评估（本轮不改 `version.py` 与公开 Schema）**：`intersect_curve`（Quilt–Quilt 与基准面 `PRO_SURFACE`）与 `surface_curve_offset`（显式限定 `kernel_normal_to_surface` 语义）已具备转正公开条件；`project_curve_chain`、测地沿面偏移与 `element_tree` 多段链铺面继续保持 Fail-Closed，4 个草案 op 暂留 `UNAVAILABLE_OPERATIONS` 待审批转正。
+
 ### Task 2.2：原生可变截面扫描 VSS
 
 - [ ] 核对官方树或取得最小成功 Seed，验证 `origin_trajectory`、1–N 条辅助轨迹和截面平面/方向。

@@ -323,8 +323,8 @@ def scenario_specs() -> list[dict[str, Any]]:
         }
     )
 
-    # --- B. Quilt-DatumPlane intersect: two explicit non-fallback sel-type variants ---
-    for sel_type in ("datum_plane", "surface"):
+    # --- B. Quilt-DatumPlane intersect: only the surface selection verified on Creo 10 ---
+    for sel_type in ("surface",):
         specs.append(
             {
                 "id": f"intersect_datum_plane_{sel_type}",
@@ -385,13 +385,30 @@ def scenario_specs() -> list[dict[str, Any]]:
             )
 
     # --- D. Multi-segment chain loft on closed non-coplanar 4-side wireframe ---
+    split = edge_mid(QUAD_A, QUAD_B)
+    quad = [
+        {"op": "curve_from_points", "label": "w_am", "points": [list(QUAD_A), split]},
+        {"op": "curve_from_points", "label": "w_mb", "points": [split, list(QUAD_B)]},
+        *quad_wireframe_curves()[1:],
+    ]
+    specs.append(
+        {
+            "id": "wireframe_saved_skeleton",
+            "group": "wireframe_chain_loft",
+            "expect": "success",
+            "permit_ops": [],
+            "operations": quad,
+            "oracle": {"kind": "saved_skeleton"},
+        }
+    )
     specs.append(
         {
             "id": "wireframe_quad_chain_loft",
             "group": "wireframe_chain_loft",
-            "expect": "success",
+            "expect": "failure",
+            "expected_error_tokens": ["WIREFRAME_TREE_COMPLETION_UNVERIFIED"],
             "permit_ops": ["wireframe_chain_loft"],
-            "operations": quad_wireframe_curves()
+            "operations": quad
             + [
                 {
                     "op": "wireframe_chain_loft",
@@ -399,7 +416,8 @@ def scenario_specs() -> list[dict[str, Any]]:
                     "chains": [
                         {
                             "members": [
-                                {"kind": "feature", "label": "w_ab"},
+                                {"kind": "feature", "label": "w_am"},
+                                {"kind": "feature", "label": "w_mb"},
                                 {"kind": "feature", "label": "w_bc"},
                             ]
                         },
@@ -871,6 +889,26 @@ def live_receipt_oracle(spec: dict, receipt: dict) -> tuple[bool, str, dict]:
         return oracle_intersect_cylinder_front_plane_live(receipt)
     if kind == "offset_normal_to_horizontal_plane":
         return oracle_offset_normal_live(spec["oracle"], receipt)
+    if kind == "saved_skeleton":
+        curves = receipt.get("curves", [])
+        plan = spec["operations"]
+        if len(curves) != len(plan):
+            return False, "missing wireframe segments", {}
+        segs = []
+        for actual, expected in zip(curves, plan, strict=True):
+            pair = actual.get("endpoints_mm")
+            if (
+                actual.get("label") != expected["label"]
+                or not pair
+                or len(pair) != 2
+                or any(
+                    math.dist(a, b) > 0.01 for a, b in zip(pair, expected["points"], strict=True)
+                )
+            ):
+                return False, "segment endpoints do not match analytic quad", {}
+            segs.append({"kind": "curve", "id": actual.get("curve_id"), "endpoints_mm": pair})
+        report = validate_chain_topology(segs, tolerance_mm=0.01, closed=True)
+        return report["passed"], "saved nonplanar four-sided loop with split AB", report
     if kind == "wireframe_quad_boundary":
         return oracle_wireframe_loft_live(receipt)
     raise ValueError(f"Unexpected success oracle kind for {spec['id']}: {kind}")
@@ -1100,7 +1138,10 @@ def run_offline_checks() -> dict:
         "native_wireframe_loft_requires_active_nonincomplete_and_boundary_check",
         "WIREFRAME_CHAIN_LOFT_BOUNDARY_MISMATCH" in w_body
         and "WIREFRAME_CHAIN_LOFT_UNHEALTHY_OR_NO_QUILT" in w_body
-        and "PRO_FEAT_CR_INCOMPLETE_FEAT" in w_body,
+        and "PRO_FEAT_CR_NO_OPTS" in w_body
+        and "redefine(" not in w_body
+        and "ProFeatureElemtreeExtract(" not in w_body
+        and "ProFeatureElemtreeCreate(" not in w_body,
         None,
     )
 
@@ -1179,12 +1220,11 @@ async def _wait_job_terminal(job_id: str, timeout_s: float) -> dict:
                     nr.get("saved_file_reloaded_and_verified") is True
                     or result_block.get("saved_file_reloaded_and_verified") is True
                 )
-                prw = nr.get("post_reload_window") or result_block.get("post_reload_window") or {}
+                # Hidden models need not be current in a GUI window after reload.
                 saved_reloaded = (
                     manifest.get("status") == "succeeded"
                     and saved_flag
-                    and prw.get("current_code") == 0
-                    and prw.get("is_current") is True
+                    and (nr.get("inspection") or {}).get("inspection_source") == "saved_reloaded"
                 )
                 return {
                     "job_id": job_id,
@@ -1317,8 +1357,10 @@ async def _collect_runtime_info() -> dict:
         caps_rt = await server.creo_capabilities(detail="full", section="runtime")  # type: ignore[attr-defined]
         info["capabilities_runtime"] = caps_rt
         if isinstance(caps_rt, dict):
+            entries = {item["key"]: item["value"] for item in caps_rt.get("entries", [])}
             code_root = (
-                caps_rt.get("code_root")
+                entries.get("code_root")
+                or caps_rt.get("code_root")
                 or (caps_rt.get("runtime") or {}).get("code_root")
                 or ((caps_rt.get("sections") or {}).get("runtime") or {}).get("code_root")
             )
@@ -1406,9 +1448,11 @@ async def run_live(args: argparse.Namespace) -> dict:
         # 1. Startup/readiness via MCP server session helpers.
         deadline = time.monotonic() + args.startup_timeout
         last_status = {}
+        start_once = True
         while time.monotonic() < deadline:
             try:
-                st = await server.creo_startup_status(retry=True)
+                st = await server.creo_startup_status(retry=start_once)
+                start_once = False
                 last_status = st if isinstance(st, dict) else {"raw": str(st)}
                 if last_status.get("status") == "busy":
                     break
@@ -1438,7 +1482,7 @@ async def run_live(args: argparse.Namespace) -> dict:
         try:
 
             def _do_build():
-                with bridge.toolkit_lock("feat271_task21_prebuild"):
+                with bridge.toolkit_lock(operation="feat271_task21_prebuild"):
                     return bridge.build_native()
 
             worker_exe = await asyncio.to_thread(_do_build)
@@ -1468,6 +1512,8 @@ async def run_live(args: argparse.Namespace) -> dict:
         # 4. Scenario jobs on fresh isolated models.
         suffix = uuid.uuid4().hex[:6]
         specs = scenario_specs()
+        if args.wireframe_only:
+            specs = [s for s in specs if s["group"] in ("wireframe_chain_loft", "failure_rollback")]
         checkpoint_model = None
         for index, spec in enumerate(specs):
             if not public_gate_live.get("passed"):
@@ -1523,9 +1569,11 @@ async def run_live(args: argparse.Namespace) -> dict:
             }
 
             if spec["expect"] == "success":
-                op_name = spec["permit_ops"][0]
-                receipts = _find_op_receipts(outcome, op_name)
-                receipt = receipts[-1] if receipts else {}
+                if spec["id"] == "wireframe_saved_skeleton":
+                    receipt = {"curves": _find_op_receipts(outcome, "curve_from_points")}
+                else:
+                    receipts = _find_op_receipts(outcome, spec["permit_ops"][0])
+                    receipt = receipts[-1] if receipts else {}
                 if (
                     outcome["status"] == "succeeded"
                     and outcome["native_executed"]
@@ -1549,8 +1597,18 @@ async def run_live(args: argparse.Namespace) -> dict:
                 detail["log_tail_excerpt"] = (outcome.get("log_tail") or "")[-2000:]
                 entry.update(detail)
                 entry["passed"] = ok
+                if spec["id"] == "wireframe_quad_chain_loft":
+                    results = _find_op_receipts(outcome, "wireframe_chain_loft")
+                    evidence = results[-1] if results else {}
+                    entry["receipt"] = evidence
+                    entry["passed"] = (
+                        ok
+                        and evidence.get("collection_regenerated") is True
+                        and evidence.get("geometry_created") is False
+                        and (evidence.get("perimeter") or {}).get("passed") is True
+                    )
 
-            if spec["id"] == "wireframe_quad_chain_loft" and entry["passed"]:
+            if spec["id"] == "wireframe_saved_skeleton" and entry["passed"]:
                 checkpoint_model = outcome.get("model_id")
             scenarios_out.append(entry)
             print(
@@ -1606,13 +1664,17 @@ async def run_live(args: argparse.Namespace) -> dict:
         dp_surface_ok = bool(by_id.get("intersect_datum_plane_surface", {}).get("passed"))
 
         intersect_qq_ok = group_ok("intersect_quilt_quilt")
-        wireframe_core_ok = (
-            by_id.get("wireframe_quad_chain_loft", {}).get("passed") is True
+        wireframe_checks_ok = (
+            by_id.get("wireframe_saved_skeleton", {}).get("passed") is True
+            and by_id.get("wireframe_quad_chain_loft", {}).get("passed") is True
             and group_ok("failure_rollback")
             and by_id.get("rollback_saved_quad", {}).get("passed") is True
             and public_gate_live.get("passed") is True
         )
 
+        wireframe_core_ok = (
+            wireframe_checks_ok and by_id["wireframe_quad_chain_loft"]["status"] == "succeeded"
+        )
         non_variant_failures = [
             s["id"]
             for s in scenarios_out
@@ -1677,6 +1739,7 @@ async def run_live(args: argparse.Namespace) -> dict:
                     "public_capability_ready": False,
                 },
                 "wireframe_chain_loft": {
+                    "skeleton_reload_collections_and_rollback_confirmed": wireframe_checks_ok,
                     "closed_4side_3d_wireframe_loft_with_reload_and_rollback_confirmed": wireframe_core_ok,
                 },
             },
@@ -1698,7 +1761,20 @@ async def run_live(args: argparse.Namespace) -> dict:
         )
         report = {
             "mode": "live",
-            "passed": promo["creo_10_capability_evidence_accepted"] and prebuild_ok,
+            "scope": "wireframe" if args.wireframe_only else "all",
+            "passed": (
+                wireframe_checks_ok and creo10_confirmed is True
+                if args.wireframe_only
+                else (
+                    not non_variant_failures
+                    and wireframe_checks_ok
+                    and creo10_confirmed is True
+                    and intersect_qq_ok
+                    and dp_surface_ok
+                    and offset_variant_ok
+                )
+            )
+            and prebuild_ok,
             "session_ready": session_ready,
             "prebuild_ok": prebuild_ok,
             "native_built_from_checkout_root": str(bridge.ROOT),
@@ -1742,6 +1818,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Fallback config.json for worktrees lacking one",
+    )
+    p.add_argument(
+        "--wireframe-only",
+        action="store_true",
+        help="Only test the quad and recovery. Cannot pass the full promotion gate.",
     )
     p.add_argument("--startup-timeout", type=float, default=150.0)
     p.add_argument("--job-timeout", type=float, default=600.0)

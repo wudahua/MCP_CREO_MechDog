@@ -952,7 +952,7 @@ Task21MemberGeom task21_resolve_member(const J &m) {
     const std::string kind = m.value("kind", std::string());
     ProModelitem probe{};
     if (kind == "feature") {
-        ProFeature f = feature(m);
+        ProFeature f = feature(m.contains("label") ? m.at("label") : m.at("id"));
         std::vector<int> ids;
         const ProError code =
             ProFeatureGeomitemVisit(&f, PRO_CURVE, task21_collect_ids_cb, nullptr, &ids);
@@ -1010,7 +1010,7 @@ Task21MemberGeom task21_resolve_member(const J &m) {
 
 ProCurve task21_curve_handle_from_ref(const J &ref, int &curve_id_out) {
     if (ref.at("kind").get<std::string>() == "feature") {
-        ProFeature f = feature(ref);
+        ProFeature f = feature(ref.contains("label") ? ref.at("label") : ref.at("id"));
         std::vector<int> ids;
         const ProError code =
             ProFeatureGeomitemVisit(&f, PRO_CURVE, task21_collect_ids_cb, nullptr, &ids);
@@ -1088,29 +1088,9 @@ void generic_intersect_curve(const J &op) {
             set_refs(node(two, PRO_E_CRV_IP_REF2), refs);
             integer(two, PRO_E_CRV_IP_REF_SEL2_TYPE, PRO_CURVE_TYPE_MULTIPLE_SEL);
         } else {
-            // Explicit Table 2 interpretation: PRO_DATUM_PLANE item under WHOLE.
-            // plane_item.id is the planar PRO_SURFACE geomitem id; find its owning datum
-            // plane feature id (PRO_DATUM_PLANE modelitem id) without any fallback to
-            // PRO_SURFACE on failure.
-            refresh_planes();
-            int dp_feature_id = -1;
-            for (const auto &pl : planes) {
-                if (pl.id == plane_item.id && pl.feature_id > 0) {
-                    dp_feature_id = pl.feature_id;
-                    break;
-                }
-            }
-            if (dp_feature_id <= 0)
-                throw std::runtime_error(
-                    "INTERSECT_DATUM_PLANE_ITEM_UNRESOLVED: could not resolve owning "
-                    "PRO_DATUM_PLANE feature id for surface id " +
-                    std::to_string(plane_item.id));
-            ProModelitem dp_item{};
-            CK(ProModelitemInit(board, dp_feature_id, PRO_DATUM_PLANE, &dp_item));
-            ProSelection dp_sel = nullptr;
-            CK(ProSelectionAlloc(nullptr, &dp_item, &dp_sel));
-            ref(two, PRO_E_CRV_IP_REF2, dp_sel);
-            integer(two, PRO_E_CRV_IP_REF_SEL2_TYPE, PRO_CURVE_TYPE_WHOLE);
+            throw std::runtime_error(
+                "INTERSECT_WHOLE_DATUM_UNSUPPORTED: Creo 10 ProModelitemInit(PRO_DATUM_PLANE) "
+                "returned -23; explicitly select surface");
         }
     }
 
@@ -1599,6 +1579,47 @@ bool task21_point_surface_distance_mm(const std::vector<ProSurface> &surfaces,
 
 } // namespace
 
+// Keep a side in one One-by-One instruction. Regenerate the collection
+// before feature creation so a partial or reordered chain fails closed.
+static void task21_side_collection(ProElement element, const J &members) {
+    struct Resources {
+        ProCollection collection = nullptr;
+        ProCrvcollinstr instruction = nullptr;
+        ProSelection *resolved = nullptr;
+        ~Resources() {
+            if (resolved)
+                ProSelectionarrayFree(resolved);
+            if (instruction)
+                ProCrvcollinstrFree(instruction);
+            if (collection)
+                ProCollectionFree(&collection);
+        }
+    } r;
+    CK(ProCrvcollectionAlloc(&r.collection));
+    CK(ProCrvcollinstrAlloc(PRO_CURVCOLL_ADD_ONE_INSTR, &r.instruction));
+    for (const auto &member : members) {
+        mechdog::raii::ProSelectionHandle selected;
+        *selected.out() = resolve(member);
+        ProReference reference = nullptr;
+        CK(ProSelectionToReference(selected.get(), &reference));
+        CK(ProCrvcollinstrReferenceAdd(r.instruction, reference));
+    }
+    CK(ProCrvcollectionInstructionAdd(r.collection, r.instruction));
+    int count = -1;
+    CK(ProCrvcollectionRegenerate(r.collection, &r.resolved, &count));
+    log("TASK21_CHAIN_REGENERATED count=%d members=%s\n", count, members.dump().c_str());
+    if (!r.resolved || count != static_cast<int>(members.size()))
+        throw std::runtime_error("CHAIN_REGEN_COUNT_MISMATCH");
+    for (int i = 0; i < count; ++i) {
+        ProModelitem item{};
+        CK(ProSelectionModelitemGet(r.resolved[i], &item));
+        if (item.id != members[i].at("id").get<int>() ||
+            item.type != (members[i].at("kind") == "edge" ? PRO_EDGE : PRO_CURVE))
+            throw std::runtime_error("CHAIN_REGEN_ORDER_MISMATCH");
+    }
+    CK(ProElementCollectionSet(element, r.collection));
+}
+
 void generic_wireframe_chain_loft(const J &op) {
     const std::string label = op.at("label").get<std::string>();
     task21_require_probe_permit(op, "wireframe_chain_loft");
@@ -1695,7 +1716,8 @@ void generic_wireframe_chain_loft(const J &op) {
                              {"perimeter", task21_chain_json(perimeter)},
                              {"geometry_created", false}});
 
-#if defined(PRO_E_BNBLN_CURVES) && defined(PRO_E_BNBLN_1DIR) && defined(PRO_E_BNBLN_DIR_CURVES)
+#if defined(PRO_E_BNBLN_CURVES) && defined(PRO_E_BNBLN_1DIR) && defined(PRO_E_BNBLN_DIR_CURVES) && \
+    defined(PRO_E_BNBLN_2DIR)
 #ifndef PRO_E_DTM_SRF_TYPE_BND_BLEND
 #define PRO_E_DTM_SRF_TYPE_BND_BLEND 11
 #endif
@@ -1706,19 +1728,42 @@ void generic_wireframe_chain_loft(const J &op) {
     integer(root, PRO_E_DTM_SRF_TYPE, PRO_E_DTM_SRF_TYPE_BND_BLEND);
     text(root, PRO_E_STD_FEATURE_NAME, wide(label).c_str());
     ProElement curves = node(root, PRO_E_BNBLN_CURVES);
-    ProElement direction = node(curves, PRO_E_BNBLN_1DIR);
-    ProElement holders = node(direction, PRO_E_BNBLN_DIR_CURVES);
-    for (int ci = 0; ci < 2; ++ci) {
-        ProElement holder = node(holders, PRO_E_STD_CHAIN_HOLDER);
-        ProElement collection = node(holder, PRO_E_STD_CURVE_COLLECTION_APPL);
-        curve_collection(collection, member_refs_json[static_cast<std::size_t>(ci)]);
-    }
+    // A->...->B->C and A->D->...->C. A single direction with shared ends
+    // triggered a Creo 10 traceback. Separate opposite sides into two directions.
+    J ab = member_refs_json[0], dc = member_refs_json[1];
+    const J bc = ab.back(), ad = dc.front();
+    ab.erase(ab.end() - 1);
+    dc.erase(dc.begin());
+    auto add_pair = [&](int direction_id, const J &first, const J &second) {
+        ProElement direction = node(curves, direction_id);
+        ProElement holders = node(direction, PRO_E_BNBLN_DIR_CURVES);
+        for (const J *members : {&first, &second}) {
+            ProElement holder = node(holders, PRO_E_STD_CHAIN_HOLDER);
+            task21_side_collection(node(holder, PRO_E_STD_CURVE_COLLECTION_APPL), *members);
+        }
+    };
+    add_pair(PRO_E_BNBLN_1DIR, ab, dc);
+    add_pair(PRO_E_BNBLN_2DIR, J::array({ad}), J::array({bc}));
+    log("TASK21_TWO_DIR sections=%s,%s guides=%s,%s\n", ab.dump().c_str(), dc.dump().c_str(),
+        ad.dump().c_str(), bc.dump().c_str());
 
-    // Creo 10 proven completion sequence (mirrors surface_loft.cpp BUG-120/BUG-135):
-    // ProFeatureWithoptionsCreate with PRO_FEAT_CR_INCOMPLETE_FEAT -> extract tree
-    // (fallback ProFeatureElemtreeCreate) -> ProFeatureWithoptionsRedefine; if this
-    // release refuses tree readback, redefine with creation root + ProSolidRegenerate.
-    // A feature left INCOMPLETE is NEVER accepted as success below.
+    const J release = task21_release_numeric_json();
+    if (release.is_null() || release == 42) {
+        task21_reject_chain(
+            label, "WIREFRAME_TREE_COMPLETION_UNVERIFIED",
+            "The chain selections regenerated, but Creo 10 rejected complete creation and "
+            "original-tree completion. Extracted-tree redefinition is unsafe.",
+            {{"release_numeric", release},
+             {"chain_precheck", chain_reports_json},
+             {"perimeter", task21_chain_json(perimeter)},
+             {"section_members", J::array({ab, dc})},
+             {"guide_members", J::array({ad, bc})},
+             {"collection_regenerated", true},
+             {"geometry_created", false}});
+    }
+    // Creo 10 crashed while completing the extracted tree for both layouts.
+    // Use only the original creation tree (surface_loft BUG-135). Direct complete
+    // creation returned -1 for both collection encodings on this host.
     J completion_diag = J::object();
     ProFeature feat{};
     try {
@@ -1735,63 +1780,36 @@ void generic_wireframe_chain_loft(const J &op) {
         errors(create_errors);
         completion_diag["create_code"] = (int)create_code;
         completion_diag["create_element_error_count"] = (int)create_errors.error_number;
-        if (create_code != PRO_TK_NO_ERROR)
-            throw std::runtime_error("WIREFRAME_CHAIN_LOFT_CREATE_FAILED code=" +
-                                     std::to_string((int)create_code));
-
-        ProBoolean incomplete_after_create = PRO_B_FALSE;
-        const ProError incomplete_code = ProFeatureIsIncomplete(&feat, &incomplete_after_create);
-        completion_diag["incomplete_after_create_code"] = (int)incomplete_code;
-        completion_diag["feature_incomplete_after_create"] =
-            (incomplete_code == PRO_TK_NO_ERROR && incomplete_after_create == PRO_B_TRUE);
-
-        ProElement extracted = nullptr;
-        ProError extract_code =
-            ProFeatureElemtreeExtract(&feat, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &extracted);
-        completion_diag["extract_code"] = (int)extract_code;
-        const char *extract_api = "ProFeatureElemtreeExtract";
-        if (extract_code != PRO_TK_NO_ERROR || !extracted) {
-            ProElement legacy = nullptr;
-            ProError legacy_code = ProFeatureElemtreeCreate(&feat, &legacy);
-            completion_diag["extract_create_code"] = (int)legacy_code;
-            if (legacy_code == PRO_TK_NO_ERROR && legacy != nullptr) {
-                extracted = legacy;
-                extract_api = "ProFeatureElemtreeCreate";
-            }
+        completion_diag["completion_path"] = "original_tree";
+        log("TASK21_INITIAL_CREATE=%s\n", completion_diag.dump().c_str());
+        if (create_code != PRO_TK_NO_ERROR || create_errors.error_number) {
+            completion_diag["feature_error"] = feature_error_report(
+                "ProFeatureWithoptionsCreate", create_code, "wireframe_chain_loft");
+            throw std::runtime_error(
+                "WIREFRAME_CHAIN_LOFT_CREATE_FAILED ProFeatureWithoptionsCreate code=" +
+                std::to_string((int)create_code));
         }
-        completion_diag["extract_api"] = extract_api;
-        if (extracted != nullptr) {
-            try {
-                redefine(&feat, extracted);
-                completion_diag["completion_path"] = "redefine_extracted_tree";
-            } catch (...) {
-                ProFeatureElemtreeFree(&feat, extracted);
-                throw;
-            }
-            ProFeatureElemtreeFree(&feat, extracted);
-        } else {
-            mechdog::raii::ProArrayHandle<ProFeatureCreateOptions> ropts;
-            CK(ropts.allocate(1));
-            ropts[0] = PRO_FEAT_CR_NO_OPTS;
+        ProBoolean pending = PRO_B_FALSE;
+        CK(ProFeatureIsIncomplete(&feat, &pending));
+        completion_diag["incomplete_at_create"] = pending == PRO_B_TRUE;
+        if (pending == PRO_B_TRUE) {
+            create_opts[0] = PRO_FEAT_CR_NO_OPTS;
             ProErrorlist re_errors{};
-            const ProError re_code = ProFeatureWithoptionsRedefine(
-                nullptr, &feat, root, ropts.get(), PRO_REGEN_NO_FLAGS, &re_errors);
+            log("TASK21_COMPLETE_ORIGINAL_TREE feature=%d\n", feat.id);
+            const auto rc = ProFeatureWithoptionsRedefine(nullptr, &feat, root, create_opts.get(),
+                                                          PRO_REGEN_NO_FLAGS, &re_errors);
             errors(re_errors);
-            completion_diag["creation_tree_redefine_code"] = (int)re_code;
-            if (re_code != PRO_TK_NO_ERROR)
+            completion_diag["redefine_code"] = (int)rc;
+            completion_diag["redefine_element_error_count"] = (int)re_errors.error_number;
+            if (rc != PRO_TK_NO_ERROR || re_errors.error_number) {
+                completion_diag["feature_error"] = feature_error_report(
+                    "ProFeatureWithoptionsRedefine", rc, "wireframe_chain_loft");
                 throw std::runtime_error(
-                    "WIREFRAME_CHAIN_LOFT_CREATION_TREE_REDEFINE_FAILED code=" +
-                    std::to_string((int)re_code));
-            ProBoolean still_incomplete = PRO_B_FALSE;
-            ProFeatureIsIncomplete(&feat, &still_incomplete);
-            if (still_incomplete == PRO_B_TRUE) {
-                const ProError regen_code = ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
-                completion_diag["regen_code"] = (int)regen_code;
-                completion_diag["completion_path"] = "creation_tree_redefine_plus_regenerate";
-            } else {
-                completion_diag["completion_path"] = "creation_tree_redefine";
+                    "WIREFRAME_CHAIN_LOFT_REDEFINE_FAILED ProFeatureWithoptionsRedefine code=" +
+                    std::to_string((int)rc));
             }
         }
+        CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
     } catch (const std::exception &e) {
         J details = {{"op", "wireframe_chain_loft"},
                      {"label", label},
@@ -1862,7 +1880,9 @@ void generic_wireframe_chain_loft(const J &op) {
     J details = {
         {"op", "wireframe_chain_loft"},
         {"label", label},
-        {"route", "two_multi_segment_chains_1DIR_bnd_blend_two_step_redefine"},
+        {"section_members", J::array({ab, dc})},
+        {"guide_members", J::array({ad, bc})},
+        {"route", "paired_rails_2DIR_original_tree"},
         {"feature_id", (int)feat.id},
         {"feature_status", (int)status},
         {"feature_incomplete", is_incomplete == PRO_B_TRUE},

@@ -2219,7 +2219,7 @@ class ProjectCurveChainOp(StrictModel):
 
 
 class WireframeChainLoftOp(StrictModel):
-    """Draft/probe schema for two multi-segment chains forming one 1DIR blend patch.
+    """Draft/probe schema for two multi-segment chains forming one 2DIR blend patch.
 
     NOT published and separate from ``surface_loft``. Each ``chains[i].members``
     is an open multi-segment chain in traversal order (>=2 segments; ``curve`` or
@@ -2229,6 +2229,7 @@ class WireframeChainLoftOp(StrictModel):
     four-sided wireframe A-B-C-D-A, pass traversal-ordered chains such as
     ``[AB, BC]`` (A->B->C) and ``[DA, DC]`` ordered A->D->C (first member endpoints
     span A-D and second member endpoints span D-C).
+    The last member of chain 0 and first of chain 1 are the two guides.
     Native code runs ``wireframe_chain_math.h`` on measured model endpoints before
     creating any feature and refuses disconnected, branching, out-of-order, duplicate
     or non-corner-paired rails.
@@ -2245,7 +2246,7 @@ class WireframeChainLoftOp(StrictModel):
     @classmethod
     def two_open_chains(cls, value: Any):
         if not isinstance(value, list) or len(value) != 2:
-            raise ValueError("wireframe_chain_loft requires exactly two chains (1DIR patch)")
+            raise ValueError("wireframe_chain_loft requires exactly two chains (2DIR patch)")
         out: list[dict[str, Any]] = []
         global_seen: dict[tuple[str, object], int] = {}
         for index, chain in enumerate(value):
