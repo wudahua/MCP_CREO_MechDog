@@ -78,6 +78,16 @@
 
 缺少某个示例 helper 时，先确认是否能用项目已有助手或正式 API 完成。引用官方示例用于理解，不把整份示例辅助实现搬入 MIT 源码包。
 
+## 7. 曲面与错误码实测坑位
+
+以下条目为本项目在曲面开发与实机验收中已证实的常见坑位，用于避免重复踩坑；跨版本复用前仍需核对目标 SDK 头文件与实测证据。
+
+- **顶层 `ProError` 与 `ProErrorlist` 分层诊断**：特征创建/重定义（如 `ProFeatureWithoptionsCreate`）的顶层返回码与 `ProErrorlist` 中的 `error_number` / `err_item_id` 属于不同诊断层，失败路径须同时读取并保留 API 名与阶段；不能把所有非 `PRO_TK_NO_ERROR` 一概当成异常，也不要吞掉真实错误。`ProSolid*Visit` 的 `PRO_TK_CONTINUE`、`PRO_TK_E_NOT_FOUND` 等哨兵码按第 3 节语义处理。
+- **`ProSurfaceUvpntVerify` 边界容差带（FEAT-271 Task 1.1A）**：在裁剪面边界精度容差带内，`ProSurfaceUvpntVerify` 可能返回 `PRO_UV_AMBIGUOUS = -1`（非内点也非明确外点）。若直接把非内点映射为“外侧”，接缝端点（`t=0` / `t=1`）微小步长内移探测会误判为 `both_outside`，导致 G1/G2 整体掉入 `incomplete`。实证处理方式是在判定 `inward` 方向时采用递进内移步长避开边界容差带，再投影回精确端点切向/法向坐标系（不偏移端点位置、法向与切向），参见 [surface_quality.cpp](../../native/surface_quality.cpp) 与 [FEAT-271](../../docs/work-items/FEAT-271_INDUSTRIAL_SURFACE.md)。
+- **`surface_trim` 遍历自身 `PRO_QUILT` 返回 `-4`（BUG-374）**：`surface_trim` 是原位重修剪目标面组，特征自身不拥有新的独立 `PRO_QUILT` 几何项，对其执行 `PRO_QUILT` 遍历返回 `PRO_TK_E_NOT_FOUND`（`-4`）属正常回退；下游引用或镜像须使用回执中的 `kept_quilt_id` / `result_quilt_id`，详见 [surface_and_quilt.md](../reference/surface_and_quilt.md)。
+- **元素树头文件与实际符号门控（DEV-082 / FEAT-065）**：`Probbl.h` 等头文件存在不代表所需 `PRO_E_*` 元素 ID 或边界条件枚举全部可用或已文档化；条件编译门控须绑定到实际依赖的 `ProElemId.h` 符号，且未通过独立几何测量证明的边界选项（如 Loft `normal`/`curvature`）保持 Fail-Closed，参见 [surface_loft.cpp](../../native/surface_loft.cpp)。
+- **只读测量缺数据语义**：曲率、接缝 G2、Draft 等只读检查遇到裁剪 UV 外点、缺导数、退化参数域或单位未知时，分别保持 `excluded` / `incomplete` / `unknown` / `null`，不得伪造 `0` 或 `pass`。
+
 ## 检索与来源
 
 在仓库根目录设置开发指南中的 `$sdkRoot` 后，可只读搜索：
