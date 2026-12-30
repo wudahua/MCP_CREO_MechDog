@@ -107,3 +107,42 @@ def complete(plan, evidence):
         and evidence.get("draft_both_complete") is True
         and risk(evidence.get("local_min_concave_radius_mm")) == "pass"
     )
+
+
+def seam_evidence(plan, receipt, model_id, revision):
+    """Only accept a full bilateral online read from the requested revision."""
+    if (
+        receipt.get("model_id") != model_id
+        or receipt.get("revision") != revision
+        or receipt.get("readonly") is not True
+    ):
+        return None
+    seam = receipt.get("seam") or {}
+    g2 = seam.get("sampled_g2") or {}
+    count = plan["seam"]["edge_samples"]
+    coverage = seam.get("coverage") or []
+    angle = seam.get("max_normal_angle_deg")
+    delta = g2.get("max_abs_curvature_diff_per_mm")
+    if not (
+        len(coverage) == 2
+        and len(set(seam.get("edge_ids") or [])) == 2
+        and [row.get("edge_id") for row in coverage] == seam["edge_ids"]
+        and all(
+            row.get("paired_samples") == row.get("evaluated_samples") == count
+            and row.get("coverage_ratio") == plan["seam"]["coverage_each_direction"]
+            for row in coverage
+        )
+        and seam.get("angle_samples") == seam.get("samples_total") == 2 * count
+        and seam.get("angle_failures") == 0
+        and (seam.get("sampled_g1") or {}).get("status") == "passed"
+        and g2.get("status") in ("passed", "failed")
+        and g2.get("expected_stations") == g2.get("measured_stations") == 2 * count
+        and all(type(x) in (int, float) and math.isfinite(x) and x >= 0 for x in (angle, delta))
+        and angle < plan["seam"]["max_g1_exclusive_deg"]
+    ):
+        return None
+    return dict(
+        coverage=[row["coverage_ratio"] for row in coverage],
+        max_g1_angle_deg=angle,
+        sampled_g2=delta,
+    )

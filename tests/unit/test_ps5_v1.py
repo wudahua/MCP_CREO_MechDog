@@ -87,3 +87,38 @@ class FrozenTests(unittest.TestCase):
             dict(width=161),
         ):
             self.assertFalse(complete(PLAN, e | change))
+
+    def test_positions_do_not_prove_seam_continuity(self):
+        from examples.ps5_dualsense.v1_checks import seam_evidence
+
+        seam = dict(
+            edge_ids=[1, 2],
+            samples_total=66,
+            angle_samples=66,
+            angle_failures=0,
+            max_normal_angle_deg=0,
+            sampled_g1=dict(status="passed"),
+            sampled_g2=dict(
+                status="passed",
+                expected_stations=66,
+                measured_stations=66,
+                max_abs_curvature_diff_per_mm=0,
+            ),
+            coverage=[
+                dict(edge_id=i, paired_samples=33, evaluated_samples=33, coverage_ratio=1.0)
+                for i in (1, 2)
+            ],
+        )
+        receipt = dict(model_id="m", revision=2, readonly=True, seam=seam)
+        self.assertIsNotNone(seam_evidence(PLAN, receipt, "m", 2))
+        self.assertIsNone(seam_evidence(PLAN, receipt, "m", 3))
+        seam["sampled_g2"]["measured_stations"] = 0
+        self.assertIsNone(seam_evidence(PLAN, receipt, "m", 2))
+        seam.update(
+            angle_samples=0,
+            angle_failures=66,
+            max_normal_angle_deg=None,
+            sampled_g1=dict(status="incomplete"),
+            sampled_g2=dict(status="incomplete"),
+        )
+        self.assertIsNone(seam_evidence(PLAN, receipt, "m", 2))
