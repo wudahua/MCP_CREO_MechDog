@@ -30,7 +30,9 @@ class LoftControls(unittest.TestCase):
         for code, points in cases():
             with self.subTest(code=code):
                 # Actual line length and mapping require the native model.
-                if code == "LOFT_CP_MAPPING" and points[1][1]["xyz"] == points[1][0]["xyz"]:
+                if code == "LOFT_CP_COUNT" and not points:
+                    code = "LOFT_CP_ROUTE"
+                elif code == "LOFT_CP_MAPPING" and points[1][1]["xyz"] == points[1][0]["xyz"]:
                     code = "LOFT_CP_AMBIGUOUS"
                 elif code in ("SURFACE_LOFT_EXTRACT_UNSUPPORTED", "LOFT_CP_MAPPING"):
                     code = "LOFT_CP_BINDING_UNVERIFIED"
@@ -89,10 +91,15 @@ class LoftControls(unittest.TestCase):
                     control_points=groups(),
                 )
 
-    def test_unpublished(self):
-        self.assertNotIn("control_points", SurfaceLoftOp.model_json_schema()["properties"])
-        self.assertNotIn("control_points", inspect.signature(creo_surface_loft).parameters)
+    def test_restricted_public_schema_and_element_tree_refusal(self):
+        self.assertIn("control_points", SurfaceLoftOp.model_json_schema()["properties"])
+        self.assertIn("control_points", inspect.signature(creo_surface_loft).parameters)
         with self.assertRaisesRegex(ValueError, "LOFT_CP_BINDING_UNVERIFIED"):
             validate_operations(
                 [{**LOFT, "accept_unverified_completion": True, "control_points": groups()}]
+            )
+        # Public {section, t} payload on element_tree must fail closed with LOFT_CP_ROUTE.
+        with self.assertRaisesRegex(ValueError, "LOFT_CP_ROUTE"):
+            validate_operations(
+                [{**LOFT, "control_points": [[{"section": 0, "t": 0.5}, {"section": 1, "t": 0.5}]]}]
             )

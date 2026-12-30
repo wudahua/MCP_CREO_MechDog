@@ -43,7 +43,7 @@ class PanelProbe(unittest.TestCase):
         self.assertEqual(sum("PHTLeft.AssyTree" in line for _, line in blocks[2]["ui"]), 2)
 
     def test_endpoint_is_not_an_extra_pair(self):
-        self.assertEqual(check_boundary(), "LOFT_CP_ROUTE")
+        self.assertEqual(check_boundary(), "LOFT_CP_FORMAT")
         op = panel()
         self.assertEqual(len(validate_operations(witness() + [op])), 5)
         op["sections"].insert(1, dict(kind="datum_point_feature", label="cp_mark0"))

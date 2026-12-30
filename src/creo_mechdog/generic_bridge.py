@@ -1242,6 +1242,8 @@ def submit(
                     "done_macro": str(panel_admission.get("done_macro") or ""),
                     "done_command": str(panel_admission.get("done_command") or ""),
                 }
+                if operation.get("control_points") is not None:
+                    operation["panel"]["control_points"] = operation.pop("control_points")
             try:
                 guard = panel_session_guard.reserve(
                     job_id,

@@ -4,7 +4,7 @@
 
 优先级：P2
 
-状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 已完成 Creo 10 Normal/G2 Fail-Closed 结论与 resident_panel 控制点全自动实机探针，公开 Schema 仍 Fail-Closed；阶段 2–5 待开发）
+状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 已完成 Creo 10 Normal/G2 Fail-Closed 结论与 `resident_panel` 受限公开 `control_points` 收口，含多窗口 `N>1` 实机与公开黑盒验收，待合入 `main` 发版；阶段 2–5 待开发）
 
 目标版本：0.135.0（部分交付；后续阶段按可独立验收增量排期）
 
@@ -77,7 +77,7 @@
 - [ ] 先核对 `Probbl.h`、真实成功特征树和既有失败记录，分别验证 `normal`、`curvature`，不得仅修改准入枚举后交付。
 - [ ] 只有独立几何测量证明目标连续性后才开放对应 Schema；失败则保留现有拒绝并记录探针边界。
 - [x] 独立验证 `control_points` 的截面配对、点数一致性、越界和歧义拒绝（Creo 10 单直线截面探针）。
-- [ ] 取得非空控制点树、写入并重载，独立测量配对效果与扭转、自交后再开放。
+- [x] 取得非空控制点树、写入并重载，独立测量配对效果与扭转、自交后再开放。（通过 Creo 10 `resident_panel` 路线实现曲线基准点自动建点 + 控制点表绑定，以受限公开范围开放：仅 2 开放曲线截面、无导线、1–2 组、常驻回调就绪；面积对照验证形态变化，全局无自交不作额外宣称）
 - [ ] 继续使用现有 `boundary_conditions[].stretch∈(0,5]`，不新增同义权重字段。
 
 **完成标准**：对称半模的 Normal 边界镜像合并后，完整覆盖的中缝采样 `max_g1_angle_deg < 0.1°`；G2 只有在绝对曲率差达标时通过。所有新增分支保存重载并验证失败回滚。
@@ -265,3 +265,13 @@
 | `endpoints`（两组端点 `(0,0)` + `(1,1)`） | `bcf78963...` / `e2c9fa1ca12b4894b1e46b936012e2c2` | `saved_file_reloaded_and_verified=true`，`control_window=0`；自动建 4 点 `55/57/59/61`，放样 `63` 父项 `[40,48,55,57,59,61]`，面积 `2117.919373 mm²` |
 
 - **实测边界**：连续 4 次面板控制点调用均在单窗口复用下命中文案 `main_dlg_w1 -> control_window=0`，多窗口并发 `main_dlg_wN (N>1)` 仍仅由离线单测覆盖；面积对照只证明几何形态随配对变化，不构成全局无自交证明；面板执行范围仍限于两截面、Set 1 / Set 2、无导引线组合，因此**暂不建议直接开放通用公开 `control_points` Schema**，如需开放应先明确公开范围边界（两截面/≤2 组/无导引线/需常驻回调就绪）并补 `N>1` 实机与公开黑盒用例。
+
+**受限公开 `control_points` 收口与多窗口 `main_dlg_wN (N>1)` 实机验收（2026-12-30，基于 `4ebe6632`，常驻回调 DLL `cfca328469b6` 复用未重编）**：
+
+- **公开 Schema 与硬编码 Fail-Closed 边界**：在 `SurfaceLoftOp`、`creo_surface_loft`、`creo_capabilities`、`docs/reference/surface_and_quilt.md` 与 `docs/CAPABILITY_MATRIX.md` 公开受限 `control_points`（格式 `[[{"section": 0, "t": 0..1}, {"section": 1, "t": 0..1}], ...]`），严格限定：`creation_route="resident_panel"`、恰好 2 个开放非复合曲线截面（禁收敛点）、无 `guides`、1–2 组、同截面 `t` 严格递增、且常驻回调就绪；`generic_bridge.py` 派发时将 `control_points` 移入 `operation["panel"]["control_points"]`，无需改动回调 DLL。超界提交前返回结构化错误码（`LOFT_CP_ROUTE` / `LOFT_CP_SECTION_COUNT` / `LOFT_CP_GUIDES_UNSUPPORTED` / `LOFT_CP_SET_COUNT` / `LOFT_CP_POINT_SECTION` / `LOFT_CP_FORMAT` / `LOFT_CP_SECTION` / `LOFT_CP_RANGE` / `LOFT_CP_DUPLICATE` / `LOFT_CP_ORDER` / `BLEND_CALLBACK_SETUP_REQUIRED`），禁止静默降级；Normal/G2 继续保持 Fail-Closed。
+- **多窗口支持与单测隔离修复**：`native/generic_session.cpp` 在 `open_file_display` 中对无窗口模型补充 `ProObjectwindowMdlnameCreate`（仅增量重编 `creo_worker.exe`，不触碰回调 DLL `cfca328469b6`），使 `creo_open_file` 打开独立零件窗口而非覆盖 `main_dlg_w1`；`tools/test_feedback0490_live.py` 修正 `--stand-in` 离线替身模式优先分支，不再受本地 `build/blend_callback_protk.dat` 的 `delay_start false` 干扰。
+- **公开 MCP 黑盒 E2E 与多窗口 `N>1` 实机证据（Creo 10.0.0.0 / release 42）**：运行 `MCP_CREO_TOOL_PROFILE=full .venv/Scripts/python.exe -m tools.live_tests.test_feat271_control_points_public_e2e --live --confirm-session-usable --out build/feat271_public_e2e_report.json`（耗时 `1m12s`，退出码 `0`）：
+  - **公开 Fail-Closed 反例**：通过公开 `creo_execute_plan` 验证 10/10 超界反例（`element_tree`/省略路线、3 截面、带导线、0/3 组、`t=1.2` 越界、重复 `t`、逆序 `t`、收敛点截面）均在提交前拒绝且返回精确 `LOFT_CP_*` 错误码。
+  - **公开单窗口正例**：`job_id=981eeb3b3f3b4e41ac7c17eb664fc7d6`（模型 `121fde65d58346c49869100b38d2988d`），`control_window=0`，自动建点 `55/57`、放样 `59` 父项 `[40,48,55,57]`、面积 `2109.548122 mm²`、`saved_file_reloaded_and_verified=true`。
+  - **多窗口 `main_dlg_w2 -> control_window=1` 正例**：先以 `creo_open_file`（`b6bfcbd49de74467ad1630c02e07f342`）在独立窗口打开背景零件，再对模型 `9e2cdf5739c641efbaf8fdd2345c9b18` 执行公开 `creo_execute_plan`（`job_id=868803961f4d4c1b84df5f37b8ab868c`），确认 `control_window=1`、自动建点 `55/57`、放样 `59` 父项 `[40,48,55,57]`、面积 `2109.548122 mm²`、`saved_file_reloaded_and_verified=true`。
+  - **多窗口 `main_dlg_w2 -> control_window=1` 失败回滚**：背景窗口 `e0cb6966c4fe46989f1e61127d26ab2a` 在场下，对模型 `af83873815fb44408720acd92a8c9174` 执行公开 `creo_execute_plan` + `assertions={"require_solid": True}`（`job_id=93ca9f0da01346b9ad2bd6a2695b7955`），确认 `control_window=1`、`rollback_succeeded=true`、`inspection_source="rollback_verified"`，新建基准点与放样干净回滚，9 项特征 ID `[1,3,5,7,41,40,46,49,48]` 与修订号 `1` 完整还原。

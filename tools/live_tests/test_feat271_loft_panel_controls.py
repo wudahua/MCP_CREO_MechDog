@@ -161,13 +161,15 @@ def panel():
 
 def check_boundary():
     SurfaceLoftOp(**panel())
+    # Restricted public control_points is open for resident_panel (2 sections, no guides, 1-2 sets).
+    # Legacy element_tree xyz payloads or out-of-bounds resident_panel payloads must still fail closed.
     points = [[dict(section=i, t=x / 40, xyz=[x, 20 * i, 0]) for i, x in enumerate((10, 30))]]
     try:
         SurfaceLoftOp(**panel(), control_points=points)
     except ValueError as exc:
-        if "LOFT_CP_ROUTE" not in str(exc):
+        if "LOFT_CP_FORMAT" not in str(exc):
             raise
-        return "LOFT_CP_ROUTE"
+        return "LOFT_CP_FORMAT"
     raise RuntimeError("Reassess control point admission before running this probe")
 
 

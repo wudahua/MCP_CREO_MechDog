@@ -27,7 +27,7 @@ class PanelAuto(unittest.TestCase):
 
     def test_scoped_request(self):
         validate_operations(arcs())
-        self.assertEqual(check_boundary(), "LOFT_CP_ROUTE")
+        self.assertEqual(check_boundary(), "LOFT_CP_FORMAT")
         op = panel()
         guard = dict(nonce="one", job_id="j")
         op["panel"] = guard.copy()

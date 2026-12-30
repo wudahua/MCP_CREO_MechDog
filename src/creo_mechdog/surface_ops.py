@@ -559,18 +559,49 @@ class SurfaceLoftOp(StrictModel):
     # feature_incomplete value, so "kept" never reads as "verified". None keeps
     # the dumped plan of every earlier request byte-identical.
     accept_unverified_completion: bool | None = None
+    # FEAT-271: restricted public control point sets for resident_panel only
+    # (2 open curve sections, no guides, 1-2 sets, ready resident callback).
+    control_points: Annotated[
+        list[list[dict[str, Any]]] | None,
+        Field(
+            default=None,
+            description=(
+                "FEAT-271 restricted public control point sets for creation_route='resident_panel' "
+                "only: 1-2 sets, each with 2 entries [{'section': 0, 't': <0..1>}, {'section': 1, 't': <0..1>}]. "
+                "Requires exactly 2 open curve sections, no guides, and a ready resident callback; "
+                "per section, t must strictly increase across sets."
+            ),
+        ),
+    ] = None
 
     @model_validator(mode="before")
     @classmethod
-    def refuse_unverified_controls(cls, values):
-        # Keep the field out of the public schema. Diagnose malformed groups
-        # before refusing even well-formed requests until bindings are proven.
-        if isinstance(values, dict) and "control_points" in values:
-            base = values.copy()
-            groups = base.pop("control_points")
-            validate_loft_control_probe(cls.model_validate(base), groups)
-            raise ValueError("LOFT_CP_BINDING_UNVERIFIED: control_points is probe-only")
-        return values
+    def validate_or_refuse_controls(cls, values):
+        if not isinstance(values, dict) or values.get("control_points") is None:
+            return values
+        base = values.copy()
+        groups = base.pop("control_points")
+        if base.get("creation_route") != "resident_panel":
+            # Legacy element_tree probe payloads carry explicit xyz coordinates;
+            # keep diagnosing them before refusing with LOFT_CP_BINDING_UNVERIFIED.
+            has_xyz = isinstance(groups, list) and any(
+                isinstance(row, list)
+                and any(isinstance(cell, dict) and "xyz" in cell for cell in row)
+                for row in groups
+            )
+            if has_xyz:
+                validate_loft_control_probe(cls.model_validate(base), groups)
+                raise ValueError(
+                    "LOFT_CP_BINDING_UNVERIFIED: element_tree control_points is probe-only; "
+                    "use creation_route='resident_panel'"
+                )
+            raise ValueError(
+                "LOFT_CP_ROUTE: control_points is only supported with "
+                "creation_route='resident_panel' (2 open curve sections, no guides, 1-2 sets, "
+                "and a ready resident callback)"
+            )
+        normalized = validate_resident_panel_control_points(cls.model_validate(base), groups)
+        return {**values, "control_points": normalized}
 
     @field_validator("sections", "guides", mode="after")
     @classmethod
@@ -908,6 +939,92 @@ class SurfaceLoftOp(StrictModel):
                     "is that edge's adjacent face"
                 )
         return self
+
+
+def validate_resident_panel_control_points(
+    loft: SurfaceLoftOp, groups: Any
+) -> list[list[dict[str, Any]]]:
+    """FEAT-271 restricted public control_points validation for resident_panel.
+
+    Enforces the Creo 10 live-verified subset before any job is queued:
+    - creation_route='resident_panel'
+    - exactly 2 open curve sections (no convergence point section)
+    - no guides
+    - 1-2 control point sets, each covering sections 0 and 1 in order
+    - each cell is {'section': i, 't': float in [0, 1]}
+    - per section, t strictly increases across sets (tol 1e-8)
+    """
+    if loft.creation_route != "resident_panel":
+        raise ValueError(
+            "LOFT_CP_ROUTE: control_points is only supported with creation_route='resident_panel'"
+        )
+    if loft.guides:
+        raise ValueError(
+            "LOFT_CP_GUIDES_UNSUPPORTED: control_points cannot be combined with guides in this "
+            "version (supported scope: 2 open curve sections, no guides, 1-2 control point sets)"
+        )
+    if len(loft.sections) != 2:
+        raise ValueError(
+            f"LOFT_CP_SECTION_COUNT: control_points requires exactly 2 sections in this version "
+            f"(got {len(loft.sections)})"
+        )
+    if any(
+        isinstance(section, dict) and section.get("kind") in (PANEL_POINT_KIND, "point")
+        for section in loft.sections
+    ):
+        raise ValueError(
+            "LOFT_CP_POINT_SECTION: control_points cannot be combined with a convergence point "
+            "section; both sections must be open non-composite curves"
+        )
+    if not isinstance(groups, list) or not (1 <= len(groups) <= 2):
+        got = len(groups) if isinstance(groups, list) else type(groups).__name__
+        raise ValueError(
+            f"LOFT_CP_SET_COUNT: control_points supports 1-2 sets in this version (got {got})"
+        )
+    normalized: list[list[dict[str, Any]]] = []
+    prev_t = [-1.0, -1.0]
+    for g, row in enumerate(groups):
+        if not isinstance(row, list) or len(row) != 2:
+            raise ValueError(
+                f"LOFT_CP_COUNT: control_points[{g}] must contain exactly 2 entries "
+                "(one per section)"
+            )
+        norm_row: list[dict[str, Any]] = []
+        for i, cell in enumerate(row):
+            if not isinstance(cell, dict) or set(cell) != {"section", "t"}:
+                raise ValueError(
+                    f"LOFT_CP_FORMAT: control_points[{g}][{i}] must have exact keys "
+                    "{{'section', 't'}}"
+                )
+            sec = cell["section"]
+            if type(sec) is not int or sec != i:
+                raise ValueError(
+                    f"LOFT_CP_SECTION: control_points[{g}][{i}].section must be integer {i}"
+                )
+            t_val = cell["t"]
+            if (
+                type(t_val) not in (int, float)
+                or not math.isfinite(t_val)
+                or not (0.0 <= t_val <= 1.0)
+            ):
+                raise ValueError(
+                    f"LOFT_CP_RANGE: control_points[{g}][{i}].t must be a finite number in [0, 1]"
+                )
+            t_float = float(t_val)
+            if g > 0:
+                if abs(t_float - prev_t[i]) <= 1e-8:
+                    raise ValueError(
+                        f"LOFT_CP_DUPLICATE: section {i} repeats t={t_float} across sets"
+                    )
+                if t_float < prev_t[i] - 1e-8:
+                    raise ValueError(
+                        f"LOFT_CP_ORDER: section {i} t={t_float} must be strictly greater than "
+                        f"previous set t={prev_t[i]}"
+                    )
+            prev_t[i] = t_float
+            norm_row.append({"section": i, "t": t_float})
+        normalized.append(norm_row)
+    return normalized
 
 
 def validate_loft_control_probe(loft: SurfaceLoftOp, groups: Any) -> None:
