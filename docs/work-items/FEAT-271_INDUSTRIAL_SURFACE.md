@@ -117,6 +117,28 @@
 - [ ] 返回与源 Quilt 不同的新 `quilt_id`，源面保持不变，两者均可被后续 Trim 引用；不得返回偏置壁或实体体积充数。
 - [ ] 球面 `R8 + 1.5 mm -> R9.5` 作为解析正例；另测源尺寸联动、过大偏置、自交和失败回滚。
 
+**离线核对（0.136.0，仍未开放）**。13.4 头文件集的 `ProFeatType.h` 声明 `PRO_FEAT_OFFSET=941`，
+`ProElemId.h` 列有 `PRO_E_SRF_OFFS_SRF/OFFSET/TYPE/METHOD/REFQUILT` 等符号（共用前缀），
+未找到 `ProOffset.h` 或完整标准树的父子关系、引用类型、方向枚举及必选条件。
+`ProFlexOffset.h` 的 `PRO_FEAT_FLX_OGF=1263`、`PRO_E_OGF_DIR_OPT` 属柔性建模。
+`ProTrim.h` 与 `ProThicken.h` 的方法和侧向属性仅能说明各自的树，现有
+`generic_surface_offset` 生成偏置壁。历史 H07（标签 `archive/pre-docs-cleanup-v0.60.1`，
+`B_feat_offset_refquilt`）直接挂 REFQUILT、OFFSET、METHOD 时创建返回 -1 并回滚，勿照抄。
+
+**最小实机探针**（开发侧取样，沿用上述配方的 capture 和 acceptance）。
+
+1. 从成功的标准曲面 Offset 提取原始树，保存 Creo/SDK 版本、模型和 XML 的 SHA-256。
+   对 R8 参照一次只改变距离（1.5→2）、方向或源引用，核对树路径、数据类型、引用所有者和取值。
+   优先重绑后直接重建。缺完整树时留单源单距离的真实 Seed 或 UDF，记录指纹，用
+   `creo_inspect_udf` 读取实际提示和尺寸名，经 `udf_placement_recipe` 校验后在新件重绑，禁止复用旧 ID。
+2. 私有适配器按 `tools/live_tests/test_feat271_task32_quilt_offset_live.py` 的 `run_live` 顺序执行。
+   仅用可确定内外的闭合面组。按相同精度、排序和坐标系对源面的拓扑、面积及采样点和法向做摘要。
+   重载后测同心球半径、面积及法向间距，在两份独立副本上按各自 ID 用 X=4 平面裁剪并量球冠面积。
+   原件改源半径至 9，重载复测 9 和 10.5。候选长度与面积绝对容差分别为 0.001 mm、0.1 mm²。
+3. R8 内偏 9、主半径 5 管半径 2 的圆环面外偏 3.5、提交前注入再生失败分别独立建件。
+   保留原始 API、阶段、ProError 和 ProErrorlist，回滚后复核修订、源摘要、面组清单及实体数。
+   无参仅验计划与解析基准；缺真实参照和适配器时即使给出双开关也以 blocked 退出。
+
 ### Task 3.3：`surface_round` 高阶选项
 
 - [ ] 在现有 Quilt 常量圆角上分别探针 Chordal、Conic 和 G2，不重复开发已完成的 `surface_extend` 或实体圆角。

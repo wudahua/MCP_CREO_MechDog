@@ -112,6 +112,15 @@ def operation_validation_error(
     lines = []
     for item in error.errors(include_url=False):
         msg = item["msg"]
+        # FEAT-271: never suggest the similarly spelled wall operation.
+        ctx = item.get("ctx") or {}
+        if (
+            item["type"] == "union_tag_invalid"
+            and ctx.get("tag") == "quilt_offset"
+            and str(ctx.get("discriminator")).strip("'\"") == "op"
+        ):
+            item["type"] = "quilt_offset_unavailable"
+            msg = "quilt_offset unavailable: independent standard offset quilt pending verification"
         if single_operation is not True and isinstance(operations, list) and len(operations) > 1:
             loc = item.get("loc") or ()
             op_idx = None
