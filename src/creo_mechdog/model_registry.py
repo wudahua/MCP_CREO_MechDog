@@ -185,6 +185,13 @@ def aliases_of(model: dict) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def quilt_aliases_of(model: dict) -> dict:
+    """Resolve a model's persistent quilt alias ledger (FEAT-271 Task 4.1)."""
+    from creo_mechdog import quilt_aliases
+
+    return quilt_aliases.ledger_of(model)
+
+
 def inspection_of(model: dict) -> dict | None:
     """Resolve a model's full inspection; None when the model never had one."""
     return inspection_refs.full_inspection(model)

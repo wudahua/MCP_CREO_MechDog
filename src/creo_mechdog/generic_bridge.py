@@ -970,9 +970,15 @@ def submit(
         _check_revolve_axis_collinear_split(operations, aliases)
         # FEAT-035: native receives the frozen hole-table row (fastener id, tap
         # drill, nominal, limit) instead of deriving any of it itself.
-        from creo_mechdog import hole_standards
+        from creo_mechdog import hole_standards, quilt_aliases
 
         operations = hole_standards.prepare(operations)
+        # FEAT-271 Task 4.1: validate as_quilt declarations and resolve
+        # cross-job/same-plan quilt_alias references Fail-Closed before preflight
+        # and native dispatch.
+        operations, quilt_alias_plan = quilt_aliases.prepare_plan(
+            model if not new else None, operations
+        )
         # Initialize from a solid template. Native first-wall conversion creates
         # the sheetmetal body; the stock empty SMT body breaks attached walls.
         templates = {
@@ -1159,6 +1165,8 @@ def submit(
             request["mirror_adaptation"] = mirror_adaptation
         if _symmetric_draft_adaptation:
             request["expansion_map"] = _symmetric_draft_adaptation
+        if quilt_alias_plan:
+            request["quilt_alias_plan"] = quilt_alias_plan
         if panel_admission:
             # BUG-120/D1: which frozen profile and which mode (certified or
             # candidate) this job was admitted with. The native side ignores it; it
@@ -1216,6 +1224,8 @@ def submit(
             manifest["mirror_adaptation"] = mirror_adaptation
         if _symmetric_draft_adaptation:
             manifest["expansion_map"] = _symmetric_draft_adaptation
+        if quilt_alias_plan:
+            manifest["quilt_alias_plan"] = quilt_alias_plan
         plan_warnings: list[dict] = []
         for op_entry in operations:
             if isinstance(op_entry, dict) and isinstance(op_entry.get("sketch_warnings"), list):

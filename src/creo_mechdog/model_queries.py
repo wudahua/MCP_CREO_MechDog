@@ -337,6 +337,9 @@ def section_records(model: dict[str, Any], section: str) -> list[Any] | None:
     if section == "bodies":
         return _body_records(values)
     if section == "quilts":
+        from creo_mechdog import quilt_aliases
+
+        aliases_by_qid = quilt_aliases.active_aliases_by_quilt_id(model)
         features_by_id = {
             f.get("id"): f.get("name") or f.get("label")
             for f in (state.get("features") or [])
@@ -360,6 +363,9 @@ def section_records(model: dict[str, Any], section: str) -> list[Any] | None:
                 if names:
                     item["name"] = names[0]
                     item.setdefault("feature_names", names)
+            qid = item.get("id")
+            if isinstance(qid, int) and qid in aliases_by_qid:
+                item["quilt_aliases"] = aliases_by_qid[qid]
             normalized_quilts.append(item)
         return normalized_quilts
     if section == "components":

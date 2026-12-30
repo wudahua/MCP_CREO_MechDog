@@ -1151,6 +1151,17 @@ def run_generic_job(job_id: str, manifest: dict):
                             # suppression set are part of the model identity;
                             # a failed job never rewrites them.
                             _gb().feature_state.apply_result(model, result)
+                            # FEAT-271 Task 4.1: update, preserve, or invalidate
+                            # persistent quilt aliases against the reloaded inspection.
+                            from creo_mechdog import quilt_aliases
+
+                            quilt_aliases.apply_job_result(
+                                model,
+                                request["operations"],
+                                result,
+                                quilt_alias_plan=request.get("quilt_alias_plan"),
+                                inspection=result_inspection,
+                            )
                         manifest.update(
                             status="succeeded",
                             stage="verified",

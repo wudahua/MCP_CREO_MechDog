@@ -28,6 +28,7 @@ class FillOp(StrictModel):
             "sketches must have the same dimension count and values."
         ),
     )
+    as_quilt: Label | None = None
 
 
 class ThickenOp(StrictModel):
@@ -174,6 +175,7 @@ class SurfaceExtendOp(StrictModel):
     edges: list[dict[str, Any] | int] | None = None
     edge_near: Annotated[list[float], Field(min_length=3, max_length=3)] | None = None
     all_boundary_edges: bool = False
+    as_quilt: Label | None = None
 
     @model_validator(mode="after")
     def _validate_targets(self):

@@ -299,6 +299,7 @@ class ExtrudeOp(StrictModel):
     #: FEAT-108: declarative plan-level symmetry mirror about a principal plane
     #: ('XY', 'XZ', or 'YZ'), expanded into a mirrored sketch + extrude pair.
     mirror_plane: Literal["XY", "XZ", "YZ"] | None = None
+    as_quilt: Label | None = None
     #: FEAT-184: optional offset (mm) along the sketch plane's positive normal
     #: before extruding (equivalent to SolidWorks Extrude 'Offset from sketch plane').
     #: Expanded into a derived offset sketch before dispatch; excluded from native payload.
@@ -448,6 +449,8 @@ class ExtrudeOp(StrictModel):
                     "region applies to a solid add/cut extrusion; a surface extrude has "
                     "no material to remove"
                 )
+        if self.as_quilt is not None and self.mode != "surface":
+            raise ValueError("QUILT_ALIAS_UNSUPPORTED_OP: extrude as_quilt requires mode='surface'")
         return self
 
 
@@ -487,11 +490,14 @@ class RevolveOp(StrictModel):
             "or 'side_two' (PRO_REV_MATERIAL_SIDE_TWO)."
         ),
     )
+    as_quilt: Label | None = None
 
     @model_validator(mode="after")
     def _validate_thin_side(self):
         if self.thin_side != "both" and self.thin is None:
             raise ValueError("thin_side requires thin thickness to be set")
+        if self.as_quilt is not None and self.mode != "surface":
+            raise ValueError("QUILT_ALIAS_UNSUPPORTED_OP: revolve as_quilt requires mode='surface'")
         return self
 
     @field_validator("angle", "angle_rad", "angle_clamped_from_deg", mode="before")
@@ -1426,9 +1432,12 @@ class SweepOp(StrictModel):
         ),
     )
     helical_sweep: dict[str, Any] | None = None
+    as_quilt: Label | None = None
 
     @model_validator(mode="after")
     def profile_valid(self):
+        if self.as_quilt is not None and self.mode != "surface":
+            raise ValueError("QUILT_ALIAS_UNSUPPORTED_OP: sweep as_quilt requires mode='surface'")
         if self.pivot_direction is not None and self.constant_normal_direction is not None:
             raise ValueError(
                 "Provide either pivot_direction or constant_normal_direction for sweep, not both"

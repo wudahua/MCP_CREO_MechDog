@@ -971,6 +971,12 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                 ):
                     if not isinstance(x.get("label"), str):
                         raise ValueError("Datum reference requires a label")
+                elif k == "quilt_alias":
+                    from creo_mechdog.quilt_aliases import quilt_alias_reference_problem
+
+                    problem = quilt_alias_reference_problem(x)
+                    if problem:
+                        raise ValueError(f"{path}: {problem}")
                 elif k in ("plane", "datum_plane"):
                     validate_planar_reference(x, path)
                 elif k in ("through_points", "normal_to_curve", "parallel_through_point"):

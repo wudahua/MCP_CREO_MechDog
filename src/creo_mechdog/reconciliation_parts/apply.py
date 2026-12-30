@@ -474,6 +474,10 @@ def _run_locked(job_id: str, manifest: dict, intent: dict, file: Path) -> dict:
         )
         if action != "restore_baseline":
             after["revision"] += 1
+        if result.get("verification") != "identity":
+            from creo_mechdog import quilt_aliases
+
+            quilt_aliases.reconcile_model_quilt_aliases(after)
     else:
         after.update(status="abandoned", abandoned_at=bridge.now())
     after.update(
