@@ -27,6 +27,17 @@
 - **Same-plan chaining (`BUG-115` resolved in `v0.122.0`)**: `surface_fill -> surface_trim -> surface_trim -> thicken` now runs reliably in ONE `creo_execute_plan` (or `creo_execute_ir` via cascaded `trim_surface`).
 - **`extrude(mode="surface")`**: now allows `draft_angle` (degrees) and `depth2_type="blind"|"to_surface"` (as well as `start_offset` and `depth_type="to_surface"`).
 
+## 5. Pre-Thicken / Pre-Shell Quality Gate, Save-Reload & `v0.137.0` Boundaries
+- **Check topological closure first**: verify `creo_measure_surface_group` (`boundary_closed`, `open_edge_records`) before `solidify(mode="add")`; do not rely on `closure` alone.
+- **Run `creo_inspect_surface_quality` before `thicken` or `shell` (`v0.135.0`, read-only, `revision` unchanged)**:
+  - Pass `edges=[edge_a, edge_b]` to inspect online G1 + `seam.sampled_g2` (`max_abs_curvature_diff_per_mm`, `worst_station.point_mm`).
+  - Pass `faces=[{"kind":"surface","id":N}, ...]`, `wall_thickness_mm=...`, and `pull_direction=[0,0,1]` to inspect trimmed-domain K/H (`gaussian_k_per_mm2`, `mean_h_per_mm`), `local_min_concave_radius_mm` / `local_thicken_risk_level` (`<= 0.8*t` `hard_fail`, `< t` `warning`, else `pass`), and `draft.negative_samples`.
+  - `local_thicken_risk_level` is a **local curvature screen only**; actual `thicken`/`shell` success and global self-intersection must still be verified on the resulting solid.
+- **Save and reload before long chains**: after stabilizing primary quilts or completing a major `mirror -> quilt_merge`, commit with `verify_mode="final_reload"` (`saved_file_reloaded_and_verified=true`), then re-query `creo_inspect_model(section="quilts")` before launching downstream `surface_trim`, `surface_round`, `solidify`, or `shell`.
+- **Current Fail-Closed boundaries (`v0.137.0`)**:
+  - `creo_surface_offset` produces an offset **solid wall**, NOT an independent quilt; standalone `quilt_offset` (Task 3.2), non-planar N-sided Fill (Task 3.1), and `surface_round` Chordal/Conic/G2 options (Task 3.3) are not yet published on `main`.
+  - Cross-job persistent quilt aliases (`as_quilt`, Task 4.1) and dedicated semantic edge-chain selectors (Task 4.2) are not yet published on `main`; across jobs, inspect `quilts` / `open_edge_records` or use existing `semantic_ref` / `edge_filter`.
+
 ## 1.5 Thicken 与 surface_trim 易错点（0.106.0）
 - `thicken` 引用曲面的字段名是 **`reference`**（如 `"reference": {"kind":"quilt_feature","label":"..."}`），不是 `quilt`；`side="symmetric"` 的 `thickness` 是**总壁厚**（每侧一半）；`new_body=true` 在 0.106.0 起真实新建独立体（仅限 `mode="add"`，回执看 `new_body_verified`）。注意区分：**IR `thicken` 节点**在 `side="both"` 时的 `thickness`（米）是**单侧半厚 T**，总壁厚 `2T`，C1 编译器会自动乘 2 转成原生 `symmetric` 的总壁厚 mm；手工写原生 `thicken` 时则直接写总壁厚 mm（例如镜框 IR `0.0022` m `side="both"` → 原生 `thickness=4.4` mm，镜片 IR `0.001` m `side="both"` → 原生 `thickness=2.0` mm），不要盲抄 `README_REBUILD.md` 里把单侧值误称为“总壁厚”的文字。
 - 镜像裁剪后的独立加厚体：不要对 `surface_trim` 标签用 `mirror(references=[{"kind":"feature"/"quilt_feature","label":...}])`（`BUG-374` 预检拒绝），也不要传 `kind="body"`。C1 `mirror_body` 已自动为独立对称 `thicken` 生成“镜像上游源曲面特征 + 镜像草图重裁 + 对称加厚”；手工原生路线在**跨阶段**按 `mirror(references=[{"kind":"feature","label":"<上游未裁剪源曲面>"}], keep_original=True)` → `surface_trim(镜像片, 镜像工具, 镜像 keep_near_point)` → `thicken(new_body=True)` 执行（同计划 `kind="feature"` 会被 Python 实体回放适配拦截；`kind="quilt_feature"` 在 Creo 10 走 `PRO_FEAT_SRF_MDL` 镜像曲面片实机报 `ProError -1`）。C1 的 `mirror_body` 自动回放不依赖 ProMirror 面组镜像，而是镜像源曲面草图/截面并用原生 `sweep`/`surface_fill` 重建镜像片后重裁加厚。

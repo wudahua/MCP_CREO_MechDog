@@ -1,6 +1,6 @@
 # PS5 DualSense 风格外壳参数化 Benchmark 参考
 
-> 关联工作卡：[FEAT-271](../../docs/work-items/FEAT-271_INDUSTRIAL_SURFACE.md) · 结构化输入：[reference_geometry.json](reference_geometry.json)
+> 关联工作卡：[FEAT-271](../../docs/work-items/FEAT-271_INDUSTRIAL_SURFACE.md) · 结构化输入：[reference_geometry.json](reference_geometry.json) · 参考计划骨架与断言清单：[benchmark_plan_skeleton.json](benchmark_plan_skeleton.json)
 
 ## 1. 数据身份与统一约定
 
@@ -113,3 +113,32 @@
 - 每关计划应包含输入参数版本、特征标签、预期包络、曲率/连续性、体积或面积、干涉和保存重载断言。
 - 预期几何必须来自本文件、独立解析计算或明确设计约束，不能只把本次工具回执复制成预期值。
 - 未完成的能力在计划中保持 GAP/未执行，不允许通过外部死面、网格替换或删除失败断言获得“通过”。
+
+## 7. 参考计划骨架与 V1–V3 独立几何断言清单（基线 `v0.137.0`）
+
+完整的机器可读阶段骨架、能力对齐矩阵与定量断言清单见 [benchmark_plan_skeleton.json](benchmark_plan_skeleton.json)。当前状态如下：
+
+### 7.1 当前验证状态（严禁伪造通过记录）
+
+| Benchmark 关卡 | 当前状态 | 实机运行次数 | 当前 `main`（`v0.137.0`）主要阻塞项 |
+| --- | --- | ---: | --- |
+| **V1（单色流线白模母体）** | **未验证（Unverified）** | 0 | Task 1.2 Loft `normal`/G2（Fail-Closed）；若握把-机身过渡需 N 边补面则受 Task 3.1 阻塞；握把暂走多截面 `surface_loft` 回退（原生 VSS 保持 Fail-Closed） |
+| **V2（双色壳、触摸板与渐消棱线）** | **未验证（Unverified）** | 0 | Task 3.2 独立 `quilt_offset`、Task 3.3 `surface_round` Chordal/Conic/G2、Task 4.1 跨作业 `as_quilt` 别名、Task 4.2 专用语义边链选择器（均未合入 `main`） |
+| **V3（按键、火山口、分型与 DFM）** | **未验证（Unverified）** | 0 | 依赖 V1/V2 闭环及 Task 4.1/4.2 改参下的稳定拓扑引用 |
+
+### 7.2 与 `v0.137.0` 公开能力的对齐边界
+
+- **已可直接调用的 `main` 能力**：
+  - 质量观测：`creo_inspect_surface_quality`（在线接缝 G2、裁剪有效 UV 域 K/H、`local_min_concave_radius_mm` / `local_thicken_risk_level` 与 `pull_direction` Draft；Creo 12.4 实机通过、Creo 10 待补测）、`creo_measure_surface_group`（`boundary_closed` / `open_edge_records`）。
+  - 线网与构面：`creo_curve_from_points`、`composite_curve`、`intersect_curve`（Quilt–Quilt / Quilt–基准面，多支不合并）、受限 `surface_curve_offset`（仅 `offset_semantics="kernel_normal_to_surface"` 法向偏移，非测地）、`creo_surface_loft`（含 Creo 10 `resident_panel` 受限 `control_points`：2 开放非复合曲线、无导线、1–2 组）、`creo_surface_fill`（平面闭合草图）、`creo_surface_trim`、`creo_quilt_merge`、`surface_extend`（`same`/`tangent`）、常量 `creo_surface_round`、`creo_mirror`、`creo_solidify`、`creo_thicken`、`creo_shell`、`creo_check_interference`、`creo_export_model`。
+- **仍保持 Fail-Closed 或未合入 `main` 的能力与回退**：
+  - Loft `normal`/`curvature`（G2）→ Fail-Closed；当前回退为截面在 `X=0` 正交切向构面 + 镜像合并后用 `creo_inspect_surface_quality` 实测中缝。
+  - 原生 VSS（`trajpar`）→ Fail-Closed；当前回退为多截面 `surface_loft` 配方（`creo_get_recipe("variable_section_sweep")`）。
+  - 测地沿面偏移（`OFFSET_IN_QUILT` / `PRO_OFFSET_BOUNDARY`）、多段 `project_curve_chain`、`wireframe_chain_loft` → Fail-Closed。
+  - 非平面 N 边 Fill（Task 3.1）、独立 `quilt_offset`（Task 3.2；注意 `creo_surface_offset` 是实体偏置壁而非独立 Quilt）、`surface_round` Chordal/Conic/G2（Task 3.3）、跨作业 `as_quilt`（Task 4.1）与专用语义边链选择器（Task 4.2）→ 尚未合入 `main`。
+
+### 7.3 独立几何断言摘要（摘自 `benchmark_plan_skeleton.json`）
+
+- **V1（`V1-A1`–`V1-A5`）**：包络 `X ≈ 160 mm`、`Y ≈ [-60, 46] mm`、`Z ≈ 66 mm`、握把最低 `Z ≈ -44 mm`；中缝全覆盖 `max_g1_angle_deg < 0.1°`；`local_min_concave_radius_mm >= 2.5 mm` 为旗舰通过（`2.0–2.5` 警告、`<= 2.0` 硬失败，仅局部筛查）；`2.0 mm` 抽壳成功、无非预期自交且探点验证壁厚；`saved_file_reloaded_and_verified=true` 与 `single_material_solid=true`。
+- **V2（`V2-A1`–`V2-A4`）**：`>= 30` 步分面/偏置/加厚/圆角链路中计划零硬编码整数 `edge_id`/`quilt_id`，跨保存重载无断链；触摸板独立倾角 `12°`（前宽 `62` / 后宽 `52` / 长 `36 mm`）；精确干涉检查非预期干涉为 `0`，设计接触/间隙用几何测量记录；全件保存重载通过。
+- **V3（`V3-A1`–`V3-A4`）**：摇杆中心 `(±21, -4, 14)`、开口 `Ø19` / 外过渡 `Ø27 mm`，动作键/十字键中心 `(±48, 14, 13)`；上下壳 `+Z/-Z` 拔模报告完整覆盖并记录最差点；7 组安全摄动（总宽 `155/165/160`、握把下垂 `34/42/38`、摇杆距 `40/44/42`、壁厚 `2.2/2.0`、触摸板倾角 `15/12`、摇杆开口 `20/19`、握把中段长轴 `35/34`）再生与下游有效并恢复名义值重载；导出完整 `.asm`、STEP 及多视角 JPEG。
