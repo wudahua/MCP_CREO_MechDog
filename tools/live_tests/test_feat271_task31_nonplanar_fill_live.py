@@ -772,10 +772,13 @@ def run_live(args: argparse.Namespace) -> dict[str, Any]:
             item["bridge_error"] = repr(exc)
         try:
             asyncio.run(
-                ctx.server.creo_execute_plan(
-                    plan=[op],
-                    model_id="nonexistent_task31_gate",
-                    verify_mode="final_reload",
+                ctx.server.mcp.call_tool(
+                    "creo_execute_plan",
+                    {
+                        "operations": [op],
+                        "model_id": "nonexistent_task31_gate",
+                        "verify_mode": "final_reload",
+                    },
                 )
             )
             item["mcp_refused"] = False
@@ -1051,17 +1054,20 @@ def run_live(args: argparse.Namespace) -> dict[str, Any]:
                 bad_cand["boundary_conditions"] = [{"side": 0, "type": ctype}]
                 item_c = {}
                 try:
-                    ctx.gb.submit(bad_cand, model_id=model_id, expected_revision=pre_rev)
+                    ctx.gb.submit([bad_cand], model_id=model_id, expected_revision=pre_rev)
                     item_c["bridge_refused"] = False
                 except ValueError as exc:
                     item_c["bridge_refused"] = CONTINUITY_UNAVAILABLE_CODE in str(exc)
                 try:
                     asyncio.run(
-                        ctx.server.creo_execute_plan(
-                            plan=[bad_cand],
-                            model_id=model_id,
-                            expected_revision=pre_rev,
-                            verify_mode="final_reload",
+                        ctx.server.mcp.call_tool(
+                            "creo_execute_plan",
+                            {
+                                "operations": [bad_cand],
+                                "model_id": model_id,
+                                "expected_revision": pre_rev,
+                                "verify_mode": "final_reload",
+                            },
                         )
                     )
                     item_c["mcp_refused"] = False
@@ -1349,6 +1355,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--output",
+        "--report",
+        dest="output",
         default=str(DEFAULT_LIVE_OUTPUT),
         help="Live JSON report path (default: build/task31_nonplanar_fill_live.json).",
     )
