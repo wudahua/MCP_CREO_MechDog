@@ -27,7 +27,11 @@ def main() -> int:
     directory = root / "build/panel_selection_state_test"
     directory.mkdir(parents=True, exist_ok=True)
     source = root / "tests/native/test_panel_selection_state.cpp"
-    headers = (root / "native/panel_selection_state.h", root / "native/panel_protocol.h")
+    headers = (
+        root / "native/panel_selection_state.h",
+        root / "native/panel_protocol.h",
+        root / "native/panel_control_macro.h",
+    )
     executable = directory / "panel_selection_state_test.exe"
     for path in (directory, root / "native", source):
         validate_local_path(str(path), "panel selection state test path")

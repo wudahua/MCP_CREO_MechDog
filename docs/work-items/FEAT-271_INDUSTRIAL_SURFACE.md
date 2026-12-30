@@ -240,3 +240,13 @@
 面积与依赖证明这组内点配对生效。未证明普遍防扭转、无自交、裸 t 直接投点、自动新建或回调失败事务回滚。界面取消后复核和任务前拒绝分开记账。
 
 **复现**：在仓库根目录运行 `.venv/Scripts/python.exe -m tools.live_tests.test_feat271_loft_panel_controls --trail tests/unit/fixtures/feat271_panel_controls.trail.txt` 审计记录。改用 `--compare` 并按表序传三枚本地父任务 ID，核验重载结果与检查文件 SHA-256。改用 `--live --confirm-session-usable` 仅在 Creo 10 新建样件、检查回调和普通面板准入，不回放屏幕坐标。另运行 `tools/test_panel_selection_state.py` 验证原生票据边界。
+
+### Task 1.2 · resident_panel 自动控制点探针（2026-12-30，基线 6cb1ff38）
+
+仍为开发探针。公开 `control_points` 继续拒绝，Normal/G2、stretch 与已认证面板配置不变。
+
+- 协议 4 仅在独立请求契约 `resident-panel-controls/1` 下接受方向 2。每组按截面顺序各送一个 PRO_POINT，每个单元格独立替换选择。旧契约不能混入此方向。票据可表达 2–8 个截面、1–8 组，执行器仅尝试 trail 已记录的两截面、Set 1 / Set 2，不混入导向线。控件动作来源见 [Creo 10 记录](../../tests/unit/fixtures/feat271_panel_controls.trail.txt)。
+- 仅在目标窗口激活并核对后，从窗口名 `main_dlg_wN` 推导面板实例 N−1。按曲线 t 计算弧长比例，创建曲线约束基准点，回读坐标。回调点 ID、放样父特征及保存重载后的依赖须一致。对话框打开后须有本次任务、命令、nonce、选取时间及退出事件的证据才允许自动恢复保存点。退出未证实仍保留会话保护，不能承诺任意取消均已恢复。
+- Creo 10.0.0.0 实测，首次加载回调 `959abd8e7580` 身份已核验。普通双弧放样任务 `92fa519338ea4613bfa3056010d0d892` 面积 2117.919373 mm²，`saved_file_reloaded_and_verified=true`。任务 `c5d69a806ee7407ba66e1a4ce1c77c8d` 在建点前报 `PANEL_CP_WINDOW_UNVERIFIED`，`rollback_succeeded=true`。实测句柄 1001 对应 `main_dlg_w1`，已改为解析窗口名，禁止直接用句柄拼宏。
+- 复现用 `.venv/Scripts/python.exe -m tools.live_tests.test_feat271_loft_panel_auto --live --confirm-session-usable`。仅对新建双弧模型注入私有请求。核验无配对、第二点越界、错位与对齐面积、成形后断言失败、两组端点。面积只能说明形态改变，不能单独证明无自交。
+- 上述寻址拒绝前后 9 个特征 ID 一致，模型修订号 1。修正后 worker `c150278ec959`、DLL `cfca328469b6` 已编译。重启后停在加载安全确认，状态 `not_loaded / recorded_application_not_active`。未验收自动建点、连续面板、错位对照、带点重载、建点后及取消回滚。离线 C++ 票据测试和 94 个定向测试通过，dev_check 全量 6548 项，跳过 18 项，失败和错误均为 0。

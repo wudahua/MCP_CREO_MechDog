@@ -36,6 +36,12 @@ constexpr int ticket_capacity = 512;
 //: accepted workflow, not of the ticket buffer; raise it only with a new live
 //: receipt. Sections and guides keep their own 2-8 bounds below that total.
 constexpr int position_limit = 11;
+// FEAT-271: opt-in request contract on the existing ABI. Legacy payloads
+// reject this contract before any command can be submitted.
+constexpr const char *controls_contract = "resident-panel-controls/1";
+constexpr int control_direction = 2;
+constexpr int control_limit = 8;
+constexpr int control_slot_limit = control_limit * (control_limit + 1);
 
 //: The token a profile's selection step carries instead of a recorded screen-pick
 //: pause. It is substituted with the resident command at run time; the same literal
