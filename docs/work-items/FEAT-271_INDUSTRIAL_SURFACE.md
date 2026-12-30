@@ -4,9 +4,9 @@
 
 优先级：P2
 
-状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；0.136.0 交付 Task 1.2 方案 A：Creo 10 Normal/G2 Fail-Closed 结论与 `resident_panel` 受限公开 `control_points`，含多窗口 `N>1` 实机与公开黑盒验收，已合入 `main` `618162c6` 并发版；Normal/G2 及阶段 2–5 待开发）
+状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；0.136.0 交付 Task 1.2 方案 A：Creo 10 Normal/G2 Fail-Closed 结论与 `resident_panel` 受限公开 `control_points`；0.137.0 交付阶段 2：Task 2.1 公开 `intersect_curve` 与受限公开 `surface_curve_offset`、Task 2.2 VSS 离线契约与 Creo 10 实机 4/6 + 2/6 `trajpar` GAP 留痕［保持 Fail-Closed］；Normal/G2、多面投影/测地偏移/四边线网放样及阶段 3–5 待开发）
 
-目标版本：0.136.0（部分交付；后续阶段按可独立验收增量排期）
+目标版本：0.137.0（部分交付；后续阶段按可独立验收增量排期）
 
 来源与关联：用户提供的 `ROADMAP_INDUSTRIAL_SURFACE.md`、`PS5_CONTROLLER_REF_SPECS.md`；`FEAT-099`、`FEAT-101`、`FEAT-259`；[能力地图](../CAPABILITY_MATRIX.md)；[PS5 Benchmark 参考](../../examples/ps5_dualsense/README.md)。
 
