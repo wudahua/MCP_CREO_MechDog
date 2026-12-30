@@ -516,6 +516,16 @@ def reference_capabilities() -> dict[str, Any]:
                 "scope_applied.applied_body_ids must equal the request, and a non-target body "
                 "that changes fails F08_SCOPE_NON_TARGET_CHANGED and rolls back"
             ),
+            "quilt_alias": (
+                "Surface-producing operations (surface_loft, surface_fill, surface_trim, "
+                "quilt_merge, surface_extend, mirror, surface_round, and mode='surface' "
+                "extrude/revolve/sweep) accept optional as_quilt='<alias>' to bind a persistent "
+                "cross-job quilt alias in the model ledger (model_id, revision, source feature, "
+                "surviving quilt_id). Downstream quilt-consuming operations and read-only queries "
+                "accept {'kind':'quilt_alias','alias':'<alias>'} alongside legacy "
+                "{'kind':'quilt','id':N} and {'kind':'quilt_feature','label':...}. Stale, "
+                "deleted, consumed, or ambiguous aliases fail closed without guessing by bbox/area."
+            ),
         },
         "by_tool": {
             "creo_axis_pattern": {

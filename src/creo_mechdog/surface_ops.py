@@ -20,6 +20,7 @@ from creo_mechdog.boundary_fill_probe import CONTINUITY_UNAVAILABLE_CODE
 from creo_mechdog.boundary_fill_probe import (
     analyze_boundary_fill_chain as analyze_boundary_fill_chain,
 )
+from creo_mechdog.quilt_aliases import extract_alias_name, quilt_alias_reference_problem
 from creo_mechdog.schema_base import Label, Point2, Point3, Positive, StrictModel
 from creo_mechdog.seam_g1 import SURFACE_QUALITY_MAX_EDGE_SAMPLES, SURFACE_QUALITY_MIN_EDGE_SAMPLES
 from creo_mechdog.wireframe_chain import validate_member_refs
@@ -52,6 +53,8 @@ def quilt_reference_problem(
         if not isinstance(reference.get("label"), str) or not reference["label"]:
             return "quilt_feature reference requires a label"
         return None
+    if kind == "quilt_alias":
+        return quilt_alias_reference_problem(reference)
     if allow_datum_plane and kind == "datum_plane":
         if not isinstance(reference.get("label"), str) or not reference["label"]:
             return "datum_plane reference requires a label"
@@ -109,6 +112,7 @@ class SurfaceTrimOp(StrictModel):
     # its direction are given explicitly, never derived from a GUI view.
     offset_mm: Positive | None = None
     offset_side: Literal["one", "two"] | None = None
+    as_quilt: Label | None = None
 
     @model_validator(mode="after")
     def valid_references(self):
@@ -118,7 +122,13 @@ class SurfaceTrimOp(StrictModel):
                 "one/two flag or the [x, y, z] point to keep near, not both and not neither"
             )
         if self.keep_near_point is not None:
-            if self.tool.get("kind") not in ("datum_plane", "quilt", "quilt_feature", "sketch"):
+            if self.tool.get("kind") not in (
+                "datum_plane",
+                "quilt",
+                "quilt_feature",
+                "quilt_alias",
+                "sketch",
+            ):
                 raise ValueError(
                     "surface_trim keep_near_point needs a datum plane or a quilt tool; a curve "
                     "tool has no normal to decide a side from"
@@ -578,6 +588,7 @@ class SurfaceLoftOp(StrictModel):
             ),
         ),
     ] = None
+    as_quilt: Label | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1105,6 +1116,7 @@ class QuiltMergeOp(StrictModel):
     mode: Literal["join", "intersect"] = "join"
     target_keep_near_point: Point3 | None = None
     tool_keep_near_point: Point3 | None = None
+    as_quilt: Label | None = None
 
     @model_validator(mode="after")
     def two_distinct_quilts(self):
@@ -1329,6 +1341,7 @@ class SurfaceBoundaryFillOp(StrictModel):
     boundary_conditions: list[SurfaceBoundaryFillCondition] | None = Field(
         default=None, max_length=BOUNDARY_FILL_MAX_CURVES
     )
+    as_quilt: Label | None = None
 
     @model_validator(mode="after")
     def closed_perimeter_shape(self):
@@ -1407,6 +1420,7 @@ class SurfaceRoundOp(StrictModel):
     conic_rho: float | None = None
     curvature_continuous: bool | None = None
     g2: bool | None = None
+    as_quilt: Label | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -2075,7 +2089,12 @@ class IntersectCurveOp(StrictModel):
                 and self.second.get("kind") == "quilt_feature"
                 and self.first["label"] == self.second["label"]
             )
-            if same_id or same_label:
+            same_alias = (
+                self.first.get("kind") == "quilt_alias"
+                and self.second.get("kind") == "quilt_alias"
+                and extract_alias_name(self.first) == extract_alias_name(self.second)
+            )
+            if same_id or same_label or same_alias:
                 raise ValueError("INTERSECT_SELF_REFERENCE: first and second name the same quilt")
         else:
             dp_problem = _datum_plane_ref_problem(self.second)
@@ -2177,13 +2196,17 @@ class SurfaceCurveOffsetOp(StrictModel):
                 or not (0 <= self.surface["id"] <= 2147483647)
             ):
                 raise ValueError("surface {kind:'surface'} requires only a nonnegative integer id")
-        elif kind in ("quilt", "quilt_feature"):
+        elif kind in ("quilt", "quilt_feature", "quilt_alias"):
             problem = quilt_reference_problem(self.surface, allow_datum_plane=False)
-            expected_keys = {"kind", "id"} if kind == "quilt" else {"kind", "label"}
-            if problem or set(self.surface) != expected_keys:
-                raise ValueError(
-                    f"invalid quilt surface reference ({problem or 'unexpected keys'})"
-                )
+            if kind == "quilt_alias":
+                if problem:
+                    raise ValueError(f"invalid quilt surface reference ({problem})")
+            else:
+                expected_keys = {"kind", "id"} if kind == "quilt" else {"kind", "label"}
+                if problem or set(self.surface) != expected_keys:
+                    raise ValueError(
+                        f"invalid quilt surface reference ({problem or 'unexpected keys'})"
+                    )
         elif kind == "feature_face":
             if not set(self.surface).issubset({"kind", "feature", "face", "normal"}):
                 raise ValueError("feature_face surface allows only kind/feature/face/normal")
@@ -2242,18 +2265,23 @@ class ProjectCurveChainOp(StrictModel):
             if not isinstance(target, dict):
                 raise ValueError(f"targets[{index}] must be a reference object")
             kind = target.get("kind")
-            if kind in ("quilt", "quilt_feature"):
+            if kind in ("quilt", "quilt_feature", "quilt_alias"):
                 problem = quilt_reference_problem(target, allow_datum_plane=False)
-                expected = {"kind", "id"} if kind == "quilt" else {"kind", "label"}
-                if problem or set(target) != expected:
-                    raise ValueError(
-                        f"targets[{index}] invalid quilt reference ({problem or 'unexpected keys'})"
+                if kind == "quilt_alias":
+                    if problem:
+                        raise ValueError(f"targets[{index}] invalid quilt reference ({problem})")
+                    key = ("quilt_alias", extract_alias_name(target))
+                else:
+                    expected = {"kind", "id"} if kind == "quilt" else {"kind", "label"}
+                    if problem or set(target) != expected:
+                        raise ValueError(
+                            f"targets[{index}] invalid quilt reference ({problem or 'unexpected keys'})"
+                        )
+                    key = (
+                        ("quilt_label", target["label"])
+                        if kind == "quilt_feature"
+                        else ("quilt", target["id"])
                     )
-                key = (
-                    ("quilt_label", target["label"])
-                    if kind == "quilt_feature"
-                    else ("quilt", target["id"])
-                )
             elif kind == "surface":
                 if (
                     set(target) != {"kind", "id"}

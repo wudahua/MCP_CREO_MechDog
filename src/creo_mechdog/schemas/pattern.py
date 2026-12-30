@@ -433,6 +433,7 @@ class MirrorOp(StrictModel):
             "dimensions and regenerating automatically updates the mirrored side."
         ),
     )
+    as_quilt: Label | None = None
 
     @model_validator(mode="after")
     def geometry_references(self):
@@ -441,11 +442,14 @@ class MirrorOp(StrictModel):
         # PRO_FEATURE items are documented as unsupported since Wildfire 2.0 and
         # hung Creo's main thread twice on 2026-11-21 (10.0.0.0). A feature
         # reference is therefore refused here, before any worker starts.
+        from creo_mechdog.quilt_aliases import quilt_alias_reference_problem
+
         allowed = {
             "curve",
             "axis",
             "quilt",
             "quilt_feature",
+            "quilt_alias",
             "feature",
             "csys",
             "point",
@@ -454,14 +458,19 @@ class MirrorOp(StrictModel):
             "datum_axis_feature",
             "datum_plane",
         }
-        if any(r.get("kind") not in allowed for r in self.references):
-            raise ValueError(
-                "Mirror accepts curves, axes, quilts, quilt_feature, feature, datum planes, "
-                "coordinate systems, points or the whole part. kind='body' is NOT supported "
-                "(SolidWorks MirrorSolid with merge_solids=false): mirror the body's creating "
-                "features via feature/label replay, or mirror coordinates on a new body and "
-                "combine with boolean_bodies."
-            )
+        for idx, ref in enumerate(self.references):
+            if ref.get("kind") not in allowed:
+                raise ValueError(
+                    "Mirror accepts curves, axes, quilts, quilt_feature, quilt_alias, feature, "
+                    "datum planes, coordinate systems, points or the whole part. kind='body' is "
+                    "NOT supported (SolidWorks MirrorSolid with merge_solids=false): mirror the "
+                    "body's creating features via feature/label replay, or mirror coordinates on "
+                    "a new body and combine with boolean_bodies."
+                )
+            if ref.get("kind") == "quilt_alias":
+                problem = quilt_alias_reference_problem(ref)
+                if problem:
+                    raise ValueError(f"mirror references[{idx}] {problem}")
         if any(r.get("kind") == "part" for r in self.references) and len(self.references) != 1:
             raise ValueError("Whole-part mirror cannot mix reference types")
         return self
