@@ -4,7 +4,7 @@
 
 优先级：P2
 
-状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 已完成 Creo 10 拒绝与回滚探针，几何验收待完成；阶段 2–5 待开发）
+状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 已完成 Creo 10 Normal/G2 Fail-Closed 结论与 resident_panel 控制点全自动实机探针，公开 Schema 仍 Fail-Closed；阶段 2–5 待开发）
 
 目标版本：0.135.0（部分交付；后续阶段按可独立验收增量排期）
 
@@ -250,3 +250,18 @@
 - Creo 10.0.0.0 实测，首次加载回调 `959abd8e7580` 身份已核验。普通双弧放样任务 `92fa519338ea4613bfa3056010d0d892` 面积 2117.919373 mm²，`saved_file_reloaded_and_verified=true`。任务 `c5d69a806ee7407ba66e1a4ce1c77c8d` 在建点前报 `PANEL_CP_WINDOW_UNVERIFIED`，`rollback_succeeded=true`。实测句柄 1001 对应 `main_dlg_w1`，已改为解析窗口名，禁止直接用句柄拼宏。
 - 复现用 `.venv/Scripts/python.exe -m tools.live_tests.test_feat271_loft_panel_auto --live --confirm-session-usable`。仅对新建双弧模型注入私有请求。核验无配对、第二点越界、错位与对齐面积、成形后断言失败、两组端点。面积只能说明形态改变，不能单独证明无自交。
 - 上述寻址拒绝前后 9 个特征 ID 一致，模型修订号 1。修正后 worker `c150278ec959`、DLL `cfca328469b6` 已编译。重启后停在加载安全确认，状态 `not_loaded / recorded_application_not_active`。未验收自动建点、连续面板、错位对照、带点重载、建点后及取消回滚。离线 C++ 票据测试和 94 个定向测试通过，dev_check 全量 6548 项，跳过 18 项，失败和错误均为 0。
+
+**Creo 10 全自动实机补验（2026-12-30，基线 `70035b45`，回调 DLL `cfca328469b6` / `protocol=4`）**：
+
+在 Creo 10.0.0.0（`release_numeric=42`）确认 `creo_callback_status()` 为 `readiness="ready"`、`reason="live_identity_verified"` 后，运行 `.venv/Scripts/python.exe -m tools.live_tests.test_feat271_loft_panel_auto --live --confirm-session-usable`（耗时 1m21s，退出码 0），6 组用例全通，公开 `control_points` 与 Normal/G2 继续保持 Fail-Closed：
+
+| 用例 | 基准 Job / 执行 Job | 结果与关键核验 |
+| --- | --- | --- |
+| `free`（无控制点基线） | `8205ae0e...` / `a8f23a6c6ed6449a8b8095aa8e41e1d2` | `saved_file_reloaded_and_verified=true`，单面组面积 `2117.919373 mm²`，放样 `55` 父项 `[40, 48]` |
+| `reject after first point`（首点后越界 `t=1.2`） | `3991903b...` / `f3f9c8458bdc4ddb98b8e1bb3c11b987` | 建点阶段报 `PANEL_CP_PARAMETER`（未开面板），`rollback_succeeded=true`、`inspection_source=rollback_verified`，9 个特征 ID `[1,3,5,7,41,40,46,49,48]`、修订号与 `part_sha256` 完整还原 |
+| `skew`（错位 `(0.79, 0.50)`） | `c863cc3f...` / `e4c8944c9cdc48e680db86e7a83af211` | `saved_file_reloaded_and_verified=true`，`control_window=0`；自动建点 `55/57`（`point_id=56/58`），回调 `control_point_ids=[56,58]`，放样 `59` 父项 `[40,48,55,57]`，面积 `2109.548122 mm²`（与人工“编辑定义”实测 `2109.548122 mm²` 一致，较基线变化 `-8.371251 mm²`） |
+| `aligned`（对齐 `(0.50, 0.50)`） | `950e0446...` / `a478b56a5e514bf7976024df4cd096a6` | `saved_file_reloaded_and_verified=true`，`control_window=0`；自动建点 `55/57`，放样 `59` 父项 `[40,48,55,57]`，面积 `2117.897807 mm²`（较错位回升 `+8.349685 mm²`，距基线仅 `0.021566 mm²`） |
+| `reject after loft`（放样后强制 `require_solid` 失败） | `1fc2fa15...` / `9761a7b82d5f42d987ee95e4597fc85e` | 建点 `55/57` 与放样 `59` 完成后触发 `Solid assertion failed`，`rollback_succeeded=true`、`inspection_source=rollback_verified`，基准点与放样均干净回滚，特征清单还原为原 9 项，修订号与 `part_sha256` 一致 |
+| `endpoints`（两组端点 `(0,0)` + `(1,1)`） | `bcf78963...` / `e2c9fa1ca12b4894b1e46b936012e2c2` | `saved_file_reloaded_and_verified=true`，`control_window=0`；自动建 4 点 `55/57/59/61`，放样 `63` 父项 `[40,48,55,57,59,61]`，面积 `2117.919373 mm²` |
+
+- **实测边界**：连续 4 次面板控制点调用均在单窗口复用下命中文案 `main_dlg_w1 -> control_window=0`，多窗口并发 `main_dlg_wN (N>1)` 仍仅由离线单测覆盖；面积对照只证明几何形态随配对变化，不构成全局无自交证明；面板执行范围仍限于两截面、Set 1 / Set 2、无导引线组合，因此**暂不建议直接开放通用公开 `control_points` Schema**，如需开放应先明确公开范围边界（两截面/≤2 组/无导引线/需常驻回调就绪）并补 `N>1` 实机与公开黑盒用例。
