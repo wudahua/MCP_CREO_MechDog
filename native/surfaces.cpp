@@ -60,35 +60,59 @@ void generic_csys(const J &op) {
 void generic_points(const J &op) {
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_DATUM_POINT);
-    integer(root, PRO_E_DPOINT_TYPE, PRO_DPOINT_TYPE_OFFSET_CSYS);
     text(root, PRO_E_STD_FEATURE_NAME, wide(op["label"]).c_str());
-    integer(root, PRO_E_DPOINT_OFST_CSYS_TYPE, PRO_DTMPNT_OFFCSYS_CARTESIAN);
-    integer(root, PRO_E_DPOINT_OFST_CSYS_WITH_DIMS, PRO_B_TRUE);
-    ProSelection s = resolve(op.value("reference", J{{"kind", "default_csys"}}));
-    ref(root, PRO_E_DPOINT_OFST_CSYS_REF, s);
-    ProSelectionFree(&s);
-    ProElement points = node(root, PRO_E_DPOINT_OFST_CSYS_PNTS_ARRAY);
-    for (auto point : op["points"]) {
-        ProElement p = node(points, PRO_E_DPOINT_OFST_CSYS_PNT);
-        text(p, PRO_E_DPOINT_OFST_CSYS_PNT_NAME, wide(point["name"]).c_str());
-        real(p, PRO_E_DPOINT_OFST_CSYS_DIR1_VAL, point["position"][0]);
-        real(p, PRO_E_DPOINT_OFST_CSYS_DIR2_VAL, point["position"][1]);
-        real(p, PRO_E_DPOINT_OFST_CSYS_DIR3_VAL, point["position"][2]);
+    const bool is_on_curve =
+        op.contains("on_curve") && op["on_curve"].is_array() && !op["on_curve"].empty();
+    if (is_on_curve) {
+        // RFC-003 P0-A5-2: associative datum point(s) on curve by arc-length ratio [0, 1].
+        integer(root, PRO_E_DPOINT_TYPE, PRO_DPOINT_TYPE_GENERAL);
+        ProElement pts_arr = node(root, PRO_E_DPOINT_POINTS_ARRAY);
+        for (const auto &item : op["on_curve"]) {
+            ProElement pt = node(pts_arr, PRO_E_DPOINT_POINT);
+            text(pt, PRO_E_DPOINT_POINT_NAME, wide(item.at("name").get<std::string>()).c_str());
+            ProSelection crv = resolve(item.at("curve"));
+            ProElement pla_cs = node(pt, PRO_E_DPOINT_PLA_CONSTRAINTS);
+            ProElement pla_c = node(pla_cs, PRO_E_DPOINT_PLA_CONSTRAINT);
+            ref(pla_c, PRO_E_DPOINT_PLA_CONSTR_REF, crv);
+            integer(pla_c, PRO_E_DPOINT_PLA_CONSTR_TYPE, PRO_DTMPNT_CONSTR_TYPE_ON);
+            ProElement dim_cs = node(pt, PRO_E_DPOINT_DIM_CONSTRAINTS);
+            ProElement dim_c = node(dim_cs, PRO_E_DPOINT_DIM_CONSTRAINT);
+            ref(dim_c, PRO_E_DPOINT_DIM_CONSTR_REF, crv);
+            integer(dim_c, PRO_E_DPOINT_DIM_CONSTR_TYPE, PRO_DTMPNT_CONSTR_TYPE_RATIO);
+            real(dim_c, PRO_E_DPOINT_DIM_CONSTR_VAL, item.at("ratio").get<double>());
+            ProSelectionFree(&crv);
+        }
+    } else {
+        integer(root, PRO_E_DPOINT_TYPE, PRO_DPOINT_TYPE_OFFSET_CSYS);
+        integer(root, PRO_E_DPOINT_OFST_CSYS_TYPE, PRO_DTMPNT_OFFCSYS_CARTESIAN);
+        integer(root, PRO_E_DPOINT_OFST_CSYS_WITH_DIMS, PRO_B_TRUE);
+        ProSelection s = resolve(op.value("reference", J{{"kind", "default_csys"}}));
+        ref(root, PRO_E_DPOINT_OFST_CSYS_REF, s);
+        ProSelectionFree(&s);
+        ProElement points = node(root, PRO_E_DPOINT_OFST_CSYS_PNTS_ARRAY);
+        for (auto point : op["points"]) {
+            ProElement p = node(points, PRO_E_DPOINT_OFST_CSYS_PNT);
+            text(p, PRO_E_DPOINT_OFST_CSYS_PNT_NAME, wide(point["name"]).c_str());
+            real(p, PRO_E_DPOINT_OFST_CSYS_DIR1_VAL, point["position"][0]);
+            real(p, PRO_E_DPOINT_OFST_CSYS_DIR2_VAL, point["position"][1]);
+            real(p, PRO_E_DPOINT_OFST_CSYS_DIR3_VAL, point["position"][2]);
+        }
     }
     ProFeature f = create(root);
     ProElementFree(&root);
     // FEAT-158 (P2-1): record each created PRO_POINT's geomitem id alongside its
     // requested name so through_points can reference individual points from a
     // multi-point datum_points operation without requiring one op per point.
+    const J &src_items = is_on_curve ? op["on_curve"] : op["points"];
     J ids = J::array();
     J point_records = J::array();
     if (ProFeatureGeomitemVisit(&f, PRO_POINT, collect_geom_ids, nullptr, &ids) ==
         PRO_TK_NO_ERROR) {
         for (size_t i = 0; i < ids.size(); ++i) {
             int pid = ids[i]["id"].get<int>();
-            std::string req_name = (i < op["points"].size() && op["points"][i].contains("name") &&
-                                    op["points"][i]["name"].is_string())
-                                       ? op["points"][i]["name"].get<std::string>()
+            std::string req_name = (i < src_items.size() && src_items[i].contains("name") &&
+                                    src_items[i]["name"].is_string())
+                                       ? src_items[i]["name"].get<std::string>()
                                        : std::string();
             ProModelitem mi = {};
             std::string native_name;

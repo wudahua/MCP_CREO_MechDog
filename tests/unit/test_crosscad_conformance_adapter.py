@@ -137,7 +137,7 @@ class CrossCadIrContractAndConformanceTests(unittest.TestCase):
         )
 
     def test_contract_version_is_pinned_v1_3_0(self) -> None:
-        self.assertEqual(crosscad_ir_contract_version(), "1.3.0")
+        self.assertEqual(crosscad_ir_contract_version(), "1.4.0")
 
     def test_validate_profile_delegates_topology_index_rejection_to_crosscad_ir(self) -> None:
         graph = _valid_extrude_graph()
@@ -170,7 +170,7 @@ class CrossCadIrContractAndConformanceTests(unittest.TestCase):
             self.assertTrue(res["accepted"])
             self.assertFalse(res["compiled"])
             self.assertEqual(res["codes"], [])
-            self.assertEqual(res["crosscad_ir"], "1.3.0")
+            self.assertEqual(res["crosscad_ir"], crosscad_ir_contract_version())
 
     def test_conformance_adapter_l2_compiles_valid_graph(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

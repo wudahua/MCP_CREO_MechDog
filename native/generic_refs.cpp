@@ -630,6 +630,14 @@ ProSelection resolve(const J &r) {
             throw std::runtime_error("Feature reference must identify exactly one geometry item");
         return selection(ids[0]["id"], type);
     }
+    if (r.at("kind") == "sketch_curves") {
+        ProFeature f = feature(r.at("label"));
+        J ids = J::array();
+        CK(ProFeatureGeomitemVisit(&f, PRO_CURVE, collect_geom_ids, nullptr, &ids));
+        if (ids.empty())
+            throw std::runtime_error("sketch_curves feature has no PRO_CURVE geometry item");
+        return selection(ids[0]["id"], PRO_CURVE);
+    }
     std::string kind = r.at("kind");
     if (kind == "part") {
         ProModelitem mi;

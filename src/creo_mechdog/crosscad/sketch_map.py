@@ -252,23 +252,24 @@ def map_sketch_profile(
 
         elif kind == "spline":
             is_periodic = prim.get("periodic") is True
-            if prim.get("closed") is True and not is_periodic:
-                gaps.append(
-                    {
-                        "code": "GAP_PERIODIC_SPLINE",
-                        "node_id": node_id,
-                        "path": f"profile[{idx}]",
-                        "message": f"Closed periodic spline '{name}' is not supported in v1.",
-                        "hint": "Split into open clamped B-spline segments, or pass periodic=true with NURBS control_points/knots.",
-                    }
-                )
-                continue
+            is_closed = prim.get("closed") is True
             # D18 / BUG-380: whenever explicit control_points + knots are supplied, honor the
             # exact NURBS definition (inferring degree from len(knots) - n_cp - 1 when omitted)
             # instead of silently falling back to through_points interpolation of points[].
             has_cp_knots = prim.get("control_points") is not None and (
                 prim.get("knots") is not None or is_periodic
             )
+            if is_closed and not is_periodic and not isinstance(prim.get("points"), list):
+                gaps.append(
+                    {
+                        "code": "GAP_PERIODIC_SPLINE",
+                        "node_id": node_id,
+                        "path": f"profile[{idx}]",
+                        "message": f"Closed periodic spline '{name}' requires points[] or periodic=true with NURBS control_points/knots.",
+                        "hint": "Provide points[] (>= 3 distinct 2D points) or periodic=true with NURBS control_points/knots.",
+                    }
+                )
+                continue
             if has_cp_knots:
                 raw_cp = prim["control_points"]
                 cp_mm: list[list[float]] = []
@@ -358,6 +359,28 @@ def map_sketch_profile(
                     for i in range(0, len(flat), 2)
                     if is_finite_number(flat[i]) and is_finite_number(flat[i + 1])
                 ]
+                if is_closed and len(through_mm) >= 3:
+                    # RFC-003 P0-A5: closed periodic cubic spline mapped directly to Creo
+                    # PRO_2D_SPLINE with PRO_2D_SPLINE_TAN_PERIODIC.
+                    if (
+                        math.hypot(
+                            through_mm[0][0] - through_mm[-1][0],
+                            through_mm[0][1] - through_mm[-1][1],
+                        )
+                        <= 1e-6
+                    ):
+                        through_mm = through_mm[:-1]
+                    ent = {
+                        "type": "spline",
+                        "name": name,
+                        "closed": True,
+                        "points": through_mm,
+                    }
+                    if construction:
+                        ent["construction"] = True
+                    entities.append(ent)
+                    curve_count += 1
+                    continue
                 if (
                     len(through_mm) >= 3
                     and math.hypot(

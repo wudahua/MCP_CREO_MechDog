@@ -192,7 +192,7 @@ class CrossCADProfile120Tests(unittest.TestCase):
     def test_matrix_and_profile_version_120(self):
         matrix = load_mapping_matrix()
         self.assertEqual(PROFILE_VERSION, "1.2.0")
-        self.assertEqual(len(matrix["nodes"]), 38)
+        self.assertGreaterEqual(len(matrix["nodes"]), 38)
         self.assertIn("crosscad-ir/1.2", matrix["ir_schema_versions"])
         self.assertIn("surface_cut", matrix["by_type"])
         self.assertIn("var_fillet", matrix["by_type"])

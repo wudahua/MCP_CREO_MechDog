@@ -27,6 +27,13 @@ description: 为 MCP_CREO_MechDog 项目开发、修复或评估 CrossCAD 数据
 - **验证与交付**：读第 6 节。分别说明官方依据、当前实现、本次离线检查和历史/本次实测；头文件存在与编译成功均不代表运行或几何成功。
 - **性能与缓存单测确定性（BUG-311）**：性能/缓存类离线单测不得默认写死依赖宿主存储/杀软的墙钟耗时倍数门槛（如 `< 0.5x`，普通 Windows 环境下 `os.stat` 元数据开销即可导致确定性失败）；默认必须断言确定性机制指标（命中零读盘、索引解析次数 1→0、输出等价），墙钟基准门槛仅通过显式环境变量开启（`CREO_MCP_ENFORCE_PERF_BENCH=1`，并尊重 `CREO_MCP_SKIP_PERF_BENCH=1`），关键套件纳入 `tools/package.py` 的 `CLEAN_TREE_SMOKE_MODULES` 解压冒烟。
 
+## 曲面增量开发与 Fail-Closed 约束（FEAT-271）
+
+- **动手前查重（单一事实源）**：新增或修改曲面能力前，先核对 [FEAT-271](../../../docs/work-items/FEAT-271_INDUSTRIAL_SURFACE.md)、[能力地图](../../../docs/CAPABILITY_MATRIX.md) 与 `src/creo_mechdog/capabilities.py`（不依赖静态 commit 列表）。严格区分公开 MCP 工具（如 `creo_curve_from_points`、`creo_inspect_surface_quality`、`creo_surface_loft`、`creo_surface_round`）、计划 `op`（如 `composite_curve`、`surface_extend`）、参数（如 `boundary_conditions[].stretch`）与几何引用原语（`geometry_selector`/`semantic_ref`），直接复用或扩展已有入口，不新建同义接口。
+- **Fail-Closed 红线与错误码语义**：Loft `normal`/`curvature`（G2）、独立 `quilt_offset`、原生 VSS、非平面 Fill 在探针与独立几何测量证实之前必须保持显式拒绝；不得用 `surface_offset` 偏置壁、柔性建模偏置或 Loft 配方冒充对应原生能力，也不得静默降级为近似几何。对返回 `ProError` 的调用逐项检查并保留原始枚举/错误码、API 名、阶段与 `ProErrorlist`，按官方语义区分预期哨兵码（如 `PRO_TK_CONTINUE`、`PRO_TK_E_NOT_FOUND`）与真实错误（见 [API 使用模式](../../../docs/development/CREO_TOOLKIT_API_PATTERNS.md) 第 3、7 节）；真实错误立即终止并回滚写操作，只读测量缺数据时保持 `excluded`/`incomplete`/`unknown`/`null`，不得伪造 `0` 或 `pass`。
+- **无人工 GUI 依赖的元素树推进顺序**：不要求维护者在 Creo UI 手工准备或检查 `.prt` 种子。遇到未知元素树按「本机 `$sdkRoot\includes\*.h` + `online_help\creo_toolkit\` + `protk_appls\` → 参照树 XML 导出与单变量对照（`read_reference_tree.py` / `ProFeatureElemtreeExtract`） → 最小 `ProErrorlist` 探针」推进，同一假设失败 2 次立即换路线。优先纯 Element Tree；确需 Seed/UDF 时由开发 AI 自行取样、记录指纹并完成引用重绑与重建闭环。绕开缺失算子的替代建模策略归 `creo-modeling` 配方，不得包装为目标原生算子交付。
+- **独立算子验收与 PS5 基准**：每个曲面增量须先通过独立解析几何（平面/圆柱/球面/鞍面/相切接缝等）、保存重载与失败回滚验收，不用单次综合建模替代算子级验证。涉及复杂曲面综合 Benchmark 时，统一以 [PS5 Benchmark 参考](../../../examples/ps5_dualsense/README.md) 与 [reference_geometry.json](../../../examples/ps5_dualsense/reference_geometry.json) 为唯一事实源（右半模 `X >= 0`、局部最小凹曲率半径三级风险门槛、握把局部坐标架），不在 skill 中复制副本。
+
 仅查资料时不启动服务、不编译或连接 Creo。本机原生构建、建模和异常恢复按 [AGENTS 的常设授权](../../../AGENTS.md#配置许可与本机实机常设授权)执行。常量生成物、SDK 及官方整册资料留在本机，不复制进源码或附件。
 
 自动匹配由宿主决定；显式使用可写 `$creo-mechdog-dev`。

@@ -748,9 +748,27 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 }
             }
         };
-        try_anchor_planes(tier0);
-        try_anchor_planes(tier1);
-        try_anchor_planes(tier2);
+        // RFC-003 P0-A5-2: optional associative origin_point projected into section
+        // BEFORE anchor planes so associative sketches anchor to the moving datum point
+        // rather than fixed world datum planes.
+        int projected_origin_point_id = -1;
+        const bool has_associative_origin_point =
+            op.contains("origin_point") && !op["origin_point"].is_null();
+        if (has_associative_origin_point) {
+            ProSelection opt_sel = resolve(op["origin_point"]);
+            ProError proj_err =
+                ProSectionEntityFromProjection(section, opt_sel, &projected_origin_point_id);
+            ProSelectionFree(&opt_sel);
+            log("PROJECT_ORIGIN_POINT code=%d entity=%d\n", (int)proj_err,
+                projected_origin_point_id);
+            check(proj_err, "ProSectionEntityFromProjection(origin_point)");
+            coordinate_anchors.push_back(projected_origin_point_id);
+        }
+        if (!has_associative_origin_point) {
+            try_anchor_planes(tier0);
+            try_anchor_planes(tier1);
+            try_anchor_planes(tier2);
+        }
         if (coordinate_anchors.size() == 1) {
             // No usable datum plane existed, so the section carries only the
             // orientation reference and ProSectionSolve fails. Fall back to a
@@ -853,6 +871,17 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         CK(ProSectionIntentManagerModeSet(section, PRO_B_FALSE));
         Pro2dCoordSysdef cs = {};
         cs.type = PRO_2D_COORD_SYS;
+        if (has_associative_origin_point && projected_origin_point_id >= 0) {
+            Pro2dEntdef *pt_def = nullptr;
+            if (ProSectionEntityGet(section, projected_origin_point_id, &pt_def) ==
+                    PRO_TK_NO_ERROR &&
+                pt_def && pt_def->type == PRO_2D_POINT) {
+                auto *p2d = (Pro2dPointdef *)pt_def;
+                cs.pnt[0] = p2d->pnt[0];
+                cs.pnt[1] = p2d->pnt[1];
+                log("SKETCH_CSYS_AT_ORIGIN_POINT=%.9f,%.9f\n", cs.pnt[0], cs.pnt[1]);
+            }
+        }
         int csid;
         CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&cs, &csid));
         std::map<std::string, int> entities;
@@ -1198,6 +1227,21 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
             {"origin_pin_v", nullptr},
             {"origin_pin_available", nullptr},
         };
+        if (has_associative_origin_point && projected_origin_point_id >= 0) {
+            CK(ProSectionIntentManagerModeSet(section, PRO_B_TRUE));
+            ProSelection c_refs[2] = {selected(section, csid, PRO_ENT_CENTER),
+                                      selected(section, projected_origin_point_id, PRO_ENT_WHOLE)};
+            int cid = -1;
+            ProError cerr =
+                ProSectionConstraintCreate(section, c_refs, 2, PRO_CONSTRAINT_SAME_POINT, &cid);
+            ProSelectionFree(&c_refs[0]);
+            ProSelectionFree(&c_refs[1]);
+            CK(ProSectionIntentManagerModeSet(section, PRO_B_FALSE));
+            log("SKETCH_ORIGIN_POINT_LOCK csid=%d proj=%d code=%d cid=%d\n", csid,
+                projected_origin_point_id, (int)cerr, cid);
+            if (cerr != PRO_TK_NO_ERROR && cerr != PRO_TK_E_FOUND)
+                check(cerr, "LockSketchOriginPoint");
+        }
         if (solving_op["dimensioning"] == "coordinates") {
             if (!op.value("dimensions", J::array()).empty() ||
                 !op.value("constraints", J::array()).empty())
@@ -1237,9 +1281,14 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
             // ProSectionAutodim with tens of mm of drift on large-coordinate polygons.
             // Lock them rigidly via ProSectionSolveRigid before falling back to
             // coordinate dimensions, matching arc/b_spline profiles.
-            const bool prefer_rigid_solve = has_arc_or_bspline || !frame.orientation_exact;
+            // When origin_point is associatively locked to csid via SAME_POINT,
+            // ProSectionSolveRigid locks the entire profile rigidly to csid without
+            // adding fixed world-datum dimensions, so the profile tracks origin_point
+            // associatively across upstream edits (RFC-003 P0-A5-2).
+            const bool prefer_rigid_solve =
+                has_associative_origin_point || has_arc_or_bspline || !frame.orientation_exact;
             bool rigid_solved = false;
-            bool origin_pinned_for_rigid = false;
+            bool origin_pinned_for_rigid = has_associative_origin_point;
             ProError last_rigid_code = PRO_TK_NO_ERROR;
             J rigid_error_messages = J::array();
             J pre_rigid_targets = nullptr;
@@ -1278,7 +1327,7 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                     return code;
                 };
                 last_rigid_code = run_rigid_once("initial");
-                if (last_rigid_code != PRO_TK_NO_ERROR) {
+                if (last_rigid_code != PRO_TK_NO_ERROR && !has_associative_origin_point) {
                     // BUG-339: on inclined analytical planes where a helper anchor plane
                     // passes through the profile centroid rather than section (0,0), the
                     // coordinate system csid is unpinned along that anchor axis; pin csid

@@ -146,11 +146,6 @@ SURFACE_TRIM_OFFSET_LIMIT = (
 )
 
 UNAVAILABLE_OPERATIONS: dict[str, str] = {
-    "cosmetic_thread": (
-        "FEAT-123 standalone PRO_FEAT_THREAD stays unregenerated in Creo 10 without a GUI "
-        "reference tree sample; use HoleOp(standard=...) for tapped holes or helical_sweep(mode='cut') "
-        "for real 3D threads"
-    ),
     "curve_pattern": (
         "FEAT-032 native PRO_GENPAT_CRV_DRIVEN stays unregenerated without a GUI reference tree; "
         "use curve_array_extrude for arc-length tangent-aligned curve arrays with skip_instances"

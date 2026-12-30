@@ -94,7 +94,7 @@ async def creo_server_info() -> dict[str, Any]:
         "skill_sync": skill_sync_state,
         "crosscad": {
             "package_version": crosscad_ir_contract_version(),
-            "profiles_supported": ["1.3", "1.2", "1.1", "1.0"],
+            "profiles_supported": ["1.4", "1.3", "1.2", "1.1", "1.0"],
             "export_default": export_default,
             "extensions_namespace": "creo",
             "conformance_level": "L2",
