@@ -261,8 +261,8 @@
 
 ### Task 4.3：配方与建模 Skill
 
-- [ ] 更新现有 `.agents/skills/creo-modeling/` 和 `src/creo_mechdog/recipes/`，沉淀对称中面 Normal、优先四边大面、避免退化极点、加厚前检查局部半径及先保存重载再长链操作。
-- [ ] PS5 计划放入 `examples/ps5_dualsense/`，不新建第二套系统级 Skill 或重复配方索引。
+- [x] 更新现有 `.agents/skills/creo-modeling/` 和 `src/creo_mechdog/recipes/`，沉淀对称中面控制、优先四边大面、避免退化极点、加厚/抽壳前先用 `creo_inspect_surface_quality` 检查局部凹半径与拔模角、长链操作前先保存重载，并严格对齐 `v0.137.0` 已公开能力与 Fail-Closed 边界。
+- [x] PS5 参考计划骨架与独立几何断言清单放入 `examples/ps5_dualsense/`（`benchmark_plan_skeleton.json` 与 `README.md`，明确标注 V1–V3 当前“未验证”），不新建第二套系统级 Skill 或重复配方索引。
 
 **阶段完成标准**：20+ 步长链全语义引用跑通，跨作业与保存重载无断链；文档示例与公开能力一致。
 
@@ -396,3 +396,9 @@
   - **多窗口 `main_dlg_w2 -> control_window=1` 正例**：先以 `creo_open_file`（`b6bfcbd49de74467ad1630c02e07f342`）在独立窗口打开背景零件，再对模型 `9e2cdf5739c641efbaf8fdd2345c9b18` 执行公开 `creo_execute_plan`（`job_id=868803961f4d4c1b84df5f37b8ab868c`），确认 `control_window=1`、自动建点 `55/57`、放样 `59` 父项 `[40,48,55,57]`、面积 `2109.548122 mm²`、`saved_file_reloaded_and_verified=true`。
   - **多窗口 `main_dlg_w2 -> control_window=1` 失败回滚**：背景窗口 `e0cb6966c4fe46989f1e61127d26ab2a` 在场下，对模型 `af83873815fb44408720acd92a8c9174` 执行公开 `creo_execute_plan` + `assertions={"require_solid": True}`（`job_id=93ca9f0da01346b9ad2bd6a2695b7955`），确认 `control_window=1`、`rollback_succeeded=true`、`inspection_source="rollback_verified"`，新建基准点与放样干净回滚，9 项特征 ID `[1,3,5,7,41,40,46,49,48]` 与修订号 `1` 完整还原。
 - **合入与发布状态（2026-12-30）**：分支 `codex/feat-271-task12-loft-g2`（`f7e2ac0d`）已无冲突合入 `main`（`618162c6`）并随 **`v0.136.0`**（`b50cc93c`）正式发布（含 C++ 原生与常驻回调 DLL 变更，升级后须重编 `creo_worker.exe` 与常驻回调 DLL）。`FEAT-271` 继续保留在 `docs/BACKLOG.md` 开放台账（开放总数维持 4 项）；后续可并行推进阶段 2–4（Task 2.1/2.2/3.1/3.2/3.3 原生线与 Task 4.1/4.2 引用层线），以及在具备 Creo 12.4+ 宿主时补测 Task 1.2 `normal`/`curvature` G2。
+
+2026-12-30（Task 4.3 曲面工程配方与建模 Skill 沉淀，分支 `codex/feat-271-task43-surface-recipes-skill`，基线 `v0.137.0` / `2ec13a8b`）：
+
+- 仅整理文档、配方、Skill 与 `examples/ps5_dualsense/` 资产，不修改 C++ 代码、`version.py` 或发版元数据；未新建第二套系统级 Skill 或重复配方索引。
+- 在 `src/creo_mechdog/recipes/`（`boundary_blend.md`、`variable_section_sweep.md`、`surface_trim_merge.md`、`index.json`）与 `.agents/skills/creo-modeling/`（`SKILL.md`、`references/sweep.md`、`references/visual_check.md`）沉淀工业曲面工程实践，并严格对齐 `v0.137.0` 已公开能力（在线 G2 / K-H / Draft、受限 `resident_panel control_points`、`intersect_curve`、受限 `surface_curve_offset`）与 Fail-Closed 边界（Loft Normal/G2、原生 VSS/`trajpar` 走多截面 Loft 回退、测地偏移、`project_curve_chain`、`wireframe_chain_loft` 及未合入的 Task 3.1–3.3 / 4.1–4.2）。
+- 新增 `examples/ps5_dualsense/benchmark_plan_skeleton.json` 并更新 `examples/ps5_dualsense/README.md`，固化 V1–V3 阶段骨架与独立几何断言清单，明确标注 V1–V3 当前均为“未验证（Unverified）”。

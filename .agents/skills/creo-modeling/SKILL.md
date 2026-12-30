@@ -38,6 +38,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 ## 红线
 
 - **同一假设失败 2 次必须换策略**：停下来读诊断字段（失败任务读顶层 `message` 与 `result.failed_operation`，不要统计只含成功 op 的 `result.operations`）、对 `round`/`chamfer` 跑 op 级 `dry_run`、查 references，不要微调参数再交第 3 次。
+- **0.137.0 工业曲面工程红线（`FEAT-271` 阶段 1–2 已交付口径）**：对称外观壳优先右半模（`X>=0`）构面并让截面在对称面切向正交（Loft `normal`/`curvature` G2 仍 Fail-Closed），镜像合并后用 `creo_inspect_surface_quality` 实测中缝 `max_g1_angle_deg < 0.1°` 与在线 G2；主面优先四边大面、避免退化极点（收敛点单拆放样且不与 `guides` 同特征混用；2 开放曲线无导线可在 `resident_panel` 用受限 `control_points` 1–2 组防扭转）；`thicken`/`shell` 前先跑只读 `creo_inspect_surface_quality` 检查 `local_min_concave_radius_mm`/`local_thicken_risk_level`（仅局部风险筛查，不保证全局无自交）与 `pull_direction` 拔模角；长链 `trim/merge/round/solidify/shell` 前先以 `verify_mode="final_reload"` 保存重载并重查 `quilts`；三维线网已公开 `intersect_curve` 与受限 `surface_curve_offset(offset_semantics="kernel_normal_to_surface")`（非测地距离），原生 VSS/`trajpar`、测地偏移、`project_curve_chain`、`wireframe_chain_loft` 均保持 Fail-Closed（变截面扫描走多截面 `surface_loft` 配方 `variable_section_sweep`）。详见 [sweep](references/sweep.md)、[visual_check](references/visual_check.md) 及 `creo_get_recipe("boundary_blend"|"surface_trim_merge"|"variable_section_sweep")`。
 - **0.106.0 曲面/样条关键契约**：`thicken` 的 `reference` 引用曲面，`side="symmetric"` 的 `thickness` 是**总壁厚**，`new_body=True` 已修复为真实新建独立体（回执 `new_body_verified`），但不可与 `redefine_solidify_body` 混改（后者明确拒绝）；闭合周期样条用 `b_spline` 的 `periodic=true` + N 个不重复 `control_points` + N+1 断点 `knots`（实体字段语法用 `creo_capabilities(category="sketch", keyword="b_spline")` 查询）；`surface_trim.tool` 可直接传 `{"kind":"sketch","label":...}`（自动展开帘面）；`sweep` 支持 `trajectory_start`/`flip_trajectory` 起点请求，无法钉住时会快速报错并给出实测 `section_frame`（`profile` 局部坐标相对 `section_frame.origin_mm`）；`mirror` 不支持 `kind:"body"`。详见 [lessons](references/lessons.md) 与 [sweep](references/sweep.md)。
 - **严禁在同一助手回合内并行调用多个 MCP 工具**（包括多个只读 `creo_export_model` 预览或 `creo_execute_plan`）：Creo Toolkit 为严格单通道，并行发起的后继请求会被立即拒绝返回 `toolkit_busy`（FEAT-172 起回执带 `same_client_process=true` 与 `blocking_job_id`）；务必串行等待前一次返回后再发下一次。
 - **严禁尝试直接调用 `tools/list` 中未列出的独立工具**：`compact` 模式下未暴露的工具（如 `creo_sheetmetal_*`、`creo_drawing_*`、`creo_adopt_*`）请先查 `creo_capabilities(keyword=...)` 的 `matching_tools[].route`——若返回 `plan_op` 则改走 `creo_execute_plan(operations=[{"op": ...}])`，若标注 `requires_tool_profile="full"` 则明确提示用户将环境变量 `CREO_MCP_TOOL_PROFILE=full` 开启后重连。
@@ -71,7 +72,7 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 | 草图放哪个面、非基准面高度、任意斜面 | [references/planes.md](references/planes.md) |
 | 坐标换算、弧闭合、`symmetric` 深度 | [references/sketch.md](references/sketch.md) |
 | 切除方向、`through_all`、`into_material`、`cut_side`、镜像 | [references/cut.md](references/cut.md) |
-| 扫掠 section frame、`helical_sweep` 真实 3D 螺纹、薄壁 U 形放样拆单舷、非 XY 放样 | [references/sweep.md](references/sweep.md) |
+| 扫掠 section frame、`helical_sweep` 真实 3D 螺纹、薄壁 U 形放样拆单舷、非 XY 放样、工业曲面工程实践（对称中面/四边大面/极点/Fail-Closed 边界） | [references/sweep.md](references/sweep.md) |
 | 读 job 结果、结果太大、截断 | [references/job_results.md](references/job_results.md) |
 | 建模后多视角视觉/几何自检、常见失败快速自愈 | [references/visual_check.md](references/visual_check.md) |
 | 未归类的新经验、装配矩阵、规格书口径 | [references/lessons.md](references/lessons.md) |

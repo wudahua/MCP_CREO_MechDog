@@ -1,0 +1,326 @@
+{
+  "schema_version": "ps5-dualsense-benchmark-skeleton/1",
+  "work_item": "FEAT-271",
+  "task": "Task 4.3",
+  "reference_geometry_file": "reference_geometry.json",
+  "baseline_mcp_version": "0.137.0",
+  "verification_status": "unverified",
+  "verification_note": "Reference plan skeleton and independent geometric assertion checklist only. V1, V2, and V3 have NOT been executed or passed on live Creo. Do not treat this skeleton as an executable pass record.",
+  "capability_alignment_v0_137_0": {
+    "available_on_main": [
+      "creo_curve_from_points",
+      "composite_curve",
+      "intersect_curve (quilt_quilt / quilt_datum_plane; all_branches / require_single / nearest_midpoint)",
+      "surface_curve_offset (restricted: offset_semantics='kernel_normal_to_surface' only, NOT geodesic)",
+      "creo_surface_loft (element_tree with free/tangent+stretch on Creo 12.4+; resident_panel on Creo 10; restricted control_points 2 open curves / no guides / 1-2 sets)",
+      "creo_surface_fill (planar closed sketch)",
+      "creo_surface_trim (keep_near_point / keep_side; sketch curtain tool)",
+      "creo_quilt_merge",
+      "surface_extend (same / tangent)",
+      "creo_surface_round (constant radius)",
+      "creo_mirror (quilt / part / feature)",
+      "creo_solidify",
+      "creo_thicken",
+      "creo_shell",
+      "creo_inspect_surface_quality (online seam G2, trimmed-domain K/H, local_min_concave_radius_mm / local_thicken_risk_level, pull_direction draft; Creo 12.4 live-verified, Creo 10 pending)",
+      "creo_measure_surface_group (boundary_closed / open_edge_records)",
+      "creo_check_interference",
+      "creo_export_model (STEP / JPEG)"
+    ],
+    "fail_closed_blockers": [
+      {
+        "capability": "surface_loft boundary_conditions normal / curvature (G2)",
+        "task": "Task 1.2",
+        "status": "fail_closed",
+        "fallback_on_v0_137_0": "Construct right-half cross-sections with tangents orthogonal to X=0 (or auxiliary tangent helper surface on Creo 12.4+ element_tree), then verify mirrored midline G1/G2 via creo_inspect_surface_quality."
+      },
+      {
+        "capability": "native variable-section sweep (VSS) with section trajpar relations",
+        "task": "Task 2.2",
+        "status": "fail_closed",
+        "fallback_on_v0_137_0": "Use multi-section creo_surface_loft with 2-8 guides on explicit anti-twist local frames (creo_get_recipe('variable_section_sweep'))."
+      },
+      {
+        "capability": "geodesic on-surface curve offset (OFFSET_IN_QUILT / PRO_OFFSET_BOUNDARY)",
+        "task": "Task 2.1",
+        "status": "fail_closed",
+        "fallback_on_v0_137_0": "Use intersect_curve with auxiliary datum/quilt surfaces or single-curve project_curve."
+      },
+      {
+        "capability": "multi-segment project_curve_chain & wireframe_chain_loft",
+        "task": "Task 2.1",
+        "status": "fail_closed",
+        "fallback_on_v0_137_0": "Use single-curve project_curve / intersect_curve + composite_curve + resident_panel surface_loft."
+      },
+      {
+        "capability": "non-planar N-sided surface_fill",
+        "task": "Task 3.1",
+        "status": "not_merged_on_main",
+        "fallback_on_v0_137_0": "Decompose into 4-sided surface_loft patches or planar surface_fill caps."
+      },
+      {
+        "capability": "standalone quilt_offset returning independent quilt_id",
+        "task": "Task 3.2",
+        "status": "not_merged_on_main",
+        "fallback_on_v0_137_0": "None for independent quilt offset (creo_surface_offset produces a solid wall, not an independent quilt)."
+      },
+      {
+        "capability": "surface_round Chordal / Conic / G2",
+        "task": "Task 3.3",
+        "status": "not_merged_on_main",
+        "fallback_on_v0_137_0": "Constant-radius creo_surface_round only."
+      },
+      {
+        "capability": "cross-job persistent quilt aliases (as_quilt) & dedicated semantic edge-chain selectors",
+        "task": "Task 4.1 / Task 4.2",
+        "status": "not_merged_on_main",
+        "fallback_on_v0_137_0": "Save/reload between stages and re-query creo_inspect_model(section='quilts') / creo_measure_surface_group(open_edge_records) / existing semantic_ref."
+      }
+    ]
+  },
+  "milestones": {
+    "V1": {
+      "title": "Single-Color Streamlined Master Shell (Right Half -> Mirror -> Solidify -> 2.0 mm Shell)",
+      "status": "unverified",
+      "live_run_count": 0,
+      "last_verified_at": null,
+      "blocked_by": [
+        "Task 1.2 (Loft normal/G2 for guaranteed midline continuity)",
+        "Task 3.1 (non-planar N-sided Fill if grip-to-body transition requires N-sided patch)"
+      ],
+      "stages": [
+        {
+          "stage": "V1.1_wireframe_and_frames",
+          "goal": "Build right-half (X >= 0) top/bottom centerlines on X=0 and grip spine P0->P3 with frozen anti-twist local frames at P0, P1, P2.",
+          "inputs_from_reference": [
+            "centerlines.top_mm",
+            "centerlines.bottom_mm",
+            "grip.spine_points_mm",
+            "grip.sections[P0, P1, P2]",
+            "grip.tip[P3]"
+          ],
+          "intended_ops_v0_137_0": [
+            "curve_from_points",
+            "sketch (analytic planes from grip.sections normal/major_axis_dir/minor_axis_dir)"
+          ],
+          "checkpoint": "verify_mode='final_reload' and confirm saved_file_reloaded_and_verified=true before lofting."
+        },
+        {
+          "stage": "V1.2_primary_four_sided_patches",
+          "goal": "Build right-half main body and grip surfaces using 4-sided patches (multi-section surface_loft fallback for grip instead of Fail-Closed VSS) plus a separate P2->P3 convergent cap loft (no pole mixed with guides).",
+          "intended_ops_v0_137_0": [
+            "surface_loft (mode='preflight_references' then creation_route='resident_panel' or 'element_tree')",
+            "surface_trim",
+            "quilt_merge"
+          ],
+          "notes": [
+            "Keep cross-section tangents orthogonal to X=0 while Loft normal/G2 remains Fail-Closed.",
+            "On 2-section open curves without guides, restricted resident_panel control_points (1-2 sets) may be used to control twist."
+          ],
+          "checkpoint": "verify_mode='final_reload', then inspect quilts and open_edge_records."
+        },
+        {
+          "stage": "V1.3_mirror_merge_and_quality_gate",
+          "goal": "Mirror right-half quilt across X=0 (YZ plane), merge into closed outer quilt, and run read-only surface quality gate BEFORE solidify/shell.",
+          "intended_ops_v0_137_0": [
+            "mirror (quilt across YZ plane)",
+            "quilt_merge",
+            "creo_measure_surface_group (verify boundary_closed=true, open_edges=0)",
+            "creo_inspect_surface_quality (midline seam edges + outer quilt faces with wall_thickness_mm=2.5, pull_direction=[0,0,1])"
+          ],
+          "checkpoint": "Confirm midline max_g1_angle_deg < 0.1 and local_min_concave_radius_mm screen before solidifying."
+        },
+        {
+          "stage": "V1.4_solidify_and_shell",
+          "goal": "Solidify closed master quilt and apply 2.0 mm shell.",
+          "intended_ops_v0_137_0": [
+            "solidify (mode='add')",
+            "shell (thickness=2.0)"
+          ],
+          "checkpoint": "verify_mode='final_reload', inspect bounding_box_mm, volume_mm3, single_material_solid, and probe_points wall thickness."
+        }
+      ],
+      "independent_assertions": [
+        {
+          "id": "V1-A1",
+          "metric": "overall_envelope_mm",
+          "expected": {
+            "x_span_approx_mm": 160.0,
+            "y_range_approx_mm": [-60.0, 46.0],
+            "z_span_approx_mm": 66.0,
+            "grip_lowest_z_approx_mm": -44.0
+          },
+          "source": "reference_geometry.json#envelope_mm"
+        },
+        {
+          "id": "V1-A2",
+          "metric": "midline_seam_g1_deg",
+          "expected": "max_g1_angle_deg < 0.1 with full bidirectional coverage (status='passed')",
+          "tool": "creo_inspect_surface_quality"
+        },
+        {
+          "id": "V1-A3",
+          "metric": "local_min_concave_radius_mm",
+          "expected": ">= 2.5 mm flagship pass; (2.0, 2.5) mm warning (not flagship pass); <= 2.0 mm hard_fail (local screening only, does not replace actual shell check)",
+          "tool": "creo_inspect_surface_quality"
+        },
+        {
+          "id": "V1-A4",
+          "metric": "shell_success_and_wall_thickness_mm",
+          "expected": "2.0 mm shell succeeds with no unintended self-intersection, topological closure verified, and probe_points confirms nominal wall thickness",
+          "tools": ["creo_shell", "creo_probe_points", "creo_inspect_model"]
+        },
+        {
+          "id": "V1-A5",
+          "metric": "persistence_and_reload",
+          "expected": "saved_file_reloaded_and_verified=true and single_material_solid=true",
+          "tool": "creo_execute_plan"
+        }
+      ]
+    },
+    "V2": {
+      "title": "Two-Tone Split Shells, Touchpad & Vanishing Feature Lines (30+ Step Semantic Chain)",
+      "status": "unverified",
+      "live_run_count": 0,
+      "last_verified_at": null,
+      "blocked_by": [
+        "Task 3.2 (standalone quilt_offset returning independent quilt_id for inner/split shell offset)",
+        "Task 3.3 (surface_round Chordal/Conic/G2 for vanishing blend lines)",
+        "Task 4.1 (cross-job persistent quilt aliases as_quilt)",
+        "Task 4.2 (dedicated semantic edge-chain selectors for zero hardcoded IDs across 30+ steps)"
+      ],
+      "stages": [
+        {
+          "stage": "V2.1_touchpad_frame_and_split_curves",
+          "goal": "Create independent tilted touchpad local plane (12 deg nominal, front width 62 mm, rear width 52 mm, length 36 mm) and intersect with outer master quilt via intersect_curve.",
+          "inputs_from_reference": ["features.touchpad"],
+          "intended_ops_v0_137_0": [
+            "datum_plane (independent tilted frame)",
+            "intersect_curve (mode='quilt_datum_plane' or 'quilt_quilt')"
+          ],
+          "checkpoint": "verify_mode='final_reload' and confirm branch_policy disambiguates split curves."
+        },
+        {
+          "stage": "V2.2_split_offset_and_thicken_shells",
+          "goal": "Trim two-tone upper/lower/trim shells, offset independent inner quilts (blocked by Task 3.2), apply G2/Chordal transitions (blocked by Task 3.3), and thicken/solidify independent shell parts.",
+          "intended_ops_v0_137_0": [
+            "surface_trim",
+            "surface_extend",
+            "thicken (new_body=true)"
+          ],
+          "checkpoint": "Save/reload mid-chain and verify cross-job semantic references without hardcoded integer edge/quilt IDs."
+        },
+        {
+          "stage": "V2.3_shell_assembly_and_clearance_audit",
+          "goal": "Assemble independent shell bodies/parts and run exact interference & clearance audit.",
+          "intended_ops_v0_137_0": [
+            "creo_new_assembly",
+            "assemble_component (placement='fixed')",
+            "creo_check_interference"
+          ],
+          "checkpoint": "Confirm zero unintended interference pairs and record designed contact/gap clearances numerically."
+        }
+      ],
+      "independent_assertions": [
+        {
+          "id": "V2-A1",
+          "metric": "semantic_chain_length_and_zero_hardcoded_ids",
+          "expected": ">= 30 chained split/offset/thicken/round operations with 0 hardcoded integer edge_id or quilt_id in the plan file; cross-job continuation survives save/reload"
+        },
+        {
+          "id": "V2-A2",
+          "metric": "touchpad_geometry_mm_deg",
+          "expected": "front_full_width=62 mm, rear_full_width=52 mm, length=36 mm, independent tilted plane=12 deg",
+          "source": "reference_geometry.json#features.touchpad"
+        },
+        {
+          "id": "V2-A3",
+          "metric": "assembly_interference_and_clearance",
+          "expected": "unintended interference_count=0 (exact_check_available=true); designed contacts and gaps recorded via geometry measurements",
+          "tool": "creo_check_interference"
+        },
+        {
+          "id": "V2-A4",
+          "metric": "persistence_and_reload",
+          "expected": "saved_file_reloaded_and_verified=true for every part and assembly"
+        }
+      ]
+    },
+    "V3": {
+      "title": "Buttons, Joystick Craters, Parting/DFM Draft & Safe-Range Parameter Perturbation",
+      "status": "unverified",
+      "live_run_count": 0,
+      "last_verified_at": null,
+      "blocked_by": [
+        "V1 and V2 completion",
+        "Task 4.1 / Task 4.2 (stable downstream topological references under parameter edits)"
+      ],
+      "stages": [
+        {
+          "stage": "V3.1_joystick_craters_and_button_cutouts",
+          "goal": "Create symmetric joystick craters (right center (21,-4,14), opening D19 mm, outer transition D27 mm) and action-button/D-pad cutouts (right center (48,14,13)).",
+          "inputs_from_reference": [
+            "features.joystick",
+            "features.action_buttons"
+          ],
+          "checkpoint": "verify_mode='final_reload' and inspect hole/cylinder axes and radii."
+        },
+        {
+          "stage": "V3.2_parting_dfm_draft_and_export",
+          "goal": "Run +Z and -Z draft inspection on upper/lower shells via creo_inspect_surface_quality and export full .asm and STEP.",
+          "intended_ops_v0_137_0": [
+            "creo_inspect_surface_quality (pull_direction=[0,0,1] and [0,0,-1])",
+            "creo_export_model (format='step' and multi-view 'jpeg')"
+          ],
+          "checkpoint": "Archive draft report (min/max angle, negative_samples, worst point) and verified STEP/.asm outputs."
+        },
+        {
+          "stage": "V3.3_parameter_perturbation_acceptance",
+          "goal": "Regenerate each of the 7 safe-range driver sequences in reference_geometry.json, check target geometry & downstream feature health, then restore nominal values and save/reload.",
+          "inputs_from_reference": ["parameter_edit_acceptance.drivers"],
+          "intended_ops_v0_137_0": [
+            "creo_set_dimensions / creo_set_sketch_dimensions",
+            "creo_regenerate",
+            "creo_inspect_model"
+          ],
+          "checkpoint": "Restore all nominal values and confirm saved_file_reloaded_and_verified=true."
+        }
+      ],
+      "independent_assertions": [
+        {
+          "id": "V3-A1",
+          "metric": "joystick_and_button_locations_mm",
+          "expected": "joystick centers at (+/-21, -4, 14), opening diameter 19 mm, outer transition 27 mm; action/D-pad centers at (+/-48, 14, 13)",
+          "source": "reference_geometry.json#features"
+        },
+        {
+          "id": "V3-A2",
+          "metric": "dfm_draft_report_plus_minus_z",
+          "expected": "+Z (upper shell) and -Z (lower shell) draft reports generated with complete UV coverage and documented worst undercut/below-tolerance points",
+          "tool": "creo_inspect_surface_quality"
+        },
+        {
+          "id": "V3-A3",
+          "metric": "parameter_perturbation_sequences",
+          "expected": {
+            "overall_width_mm": [155.0, 165.0, 160.0],
+            "grip_tip_drop_mm": [34.0, 42.0, 38.0],
+            "joystick_center_distance_mm": [40.0, 44.0, 42.0],
+            "wall_thickness_mm": [2.2, 2.0],
+            "touchpad_tilt_deg": [15.0, 12.0],
+            "joystick_opening_diameter_mm": [20.0, 19.0],
+            "grip_mid_major_mm": [35.0, 34.0]
+          },
+          "rule": "Every perturbation regenerates cleanly, target geometry moves as expected, downstream features stay valid, and final nominal restore passes saved_file_reloaded_and_verified=true.",
+          "source": "reference_geometry.json#parameter_edit_acceptance"
+        },
+        {
+          "id": "V3-A4",
+          "metric": "deliverables_export",
+          "expected": "Complete .asm and STEP exported from verified nominal revision; multi-view JPEG visual check archived.",
+          "tool": "creo_export_model"
+        }
+      ]
+    }
+  }
+}
