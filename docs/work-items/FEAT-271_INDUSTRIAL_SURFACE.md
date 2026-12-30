@@ -70,6 +70,13 @@
 
 > 验收环境说明（2026-12-29）：同 Task 1.1A，实机替代为 Creo 12.4.0.0（`release_numeric=44`），Creo 10 实机未验证。
 
+### Task 1.1C：合并面组中缝连续性（2026-12-30，独立分支已验证，未发版）
+
+- [x] 在 `creo_inspect_surface_quality` 增加 `shared_edge` 和 `seam_plane` 两种只读测量，沿用既有 G2 法曲率张量判定。详见[参数、采样和适用范围](../reference/surface_and_quilt.md#合并面组中缝测量)。旧双开放边与离线快照口径保持不变。
+- [x] Creo 10.0.0.0（release_numeric=42），基线 a6f1dcb2，worker SHA256 `f4aec627d80e1fdd7f8262bd61d0d7c541d9c53b819e7b6b54fb16c701104620`。小样 2 复制后接管，按 1600 mm² 确认融合面组。面组和单面定位均 33/33 站，最大夹角 0°、曲率差 0/mm，修订 1 未变（30cc7ea0ec9b4cce837c0b3e19caaed6）。
+- [x] 镜像 B 样条、斜面折痕、平面接 R20 柱面分别用剖面和共享边双测。共享边作业依次为 1fe445db952146a7966bd395d49664bb、0760670d609b45d7883ce87972531e61、2ab417d708a84ba5b614bfb68208b412。依次得到 0° 与 0/mm、53.130102° 与 null、0° 与 0.05/mm。均保持修订 3。无交线及单侧为 incomplete，开放边冒充共享边明确拒绝。接管和全部 9 次建模写作业均确认保存重载，所有只读操作修订不变。
+- [x] [复验驱动](../../tools/live_tests/test_feat271_task11c_merged_seam_live.py) 无参只做离线校验。实机参数 `--live --confirm-session-usable --report build/t11c-live10.json`，可用 `--source` 指定原小样 2 文件，只接管复制件。未验证闭合截线、多分支、跨多边链及完整 V1 外壳。
+
 ### Task 1.2：Loft Normal/G2 与控制配对探针
 
 **涉及文件**：`native/surface_loft.cpp`、`src/creo_mechdog/surface_ops.py`、`src/creo_mechdog/capabilities_parts/families_surface.py`、相关回归和实机驱动。

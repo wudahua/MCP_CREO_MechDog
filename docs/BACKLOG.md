@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.138.0**（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` 阶段 3–4（Task 3.1/3.2 Creo 10 实机 Fail-Closed 留痕；Task 3.3 公开 `surface_round` `chordal`/`conic`［G2 保持 Fail-Closed］；Task 4.1 跨作业 `as_quilt` 别名；Task 4.2 四类专用语义边链选择器；Task 4.3 工业曲面配方/Skill/PS5 骨架对齐），当前开放台账为 **4** 项。
+最新正式版 **0.139.0**（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` Task 1.1C（在 `creo_inspect_surface_quality` 中新增共享内部边 `shared_edge` 与对称面/剖切面只读跨缝采样 `seam_plane`，完成合并面组中缝 G1/G2 连续性测量并闭环 PS5 小样 2 合并后复验），当前开放台账为 **4** 项。
 
 历史版本 **0.134.0**（2026-12-29 MINOR）。交付 `FEAT-270`。钣金折边偏移由 `SMT_THICKNESS` 驱动。开放矩形平面偏置通过草图尺寸关系式跟随源宽度，仍使用替代特征 `RELATION_LINKED_PLANAR_OFFSET`，不覆盖任意曲面。须重编 `creo_worker.exe`。
 
@@ -51,7 +51,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-271 | P2 | 部分交付（0.135.0–0.137.0 交付阶段 1–2；0.138.0 交付阶段 3–4：Task 3.1/3.2 Creo 10 Fail-Closed 留痕、Task 3.3 公开 `surface_round` `chordal`/`conic`［G2 保持 Fail-Closed］、Task 4.1 跨作业 `as_quilt` 别名、Task 4.2 四类语义边链选择器、Task 4.3 工业曲面配方/Skill/PS5 骨架；阶段 5 PS5 Benchmark 及 Fail-Closed 缺口仍开放） | 0.138.0（部分交付） | `0.135.0`–`0.137.0` 交付阶段 1–2；`0.138.0` 交付阶段 3–4：Task 3.1/3.2 完成 Creo 10 实机探针并保持 Fail-Closed 留痕；Task 3.3 公开转正 `surface_round` `round_type="chordal"`（`chordal_length_mm`）与 `round_type="conic"`（`conic_rho∈[0.05,0.95]`），G2 因实测接缝曲率差 `0.033761 /mm > 0.005 /mm` 保持 `SURFACE_ROUND_G2_UNVERIFIED` Fail-Closed；Task 4.1 交付跨作业持久 Quilt 别名 `as_quilt` 与确定性作废（Creo 10 实机 6/6 PASS）；Task 4.2 交付 4 类专用语义边链选择器与运行期审计回执（Creo 10 实机 6/6 PASS，记录纯面组 `open_edge_records` 边界）；Task 4.3 完成配方、Skill 与 PS5 骨架对齐。阶段 5（PS5 DualSense V1–V3）待执行。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
+| FEAT-271 | P2 | 部分交付（0.135.0–0.138.0 交付阶段 1–4；0.139.0 交付 Task 1.1C 合并面组中缝 `shared_edge`/`seam_plane` 只读 G1/G2 连续性测量；阶段 5 PS5 Benchmark 及既有 Fail-Closed 缺口仍开放） | 0.139.0（部分交付） | `0.135.0`–`0.138.0` 交付阶段 1–4；`0.139.0` 交付 Task 1.1C：在 `creo_inspect_surface_quality` 中新增 `shared_edge`（共享内部边）与 `seam_plane`（对称面/剖切面只读跨缝采样，支持 `seam_faces`/`seam_quilt`/持久别名），Creo 10 实机 6/6 组全通并闭环 PS5 小样 2 合并后融合面复验（33/33、G1/G2 passed、revision 不变）。阶段 5（PS5 DualSense V1–V3）待续跑。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
 
 ## 钣金
 

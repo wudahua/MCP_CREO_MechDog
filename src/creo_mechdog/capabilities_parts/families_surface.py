@@ -251,10 +251,11 @@ def surface_families() -> dict:
                 "flagging planes or uniform cylinders)"
             ),
             "limits": (
-                "first version accepts two explicit open boundary edges ({kind:'edge',id:N}) "
-                "and/or 1-8 faces ({kind:'surface',id:N}); edges with two adjacent faces are "
+                "Choose one: shared_edge (two incident faces), seam_plane {origin,normal} + "
+                "seam_faces (1-2) or seam_quilt (quilt_alias supported), or two explicit open boundary edges ({kind:'edge',id:N}) "
+                "and/or 1-8 faces ({kind:'surface',id:N}); for edges only, double-sided edges are "
                 "refused; offline C++ core verified on analytic plates, holed plates, strips and "
-                "rippled faces; live Creo hardware acceptance pending"
+                "rippled faces; merged seams verified on Creo 10. Plane cuts require one open branch or one shared edge. Inspect position_samples, angle_samples, curvature_samples and side_a_valid_samples/side_b_valid_samples separately"
             ),
         },
         "spatial_curves": {

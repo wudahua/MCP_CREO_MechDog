@@ -287,5 +287,99 @@ def main():
         return 2
 
 
+def assess_merged(seam):
+    """One row already contains both sides. Never duplicate rows as two fictitious edges."""
+    n = seam.get("samples_total")
+    rows = seam.get("samples")
+    reasons = []
+    counts = (
+        "position_samples",
+        "side_a_valid_samples",
+        "side_b_valid_samples",
+        "paired_samples",
+        "angle_samples",
+    )
+    if (
+        type(n) is not int
+        or not 5 <= n <= 129
+        or not isinstance(rows, list)
+        or len(rows) != n
+        or any(type(seam.get(key)) is not int or seam[key] != n for key in counts)
+        or seam.get("angle_failures") != 0
+        or n != seam.get("samples_per_edge")
+    ):
+        reasons.append("incomplete_bilateral_coverage")
+    status = seam.get("status") or {}
+    if not all(
+        status.get(k) is True
+        for k in ("available", "scale_to_mm_known", "gap_available", "angle_available")
+    ):
+        reasons.append("measurement_unavailable")
+    gap = seam.get("tolerance_mm")
+    angle = seam.get("angle_tolerance_deg")
+    tol = seam.get("curvature_tolerance_per_mm")
+    _limits(gap, angle, tol)
+
+    def measured(v):
+        return type(v) in (float, int) and math.isfinite(v) and v >= 0
+
+    if not reasons:
+        for i, row in enumerate(rows):
+            if (
+                not isinstance(row, dict)
+                or not all(row.get(k) is True for k in ("paired", "side_a_valid", "side_b_valid"))
+                or row.get("t_self") != i / (n - 1)
+                or not measured(row.get("angle_deg"))
+                or not measured(row.get("gap_mm"))
+            ):
+                reasons.append("missing_station")
+                break
+    for key, field in (("max_gap_mm", "gap_mm"), ("max_normal_angle_deg", "angle_deg")):
+        if not reasons and (
+            not measured(seam.get(key)) or seam[key] != max(r[field] for r in rows)
+        ):
+            reasons.append("inconsistent_extrema")
+    if reasons and isinstance(rows, list):
+        reasons.extend(
+            sorted(
+                {
+                    r["reason"]
+                    for r in rows
+                    if isinstance(r, dict) and isinstance(r.get("reason"), str)
+                }
+            )
+        )
+    usable = not reasons
+    if usable:
+        if seam["max_gap_mm"] > gap:
+            reasons.append("gap_exceeds_tolerance")
+        if seam["max_normal_angle_deg"] > angle:
+            reasons.append("angle_exceeds_tolerance")
+    g1 = "incomplete" if not usable else "failed" if reasons else "passed"
+    seam["sampled_g1"] = {"status": g1, "scope": "merged_bilateral_stations", "reasons": reasons}
+    g2 = _measure(
+        rows if usable else (),
+        g1,
+        gap,
+        angle,
+        tol,
+        n,
+        relative_epsilon=seam.get("relative_epsilon_per_mm", DEFAULT_RELATIVE_EPSILON_PER_MM),
+    )
+    if not usable or g2["first_unmeasured"] is not None:
+        g2["status"] = "incomplete"
+        g2["reasons"].append("incomplete_bilateral_derivatives")
+    if g1 != "passed" or g2["status"] == "incomplete":
+        for key in (
+            "max_jump_per_mm",
+            "max_abs_curvature_diff_per_mm",
+            "relative_curvature_diff_at_worst",
+            "worst_station",
+        ):
+            g2[key] = None
+    seam["sampled_g2"] = g2
+    seam["curvature_samples"] = g2["measured_stations"]
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

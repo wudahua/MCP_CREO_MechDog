@@ -15,9 +15,10 @@
 #include <string>
 
 #include "../../native/surface_quality_core.h"
+#include "../../native/merged_seam_core.h"
 
-using sq::Vec3;
 using sq::v3;
+using sq::Vec3;
 
 static int failures = 0;
 
@@ -28,7 +29,9 @@ static void check(bool ok, const std::string &name) {
     }
 }
 
-static bool near(double a, double b, double tolerance) { return std::fabs(a - b) <= tolerance; }
+static bool near(double a, double b, double tolerance) {
+    return std::fabs(a - b) <= tolerance;
+}
 
 static bool near3(const Vec3 &a, const Vec3 &b, double tolerance) {
     return near(a.x, b.x, tolerance) && near(a.y, b.y, tolerance) && near(a.z, b.z, tolerance);
@@ -88,7 +91,9 @@ static const double kEps = 1e-9;
 
 static void plate_frames() {
     // 100x60 plate on XY. Same plate seen with a flipped frame (normal -Z).
-    auto rect = [](double u, double v) { return u > kEps && u < 100 - kEps && v > kEps && v < 60 - kEps; };
+    auto rect = [](double u, double v) {
+        return u > kEps && u < 100 - kEps && v > kEps && v < 60 - kEps;
+    };
     const Plane up{v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0), rect};
     const Plane down{v3(0, 0, 0), v3(0, 1, 0), v3(1, 0, 0),
                      [rect](double u, double v) { return rect(v, u); }};
@@ -129,8 +134,8 @@ static void holed_plate_frames() {
         const sq::EdgeEval hole = circle_edge(centre, 10.0, clockwise);
         for (double t : {0.0, 0.125, 0.25, 0.5, 0.8}) {
             const sq::EdgeFrame frame = sq::edge_frame(hole, face, t);
-            const std::string name = std::string("hole/") + (clockwise ? "cw" : "ccw") + "/t=" +
-                                     std::to_string(t);
+            const std::string name =
+                std::string("hole/") + (clockwise ? "cw" : "ccw") + "/t=" + std::to_string(t);
             check(frame.inward_ok, name + " inward_ok");
             Vec3 radial = frame.point - centre;
             sq::normalize(radial);
@@ -201,8 +206,8 @@ static sq::EdgeEval ruled_seam(const RuledStrip &strip, bool reversed) {
         const double x = strip.x0 + (strip.x1 - strip.x0) * s;
         point = v3(x, strip.y0(x), 0.0);
         const double h = 1e-6;
-        tangent = v3(1.0, (strip.y0(x + h) - strip.y0(x - h)) / (2 * h), 0.0) *
-                  (reversed ? -1.0 : 1.0);
+        tangent =
+            v3(1.0, (strip.y0(x + h) - strip.y0(x - h)) / (2 * h), 0.0) * (reversed ? -1.0 : 1.0);
         return true;
     };
     edge.length = sq::polyline_arc_length(edge, 0.0, 1.0, 256);
@@ -214,15 +219,17 @@ static void endpoint_ambiguity_pair_case() {
     // inside callback) within 0.06 mm of the face's end caps at x=0 and x=50.
     // The old 1e-4 endpoint shift (0.005 mm on a 50 mm edge) stays inside that
     // band and fails inward probing at all four endpoints.
-    Plane pa{v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0),
-             [](double u, double v) { return 0.06 < u && u < 50.0 - 0.06 && -20.0 < v && v < 0.0; }};
+    Plane pa{v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0), [](double u, double v) {
+                 return 0.06 < u && u < 50.0 - 0.06 && -20.0 < v && v < 0.0;
+             }};
     Plane pb{v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0),
              [](double u, double v) { return 0.06 < u && u < 50.0 - 0.06 && 0.0 < v && v < 20.0; }};
     const sq::FaceEval face_a = plane_face(pa);
     const sq::FaceEval face_b = plane_face(pb);
     const sq::EdgeEval edge_a = line_edge(v3(0, 0, 0), v3(50, 0, 0));
     const sq::EdgeEval edge_b = line_edge(v3(50, 0, 0), v3(0, 0, 0));
-    const sq::PairResult r = sq::inspect_edge_pair(edge_a, face_a, edge_b, face_b, sq::PairOptions{});
+    const sq::PairResult r =
+        sq::inspect_edge_pair(edge_a, face_a, edge_b, face_b, sq::PairOptions{});
     check(r.angle_samples == 66 && r.angle_failures == 0 && r.max_angle_deg < 1e-6,
           "endpoint ambiguity band still measures all 66 G1 angles");
     check(r.samples.size() == 66 && r.samples[0].angle_ok && r.samples[32].angle_ok &&
@@ -280,8 +287,8 @@ static void pair_cases() {
         // Uniform 30-degree fold: same angle everywhere.
         RuledStrip uniform{0, 50, [](double) { return 0.0; },
                            [](double) { return 30.0 * sq::kPi / 180.0; }};
-        const sq::PairResult u = sq::inspect_edge_pair(
-            edge_a, face_a, ruled_seam(uniform, true), ruled_face(uniform), options);
+        const sq::PairResult u = sq::inspect_edge_pair(edge_a, face_a, ruled_seam(uniform, true),
+                                                       ruled_face(uniform), options);
         check(u.angle_available && near(u.max_angle_deg, 30.0, 1e-6), "uniform crease 30");
         // Folded back onto A (180 deg): an overlap, not a smooth seam.
         RuledStrip back{0, 50, [](double) { return 0.0; }, [](double) { return sq::kPi; }};
@@ -390,8 +397,8 @@ static void g2_jet_cases() {
 // fundamental forms (upward normal).
 struct Graph {
     double x1, y1;
-    std::function<void(double, double, double &f, double &fx, double &fy, double &fxx,
-                       double &fxy, double &fyy)>
+    std::function<void(double, double, double &f, double &fx, double &fy, double &fxx, double &fxy,
+                       double &fyy)>
         f;
 };
 
@@ -425,8 +432,9 @@ static void smoothness_cases() {
     options.density = 20;
     // Plane.
     {
-        Graph plane{100, 60, [](double, double, double &f, double &fx, double &fy, double &fxx,
-                                double &fxy, double &fyy) { f = fx = fy = fxx = fxy = fyy = 0; }};
+        Graph plane{100, 60,
+                    [](double, double, double &f, double &fx, double &fy, double &fxx, double &fxy,
+                       double &fyy) { f = fx = fy = fxx = fxy = fyy = 0; }};
         const sq::SmoothResult r = sq::inspect_smoothness(graph_face(plane), options);
         check(r.available && r.smooth && r.flagged_pairs == 0, "plane smooth");
         check(r.max_abs_curvature == 0.0 && r.max_jump == 0.0, "plane zero curvature");
@@ -452,8 +460,9 @@ static void smoothness_cases() {
     }
     // Parabolic cylinder z = x^2 / 800: curvature 1/400 easing off along x.
     {
-        Graph bend{100, 60, [](double x, double, double &f, double &fx, double &fy, double &fxx,
-                               double &fxy, double &fyy) {
+        Graph bend{100, 60,
+                   [](double x, double, double &f, double &fx, double &fy, double &fxx, double &fxy,
+                      double &fyy) {
                        f = x * x / 800.0;
                        fx = x / 400.0;
                        fy = 0;
@@ -466,8 +475,9 @@ static void smoothness_cases() {
     }
     // Plane with a local ripple: Gaussian bump A=0.5 mm, sigma=5 mm at (50,30).
     {
-        Graph bump{100, 60, [](double x, double y, double &f, double &fx, double &fy, double &fxx,
-                               double &fxy, double &fyy) {
+        Graph bump{100, 60,
+                   [](double x, double y, double &f, double &fx, double &fy, double &fxx,
+                      double &fxy, double &fyy) {
                        const double s2 = 25.0, dx = x - 50, dy = y - 30;
                        const double g = 0.5 * std::exp(-(dx * dx + dy * dy) / (2 * s2));
                        f = g;
@@ -490,8 +500,9 @@ static void smoothness_cases() {
     }
     // Trimmed face: outside samples are counted, not measured.
     {
-        Graph plane{100, 60, [](double, double, double &f, double &fx, double &fy, double &fxx,
-                                double &fxy, double &fyy) { f = fx = fy = fxx = fxy = fyy = 0; }};
+        Graph plane{100, 60,
+                    [](double, double, double &f, double &fx, double &fy, double &fxx, double &fxy,
+                       double &fyy) { f = fx = fy = fxx = fxy = fyy = 0; }};
         sq::CurvatureFace face = graph_face(plane);
         face.inside = [](const double uv[2]) { return uv[0] < 50 ? 1 : 0; };
         const sq::SmoothResult r = sq::inspect_smoothness(face, options);
@@ -503,8 +514,9 @@ static void curvature_distribution_and_risk_cases() {
     // z=x³/600+y²/40: K=(fxx*fyy-fxy²)/(EG-F²) changes from negative to
     // positive at x=0. H also changes sign in this domain. All expectations
     // come from those analytic derivatives, independently of the core.
-    Graph changing{10, 5, [](double x, double y, double &f, double &fx, double &fy, double &fxx,
-                              double &fxy, double &fyy) {
+    Graph changing{10, 5,
+                   [](double x, double y, double &f, double &fx, double &fy, double &fxx,
+                      double &fxy, double &fyy) {
                        f = x * x * x / 600.0 + y * y / 40.0;
                        fx = x * x / 200.0;
                        fy = y / 20.0;
@@ -555,27 +567,28 @@ static void curvature_distribution_and_risk_cases() {
         };
         return out;
     };
-    for (const auto &item : {std::pair<double, const char *>{3.0, "pass"},
-                             {2.25, "warning"},
-                             {2.0, "hard_fail"}}) {
-        const sq::SmoothResult risk = sq::inspect_smoothness(constant_curvature(item.first), options);
+    for (const auto &item :
+         {std::pair<double, const char *>{3.0, "pass"}, {2.25, "warning"}, {2.0, "hard_fail"}}) {
+        const sq::SmoothResult risk =
+            sq::inspect_smoothness(constant_curvature(item.first), options);
         check(risk.min_concave_index >= 0 && near(risk.local_min_concave_radius, item.first, 1e-12),
               std::string("local concave radius ") + item.second);
-        check(risk.local_thicken_risk_level && risk.local_thicken_risk_level == std::string(item.second),
+        check(risk.local_thicken_risk_level &&
+                  risk.local_thicken_risk_level == std::string(item.second),
               std::string("local thicken risk ") + item.second);
     }
     sq::CurvatureFace partial = constant_curvature(3.0);
-    partial.inside = [](const double uv[2]) {
-        return uv[0] < 1.5 && uv[1] < 1.5 ? -1 : 1;
-    };
+    partial.inside = [](const double uv[2]) { return uv[0] < 1.5 && uv[1] < 1.5 ? -1 : 1; };
     const sq::SmoothResult incomplete = sq::inspect_smoothness(partial, options);
-    check(incomplete.available && incomplete.failures == 1 && incomplete.local_thicken_risk_level == nullptr,
+    check(incomplete.available && incomplete.failures == 1 &&
+              incomplete.local_thicken_risk_level == nullptr,
           "partial UV failures cannot publish a local risk pass");
 }
 
 static void draft_cases() {
-    Graph slope{10, 10, [](double x, double, double &f, double &fx, double &fy, double &fxx,
-                            double &fxy, double &fyy) {
+    Graph slope{10, 10,
+                [](double x, double, double &f, double &fx, double &fy, double &fxx, double &fxy,
+                   double &fyy) {
                     f = x;
                     fx = 1;
                     fy = fxx = fxy = fyy = 0;
@@ -617,7 +630,95 @@ static void draft_cases() {
           "missing normals fail draft closed without hiding K/H");
 }
 
+// Graph patches parameterized by physical x,y. The plane cut is x=0.
+static sq::FaceEval graph_patch(int shape, int side, double slope = 0) {
+    sq::FaceEval f;
+    f.project = [](Vec3 p, double uv[2]) {
+        uv[0] = p.x;
+        uv[1] = p.y;
+        return true;
+    };
+    f.inside = [side](const double uv[2]) {
+        return int((side == 0 || side * uv[0] > 0) && std::abs(uv[1]) < 5);
+    };
+    f.eval_jet = [=](const double uv[2], sq::SurfaceJet &j) {
+        double x = uv[0], y = uv[1], z = x * slope, a = slope, b = 0, c = 0, d = 0, e = 0;
+        if (shape == 1 || shape == 2) {
+            double v = shape == 2 ? y : 0;
+            double h = std::sqrt(400 - x * x - v * v);
+            z = 20 - h;
+            a = x / h;
+            b = v / h;
+            c = 1 / h + x * x / (h * h * h);
+            d = x * v / (h * h * h);
+            e = shape == 2 ? 1 / h + v * v / (h * h * h) : 0;
+        } else if (shape == 3) {
+            z = (x * x - y * y) / 40;
+            a = x / 20;
+            b = -y / 20;
+            c = .05;
+            e = -.05;
+        }
+        j = {v3(x, y, z), v3(1, 0, a), v3(0, 1, b), v3(0, 0, c), v3(0, 0, d), v3(0, 0, e)};
+        return true;
+    };
+    f.eval = [f](const double uv[2], Vec3 &p, Vec3 &u, Vec3 &v, Vec3 &n) {
+        sq::SurfaceJet j;
+        if (!f.eval_jet(uv, j))
+            return false;
+        p = j.point;
+        u = j.du;
+        v = j.dv;
+        n = sq::cross(u, v);
+        return sq::normalize(n);
+    };
+    return f;
+}
+
+static void merged_cases() {
+    sq::SectionPlane plane{{}, {1, 0, 0}};
+    auto edge = line_edge({0, -5, 0}, {0, 5, 0});
+    for (int k = 0; k < 4; k++) {
+        auto f = graph_patch(k, 0);
+        auto path = sq::section_path(f, plane, {0, -5, 0}, {0, 5, 0});
+        for (int i = 0; i <= 32; i++) {
+            auto r = sq::section_station(path, f, f, i / 32., &plane, true);
+            check(r.position && r.a.valid && r.b.valid && r.angle < 2e-6, "analytic cut angle");
+            check(r.a.jet_ok && r.b.jet_ok && near3(r.a.jet.duu, r.b.jet.duu, 1e-8) &&
+                      near3(r.a.jet.duv, r.b.jet.duv, 1e-8) &&
+                      near3(r.a.jet.dvv, r.b.jet.dvv, 1e-8),
+                  "analytic cut curvature");
+        }
+    }
+    for (auto cut : {static_cast<sq::SectionPlane *>(nullptr), &plane}) {
+        auto a = graph_patch(0, 1), b = graph_patch(0, -1);
+        for (int i = 0; i <= 32; i++) {
+            auto r = sq::section_station(edge, a, b, i / 32., cut, false);
+            check(r.a.valid && r.b.valid && r.angle == 0 && r.a.jet_ok && r.b.jet_ok &&
+                      sq::norm(r.a.jet.duu - r.b.jet.duu) == 0,
+                  "shared plane");
+        }
+        auto fold = sq::section_station(edge, graph_patch(0, 1, .5), graph_patch(0, -1, -.5), .5,
+                                        cut, false);
+        check(fold.a.valid && fold.b.valid && near(fold.angle, 53.130102354, 1e-6),
+              "fold fails G1 before curvature");
+        auto jump = sq::section_station(edge, graph_patch(1, 1), b, .5, cut, false);
+        check(jump.a.jet_ok && jump.b.jet_ok && jump.angle == 0 &&
+                  near(jump.a.jet.duu.z - jump.b.jet.duu.z, .05, 1e-9),
+              "R20 tangent jump");
+        b.inside = [](const double *) { return 0; };
+        auto partial = sq::section_station(edge, a, b, .5, cut, false);
+        check(partial.a.valid && !partial.b.valid, "missing side cannot measure");
+    }
+    std::vector<Vec3> roots;
+    sq::SectionPlane outside{{100, 0, 0}, {1, 0, 0}};
+    check(sq::section_crossings(edge, outside, roots) && roots.empty(), "no trim crossing");
+    auto f = graph_patch(0, 1);
+    auto single = sq::section_station(edge, f, f, .5, &plane, true);
+    check(!single.b.valid, "one-sided cut");
+}
 int main() {
+    merged_cases();
     plate_frames();
     holed_plate_frames();
     pair_cases();

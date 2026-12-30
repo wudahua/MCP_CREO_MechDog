@@ -1779,10 +1779,28 @@ def _id_ref_problem(reference: Any, expected_kind: str, label: str) -> str | Non
     return None
 
 
+class SeamPlane(StrictModel):
+    origin: Point3
+    normal: Point3
+
+    @model_validator(mode="after")
+    def finite_plane(self):
+        if (
+            not all(math.isfinite(x) for x in (*self.origin, *self.normal))
+            or not 1e-12 < math.hypot(*self.normal) < math.inf
+        ):
+            raise ValueError("seam_plane requires a finite origin and non-zero finite normal")
+        return self
+
+
 class SurfaceQualityInspectOp(StrictModel):
     """Read-only two-edge seam inspection and face smoothness check (FEAT-099)."""
 
     op: Literal["surface_quality_inspect"]
+    shared_edge: dict[str, Any] | None = None
+    seam_plane: SeamPlane | None = None
+    seam_faces: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=2)] | None = None
+    seam_quilt: dict[str, Any] | None = None
     edges: Annotated[list[dict[str, Any]], Field(min_length=2, max_length=2)] | None = None
     faces: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=8)] | None = None
     edge_samples: int = 33
@@ -1831,7 +1849,26 @@ class SurfaceQualityInspectOp(StrictModel):
 
     @model_validator(mode="after")
     def validate_targets_and_bounds(self):
-        if self.edges is None and self.faces is None:
+        modes = sum(v is not None for v in (self.edges, self.shared_edge, self.seam_plane))
+        if modes > 1:
+            raise ValueError("edges, shared_edge and seam_plane are mutually exclusive")
+        if (self.seam_faces is not None) + (self.seam_quilt is not None) != int(
+            self.seam_plane is not None
+        ):
+            raise ValueError("seam_plane requires exactly one of seam_faces or seam_quilt")
+        if self.shared_edge is not None:
+            if problem := _id_ref_problem(self.shared_edge, "edge", "shared_edge"):
+                raise ValueError(problem)
+        if self.seam_faces:
+            for i, ref in enumerate(self.seam_faces):
+                if problem := _id_ref_problem(ref, "surface", f"seam_faces[{i}]"):
+                    raise ValueError(problem)
+            if len({r["id"] for r in self.seam_faces}) != len(self.seam_faces):
+                raise ValueError("seam_faces must be distinct")
+        if self.seam_quilt is not None:
+            if problem := quilt_reference_problem(self.seam_quilt, allow_datum_plane=False):
+                raise ValueError(problem)
+        if not modes and self.faces is None:
             raise ValueError("surface_quality_inspect requires edges and/or faces")
         if self.edges is not None:
             if len(self.edges) != 2:
