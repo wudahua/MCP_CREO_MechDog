@@ -114,28 +114,31 @@
 - 预期几何必须来自本文件、独立解析计算或明确设计约束，不能只把本次工具回执复制成预期值。
 - 未完成的能力在计划中保持 GAP/未执行，不允许通过外部死面、网格替换或删除失败断言获得“通过”。
 
-## 7. 参考计划骨架与 V1–V3 独立几何断言清单（基线 `v0.137.0`）
+## 7. 参考计划骨架与 V1–V3 独立几何断言清单（基线 `v0.138.0`）
 
 完整的机器可读阶段骨架、能力对齐矩阵与定量断言清单见 [benchmark_plan_skeleton.json](benchmark_plan_skeleton.json)。当前状态如下：
 
 ### 7.1 当前验证状态（严禁伪造通过记录）
 
-| Benchmark 关卡 | 当前状态 | 实机运行次数 | 当前 `main`（`v0.137.0`）主要阻塞项 |
+| Benchmark 关卡 | 当前状态 | 实机运行次数 | 当前 `main`（`v0.138.0`）主要阻塞项 |
 | --- | --- | ---: | --- |
-| **V1（单色流线白模母体）** | **未验证（Unverified）** | 0 | Task 1.2 Loft `normal`/G2（Fail-Closed）；若握把-机身过渡需 N 边补面则受 Task 3.1 阻塞；握把暂走多截面 `surface_loft` 回退（原生 VSS 保持 Fail-Closed） |
-| **V2（双色壳、触摸板与渐消棱线）** | **未验证（Unverified）** | 0 | Task 3.2 独立 `quilt_offset`、Task 3.3 `surface_round` Chordal/Conic/G2、Task 4.1 跨作业 `as_quilt` 别名、Task 4.2 专用语义边链选择器（均未合入 `main`） |
-| **V3（按键、火山口、分型与 DFM）** | **未验证（Unverified）** | 0 | 依赖 V1/V2 闭环及 Task 4.1/4.2 改参下的稳定拓扑引用 |
+| **V1（单色流线白模母体）** | **未验证（Unverified）** | 0 | Task 1.2 Loft `normal`/G2（Fail-Closed）；非平面 N 边 Fill（Task 3.1 Fail-Closed，须拆四边大面）；握把暂走多截面 `surface_loft` 回退（原生 VSS 保持 Fail-Closed） |
+| **V2（双色壳、触摸板与渐消棱线）** | **未验证（Unverified）** | 0 | Task 3.2 独立 `quilt_offset`（Fail-Closed）与 Task 3.3 `surface_round` G2（Fail-Closed；Chordal/Conic 已可用）；Task 4.1 `as_quilt` 与 Task 4.2 语义边选择器已合入（注意纯面组在 Creo 10 下 `inspection["edges"]` 为空，开放面组边链须经 `creo_measure_surface_group` 的 `open_edge_records` 获取） |
+| **V3（按键、火山口、分型与 DFM）** | **未验证（Unverified）** | 0 | 依赖 V1/V2 闭环及改参链路实机验证 |
 
-### 7.2 与 `v0.137.0` 公开能力的对齐边界
+### 7.2 与 `v0.138.0` 公开能力的对齐边界
 
 - **已可直接调用的 `main` 能力**：
-  - 质量观测：`creo_inspect_surface_quality`（在线接缝 G2、裁剪有效 UV 域 K/H、`local_min_concave_radius_mm` / `local_thicken_risk_level` 与 `pull_direction` Draft；Creo 12.4 实机通过、Creo 10 待补测）、`creo_measure_surface_group`（`boundary_closed` / `open_edge_records`）。
-  - 线网与构面：`creo_curve_from_points`、`composite_curve`、`intersect_curve`（Quilt–Quilt / Quilt–基准面，多支不合并）、受限 `surface_curve_offset`（仅 `offset_semantics="kernel_normal_to_surface"` 法向偏移，非测地）、`creo_surface_loft`（含 Creo 10 `resident_panel` 受限 `control_points`：2 开放非复合曲线、无导线、1–2 组）、`creo_surface_fill`（平面闭合草图）、`creo_surface_trim`、`creo_quilt_merge`、`surface_extend`（`same`/`tangent`）、常量 `creo_surface_round`、`creo_mirror`、`creo_solidify`、`creo_thicken`、`creo_shell`、`creo_check_interference`、`creo_export_model`。
-- **仍保持 Fail-Closed 或未合入 `main` 的能力与回退**：
+  - 质量观测：`creo_inspect_surface_quality`（在线接缝 G2、裁剪有效 UV 域 K/H、`local_min_concave_radius_mm` / `local_thicken_risk_level` 与 `pull_direction` Draft；Creo 12.4 实机通过、Creo 10 已补测在线 G2 预言机）、`creo_measure_surface_group`（`boundary_closed` / `open_edge_records`）。
+  - 线网与构面：`creo_curve_from_points`、`composite_curve`、`intersect_curve`（Quilt–Quilt / Quilt–基准面，多支不合并）、受限 `surface_curve_offset`（仅 `offset_semantics="kernel_normal_to_surface"` 法向偏移，非测地）、`creo_surface_loft`（含 Creo 10 `resident_panel` 受限 `control_points`：2 开放非复合曲线、无导线、1–2 组）、`creo_surface_fill`（平面闭合草图）、`creo_surface_trim`、`creo_quilt_merge`、`surface_extend`（`same`/`tangent`）、`creo_surface_round`（常量半径 + `round_type="chordal"` `chordal_length_mm` + `round_type="conic"` `conic_rho ∈ [0.05, 0.95]`）、`creo_mirror`、`creo_solidify`、`creo_thicken`、`creo_shell`、`creo_check_interference`、`creo_export_model`。
+  - 持久拓扑引用（`v0.138.0` 新增）：Task 4.1 跨作业 Quilt 别名（`as_quilt` + `{"kind": "quilt_alias", "alias": "..."}`，`trim`/`merge`/`mirror`/`delete_quilt` 自动更新或作废 `QUILT_ALIAS_INVALIDATED`）；Task 4.2 四类专用语义边链选择器（`open_loop_nearest`、`shared_interface_edges`、`facing_direction_edges`、`bbox_slice_edges`，执行前解析并输出 `semantic_edge_selector_resolutions` 审计回执；注意纯面组模型在 Creo 10 下 `inspection["edges"]` 为空，开放面组边链须通过 `creo_measure_surface_group` 的 `open_edge_records` 提供）。
+- **仍保持 Fail-Closed 的能力与回退**：
   - Loft `normal`/`curvature`（G2）→ Fail-Closed；当前回退为截面在 `X=0` 正交切向构面 + 镜像合并后用 `creo_inspect_surface_quality` 实测中缝。
   - 原生 VSS（`trajpar`）→ Fail-Closed；当前回退为多截面 `surface_loft` 配方（`creo_get_recipe("variable_section_sweep")`）。
   - 测地沿面偏移（`OFFSET_IN_QUILT` / `PRO_OFFSET_BOUNDARY`）、多段 `project_curve_chain`、`wireframe_chain_loft` → Fail-Closed。
-  - 非平面 N 边 Fill（Task 3.1）、独立 `quilt_offset`（Task 3.2；注意 `creo_surface_offset` 是实体偏置壁而非独立 Quilt）、`surface_round` Chordal/Conic/G2（Task 3.3）、跨作业 `as_quilt`（Task 4.1）与专用语义边链选择器（Task 4.2）→ 尚未合入 `main`。
+  - 非平面 N 边 Fill（Task 3.1，Creo 10 实机证 Fail-Closed）→ 优先拆四边大面 / 边界混合。
+  - 独立 `quilt_offset`（Task 3.2，Creo 10 `PRO_FEAT_OFFSET` 无读树支持，Fail-Closed；注意 `creo_surface_offset` 是实体偏置壁而非独立 Quilt）。
+  - `surface_round` G2（Task 3.3，`SURFACE_ROUND_G2_UNVERIFIED` Fail-Closed；仅开放 `constant` / `chordal` / `conic`）。
 
 ### 7.3 独立几何断言摘要（摘自 `benchmark_plan_skeleton.json`）
 

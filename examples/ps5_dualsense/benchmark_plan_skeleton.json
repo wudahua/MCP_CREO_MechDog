@@ -3,10 +3,10 @@
   "work_item": "FEAT-271",
   "task": "Task 4.3",
   "reference_geometry_file": "reference_geometry.json",
-  "baseline_mcp_version": "0.137.0",
+  "baseline_mcp_version": "0.138.0",
   "verification_status": "unverified",
   "verification_note": "Reference plan skeleton and independent geometric assertion checklist only. V1, V2, and V3 have NOT been executed or passed on live Creo. Do not treat this skeleton as an executable pass record.",
-  "capability_alignment_v0_137_0": {
+  "capability_alignment_v0_138_0": {
     "available_on_main": [
       "creo_curve_from_points",
       "composite_curve",
@@ -17,12 +17,14 @@
       "creo_surface_trim (keep_near_point / keep_side; sketch curtain tool)",
       "creo_quilt_merge",
       "surface_extend (same / tangent)",
-      "creo_surface_round (constant radius)",
+      "creo_surface_round (constant radius, round_type='chordal' with chordal_length_mm, round_type='conic' with conic_rho in [0.05, 0.95]; G2 remains Fail-Closed)",
+      "as_quilt cross-job persistent quilt aliases ({kind:'quilt_alias', alias:'...'} with deterministic trim/merge/mirror/delete_quilt invalidation)",
+      "semantic edge-chain selectors (open_loop_nearest, shared_interface_edges, facing_direction_edges, bbox_slice_edges; note pure-quilt models on Creo 10 require open_edge_records from creo_measure_surface_group)",
       "creo_mirror (quilt / part / feature)",
       "creo_solidify",
       "creo_thicken",
       "creo_shell",
-      "creo_inspect_surface_quality (online seam G2, trimmed-domain K/H, local_min_concave_radius_mm / local_thicken_risk_level, pull_direction draft; Creo 12.4 live-verified, Creo 10 pending)",
+      "creo_inspect_surface_quality (online seam G2, trimmed-domain K/H, local_min_concave_radius_mm / local_thicken_risk_level, pull_direction draft)",
       "creo_measure_surface_group (boundary_closed / open_edge_records)",
       "creo_check_interference",
       "creo_export_model (STEP / JPEG)"
@@ -32,49 +34,43 @@
         "capability": "surface_loft boundary_conditions normal / curvature (G2)",
         "task": "Task 1.2",
         "status": "fail_closed",
-        "fallback_on_v0_137_0": "Construct right-half cross-sections with tangents orthogonal to X=0 (or auxiliary tangent helper surface on Creo 12.4+ element_tree), then verify mirrored midline G1/G2 via creo_inspect_surface_quality."
+        "fallback_on_v0_138_0": "Construct right-half cross-sections with tangents orthogonal to X=0 (or auxiliary tangent helper surface on Creo 12.4+ element_tree), then verify mirrored midline G1/G2 via creo_inspect_surface_quality."
       },
       {
         "capability": "native variable-section sweep (VSS) with section trajpar relations",
         "task": "Task 2.2",
         "status": "fail_closed",
-        "fallback_on_v0_137_0": "Use multi-section creo_surface_loft with 2-8 guides on explicit anti-twist local frames (creo_get_recipe('variable_section_sweep'))."
+        "fallback_on_v0_138_0": "Use multi-section creo_surface_loft with 2-8 guides on explicit anti-twist local frames (creo_get_recipe('variable_section_sweep'))."
       },
       {
         "capability": "geodesic on-surface curve offset (OFFSET_IN_QUILT / PRO_OFFSET_BOUNDARY)",
         "task": "Task 2.1",
         "status": "fail_closed",
-        "fallback_on_v0_137_0": "Use intersect_curve with auxiliary datum/quilt surfaces or single-curve project_curve."
+        "fallback_on_v0_138_0": "Use intersect_curve with auxiliary datum/quilt surfaces or single-curve project_curve."
       },
       {
         "capability": "multi-segment project_curve_chain & wireframe_chain_loft",
         "task": "Task 2.1",
         "status": "fail_closed",
-        "fallback_on_v0_137_0": "Use single-curve project_curve / intersect_curve + composite_curve + resident_panel surface_loft."
+        "fallback_on_v0_138_0": "Use single-curve project_curve / intersect_curve + composite_curve + resident_panel surface_loft."
       },
       {
         "capability": "non-planar N-sided surface_fill",
         "task": "Task 3.1",
-        "status": "not_merged_on_main",
-        "fallback_on_v0_137_0": "Decompose into 4-sided surface_loft patches or planar surface_fill caps."
+        "status": "fail_closed",
+        "fallback_on_v0_138_0": "Decompose into 4-sided surface_loft patches or planar surface_fill caps."
       },
       {
         "capability": "standalone quilt_offset returning independent quilt_id",
         "task": "Task 3.2",
-        "status": "not_merged_on_main",
-        "fallback_on_v0_137_0": "None for independent quilt offset (creo_surface_offset produces a solid wall, not an independent quilt)."
+        "status": "fail_closed",
+        "fallback_on_v0_138_0": "None for independent quilt offset (creo_surface_offset produces a solid wall, not an independent quilt)."
       },
       {
-        "capability": "surface_round Chordal / Conic / G2",
+        "capability": "surface_round G2 curvature continuity (SURFACE_ROUND_G2_UNVERIFIED)",
         "task": "Task 3.3",
-        "status": "not_merged_on_main",
-        "fallback_on_v0_137_0": "Constant-radius creo_surface_round only."
-      },
-      {
-        "capability": "cross-job persistent quilt aliases (as_quilt) & dedicated semantic edge-chain selectors",
-        "task": "Task 4.1 / Task 4.2",
-        "status": "not_merged_on_main",
-        "fallback_on_v0_137_0": "Save/reload between stages and re-query creo_inspect_model(section='quilts') / creo_measure_surface_group(open_edge_records) / existing semantic_ref."
+        "status": "fail_closed",
+        "fallback_on_v0_138_0": "Use constant, chordal (chordal_length_mm), or conic (conic_rho in [0.05, 0.95]) surface_round."
       }
     ]
   },
@@ -184,10 +180,8 @@
       "live_run_count": 0,
       "last_verified_at": null,
       "blocked_by": [
-        "Task 3.2 (standalone quilt_offset returning independent quilt_id for inner/split shell offset)",
-        "Task 3.3 (surface_round Chordal/Conic/G2 for vanishing blend lines)",
-        "Task 4.1 (cross-job persistent quilt aliases as_quilt)",
-        "Task 4.2 (dedicated semantic edge-chain selectors for zero hardcoded IDs across 30+ steps)"
+        "Task 3.2 (standalone quilt_offset returning independent quilt_id for inner/split shell offset, Fail-Closed)",
+        "Task 3.3 (surface_round G2 curvature continuity, Fail-Closed; Chordal and Conic are promoted in v0.138.0)"
       ],
       "stages": [
         {

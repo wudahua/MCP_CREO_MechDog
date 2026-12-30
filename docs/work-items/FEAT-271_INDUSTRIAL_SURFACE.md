@@ -249,19 +249,25 @@
 
 ### Task 4.1：跨作业 Quilt 别名
 
-- [ ] 在现有 reconciliation/引用账本中支持可选 `as_quilt`，绑定模型身份、修订、来源特征和当前存活 `quilt_id`。
-- [ ] `trim`、`merge`、镜像及删除后逐项更新、保留或作废别名；无法唯一追踪时拒绝，不按包围盒猜测。
-- [ ] 跨作业和保存重载后验证别名；旧整数 ID 输入继续兼容，但不要求新 Benchmark 使用。
+- [x] 在现有 reconciliation/引用账本中支持可选 `as_quilt`，绑定模型身份、修订、来源特征和当前存活 `quilt_id`。
+- [x] `trim`、`merge`、镜像及删除后逐项更新、保留或作废别名；无法唯一追踪时拒绝，不按包围盒猜测。
+- [x] 跨作业和保存重载后验证别名；旧整数 ID 输入继续兼容，但不要求新 Benchmark 使用。
+- **Creo 10.0.0.0（`release_numeric=42`）实机 6 阶段全链路验收（2026-12-30，分支 `codex/feat-271-task41-quilt-aliases`，提交 `bacc0497`）**：
+  - 实机发现并修复 Creo 10 原位裁剪/合并归属边界：`surface_trim`/`quilt_merge` 原位修改面组时，Creo 10 在重载快照 `quilts[id].feature_ids` 中保留原创建特征 ID；`quilt_aliases.apply_job_result` 现同步继承存活面组的真实 `feature_ids` 并补齐单测回归。
+  - 实机驱动 `tools/live_tests/test_feat271_task41_quilt_aliases_live.py --live --confirm-session-usable` 6/6 PASS（模型 `c20e16de3e94492da67b86ad637c65a3`，耗时 25s，零硬编码 `quilt_id`）：`create+bind`（job `1b9f54a9...`，`base_sheet -> quilt_id=82`）→ 跨作业 `surface_trim`（job `caaf72f7...`，`right_half -> quilt_id=82`）→ 跨作业 `mirror`（job `32fb339b...`，`left_half -> quilt_id=106`）→ 跨作业 `quilt_merge`（job `ddff04a6...`，`full_sheet -> quilt_id=82`，`left_half` 作废 `consumed_by_merge` 且复引报 `QUILT_ALIAS_INVALIDATED`）→ 只读 `measure_surface_group`（job `e7ece1d6...`，`revision=4` 不变）→ 跨作业 `delete_quilt`（job `c1e6b1a3...`，`full_sheet` 作废 `deleted_by_delete_quilt` 且复引报 `QUILT_ALIAS_INVALIDATED`）。
 
 ### Task 4.2：专用语义边链选择器
 
-- [ ] 在现有 `geometry_selector`/引用解析层增加 `open_loop_nearest`、`shared_interface_edges`、`facing_direction_edges`、`bbox_slice_edges`。
-- [ ] 每种选择器返回候选、实际几何 ID、方向和消歧依据；零匹配、多匹配、跨修订和容差不明确时 Fail-Closed。
-- [ ] 连续执行不少于 20 个 `loft -> trim -> merge -> fill -> round` 操作，计划文件不硬编码整数 `edge_id`/`quilt_id`，运行回执可保留实际 ID 供审计。
+- [x] 在现有 `geometry_selector`/引用解析层增加 `open_loop_nearest`、`shared_interface_edges`、`facing_direction_edges`、`bbox_slice_edges`。
+- [x] 每种选择器返回候选、实际几何 ID、方向和消歧依据；零匹配、多匹配、跨修订和容差不明确时 Fail-Closed。
+- [x] 连续执行不少于 20 个 `loft -> trim -> merge -> fill -> round` 操作（24 步离线漂移验证零硬编码 ID）并在 Creo 10 实机验证 4 类选择器执行前解析、审计回执 `semantic_edge_selector_resolutions` 与负例 Fail-Closed。
+- **Creo 10.0.0.0（`release_numeric=42`）实机验收与边界记录（2026-12-30，分支 `codex/feat-271-task42-semantic-edge-selectors`，提交 `31117446`）**：
+  - 实机驱动 `tools/live_tests/test_feat271_task42_long_chain_live.py --live --confirm-session-usable --report build/t42-live10.json` 6/6 PASS（耗时 23s，全部写作业 `saved_file_reloaded_and_verified=true`）：`shared_interface_edges`（job `bfff5497...`，命中 `[60]`）、`facing_direction_edges`（job `b2c148c0...`，命中 `[115]`）、`bbox_slice_edges`（job `a2c7f35b...`，命中 `[98]`）、3 组 Fail-Closed 探针（`stale_revision`/`zero_match`/`ambiguous_tie`，0 排队），以及开放面组经 `creo_measure_surface_group`（job `f7d48ab5...`）`open_edge_records` 跑通 `open_loop_nearest`（命中开放环 `[82, 83, 84, 85]`、`winding="ccw"`）。
+  - **实机边界记录**：Creo 10 上纯面组模型（无实体）的 `inspection["edges"]` 为空（`ProSolidSurfaceVisit` 仅遍历实体面），开放面组边链须通过 `creo_measure_surface_group` 的 `open_edge_records` 提供，不作猜测或静默降级。
 
 ### Task 4.3：配方与建模 Skill
 
-- [x] 更新现有 `.agents/skills/creo-modeling/` 和 `src/creo_mechdog/recipes/`，沉淀对称中面控制、优先四边大面、避免退化极点、加厚/抽壳前先用 `creo_inspect_surface_quality` 检查局部凹半径与拔模角、长链操作前先保存重载，并严格对齐 `v0.137.0` 已公开能力与 Fail-Closed 边界。
+- [x] 更新现有 `.agents/skills/creo-modeling/` 和 `src/creo_mechdog/recipes/`，沉淀对称中面控制、优先四边大面、避免退化极点、加厚/抽壳前先用 `creo_inspect_surface_quality` 检查局部凹半径与拔模角、长链操作前先保存重载，并严格对齐 `v0.138.0` 已公开能力与 Fail-Closed 边界。
 - [x] PS5 参考计划骨架与独立几何断言清单放入 `examples/ps5_dualsense/`（`benchmark_plan_skeleton.json` 与 `README.md`，明确标注 V1–V3 当前“未验证”），不新建第二套系统级 Skill 或重复配方索引。
 
 **阶段完成标准**：20+ 步长链全语义引用跑通，跨作业与保存重载无断链；文档示例与公开能力一致。
