@@ -91,6 +91,8 @@ static J panel_quilt_ids(ProSolid solid) {
     return panel_id_array(scan.ids);
 }
 
+#include "panel_controls.h"
+
 //: BUG-120 task 3: after the operation regenerated, name its own new feature and
 //: the one new quilt that feature owns. Uniqueness is the proof; an ambiguous
 //: result keeps quilt_id null so the receipt says unverified instead of guessing.
@@ -164,6 +166,8 @@ static void panel_attach_post_operation_geometry(const J &op, J &staged, const J
     staged["has_solid_before"] = panel_pre_has_solid;
     staged["has_solid_after"] = has_solid_after;
     staged["panel_geometry_postop"] = detail;
+    if (staged.contains("control_points"))
+        panel_check_control_parents(post_state.at("features"), staged);
 }
 
 //: BUG-120 task 3: measure the created quilt on the saved, reloaded model. This is
@@ -268,6 +272,7 @@ inline std::string panel_required_string(const J &panel, const char *key) {
     return value;
 }
 
+inline thread_local bool panel_controls_rollback_safe = false;
 inline thread_local bool panel_activation_pending = false;
 
 inline void generic_surface_loft_panel(const J &op) {
@@ -829,6 +834,59 @@ inline void generic_surface_loft_panel(const J &op) {
                               std::to_string(GetTickCount64());
     std::filesystem::path callback_dir = std::filesystem::path(generic_job) / token;
     std::filesystem::create_directory(callback_dir);
+    J controls = J::array();
+    int control_window = -1;
+    if (panel.contains("control_points")) {
+        panel_controls_rollback_safe = true;
+        const auto &groups = panel.at("control_points");
+        if (section_count != 2 || guide_count || !groups.is_array() || groups.empty() ||
+            groups.size() > 2)
+            throw std::runtime_error("PANEL_CP_UNRECORDED_SHAPE");
+        int current = -1;
+        CK(ProMdlWindowGet(model, &control_window));
+        CK(ProWindowCurrentGet(&current));
+        char *raw = nullptr;
+        CK(ProWindowNameGet(control_window, &raw));
+        std::string window_name = raw ? raw : "";
+        if (raw)
+            ProStringFree(raw);
+        log("PANEL_CP_WINDOW id=%d current=%d name=%s\n", control_window, current,
+            window_name.c_str());
+        if (current != control_window || control_window < 0)
+            throw std::runtime_error("PANEL_CP_WINDOW_UNVERIFIED");
+        control_window = panel_control_instance(window_name);
+        panel_preopen["phase"] = "creating_control_points";
+        stage_preopen();
+        for (size_t g = 0; g < groups.size(); ++g) {
+            const auto &row = groups.at(g);
+            if (!row.is_array() || row.size() != section_count)
+                throw std::runtime_error("PANEL_CP_COUNT");
+            for (size_t i = 0; i < section_count; ++i) {
+                const auto &cell = row.at(i);
+                if (!cell.is_object() || cell.size() != 2 || !cell.contains("section") ||
+                    !cell.at("section").is_number_integer() || cell.at("section") != i ||
+                    !cell.contains("t") || !cell.at("t").is_number() ||
+                    resolution.table.refs[i].point)
+                    throw std::runtime_error("PANEL_CP_SECTION");
+                double t = cell.at("t");
+                if (!std::isfinite(t) || t < 0 || t > 1 ||
+                    (g && t <= controls.at(i).at("t").get<double>() + 1e-8))
+                    throw std::runtime_error("PANEL_CP_PARAMETER");
+                auto cp =
+                    panel_create_control(resolution.table.refs[i].curve_id, t, (int)g + 1, (int)i);
+                for (const auto &prev : controls) {
+                    double distance = 0;
+                    for (int d = 0; d < 3; ++d)
+                        distance +=
+                            std::abs(cp["xyz"][d].get<double>() - prev["xyz"][d].get<double>());
+                    if (distance < 1e-6)
+                        throw std::runtime_error("PANEL_CP_COINCIDENT");
+                }
+                controls.push_back(cp);
+            }
+        }
+        CK(ProSelbufferClear());
+    }
     J sections = J::array();
     for (size_t index = 0; index < resolution.table.refs.size(); ++index) {
         const auto &ref = resolution.table.refs[index];
@@ -846,6 +904,8 @@ inline void generic_surface_loft_panel(const J &op) {
         // does not need it to select, but callback_result.json then names the exact
         // sequence this dialog was driven with. It is omitted when the profile has no
         // such slot, so the first-direction request stays byte-identical.
+        for (const auto &cp : controls)
+            sections.push_back(cp);
         J request_doc{{"protocol", mechdog_panel::protocol},
                       {"contract", mechdog_panel::contract},
                       {"request_id", request_id},
@@ -858,6 +918,10 @@ inline void generic_surface_loft_panel(const J &op) {
                       {"sections", sections},
                       {"done_macro", done_macro},
                       {"done_command", done_command}};
+        if (!controls.empty()) {
+            request_doc["contract"] = mechdog_panel::controls_contract;
+            request_doc["control_width"] = section_count;
+        }
         if (!second_direction_macro.empty())
             request_doc["second_direction_macro"] = second_direction_macro;
         if (guide_count > 0)
@@ -953,6 +1017,10 @@ inline void generic_surface_loft_panel(const J &op) {
             detail["curve_fit_check"] = fit_json;
         if (!precheck_json.is_null())
             detail["precheck"] = precheck_json;
+        if (!controls.empty()) {
+            detail["control_points"] = controls;
+            detail["control_window"] = control_window;
+        }
         stage_operation_result(detail);
     };
     panel_preopen["phase"] = "preparing_dialog";
@@ -985,8 +1053,12 @@ inline void generic_surface_loft_panel(const J &op) {
         sequence += "\n" + select_text;
     if (guide_count > 0)
         sequence += "\n" + second_direction_macro;
-    for (size_t index = section_count; index < sections.size(); ++index)
-        sequence += "\n" + select_text;
+    if (!controls.empty())
+        sequence += panel_control_macro(control_window, (int)(controls.size() / section_count),
+                                        select_text);
+    else
+        for (size_t index = section_count; index < sections.size(); ++index)
+            sequence += "\n" + select_text;
     sequence += "\n" + done_macro;
     {
         // The exact text is evidence: a macro line that silently does nothing is
@@ -996,6 +1068,7 @@ inline void generic_surface_loft_panel(const J &op) {
             shown += c == '\n' ? " | " : std::string(1, c);
         log("PANEL_MACRO=%s\n", shown.c_str());
     }
+    panel_controls_rollback_safe = false;
     CK(trace_blend_call("panel_macro_submit", [&] { return ProMacroLoad(wide(sequence).data()); }));
     // The macro was accepted. From here on a failure can no longer claim the dialog
     // never opened, so the attestation flips before the wait starts.
@@ -1016,16 +1089,21 @@ inline void generic_surface_loft_panel(const J &op) {
     // closes, which can be a few hundred milliseconds after the last ticket. Wait for
     // that event with a bounded file poll; no Toolkit task is sent.
     bool exit_bracket_observed = false;
-    if (selected >= static_cast<int>(sections.size())) {
+    if (!controls.empty() || selected >= static_cast<int>(sections.size())) {
         log("PANEL_DONE_SUBMITTED nonce=%s selected=%d\n", nonce.c_str(), selected);
         const auto exit_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (std::chrono::steady_clock::now() < exit_deadline) {
-            const J state = read_panel_state();
+            const J outcome = read_panel_state();
+            const J &state =
+                !controls.empty() && outcome.contains("panel") ? outcome.at("panel") : outcome;
             const long long selected_at =
                 state.is_object() ? state.value("selected_at_ms", 0LL) : 0LL;
             const J event = read_bracket_exit();
             if (event.is_object() && event.value("entering", 1) == 0 &&
                 event.value("nonce", "") == nonce && selected_at > 0 &&
+                (controls.empty() || (event.value("job_id", "") == job_id &&
+                                      event.value("command", "") == done_command &&
+                                      state.value("command_finished", false))) &&
                 event.value("at_epoch_ms", 0LL) >= selected_at) {
                 exit_bracket_observed = true;
                 break;
@@ -1111,7 +1189,11 @@ inline void generic_surface_loft_panel(const J &op) {
 #endif
         }
     }
+    if (!controls.empty() && exit_bracket_observed && read_panel_exit().value("closed", false))
+        panel_controls_rollback_safe = true;
     stage_panel(selected);
+    if (!controls.empty() && !panel_controls_rollback_safe)
+        throw std::runtime_error("PANEL_CP_EXIT_UNCONFIRMED");
     if (selected != static_cast<int>(sections.size()))
         throw std::runtime_error(
             "PANEL_SELECTION_INCOMPLETE: the callback consumed " + std::to_string(selected) +
@@ -1119,6 +1201,13 @@ inline void generic_surface_loft_panel(const J &op) {
             " positions; inspect callback_result.json and the native log. The dialog may still be "
             "open, so the run is reported as unconfirmed instead of successful, and no further "
             "Toolkit task is sent because that would block behind the dialog.");
+    if (!controls.empty()) {
+        J expected = J::array();
+        for (const auto &cp : controls)
+            expected.push_back(cp.at("point_id"));
+        if (read_panel_state().at("panel").at("control_point_ids") != expected)
+            throw std::runtime_error("PANEL_CP_SELECTION_MISMATCH");
+    }
     log("PANEL_ROUTE=resident_panel selected=%zu\n", sections.size());
 }
 

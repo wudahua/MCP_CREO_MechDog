@@ -214,6 +214,16 @@ async def creo_surface_loft(
     interpolation: Literal["straight", "smooth"] = "straight",
     guides: Annotated[list[str | int | dict[str, Any]], Field(max_length=8)] | None = None,
     boundary_conditions: Annotated[list[dict[str, Any]], Field(max_length=4)] | None = None,
+    control_points: Annotated[
+        list[list[dict[str, Any]]] | None,
+        Field(
+            description=(
+                "FEAT-271 restricted public control point sets (creation_route='resident_panel' "
+                "only): 1-2 sets, each [{'section': 0, 't': <0..1>}, {'section': 1, 't': <0..1>}]. "
+                "Requires exactly 2 open curve sections, no guides, and a ready resident callback."
+            )
+        ),
+    ] = None,
     creation_route: Literal["element_tree", "resident_panel"] | None = None,
     accept_unverified_completion: Annotated[
         bool,
@@ -270,6 +280,8 @@ async def creo_surface_loft(
         operation["guides"] = guides
     if boundary_conditions:
         operation["boundary_conditions"] = boundary_conditions
+    if control_points is not None:
+        operation["control_points"] = control_points
     if creation_route is not None:
         operation["creation_route"] = creation_route
     if accept_unverified_completion:

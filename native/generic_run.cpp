@@ -85,6 +85,7 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
     bool connected = false, mutated = false;
     bool clean_checkpoint = false;
     panel_activation_pending = false;
+    panel_controls_rollback_safe = false;
     bool guard_lock_acquired = false, guard_lock_abandoned = false;
     mechdog::guard::GuardSnapshot guard_snapshot;
     std::unique_ptr<mechdog::guard::NativeExecutionMutex> exec_mutex;
@@ -688,6 +689,10 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
                     // BUG-120 task 3: measure the panel loft's own quilt on the saved,
                     // reloaded model. Best effort: a measurement failure is receipt
                     // evidence and never rewrites the save/reload outcome.
+                    for (const auto &op : operation_results)
+                        if (op.value("creation_route", "") == "resident_panel" &&
+                            op.contains("control_points"))
+                            panel_check_control_parents(state.at("features"), op);
                     panel_finalize_reloaded_geometry();
                     generic_substage("verify_model_after_reload");
                     generic_stage("after_reload_blend_validation");
@@ -886,7 +891,8 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
         J rollback_restored = nullptr;
         try {
             const bool assembly = request["model"].value("model_type", "part") == "assembly";
-            if (!clean_checkpoint || (request.contains("panel_guard") && !panel_activation_pending))
+            if (!clean_checkpoint || (request.contains("panel_guard") &&
+                                      !panel_activation_pending && !panel_controls_rollback_safe))
                 throw std::runtime_error("Automatic erase refused: unsaved or unverified baseline "
                                          "or unresolved panel action. Inspect the session first.");
             reload_managed_checkpoint(checkpoint, assembly ? PRO_MDL_ASSEMBLY : PRO_MDL_PART);

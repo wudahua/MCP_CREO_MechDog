@@ -4,7 +4,7 @@
 
 优先级：P2
 
-状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 及阶段 2–5 待开发）
+状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 已完成 Creo 10 Normal/G2 Fail-Closed 结论与 `resident_panel` 受限公开 `control_points` 收口，含多窗口 `N>1` 实机与公开黑盒验收，待合入 `main` 发版；阶段 2–5 待开发）
 
 目标版本：0.135.0（部分交付；后续阶段按可独立验收增量排期）
 
@@ -76,7 +76,8 @@
 
 - [ ] 先核对 `Probbl.h`、真实成功特征树和既有失败记录，分别验证 `normal`、`curvature`，不得仅修改准入枚举后交付。
 - [ ] 只有独立几何测量证明目标连续性后才开放对应 Schema；失败则保留现有拒绝并记录探针边界。
-- [ ] `control_points` 作为独立子任务验证截面配对、点数一致性、越界和歧义拒绝；不与 Normal/G2 捆成一次不可定位的大提交。
+- [x] 独立验证 `control_points` 的截面配对、点数一致性、越界和歧义拒绝（Creo 10 单直线截面探针）。
+- [x] 取得非空控制点树、写入并重载，独立测量配对效果与扭转、自交后再开放。（通过 Creo 10 `resident_panel` 路线实现曲线基准点自动建点 + 控制点表绑定，以受限公开范围开放：仅 2 开放曲线截面、无导线、1–2 组、常驻回调就绪；面积对照验证形态变化，全局无自交不作额外宣称）
 - [ ] 继续使用现有 `boundary_conditions[].stretch∈(0,5]`，不新增同义权重字段。
 
 **完成标准**：对称半模的 Normal 边界镜像合并后，完整覆盖的中缝采样 `max_g1_angle_deg < 0.1°`；G2 只有在绝对曲率差达标时通过。所有新增分支保存重载并验证失败回滚。
@@ -196,3 +197,81 @@
   - Task 1.1B：竖直平面 `K/H=0`、`near_planar` 占比 1.0、`risk=pass`、pull Z 拔模 `0°`，pull `±[1,1,0]` 精确 `±45°`（倒扣方向 225/225 负角与欠拔模样本）；30° 斜平面拔模 `30.0000001°`（225/225 一致）、`K/H≈0`；R20 圆柱 `H=-0.025/mm`、`K≈0`、轴向拔模 `0°`；R8 球面 `K=1/64=0.015625/mm²`、`|H|=0.125/mm`、凸面占比 1.0、凹半径 `null`、风险 `pass`；双曲抛物面鞍面 `K<0`、鞍面占比 1.0、`local_min_concave_radius_mm=20.0 mm`（原点主曲率 `1/0.05` 精确对应）、Draft 范围 `[-90°, -56.58°]`；带 R2.3 / R1.5 通孔实体顶面 `measured=224, outside=1, failures=0`（合计 225，孔内 UV 外点正确剔除），孔壁凹半径分别为 `2.3 mm`（`warning`）与 `1.5 mm`（`hard_fail`）。
 - 离线门禁：完整 `tools/dev_check.py`（`build/development_check.json`）风格 0 回归（`lint_findings=0`、`unformatted_files=0`、133 个 C++ 文件过 `clang-format`），离线验收 `test_update_check`/`test_model_reconciliation`/`test_mcp` 3/3 通过；全量单测 6502 例仅 2 例失败（`test_sheetmetal_candidates...test_native_target_decisions` 与 `test_surface_boundary_fill_contract...test_real_native_helper_endpoint_and_direction_behavior`），失败原因均为两测试硬编码调用 `vcvars64.bat` 需 `reg.exe` 探测 SDK，而沙箱黑名单拦截 `reg.exe` 导致缺 UCRT 路径报 `crtdbg.h` C1083；按沙箱规则未绕过黑名单，另用纯磁盘 MSVC/UCRT `INCLUDE/LIB/PATH` 环境原封不动复跑这两个 unittest 方法，2/2 `OK`（C++ 断言全部通过）。文档检查 `check_doc_links.py`（459 链接 0 断链）、`check_backlog_counts.py`（开放 4 项一致）、`check_doc_drift.py` 全部 `consistent=true`。
 - 未交付边界：Creo 10 实机未测（本机未安装）；Task 1.2、2、3、4 均未开发；Quilt 开面法向朝向为内核约定；`local_thicken_risk_level` 仅为局部加厚风险指标。下一步为 Task 1.2 探针或在具备 Creo 10 的环境补跑本驱动复核版本一致性。
+
+2026-12-29（Task 1.2 Loft Normal/G2 探针 — Creo 10 实机 Fail-Closed 边界结论）：
+
+- **分支与环境**：分支 `codex/feat-271-task12-loft-g2`（基于 `main` `8aa2fdb3` / `v0.135.0`），本机实装环境为 **Creo Parametric 10.0.0.0（`release_numeric=42`）+ 匹配 Toolkit SDK**（未安装 Creo 12.4）。
+- **SDK 核对**：核对 `references/creo13.4.0.0-sdk/includes/Probbl.h`、本机 Creo 10 `ProElemId.h` 与 Creo 12.4 导出的完整边界混合树 `templates/elemtree/loft_s3g3_creo12.4.xml`；`PRO_E_BNBLN_TAN_COND` / `PRO_E_BNBLN_TNC_BNDRY` / `PRO_E_BNBLN_TAN_COND_TYPE` / `PRO_E_BNBLN_CONNECT_SURF_CHAIN` / `PRO_E_BNBLN_STRETCH` 等全部元素 ID 在 Creo 10 头文件均存在，但 `Probbl.h` 仍未定义 `normal`/`curvature` 枚举符号。
+- **Creo 10 三条 `element_tree` 路线实机探针（均失败，按“同假设失败两次即换路线”回退临时探针代码）**：
+  1. **裸骨架 `INCOMPLETE` + `ProFeatureElemtreeExtract`**：复验仍被 `capabilities.py` 准入拦截（Creo 10 `ProFeatureElemtreeExtract=-18` / `SURFACE_LOFT_ACCEPT_INCOMPLETE`）。
+  2. **手写完整 `Probbl.h` 树（对齐 `loft_s3g3_creo12.4.xml`，含 `PRO_E_BNBLN_TAN_COND` 4 项、`PRO_E_CTRL_PTS`、`PRO_E_BNBLN_ADVANCED`、`PRO_E_APPROX_PARAMETERS`、`PRO_E_EXT_SURF_CUT_SOLID_TYPE=942`、`PRO_E_BBL_HDS_CONTROL=1`）**：
+     - 直接 `PRO_FEAT_CR_NO_OPTS` 创建（job `b124df903b4a496aa116c76a842dee60`）：`ProFeatureWithoptionsCreate` 返回 `-1`（`PRO_TK_GENERAL_ERROR`，`create_element_errors.total=0`）。
+     - `PRO_FEAT_CR_INCOMPLETE_FEAT` 创建 + 完整树直接 `ProFeatureWithoptionsRedefine(..., PRO_FEAT_CR_NO_OPTS)`（job `b20a5ce17acb4a099b5c87e091b18fc5`）：`create_code=0`、`extract_code=-18`、`accept_redefine_code=-1`、`feature_incomplete_after_regenerate=true`。
+  3. **跨版本 XML 模板 `ProElemtreeFromXMLCreate`（`templates/elemtree/loft_s3g3_creo12.4.xml`）**：job `4beaac13368e4d4cafcac388d023c009` 返回 `load_code=-8`（`TEMPLATE_TREE_LOAD_FAILED`，2 处 `error_type=3` / `"Error during searching the ElemID"`，行 82 与 106），Creo 10 XML 解析器不识别 Creo 12.4 导出的部分元素。
+- **Fail-Closed 结论与交付物**：
+  - `native/surface_loft.cpp`、`src/creo_mechdog/surface_ops.py` 与 `capabilities_parts/families_surface.py` **严格保持 `normal`、`curvature` 准入拒绝**，不放开未证明的公开 Schema。
+  - 新增可复现探针与判据驱动 `tools/live_tests/test_feat271_loft_normal_g2_probe.py` 及单测 `tests/unit/test_feat271_loft_normal_g2_probe.py`，沉淀 Scene A（斜切对称半模 `53.1301°` 折痕 vs Normal 镜像中缝 `< 0.1°`）与 Scene B（R20 圆柱 `0.05/mm` 曲率 G2 判据）离线基线及 Creo 10 Fail-Closed 实机复核；**真正的 `PRO_E_BNBLN_TAN_COND_TYPE` 试值与几何验收须在支持 `ProFeatureElemtreeExtract=0` 的 Creo 12.4+ 宿主上执行**，`control_points` 仍保持独立子任务。
+
+2026-12-30（Task 1.2 独立控制点探针，基线 `8eb7cf1c`，Creo 10 / release 42）：
+
+- SDK 与参照：13.4 的 `Probbl.h` 仅在 `PRO_E_CTRL_PTS` 下列出 `PRO_E_BLEND_TYPE`。10 和 13.4 的 `ProElemId.h` 有 `PRO_E_CTRL_PTS_SETS`、`SETHOLDER`、`REFHOLDER` 等标识，但 [12.4 参照树](../../templates/elemtree/loft_s3g3_creo12.4.xml) 两方向 SETS 皆空，不能据此推断非空引用。即便能读取树，未证明绑定时也以 `LOFT_CP_BINDING_UNVERIFIED` 拒绝。
+- 私有输入形如 `[[{"section":0,"t":0.25,"xyz":[10,0,0]},{"section":1,"t":0.25,"xyz":[10,0,20]}]]`。每组按零基索引覆盖全部截面一次，组间每截面 t∈[0,1] 严格递增。仅探测沿 +Z 分层、各含一条 +X 直线的截面，不接受导引线、模板、面板或猜测匹配。模型坐标各分量限 ±10⁶ mm，原生逐点按参数求值，分量容差 10⁻⁶ mm。Python 检查声明，真实链归属由 Toolkit 核验。沿用 `boundary_conditions[].stretch ∈ (0,5]`，Normal/G2 仍拒绝。
+- 复现：Creo 10 服务就绪后运行 `.venv/Scripts/python.exe tools/live_tests/test_feat271_loft_control_points.py --live --confirm-session-usable`。仅在独立驱动进程内确认原准入报 -18 后向新模型注入原生测试请求，显式要求允许未验证完成以检查无降级。公开 Schema 不含该参数。
+- 实机：基准 job `8164d833cdab471aad95ed4d5594c3cc` 的两条 40 mm 草绘线相距 20 mm，保存重载通过。job `ba88595dcdc04cd18e29688fcccae03d` 两组 t=0.25/0.75 均匹配，基础特征创建 0，`ProFeatureElemtreeExtract` 和 `ProFeatureElemtreeCreate` 均 -18，`SURFACE_LOFT_EXTRACT_UNSUPPORTED`。未写入控制点，放样 `saved_file_reloaded_and_verified=false`，无防扭转或自交结论。
+- 另 9 例在创建前拒绝：索引 SECTION、参数/坐标 RANGE、重复 DUPLICATE、逆序 ORDER、空组表/缺点 COUNT、跨截面重合/偏离指定参数 MAPPING（均带 `LOFT_CP_` 前缀）。10 例均 `rollback_succeeded=true`、`inspection_source=rollback_verified`，9 个特征 ID、类型、状态和完整性与基准一致，曲面与面组均为 0，revision 保持 1。下一步需有非空配对的参照与支持读树的宿主。
+
+2026-12-30（Task 1.2 独立 `resident_panel` 控制点排查，基线 `65ba2abf`，Creo 10.0.0.0 / release 42）：
+
+**结论**：Creo 10 界面能设置控制点，已在已有边界混合的独立副本上通过「编辑定义」确认几何改变。当前协议 4 没有控制点收集阶段，未验证由常驻回调自动创建带配对的放样。公开 `control_points` 保持 `LOFT_CP_ROUTE` 拒绝。未更改 Normal/G2、stretch、DLL、认证配置或公开能力。
+
+- `native/surface_loft_panel.h` 的 ready 只表示后端已编译。`panel_run.h` 依次打开、选截面、可选切换第二方向并选导引线、完成。`panel_references.h` 和 `panel_references_sdk.h` 以标签定位单点特征并验证唯一 PRO_POINT，仅允许第一方向首尾之一作为收敛点。不能把它塞到链中间冒充一组配对。
+- `blend_sync.cpp` 能用 point_id 构造 PRO_POINT，调用 `ProSelectionAlloc` 和 `ProSelectExternalselectionRecord`。实际选中与否受当前收集器过滤。10 版 `ProSelection.h` 的 `ProSelectionUvParamSet` 只适用于面，`ProSelectionPoint3dSet` 设置选取位置，未证明能创建链上的参照。`panel_selection_state.h` 只允许方向 0、1，第三方向测试报 `PANEL_DIRECTION_INVALID` 且无票。需要扩展 worker 与回调的阶段、点集和逐行回执，或验证另一条稳定绑定路径。不能直接复用现有截面票。
+- 实机 `creo_callback_status` 为 `version_mismatch / loaded_deployment_differs`，已加载 callback / loader 的 SHA-256 前缀为 `072eb82939d4 / 221347b187b6`，本地构建为 `f6f13573d4c2 / 654d956e39f1`。保留有其他已修改模型的会话，未重启或更换 DLL。独立驱动直线与坐标点样件 job `b54279b29c4a4cd6af534ab9d3d4c738` 重载通过，普通面板基线提交被 `BLEND_CALLBACK_SETUP_REQUIRED` 在建任务前拦截，修订、文件摘要、末次任务未变。坐标重合不能证明曲线依赖。
+- [实机 trail 摘录](../../tests/unit/fixtures/feat271_panel_controls.trail.txt) 来自本机 `trail.txt.3` 第 24494–24540、24612–24642、24789–24821、24873–24893 行，保留四段实际操作顺序，仅归一化换行和行尾空白。历史 25 次打开面板的记录未看到控制点步骤。本轮第三段记录完整的进入 `chkbn.bbl_ctrl.0`、选择 `PH.CtrlSetsList`、激活 `PH.CtrlPtsRefsTbl` 首行、从模型树选择 PNT0/PNT1、Done 和再生成功。第一行选完自动切到第二行。三窗口实例分别为 `bbl_ctrl.1.0`、`bbl_ctrl.2.0`、`bbl_ctrl.3.0`。树行 T3 9/10 也与模型有关。禁止把这些记录当通用宏回放，尚无新建时稳定的控件寻址证据。
+
+**同一放样的对照实测**：取历史测试 job `1c0bca1eb31e4a0d99f9538a084f1c03` 的两截面自由放样另建副本。分别把下列每对版本复制为不同模型名，通过 `creo_adopt_file` 检查和接管。六个独立托管副本均 `saved_file_reloaded_and_verified=true`，来源文件未被接管过程改写。
+
+| 对照 | 接管父任务 | 重载结果 |
+|---|---|---|
+| 默认与两链对应端点 | `32fdb23ef0fe42bcab22db8b99c920fa` | 重开控制点页仍有集 1，两侧面积均 2117.919373 mm²，不能证明形状改变 |
+| 相同基准点，未配对与配对 | `fed5846390c846d5a0a6258e6fe08740` | 在放样前插入曲线上比例为 0.79、0.50 的两个独立基准点。特征 67、69 分别依赖截面 40、48。仅更改配对后，放样 55 的父项从 40、48 增为 40、48、67、69，单一面组面积 2117.919373 → 2109.548122 mm² |
+| 无基准点的内部点击、把第一链 PNT0 错投第二链 | `47829825592d44e8942c603fe59b1cc5` | 前者留在未定义，后者保留 PNT1。分别取消后会话 modified 仍为 true，另存再重载，特征 ID、类型、状态、完整性、父项和面积与各自原件一致 |
+
+面积与依赖证明这组内点配对生效。未证明普遍防扭转、无自交、裸 t 直接投点、自动新建或回调失败事务回滚。界面取消后复核和任务前拒绝分开记账。
+
+**复现**：在仓库根目录运行 `.venv/Scripts/python.exe -m tools.live_tests.test_feat271_loft_panel_controls --trail tests/unit/fixtures/feat271_panel_controls.trail.txt` 审计记录。改用 `--compare` 并按表序传三枚本地父任务 ID，核验重载结果与检查文件 SHA-256。改用 `--live --confirm-session-usable` 仅在 Creo 10 新建样件、检查回调和普通面板准入，不回放屏幕坐标。另运行 `tools/test_panel_selection_state.py` 验证原生票据边界。
+
+### Task 1.2 · resident_panel 自动控制点探针（2026-12-30，基线 6cb1ff38）
+
+仍为开发探针。公开 `control_points` 继续拒绝，Normal/G2、stretch 与已认证面板配置不变。
+
+- 协议 4 仅在独立请求契约 `resident-panel-controls/1` 下接受方向 2。每组按截面顺序各送一个 PRO_POINT，每个单元格独立替换选择。旧契约不能混入此方向。票据可表达 2–8 个截面、1–8 组，执行器仅尝试 trail 已记录的两截面、Set 1 / Set 2，不混入导向线。控件动作来源见 [Creo 10 记录](../../tests/unit/fixtures/feat271_panel_controls.trail.txt)。
+- 仅在目标窗口激活并核对后，从窗口名 `main_dlg_wN` 推导面板实例 N−1。按曲线 t 计算弧长比例，创建曲线约束基准点，回读坐标。回调点 ID、放样父特征及保存重载后的依赖须一致。对话框打开后须有本次任务、命令、nonce、选取时间及退出事件的证据才允许自动恢复保存点。退出未证实仍保留会话保护，不能承诺任意取消均已恢复。
+- Creo 10.0.0.0 实测，首次加载回调 `959abd8e7580` 身份已核验。普通双弧放样任务 `92fa519338ea4613bfa3056010d0d892` 面积 2117.919373 mm²，`saved_file_reloaded_and_verified=true`。任务 `c5d69a806ee7407ba66e1a4ce1c77c8d` 在建点前报 `PANEL_CP_WINDOW_UNVERIFIED`，`rollback_succeeded=true`。实测句柄 1001 对应 `main_dlg_w1`，已改为解析窗口名，禁止直接用句柄拼宏。
+- 复现用 `.venv/Scripts/python.exe -m tools.live_tests.test_feat271_loft_panel_auto --live --confirm-session-usable`。仅对新建双弧模型注入私有请求。核验无配对、第二点越界、错位与对齐面积、成形后断言失败、两组端点。面积只能说明形态改变，不能单独证明无自交。
+- 上述寻址拒绝前后 9 个特征 ID 一致，模型修订号 1。修正后 worker `c150278ec959`、DLL `cfca328469b6` 已编译。重启后停在加载安全确认，状态 `not_loaded / recorded_application_not_active`。未验收自动建点、连续面板、错位对照、带点重载、建点后及取消回滚。离线 C++ 票据测试和 94 个定向测试通过，dev_check 全量 6548 项，跳过 18 项，失败和错误均为 0。
+
+**Creo 10 全自动实机补验（2026-12-30，基线 `70035b45`，回调 DLL `cfca328469b6` / `protocol=4`）**：
+
+在 Creo 10.0.0.0（`release_numeric=42`）确认 `creo_callback_status()` 为 `readiness="ready"`、`reason="live_identity_verified"` 后，运行 `.venv/Scripts/python.exe -m tools.live_tests.test_feat271_loft_panel_auto --live --confirm-session-usable`（耗时 1m21s，退出码 0），6 组用例全通，公开 `control_points` 与 Normal/G2 继续保持 Fail-Closed：
+
+| 用例 | 基准 Job / 执行 Job | 结果与关键核验 |
+| --- | --- | --- |
+| `free`（无控制点基线） | `8205ae0e...` / `a8f23a6c6ed6449a8b8095aa8e41e1d2` | `saved_file_reloaded_and_verified=true`，单面组面积 `2117.919373 mm²`，放样 `55` 父项 `[40, 48]` |
+| `reject after first point`（首点后越界 `t=1.2`） | `3991903b...` / `f3f9c8458bdc4ddb98b8e1bb3c11b987` | 建点阶段报 `PANEL_CP_PARAMETER`（未开面板），`rollback_succeeded=true`、`inspection_source=rollback_verified`，9 个特征 ID `[1,3,5,7,41,40,46,49,48]`、修订号与 `part_sha256` 完整还原 |
+| `skew`（错位 `(0.79, 0.50)`） | `c863cc3f...` / `e4c8944c9cdc48e680db86e7a83af211` | `saved_file_reloaded_and_verified=true`，`control_window=0`；自动建点 `55/57`（`point_id=56/58`），回调 `control_point_ids=[56,58]`，放样 `59` 父项 `[40,48,55,57]`，面积 `2109.548122 mm²`（与人工“编辑定义”实测 `2109.548122 mm²` 一致，较基线变化 `-8.371251 mm²`） |
+| `aligned`（对齐 `(0.50, 0.50)`） | `950e0446...` / `a478b56a5e514bf7976024df4cd096a6` | `saved_file_reloaded_and_verified=true`，`control_window=0`；自动建点 `55/57`，放样 `59` 父项 `[40,48,55,57]`，面积 `2117.897807 mm²`（较错位回升 `+8.349685 mm²`，距基线仅 `0.021566 mm²`） |
+| `reject after loft`（放样后强制 `require_solid` 失败） | `1fc2fa15...` / `9761a7b82d5f42d987ee95e4597fc85e` | 建点 `55/57` 与放样 `59` 完成后触发 `Solid assertion failed`，`rollback_succeeded=true`、`inspection_source=rollback_verified`，基准点与放样均干净回滚，特征清单还原为原 9 项，修订号与 `part_sha256` 一致 |
+| `endpoints`（两组端点 `(0,0)` + `(1,1)`） | `bcf78963...` / `e2c9fa1ca12b4894b1e46b936012e2c2` | `saved_file_reloaded_and_verified=true`，`control_window=0`；自动建 4 点 `55/57/59/61`，放样 `63` 父项 `[40,48,55,57,59,61]`，面积 `2117.919373 mm²` |
+
+- **实测边界**：连续 4 次面板控制点调用均在单窗口复用下命中文案 `main_dlg_w1 -> control_window=0`，多窗口并发 `main_dlg_wN (N>1)` 仍仅由离线单测覆盖；面积对照只证明几何形态随配对变化，不构成全局无自交证明；面板执行范围仍限于两截面、Set 1 / Set 2、无导引线组合，因此**暂不建议直接开放通用公开 `control_points` Schema**，如需开放应先明确公开范围边界（两截面/≤2 组/无导引线/需常驻回调就绪）并补 `N>1` 实机与公开黑盒用例。
+
+**受限公开 `control_points` 收口与多窗口 `main_dlg_wN (N>1)` 实机验收（2026-12-30，基于 `4ebe6632`，常驻回调 DLL `cfca328469b6` 复用未重编）**：
+
+- **公开 Schema 与硬编码 Fail-Closed 边界**：在 `SurfaceLoftOp`、`creo_surface_loft`、`creo_capabilities`、`docs/reference/surface_and_quilt.md` 与 `docs/CAPABILITY_MATRIX.md` 公开受限 `control_points`（格式 `[[{"section": 0, "t": 0..1}, {"section": 1, "t": 0..1}], ...]`），严格限定：`creation_route="resident_panel"`、恰好 2 个开放非复合曲线截面（禁收敛点）、无 `guides`、1–2 组、同截面 `t` 严格递增、且常驻回调就绪；`generic_bridge.py` 派发时将 `control_points` 移入 `operation["panel"]["control_points"]`，无需改动回调 DLL。超界提交前返回结构化错误码（`LOFT_CP_ROUTE` / `LOFT_CP_SECTION_COUNT` / `LOFT_CP_GUIDES_UNSUPPORTED` / `LOFT_CP_SET_COUNT` / `LOFT_CP_POINT_SECTION` / `LOFT_CP_FORMAT` / `LOFT_CP_SECTION` / `LOFT_CP_RANGE` / `LOFT_CP_DUPLICATE` / `LOFT_CP_ORDER` / `BLEND_CALLBACK_SETUP_REQUIRED`），禁止静默降级；Normal/G2 继续保持 Fail-Closed。
+- **多窗口支持与单测隔离修复**：`native/generic_session.cpp` 在 `open_file_display` 中对无窗口模型补充 `ProObjectwindowMdlnameCreate`（仅增量重编 `creo_worker.exe`，不触碰回调 DLL `cfca328469b6`），使 `creo_open_file` 打开独立零件窗口而非覆盖 `main_dlg_w1`；`tools/test_feedback0490_live.py` 修正 `--stand-in` 离线替身模式优先分支，不再受本地 `build/blend_callback_protk.dat` 的 `delay_start false` 干扰。
+- **公开 MCP 黑盒 E2E 与多窗口 `N>1` 实机证据（Creo 10.0.0.0 / release 42）**：运行 `MCP_CREO_TOOL_PROFILE=full .venv/Scripts/python.exe -m tools.live_tests.test_feat271_control_points_public_e2e --live --confirm-session-usable --out build/feat271_public_e2e_report.json`（耗时 `1m12s`，退出码 `0`）：
+  - **公开 Fail-Closed 反例**：通过公开 `creo_execute_plan` 验证 10/10 超界反例（`element_tree`/省略路线、3 截面、带导线、0/3 组、`t=1.2` 越界、重复 `t`、逆序 `t`、收敛点截面）均在提交前拒绝且返回精确 `LOFT_CP_*` 错误码。
+  - **公开单窗口正例**：`job_id=981eeb3b3f3b4e41ac7c17eb664fc7d6`（模型 `121fde65d58346c49869100b38d2988d`），`control_window=0`，自动建点 `55/57`、放样 `59` 父项 `[40,48,55,57]`、面积 `2109.548122 mm²`、`saved_file_reloaded_and_verified=true`。
+  - **多窗口 `main_dlg_w2 -> control_window=1` 正例**：先以 `creo_open_file`（`b6bfcbd49de74467ad1630c02e07f342`）在独立窗口打开背景零件，再对模型 `9e2cdf5739c641efbaf8fdd2345c9b18` 执行公开 `creo_execute_plan`（`job_id=868803961f4d4c1b84df5f37b8ab868c`），确认 `control_window=1`、自动建点 `55/57`、放样 `59` 父项 `[40,48,55,57]`、面积 `2109.548122 mm²`、`saved_file_reloaded_and_verified=true`。
+  - **多窗口 `main_dlg_w2 -> control_window=1` 失败回滚**：背景窗口 `e0cb6966c4fe46989f1e61127d26ab2a` 在场下，对模型 `af83873815fb44408720acd92a8c9174` 执行公开 `creo_execute_plan` + `assertions={"require_solid": True}`（`job_id=93ca9f0da01346b9ad2bd6a2695b7955`），确认 `control_window=1`、`rollback_succeeded=true`、`inspection_source="rollback_verified"`，新建基准点与放样干净回滚，9 项特征 ID `[1,3,5,7,41,40,46,49,48]` 与修订号 `1` 完整还原。

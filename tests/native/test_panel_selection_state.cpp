@@ -17,6 +17,7 @@
 
 #include "panel_selection_state.h"
 #include "panel_protocol.h"
+#include "panel_control_macro.h"
 
 namespace panel = mechdog_panel;
 
@@ -435,6 +436,38 @@ void test_second_direction_actions() {
                actions[2] == panel::PanelSelectionAction::Override &&
                actions[3] == panel::PanelSelectionAction::Toggle,
            "the first position of each direction replaces, later ones toggle");
+
+    // FEAT-271: direction 2 requires an explicit width and complete sets.
+    expect(panel_control_instance("main_dlg_w1") == 0 &&
+               panel_control_instance("main_dlg_w18") == 17, "window suffix, not Toolkit id");
+    const auto one = panel_control_macro(panel_control_instance("main_dlg_w4"), 1, "#;");
+    const auto two = panel_control_macro(17, 2, "#;");
+    expect(one.find("bbl_ctrl.3.0") != std::string::npos &&
+               one.find("Set 2") == std::string::npos && std::count(one.begin(), one.end(), '#') == 2,
+           "one recorded set");
+    expect(two.find("bbl_ctrl.17.0") != std::string::npos &&
+               two.find("bbl_ctrl.3.0") == std::string::npos &&
+               two.find("Set 2") != std::string::npos && std::count(two.begin(), two.end(), '#') == 4 &&
+               two.find('@') == std::string::npos,
+           "dialog changes with the window");
+    panel::PanelSelectionState paired, partial, mixed;
+    expect(paired.prepare("r", "j", "n", "part", "s", {0,1,2,3,4,5}, true,
+                          {0,0,2,2,2,2}, 2).ok, "two complete control sets");
+    for (const auto &ticket : paired.tickets()) {
+        const auto action = paired.record(ticket);
+        expect(action.ok && action.action == (ticket.slot == 1 ? panel::PanelSelectionAction::Toggle
+                                                              : panel::PanelSelectionAction::Override),
+               "each control cell replaces its own selection");
+    }
+    expect_code(partial.prepare("r", "j", "n", "part", "s", {0,1,2}, true, {0,0,2}, 2),
+                "PANEL_CONTROL_COUNT", "partial set");
+    expect_code(mixed.prepare("r", "j", "n", "part", "s", slots, true, {0,2,0,2}, 2),
+                "PANEL_CONTROL_ORDER", "interleaved section and point");
+    panel::PanelSelectionState controls;
+    expect_code(controls.prepare("req-dir", "job-dir", "nonce-dir", "panel_part", "session-7",
+                                 slots, true, {0, 0, 2, 2}),
+                "PANEL_DIRECTION_INVALID", "a third collector must not consume selection tickets");
+    expect(controls.tickets().empty(), "invalid control point directions issue no tickets");
 
     panel::PanelSelectionState wrong;
     expect_code(wrong.prepare("req-dir", "job-dir", "nonce-dir", "panel_part", "session-7", slots,

@@ -18,6 +18,7 @@
 #include "callback_api.h"
 // BUG-120/D3: the panel generation. Both headers are SDK-free rules; this file
 // supplies the SDK side.
+#include <set>
 #include "panel_protocol.h"
 #include "panel_selection_state.h"
 static const MechDogCallbackApi *host = nullptr;
@@ -284,7 +285,23 @@ static void configure_panel_request(const Json &request) {
     }
     // BUG-120/D7: the array carries every position (sections and guides), so its
     // bound is the position limit; sections and guides keep their own 2-8 bounds.
-    if (ids.size() < 2 || ids.size() > (size_t)mechdog_panel::position_limit)
+    const bool controls = request.value("contract", "") == mechdog_panel::controls_contract;
+    const int width = controls ? request.at("control_width").get<int>() : 0;
+    if (controls) {
+        if (width < 2 || width > mechdog_panel::control_limit ||
+            request.contains("second_direction_start"))
+            throw std::runtime_error("PANEL_CONTROL_COUNT");
+        std::set<int> unique_points;
+        for (size_t i = 0; i < ids.size(); ++i) {
+            if (i < (size_t)width ? types[i] != PRO_CURVE
+                                  : types[i] != PRO_POINT || !unique_points.insert(ids[i]).second ||
+                                        sections[i].at("set") != i / width ||
+                                        sections[i].at("section") != i % width)
+                throw std::runtime_error("PANEL_CONTROL_ORDER");
+        }
+    }
+    if (ids.size() < 2 || ids.size() > (size_t)(controls ? mechdog_panel::control_slot_limit
+                                                         : mechdog_panel::position_limit))
         throw std::runtime_error("PANEL_SECTION_COUNT_OUT_OF_RANGE");
     panel_request_id = request.at("request_id").get<std::string>();
     panel_job_id = request.at("job_id").get<std::string>();
@@ -316,8 +333,11 @@ static void configure_panel_request(const Json &request) {
     std::vector<int> directions(ids.size(), 0);
     for (int index = second_direction_start; index < static_cast<int>(ids.size()); ++index)
         directions[(size_t)index] = 1;
+    if (controls)
+        for (size_t i = width; i < ids.size(); ++i)
+            directions[i] = mechdog_panel::control_direction;
     const auto verdict = panel_state.prepare(panel_request_id, panel_job_id, panel_nonce, name,
-                                             panel_model_id, slots, true, directions);
+                                             panel_model_id, slots, true, directions, width);
     if (!verdict.ok)
         throw std::runtime_error(verdict.code);
 }
@@ -400,6 +420,8 @@ static int select_panel_section() {
             panel_block["sdk_code"] = code;
         }
         if (!code) {
+            if (ticket.direction == mechdog_panel::control_direction)
+                panel_block["control_point_ids"].push_back(curve_ids.at(ticket.slot));
             // BUG-120/D6: the last consumed ticket's own time orders the Done bracket.
             // The worker's poll can notice the selection later than it happened, so its
             // clock cannot be used to tell an open-time bracket from a close-time one.
@@ -454,7 +476,8 @@ extern "C" PRO_TK_DLL_EXPORT ProError MechDogPanelPrepare(ProArgument *inputs,
         Json request;
         input >> request;
         if (request.value("protocol", 0) != mechdog_panel::protocol ||
-            request.value("contract", "") != mechdog_panel::contract)
+            (request.value("contract", "") != mechdog_panel::contract &&
+             request.value("contract", "") != mechdog_panel::controls_contract))
             return PRO_TK_BAD_INPUTS;
         configure_panel_request(request);
         ProMdl model = nullptr;

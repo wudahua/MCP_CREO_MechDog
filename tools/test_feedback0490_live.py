@@ -932,17 +932,17 @@ def write_callback_bootstrap() -> dict:
     """DEV-115: snapshot the shared config.pro before touching it."""
     ctx = current_context()
     source = ROOT / "build/blend_callback_protk.dat"
-    if source.is_file():
-        text = source.read_text(encoding="utf-8")
-        if "delay_start true" not in text:
-            raise RuntimeError("build/blend_callback_protk.dat no longer has delay_start true")
-        text = text.replace("delay_start true", "delay_start false")
-    elif ctx.stand_in:
+    if ctx.stand_in:
         text = (
             f"! stand-in callback bootstrap for {ctx.run_id}\n"
             "name stand_in_callback\n"
             "delay_start false\n"
         )
+    elif source.is_file():
+        text = source.read_text(encoding="utf-8")
+        if "delay_start true" not in text:
+            raise RuntimeError("build/blend_callback_protk.dat no longer has delay_start true")
+        text = text.replace("delay_start true", "delay_start false")
     else:
         raise RuntimeError("build/blend_callback_protk.dat is missing")
     return ctx.session.write_bootstrap(text)

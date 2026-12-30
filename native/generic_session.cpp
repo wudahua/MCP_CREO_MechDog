@@ -949,9 +949,22 @@ void open_file_native(const J &request, J &report) {
     bool displayed = false;
     std::string display_message;
     try {
-        CK(ProMdlDisplay(opened));
         int window = -1;
-        CK(ProMdlWindowGet(opened, &window));
+        if (ProMdlWindowGet(opened, &window) != PRO_TK_NO_ERROR || window < 0) {
+            ProMdlName win_name = {};
+            if (ProMdlMdlnameGet(opened, win_name) == PRO_TK_NO_ERROR) {
+                int created = -1;
+                if (ProObjectwindowMdlnameCreate(win_name, assembly ? PRO_ASSEMBLY : PRO_PART,
+                                                 &created) == PRO_TK_NO_ERROR &&
+                    created >= 0) {
+                    window = created;
+                    CK(ProWindowCurrentSet(window));
+                }
+            }
+        }
+        CK(ProMdlDisplay(opened));
+        if (window < 0)
+            CK(ProMdlWindowGet(opened, &window));
         CK(ProWindowCurrentSet(window));
         CK(ProWindowRefit(window));
         CK(ProWindowRepaint(window));
