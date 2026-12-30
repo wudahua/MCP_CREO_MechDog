@@ -191,6 +191,39 @@
 - [ ] 返回与源 Quilt 不同的新 `quilt_id`，源面保持不变，两者均可被后续 Trim 引用；不得返回偏置壁或实体体积充数。
 - [ ] 球面 `R8 + 1.5 mm -> R9.5` 作为解析正例；另测源尺寸联动、过大偏置、自交和失败回滚。
 
+**离线核对（0.136.0，仍未开放）**。13.4 头文件集的 `ProFeatType.h` 声明 `PRO_FEAT_OFFSET=941`，
+`ProElemId.h` 列有 `PRO_E_SRF_OFFS_SRF/OFFSET/TYPE/METHOD/REFQUILT` 等符号（共用前缀），
+未找到 `ProOffset.h` 或完整标准树的父子关系、引用类型、方向枚举及必选条件。
+`ProFlexOffset.h` 的 `PRO_FEAT_FLX_OGF=1263`、`PRO_E_OGF_DIR_OPT` 属柔性建模。
+`ProTrim.h` 与 `ProThicken.h` 的方法和侧向属性仅能说明各自的树，现有
+`generic_surface_offset` 生成偏置壁。历史 H07（标签 `archive/pre-docs-cleanup-v0.60.1`，
+`B_feat_offset_refquilt`）直接挂 REFQUILT、OFFSET、METHOD 时创建返回 -1 并回滚，勿照抄。
+
+**最小实机探针**（开发侧取样，沿用上述配方的 capture 和 acceptance）。
+
+1. 从成功的标准曲面 Offset 提取原始树，保存 Creo/SDK 版本、模型和 XML 的 SHA-256。
+   对 R8 参照一次只改变距离（1.5→2）、方向或源引用，核对树路径、数据类型、引用所有者和取值。
+   优先重绑后直接重建。缺完整树时留单源单距离的真实 Seed 或 UDF，记录指纹，用
+   `creo_inspect_udf` 读取实际提示和尺寸名，经 `udf_placement_recipe` 校验后在新件重绑，禁止复用旧 ID。
+2. 私有适配器按 `tools/live_tests/test_feat271_task32_quilt_offset_live.py` 的 `run_live` 顺序执行。
+   仅用可确定内外的闭合面组。按相同精度、排序和坐标系对源面的拓扑、面积及采样点和法向做摘要。
+   重载后测同心球半径、面积及法向间距，在两份独立副本上按各自 ID 用 X=4 平面裁剪并量球冠面积。
+   原件改源半径至 9，重载复测 9 和 10.5。候选长度与面积绝对容差分别为 0.001 mm、0.1 mm²。
+3. R8 内偏 9、主半径 5 管半径 2 的圆环面外偏 3.5、提交前注入再生失败分别独立建件。
+   保留原始 API、阶段、ProError 和 ProErrorlist，回滚后复核修订、源摘要、面组清单及实体数。
+   无参仅验计划与解析基准；缺真实参照和适配器时即使给出双开关也以 blocked 退出。
+
+**Creo 10.0.0.0（`release_numeric=42`）实机探针与 Fail-Closed 收口结论（2026-12-30，合入 `origin/main` `v0.137.0`/`2ec13a8b`，未改动 `creo_worker.exe` 与常驻回调 DLL）**：
+
+- **Creo 10 SDK 核对**：核对本机 `Creo 10.0.0.0\Common Files\protoolkit\includes\` 与 `protk_appls\`——仅存在 `ProFeatType.h`（`PRO_FEAT_OFFSET=941`）与 `ProElemId.h` 中零散的 `PRO_E_SRF_OFFS_*` 常量，无 `ProOffset.h` 或任何标准曲面 Offset 元素树文档与示例；`ProFlexOffset.h` 属柔性建模（`PRO_FEAT_FLX_OGF=1263`，任务红线禁用），`ProThicken.h` 生成加厚实体壁（任务红线禁用）。
+- **R8 球面基准件实机建件**：通过 `revolve_plan()` 在 Creo 10 新建独立 R8 球面 Quilt 样件（job `87de972e992c4bf099d31bdf4a6809f7`，模型 `be79adfcbfe54b9fba50a012af436f90`，`saved_file_reloaded_and_verified=true`，单面组 `quilt_id=74`、`surface_ids=[68, 58]`、面积 `804.247719 mm²`、包围盒 `[-8,-8,-8]..[8,8,8]`）。
+- **独立 C++ Toolkit 元素树探针（在样件副本上实测 `PRO_FEAT_OFFSET=941`）**：
+  - **H1（裸 `PRO_FEAT_OFFSET` + `PRO_FEAT_CR_INCOMPLETE_FEAT`）**：`ProFeatureWithoptionsCreate=0`（`feat_id=77`，`error_number=0`），但 **`ProFeatureElemtreeExtract=-18`（`PRO_TK_NOT_IMPLEMENTED`）**，无法导出内核补齐的元素树。
+  - **H2（`PRO_FEAT_OFFSET` + `PRO_E_STD_SURF_COLLECTION_APPL` / `PRO_SURFCOLL_QUILT_SRFS` 指向 `quilt_id=74` + `PRO_FEAT_CR_INCOMPLETE_FEAT`）**：`ProFeatureWithoptionsCreate=0`（`feat_id=78`，`error_number=0`），但 **`ProFeatureElemtreeExtract=-18`（`PRO_TK_NOT_IMPLEMENTED`）**，同样无法导出元素树。
+  - **H3（`PRO_FEAT_OFFSET` + `PRO_E_SRF_OFFS_REFQUILT` 指向 `quilt_id=74` + `PRO_FEAT_CR_INCOMPLETE_FEAT`）**：触发 Creo 10 进程通信中断/异常退出（`create_code=-11` / `PRO_TK_COMM_ERROR`，`giving up- peer appn and/or msg module is not alive`；随后已按常设授权清理残留 `toolkit.lock` 并重启 Creo 10）。
+- **探针驱动实测**：运行 `tools/live_tests/test_feat271_task32_quilt_offset_live.py --live --confirm-session-usable --report build/t32-live10.json`，因无可用的标准 Offset 参照树与原生适配器，按契约返回退出码 `2`、`status="blocked"`、`native_called=false`、`reason="standard_offset_reference_and_adapter_missing"`。
+- **工程决定**：按“同一假设失败 2 次即止损、无实机解析几何与双 Quilt Trim 证据不开放”的红线，**Task 3.2 严格保持 Fail-Closed**（公开 `quilt_offset` 继续在 `validation_errors.py` 中以 `quilt_offset_unavailable` 拒绝，不开放公开 Schema、不修改 `creo_capabilities` / `CAPABILITY_MATRIX.md` / `docs/reference/surface_and_quilt.md`）。后续若需落地独立 `quilt_offset`，需在支持 `PRO_FEAT_OFFSET` 读树的宿主（或通过人工/独立流程预制单源单距离的标准 Surface Offset `.gph` UDF / `.prt` Seed 并完成 `creo_inspect_udf` 绑定与 R8→R9.5 / 双 Quilt Trim / 源尺寸联动 / 失败回滚闭环）再推进。
+
 ### Task 3.3：`surface_round` 高阶选项
 
 - [ ] 在现有 Quilt 常量圆角上分别探针 Chordal、Conic 和 G2，不重复开发已完成的 `surface_extend` 或实体圆角。
