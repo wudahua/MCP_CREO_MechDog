@@ -51,7 +51,7 @@ for entry in (str(ROOT), str(SRC)):
 from creo_mechdog import bridge, capabilities  # noqa: E402
 from creo_mechdog import generic_bridge as general
 from creo_mechdog.failed_model_cleanup import normalize_receipt
-from creo_mechdog.schema import Assertions, validate_operations  # noqa: E402
+from creo_mechdog.schema import OPERATIONS, Assertions, validate_operations  # noqa: E402
 from creo_mechdog.wireframe_chain import (  # noqa: E402
     select_intersect_branches,
     validate_chain_topology,
@@ -1351,7 +1351,7 @@ async def _check_public_plan_refusal_live() -> dict:
         op_name = payload["op"]
         try:
             out = await server.creo_execute_plan(
-                operations=[payload],
+                operations=OPERATIONS.validate_python([payload]),
                 model_name=f"t21_pub_gate_{op_name}"[:31],
             )
             # If facade returns an isError dict rather than raising, inspect it.

@@ -677,7 +677,6 @@ class CapabilityAndSubmissionGateTests(unittest.TestCase):
                         model_id=None,
                         allow_unavailable_probe_ops=("intersect_curve",),
                     )
-                # Plain non-probe unavailable op still refused even if someone tried unrelated permit.
                 lock_mock.assert_not_called()
             self.assertEqual(
                 list(tmp.iterdir()), [], f"Unexpected files created: {list(tmp.iterdir())}"
@@ -724,6 +723,12 @@ class CapabilityAndSubmissionGateTests(unittest.TestCase):
                         )
                     )
                 self.assertIn("no native job was queued", str(ctx.exception))
+                from tools.live_tests import test_feat271_task21_wireframe_live as driver
+
+                with patch.object(driver, "server", server, create=True):
+                    gate = asyncio.run(driver._check_public_plan_refusal_live())
+                self.assertTrue(gate["passed"], gate)
+                self.assertTrue(gate["zero_new_jobs_queued"])
                 lock_mock.assert_not_called()
             self.assertEqual(sorted(p.name for p in tmp.iterdir()), ["probe_plan.json"])
 

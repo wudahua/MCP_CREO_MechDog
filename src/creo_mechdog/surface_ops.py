@@ -1970,10 +1970,10 @@ class IntersectCurveOp(StrictModel):
     second: dict[str, Any]
     branch_policy: Literal["all_branches", "require_single", "nearest_midpoint"] = "all_branches"
     near_point_mm: Point3 | None = None
-    selection_margin_mm: float = Field(default=0.5, strict=True, gt=0, le=10000)
+    selection_margin_mm: float | None = Field(default=None, strict=True, gt=0, le=10000)
     # Explicit datum-plane reference typing probe switch (ProDtmCrv.h Table 2 lists
     # PRO_DATUM_PLANE under WHOLE and PRO_SURFACE under MULTIPLE_SEL). Never auto-switched.
-    datum_plane_selection_type: Literal["datum_plane", "surface"] = "datum_plane"
+    datum_plane_selection_type: Literal["datum_plane", "surface"] | None = None
 
     @field_validator("first", "second", mode="before")
     @classmethod
@@ -2042,7 +2042,7 @@ class SurfaceCurveOffsetOp(StrictModel):
     tree_variant: Literal["minimal", "with_st_end"] = "minimal"
     branch_policy: Literal["all_branches", "require_single", "nearest_midpoint"] = "require_single"
     near_point_mm: Point3 | None = None
-    selection_margin_mm: float = Field(default=0.5, strict=True, gt=0, le=10000)
+    selection_margin_mm: float | None = Field(default=None, strict=True, gt=0, le=10000)
 
     @field_validator("source", "surface", mode="before")
     @classmethod
