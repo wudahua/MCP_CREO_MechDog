@@ -526,6 +526,17 @@ def reference_capabilities() -> dict[str, Any]:
                 "{'kind':'quilt','id':N} and {'kind':'quilt_feature','label':...}. Stale, "
                 "deleted, consumed, or ambiguous aliases fail closed without guessing by bbox/area."
             ),
+            "semantic_edge_selectors": (
+                "FEAT-271 Task 4.2 adds four specialized semantic edge-chain selectors in "
+                "geometry_selectors (no hardcoded integer edge_id/quilt_id in plans): "
+                "(1) {kind:'open_loop_nearest', near_point_mm:[x,y,z], tolerance_mm:>0, ...}; "
+                "(2) {kind:'shared_interface_edges', between:[party_a, party_b], tolerance_mm:>0, ...}; "
+                "(3) {kind:'facing_direction_edges', direction:[dx,dy,dz], angle_tolerance_deg:(0,90], tolerance_mm:>0, ...}; "
+                "(4) {kind:'bbox_slice_edges', axis:'x'|'y'|'z', range_mm|relative_range, tolerance_mm:>0, ...}. "
+                "Resolution returns candidate_summary, resolved_edge_ids, chain_direction, and "
+                "disambiguation for audit receipts; zero match, tie/un-disambiguated multiple matches, "
+                "stale revision, or ambiguous tolerance/direction fail closed."
+            ),
         },
         "by_tool": {
             "creo_axis_pattern": {
