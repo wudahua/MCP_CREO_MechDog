@@ -2847,6 +2847,15 @@ def _compile_node(
                     if cc is None:
                         continue
                     cx_mm, cy_mm, r_mm = cc
+                    if prim.get("lock_center") is True:
+                        if abs(cx_mm) <= 1e-4:
+                            cx_mm = 0.0
+                        if abs(cy_mm) <= 1e-4:
+                            cy_mm = 0.0
+                        r_mm = math.hypot(x1_mm - cx_mm, y1_mm - cy_mm)
+                        if pidx < len(entities) and entities[pidx].get("type") == "arc":
+                            entities[pidx]["center"] = [cx_mm, cy_mm]
+                            entities[pidx]["radius"] = r_mm
                     a1 = math.atan2(y1_mm - cy_mm, x1_mm - cx_mm)
                     am = math.atan2(ym_mm - cy_mm, xm_mm - cx_mm)
                     a2 = math.atan2(y2_mm - cy_mm, x2_mm - cx_mm)
@@ -2934,9 +2943,18 @@ def _compile_node(
                                 ],
                             }
                         )
-                # Leave the single arc radius DOF for ProSectionAutodim so Creo
-                # creates exactly one PRODIMTYPE_RADIUS dimension (candidate_count==1)
-                # without duplicating an explicit rad_1 + autodim radius pair.
+                sk_dimensions.append(
+                    {
+                        "name": f"rad_{pidx + 1}",
+                        "type": "radius",
+                        "refs": [{"entity": ent_name}],
+                        "value": r_mm,
+                        "position": [
+                            cx_mm + 0.65 * (xm_mm - cx_mm),
+                            cy_mm + 0.65 * (ym_mm - cy_mm),
+                        ],
+                    }
+                )
 
             has_spline_ent = any(e.get("type") == "spline" for e in entities)
             # FEAT-269 / RFC-003: driving-radius arcs, interpolating splines, or
@@ -3631,12 +3649,79 @@ def _compile_node(
             if matched_size is not None and (
                 node.get("point") is not None or isinstance(node.get("points"), list)
             ):
-                row = resolve_standard_hole(SERIES_ISO_METRIC_COARSE, matched_size)
                 pts_list = (
                     [node["point"]] if node.get("point") is not None else list(node["points"])
                 )
                 ax = normalize_vec3(node["axis"])
                 face_nrm = [-ax[0], -ax[1], -ax[2]]
+                is_through = node.get("through") is True
+                if not is_through and thread_spec.get("through_thread") is not True:
+                    # CrossCAD-IR blind holes define a flat-bottom cylinder (diameter x depth)
+                    # without a 118-deg drill tip cone; Creo standard_hole always appends a
+                    # 118-deg drill cone. Emit a flat-bottom hole + internal cosmetic_thread
+                    # so solid volume matches the IR spec while keeping native PRO_FEAT_THREAD.
+                    depth_mm = m_to_mm(float(node["depth"]))
+                    thread_depth_mm = m_to_mm(float(thread_spec["depth"]))
+                    ref_up = [1.0, 0.0, 0.0] if abs(ax[0]) < 0.9 else [0.0, 1.0, 0.0]
+                    ortho = normalize_vec3(vec_cross(ax, ref_up))
+                    r_mm = diam_mm / 2.0
+                    for idx_p, pt in enumerate(pts_list):
+                        lbl = (
+                            node_id
+                            if len(pts_list) == 1
+                            else make_unique_label(node_id, f"_{idx_p + 1}", used_labels)
+                        )
+                        pt_mm = pt3_m_to_mm(pt)
+                        hole_op: dict[str, Any] = {
+                            "op": "hole",
+                            "label": lbl,
+                            "diameter": diam_mm,
+                            "depth": depth_mm,
+                            "placement": {
+                                "kind": "point_on_face",
+                                "point_mm": pt_mm,
+                                "normal": face_nrm,
+                            },
+                        }
+                        ops.append(hole_op)
+                        op_nodes.append(node_id)
+                        produced.append(lbl)
+                        used_labels.add(lbl)
+
+                        ct_lbl = make_unique_label(lbl, "_th", used_labels)
+                        wall_pt = [
+                            pt_mm[i] + ax[i] * (0.5 * depth_mm) + ortho[i] * r_mm for i in range(3)
+                        ]
+                        start_pt = [pt_mm[i] + ortho[i] * (r_mm + 1.0) for i in range(3)]
+                        ct_op: dict[str, Any] = {
+                            "op": "cosmetic_thread",
+                            "label": ct_lbl,
+                            "surface": {
+                                "kind": "geometry_selector",
+                                "target": "surface",
+                                "points_mm": [wall_pt],
+                                "tolerance_mm": 0.5,
+                                "axis": list(ax),
+                                "radius_mm": r_mm,
+                                "coaxial": "any",
+                            },
+                            "start_ref": {
+                                "kind": "geometry_selector",
+                                "target": "surface",
+                                "points_mm": [start_pt],
+                                "tolerance_mm": 0.5,
+                                "axis": list(face_nrm),
+                            },
+                            "thread_diameter": major_mm,
+                            "depth": thread_depth_mm,
+                            "flip": True,
+                        }
+                        ops.append(ct_op)
+                        op_nodes.append(node_id)
+                        produced.append(ct_lbl)
+                        used_labels.add(ct_lbl)
+                    return ops, op_nodes, produced
+                row = resolve_standard_hole(SERIES_ISO_METRIC_COARSE, matched_size)
                 std_block: dict[str, Any] = {
                     "series": row["series"],
                     "size": row["size"],
@@ -3665,7 +3750,7 @@ def _compile_node(
                         },
                         "standard": dict(std_block),
                     }
-                    if node.get("through") is not True:
+                    if not is_through:
                         hole_op["depth"] = m_to_mm(float(node["depth"]))
                     ops.append(hole_op)
                     op_nodes.append(node_id)
@@ -5093,6 +5178,13 @@ def _compile_node(
         ):
             face_anchor["dir"] = list(start_face["dir"])
         surf_ref = surface_anchor_to_ref(face_anchor)
+        if (
+            isinstance(surf_ref, dict)
+            and surf_ref.get("kind") == "geometry_selector"
+            and surf_ref.get("radius_mm") is not None
+            and surf_ref.get("axis") is not None
+        ):
+            surf_ref["coaxial"] = "any"
         start_ref = surface_anchor_to_ref(start_face)
         flip_dir = False
         if (

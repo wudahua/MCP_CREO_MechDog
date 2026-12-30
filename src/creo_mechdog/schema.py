@@ -1061,7 +1061,12 @@ def validate_operations(operations: list[dict]) -> list[dict]:
 
     for index, operation in enumerate(dumped):
         if operation["op"] not in ("component_constraints", "assemble_component"):
-            coaxial_outside_constraints(operation, f"operations[{index}]")
+            if operation["op"] == "cosmetic_thread":
+                for key, item in operation.items():
+                    if key != "surface":
+                        coaxial_outside_constraints(item, f"operations[{index}].{key}")
+            else:
+                coaxial_outside_constraints(operation, f"operations[{index}]")
     # BUG-275 / FEAT-152: validate hole reference slot shapes offline with exact slot name.
     accepted_hole_placement = (
         "{kind:'surface', id:N}, {kind:'feature_face', feature:'<prior_label>', "
