@@ -179,6 +179,14 @@ class SketchOp(_SketchWeldInput):
             "Extrude/revolve direction is relative to that normal instead."
         ),
     )
+    origin_point: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Optional associative datum point reference (e.g. "
+            "{'kind':'datum_point_feature','label':'pt_label'}) projected into the sketch "
+            "and used to lock the sketch's 2D origin associatively (RFC-003 P0-A5-2)."
+        ),
+    )
     entities: Annotated[list[Entity], Field(min_length=1, max_length=500)]
     # FEAT-039/W01: the endpoint weld policy. The create and the update
     # entry share one definition, so the same request means the same thing

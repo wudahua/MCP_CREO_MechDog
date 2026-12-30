@@ -99,6 +99,7 @@ _CORE_COMPILED_NODES = frozenset(
         "sweep",
         "helix",
         "curve_pattern",
+        "cosmetic_thread",
     }
 )
 
@@ -2626,8 +2627,173 @@ def _compile_node(
         warnings.extend(sk_warnings)
         if not sk_gaps:
             plane_spec = frame_to_analytic_plane(frame)
+            origin_point_ref: dict[str, Any] | None = None
+            attach_ref = ref.get("attach") if isinstance(ref.get("attach"), dict) else None
             face_ref = ref.get("face")
-            if (
+            if attach_ref is not None:
+                # RFC-003 P0-A5-2: associative downstream sketch attachment via
+                # ProDtmPnt(PRO_DTMPNT_CONSTR_TYPE_RATIO) + ProDtmPln + origin_point lock.
+                att_kind = str(attach_ref.get("kind") or "")
+                curve_id = str(attach_ref.get("curve") or "")
+                raw_at = attach_ref.get("at", 0.0)
+                if raw_at == "start":
+                    ratio = 0.0
+                elif raw_at == "end":
+                    ratio = 1.0
+                else:
+                    ratio = float(raw_at)
+                pt_label = make_unique_label(node_id, "_pt", used_labels)
+                pt_name = make_unique_label(node_id, "_p0", used_labels)
+                ops.append(
+                    {
+                        "op": "datum_points",
+                        "label": pt_label,
+                        "on_curve": [
+                            {
+                                "name": pt_name,
+                                "curve": {"kind": "sketch_curves", "label": curve_id},
+                                "ratio": ratio,
+                            }
+                        ],
+                    }
+                )
+                op_nodes.append(node_id)
+                produced.append(pt_label)
+                origin_point_ref = {"kind": "datum_point_feature", "label": pt_label}
+                frame_normal = normalize_vec3(vec_cross(frame["xdir"], frame["ydir"]))
+                if att_kind == "curve_normal":
+                    dp_label = make_unique_label(node_id, "_pl", used_labels)
+                    ops.append(
+                        {
+                            "op": "datum_plane",
+                            "label": dp_label,
+                            "reference": {
+                                "kind": "normal_to_curve",
+                                "curve": {"kind": "sketch_curves", "label": curve_id},
+                                "point": {"kind": "datum_point_feature", "label": pt_label},
+                                "normal": frame_normal,
+                            },
+                        }
+                    )
+                    op_nodes.append(node_id)
+                    produced.append(dp_label)
+                    final_dp_label = dp_label
+                else:
+                    # point_on_curve: parallel to initial frame orientation through pt_label,
+                    # plus optional normal_offset along +frame_normal.
+                    if abs(abs(frame_normal[0]) - 1.0) <= 1e-6:
+                        orient_ref: dict[str, Any] = {"kind": "datum_plane", "axis": "x"}
+                    elif abs(abs(frame_normal[1]) - 1.0) <= 1e-6:
+                        orient_ref = {"kind": "datum_plane", "axis": "y"}
+                    elif abs(abs(frame_normal[2]) - 1.0) <= 1e-6:
+                        orient_ref = {"kind": "datum_plane", "axis": "z"}
+                    elif abs(frame_normal[2]) <= 1e-6:
+                        # Normal lies in world XY plane -> rotate YZ plane around Z axis.
+                        ax_label = make_unique_label(node_id, "_az", used_labels)
+                        ops.append(
+                            {
+                                "op": "datum_axis",
+                                "label": ax_label,
+                                "references": [
+                                    {"kind": "datum_plane", "axis": "x"},
+                                    {"kind": "datum_plane", "axis": "y"},
+                                ],
+                            }
+                        )
+                        op_nodes.append(node_id)
+                        produced.append(ax_label)
+                        ang_deg = math.degrees(math.atan2(frame_normal[1], frame_normal[0]))
+                        dir_pl_label = make_unique_label(node_id, "_dp", used_labels)
+                        ops.append(
+                            {
+                                "op": "datum_plane",
+                                "label": dir_pl_label,
+                                "reference": {"kind": "datum_plane", "axis": "x"},
+                                "angle": ang_deg,
+                                "axis": {"kind": "datum_axis_feature", "label": ax_label},
+                            }
+                        )
+                        op_nodes.append(node_id)
+                        produced.append(dir_pl_label)
+                        orient_ref = {"kind": "datum_feature", "label": dir_pl_label}
+                    else:
+                        # General 3D oblique normal: 3-point orientation helper plane.
+                        o_mm = pt3_m_to_mm(frame["origin"])
+                        u_v = [float(c) for c in frame["xdir"]]
+                        v_v = [float(c) for c in frame["ydir"]]
+                        ori_pts_lbl = make_unique_label(node_id, "_op", used_labels)
+                        p0_n = make_unique_label(node_id, "_o0", used_labels)
+                        p1_n = make_unique_label(node_id, "_o1", used_labels)
+                        p2_n = make_unique_label(node_id, "_o2", used_labels)
+                        ops.append(
+                            {
+                                "op": "datum_points",
+                                "label": ori_pts_lbl,
+                                "points": [
+                                    {"name": p0_n, "position": o_mm},
+                                    {
+                                        "name": p1_n,
+                                        "position": [o_mm[i] + 10.0 * u_v[i] for i in range(3)],
+                                    },
+                                    {
+                                        "name": p2_n,
+                                        "position": [o_mm[i] + 10.0 * v_v[i] for i in range(3)],
+                                    },
+                                ],
+                            }
+                        )
+                        op_nodes.append(node_id)
+                        produced.append(ori_pts_lbl)
+                        dir_pl_label = make_unique_label(node_id, "_dp", used_labels)
+                        ops.append(
+                            {
+                                "op": "datum_plane",
+                                "label": dir_pl_label,
+                                "reference": {
+                                    "kind": "through_points",
+                                    "points": [p0_n, p1_n, p2_n],
+                                },
+                            }
+                        )
+                        op_nodes.append(node_id)
+                        produced.append(dir_pl_label)
+                        orient_ref = {"kind": "datum_feature", "label": dir_pl_label}
+                    thru_pl = make_unique_label(node_id, "_tp", used_labels)
+                    ops.append(
+                        {
+                            "op": "datum_plane",
+                            "label": thru_pl,
+                            "reference": {
+                                "kind": "parallel_through_point",
+                                "plane": orient_ref,
+                                "point": {"kind": "datum_point_feature", "label": pt_label},
+                                "normal": frame_normal,
+                            },
+                        }
+                    )
+                    op_nodes.append(node_id)
+                    produced.append(thru_pl)
+                    norm_off_mm = m_to_mm(float(attach_ref.get("normal_offset", 0.0)))
+                    if abs(norm_off_mm) > 1e-6:
+                        off_pl = make_unique_label(node_id, "_pl", used_labels)
+                        ops.append(
+                            {
+                                "op": "datum_plane",
+                                "label": off_pl,
+                                "reference": {"kind": "datum_feature", "label": thru_pl},
+                                "offset": norm_off_mm,
+                            }
+                        )
+                        op_nodes.append(node_id)
+                        produced.append(off_pl)
+                        final_dp_label = off_pl
+                    else:
+                        final_dp_label = thru_pl
+                plane_spec = {
+                    "reference": {"kind": "datum_feature", "label": final_dp_label},
+                    **plane_spec,
+                }
+            elif (
                 isinstance(face_ref, dict)
                 and face_ref.get("kind") == "plane"
                 and is_vec3(face_ref.get("near"))
@@ -2636,27 +2802,193 @@ def _compile_node(
                     "reference": surface_anchor_to_ref(face_ref),
                     **plane_spec,
                 }
-            # FEAT-269: a standalone single-arc or single-slot sketch must use
-            # autodim rather than coordinates so Creo emits editable radius/width
-            # dimensions instead of locking the profile via ProSectionSolveRigid
-            # (BUG-242/244 applies to closed multi-arc loops, not a single open arc
-            # or standard slot).
+
+            # RFC-003 P0-A5-1: explicit driving_radius constraints & unique radius dim
+            sk_constraints: list[dict[str, Any]] = []
+            sk_dimensions: list[dict[str, Any]] = []
+            has_driving_arc = False
+            for pidx, prim in enumerate(node["profile"]):
+                if prim.get("kind") not in ("arc", "arc_3point"):
+                    continue
+                if prim.get("driving_radius") is not True:
+                    continue
+                has_driving_arc = True
+                ent_name = f"e{pidx + 1}"
+                if prim["kind"] == "arc":
+                    cx_mm = m_to_mm(float(prim["cx"]))
+                    cy_mm = m_to_mm(float(prim["cy"]))
+                    x1_mm = m_to_mm(float(prim["x1"]))
+                    y1_mm = m_to_mm(float(prim["y1"]))
+                    x2_mm = m_to_mm(float(prim["x2"]))
+                    y2_mm = m_to_mm(float(prim["y2"]))
+                    r_mm = math.hypot(x1_mm - cx_mm, y1_mm - cy_mm)
+                    a1 = math.atan2(y1_mm - cy_mm, x1_mm - cx_mm)
+                    a2 = math.atan2(y2_mm - cy_mm, x2_mm - cx_mm)
+                    if int(prim["dir"]) > 0:
+                        sweep = (a2 - a1) % math.tau
+                        if sweep <= 1e-10:
+                            sweep = math.tau
+                        amid = a1 + 0.5 * sweep
+                    else:
+                        sweep = (a1 - a2) % math.tau
+                        if sweep <= 1e-10:
+                            sweep = math.tau
+                        amid = a1 - 0.5 * sweep
+                    xm_mm = cx_mm + r_mm * math.cos(amid)
+                    ym_mm = cy_mm + r_mm * math.sin(amid)
+                    sweep_deg = math.degrees(sweep)
+                else:
+                    from creo_mechdog.crosscad.sketch_map import _circumcircle_2d
+
+                    x1_mm, y1_mm = m_to_mm(float(prim["x1"])), m_to_mm(float(prim["y1"]))
+                    xm_mm, ym_mm = m_to_mm(float(prim["xm"])), m_to_mm(float(prim["ym"]))
+                    x2_mm, y2_mm = m_to_mm(float(prim["x2"])), m_to_mm(float(prim["y2"]))
+                    cc = _circumcircle_2d((x1_mm, y1_mm), (xm_mm, ym_mm), (x2_mm, y2_mm))
+                    if cc is None:
+                        continue
+                    cx_mm, cy_mm, r_mm = cc
+                    if prim.get("lock_center") is True:
+                        if abs(cx_mm) <= 1e-4:
+                            cx_mm = 0.0
+                        if abs(cy_mm) <= 1e-4:
+                            cy_mm = 0.0
+                        r_mm = math.hypot(x1_mm - cx_mm, y1_mm - cy_mm)
+                        if pidx < len(entities) and entities[pidx].get("type") == "arc":
+                            entities[pidx]["center"] = [cx_mm, cy_mm]
+                            entities[pidx]["radius"] = r_mm
+                    a1 = math.atan2(y1_mm - cy_mm, x1_mm - cx_mm)
+                    am = math.atan2(ym_mm - cy_mm, xm_mm - cx_mm)
+                    a2 = math.atan2(y2_mm - cy_mm, x2_mm - cx_mm)
+                    ccw_m = (am - a1) % math.tau
+                    ccw_2 = (a2 - a1) % math.tau
+                    sweep = ccw_2 if ccw_m < ccw_2 else ((a1 - a2) % math.tau)
+                    sweep_deg = math.degrees(sweep)
+
+                lock_angles = prim.get("lock_angles", True) is not False
+                if lock_angles:
+                    ray1_name = f"r{pidx + 1}a"
+                    ray2_name = f"r{pidx + 1}b"
+                    entities.append(
+                        {
+                            "type": "line",
+                            "name": ray1_name,
+                            "start": [cx_mm, cy_mm],
+                            "end": [x1_mm, y1_mm],
+                            "construction": True,
+                        }
+                    )
+                    entities.append(
+                        {
+                            "type": "line",
+                            "name": ray2_name,
+                            "start": [cx_mm, cy_mm],
+                            "end": [x2_mm, y2_mm],
+                            "construction": True,
+                        }
+                    )
+                    sk_constraints.extend(
+                        [
+                            {
+                                "type": "coincident",
+                                "refs": [
+                                    {"entity": ray1_name, "point": "start"},
+                                    {"entity": ent_name, "point": "center"},
+                                ],
+                            },
+                            {
+                                "type": "coincident",
+                                "refs": [
+                                    {"entity": ray1_name, "point": "end"},
+                                    {"entity": ent_name, "point": "start"},
+                                ],
+                            },
+                            {
+                                "type": "coincident",
+                                "refs": [
+                                    {"entity": ray2_name, "point": "start"},
+                                    {"entity": ent_name, "point": "center"},
+                                ],
+                            },
+                            {
+                                "type": "coincident",
+                                "refs": [
+                                    {"entity": ray2_name, "point": "end"},
+                                    {"entity": ent_name, "point": "end"},
+                                ],
+                            },
+                        ]
+                    )
+                    if abs(y1_mm - cy_mm) <= 1e-6:
+                        sk_constraints.append(
+                            {"type": "horizontal", "refs": [{"entity": ray1_name}]}
+                        )
+                    elif abs(x1_mm - cx_mm) <= 1e-6:
+                        sk_constraints.append({"type": "vertical", "refs": [{"entity": ray1_name}]})
+                    if abs(x2_mm - cx_mm) <= 1e-6:
+                        sk_constraints.append({"type": "vertical", "refs": [{"entity": ray2_name}]})
+                    elif abs(y2_mm - cy_mm) <= 1e-6:
+                        sk_constraints.append(
+                            {"type": "horizontal", "refs": [{"entity": ray2_name}]}
+                        )
+                    elif 0.01 < sweep_deg < 179.99:
+                        sk_dimensions.append(
+                            {
+                                "name": f"ang_{pidx + 1}",
+                                "type": "angle",
+                                "refs": [{"entity": ray1_name}, {"entity": ray2_name}],
+                                "value": sweep_deg,
+                                "position": [
+                                    cx_mm + 0.35 * (xm_mm - cx_mm),
+                                    cy_mm + 0.35 * (ym_mm - cy_mm),
+                                ],
+                            }
+                        )
+                sk_dimensions.append(
+                    {
+                        "name": f"rad_{pidx + 1}",
+                        "type": "radius",
+                        "refs": [{"entity": ent_name}],
+                        "value": r_mm,
+                        "position": [
+                            cx_mm + 0.65 * (xm_mm - cx_mm),
+                            cy_mm + 0.65 * (ym_mm - cy_mm),
+                        ],
+                    }
+                )
+
+            has_spline_ent = any(e.get("type") == "spline" for e in entities)
+            # FEAT-269 / RFC-003: driving-radius arcs, interpolating splines, or
+            # unattached single-arc/single-slot sketches use autodim. Sketches with
+            # an associative origin_point (without driving_radius or spline) MUST use
+            # coordinates so every vertex is dimensioned relative to csid (locked to
+            # origin_point) rather than fixed world datum planes.
             sk_dimensioning = (
                 "autodim"
-                if len(entities) == 1 and entities[0].get("type") in ("arc", "slot")
+                if has_driving_arc
+                or has_spline_ent
+                or (
+                    origin_point_ref is None
+                    and len(entities) == 1
+                    and entities[0].get("type") in ("arc", "slot")
+                )
                 else "coordinates"
             )
-            ops.append(
-                {
-                    "op": "sketch",
-                    "label": node_id,
-                    "plane": plane_spec,
-                    "dimensioning": sk_dimensioning,
-                    "endpoint_policy": "weld",
-                    "max_endpoint_move_mm": 0.01,
-                    "entities": entities,
-                }
-            )
+            sk_op: dict[str, Any] = {
+                "op": "sketch",
+                "label": node_id,
+                "plane": plane_spec,
+                "dimensioning": sk_dimensioning,
+                "endpoint_policy": "weld",
+                "max_endpoint_move_mm": 0.01,
+                "entities": entities,
+            }
+            if origin_point_ref is not None:
+                sk_op["origin_point"] = origin_point_ref
+            if sk_constraints:
+                sk_op["constraints"] = sk_constraints
+            if sk_dimensions:
+                sk_op["dimensions"] = sk_dimensions
+            ops.append(sk_op)
             op_nodes.append(node_id)
             produced.append(node_id)
             used_labels.add(node_id)
@@ -3277,19 +3609,214 @@ def _compile_node(
 
     elif ntype == "hole":
         if any(
-            node.get(k) is not None
-            for k in ("counterbore", "countersink", "standard", "thread", "hole_type")
+            node.get(k) is not None for k in ("counterbore", "countersink", "standard", "hole_type")
         ):
             _add_gap(
                 gaps,
                 node_id=node_id,
                 node_type=ntype,
                 code="GAP_EXT_PRECONDITION_FAILED",
-                message="Counterbore/countersink/threaded holes are Ext tier and not auto-lowered in M1.",
-                hint="Use a simple drilled hole or specify Creo standard hole parameters explicitly.",
+                message="Counterbore/countersink/legacy-standard holes are Ext tier and not auto-lowered in M1.",
+                hint="Use a simple drilled hole, hole.thread (Profile 1.4), or specify Creo standard hole parameters explicitly.",
             )
             return ops, op_nodes, produced
         diam_mm = m_to_mm(node["diameter"])
+        thread_spec = node.get("thread")
+        if isinstance(thread_spec, dict):
+            # RFC-003 P0-A2: map hole.thread to native ProHole.h standard tapped hole
+            # (PRO_E_HLE_ADD_THREAD / THRDSERIS / THRDDEPTH) when matching ISO table.
+            from creo_mechdog.hole_standards import (
+                _ISO_METRIC_COARSE,
+                SERIES_ISO_METRIC_COARSE,
+                resolve_standard_hole,
+            )
+
+            desig = str(thread_spec.get("designation") or "").strip()
+            major_mm = m_to_mm(float(thread_spec["major_diameter"]))
+            pitch_mm = m_to_mm(float(thread_spec["pitch"]))
+            matched_size: str | None = None
+            for sz_key, row in _ISO_METRIC_COARSE.items():
+                if (
+                    desig.lower() == str(row["fastener_id"]).lower()
+                    or desig.upper() == sz_key
+                    or (
+                        abs(float(row["nominal_diameter_mm"]) - major_mm) <= 1e-3
+                        and abs(float(row["pitch_mm"]) - pitch_mm) <= 1e-3
+                    )
+                ):
+                    matched_size = sz_key
+                    break
+            if matched_size is not None and (
+                node.get("point") is not None or isinstance(node.get("points"), list)
+            ):
+                pts_list = (
+                    [node["point"]] if node.get("point") is not None else list(node["points"])
+                )
+                ax = normalize_vec3(node["axis"])
+                face_nrm = [-ax[0], -ax[1], -ax[2]]
+                is_through = node.get("through") is True
+                if not is_through and thread_spec.get("through_thread") is not True:
+                    # CrossCAD-IR blind holes define a flat-bottom cylinder (diameter x depth)
+                    # without a 118-deg drill tip cone; Creo standard_hole always appends a
+                    # 118-deg drill cone. Emit a flat-bottom hole + internal cosmetic_thread
+                    # so solid volume matches the IR spec while keeping native PRO_FEAT_THREAD.
+                    depth_mm = m_to_mm(float(node["depth"]))
+                    thread_depth_mm = m_to_mm(float(thread_spec["depth"]))
+                    ref_up = [1.0, 0.0, 0.0] if abs(ax[0]) < 0.9 else [0.0, 1.0, 0.0]
+                    ortho = normalize_vec3(vec_cross(ax, ref_up))
+                    r_mm = diam_mm / 2.0
+                    for idx_p, pt in enumerate(pts_list):
+                        lbl = (
+                            node_id
+                            if len(pts_list) == 1
+                            else make_unique_label(node_id, f"_{idx_p + 1}", used_labels)
+                        )
+                        pt_mm = pt3_m_to_mm(pt)
+                        hole_op: dict[str, Any] = {
+                            "op": "hole",
+                            "label": lbl,
+                            "diameter": diam_mm,
+                            "depth": depth_mm,
+                            "placement": {
+                                "kind": "point_on_face",
+                                "point_mm": pt_mm,
+                                "normal": face_nrm,
+                            },
+                        }
+                        ops.append(hole_op)
+                        op_nodes.append(node_id)
+                        produced.append(lbl)
+                        used_labels.add(lbl)
+
+                        ct_lbl = make_unique_label(lbl, "_th", used_labels)
+                        wall_pt = [
+                            pt_mm[i] + ax[i] * (0.5 * depth_mm) + ortho[i] * r_mm for i in range(3)
+                        ]
+                        start_pt = [pt_mm[i] + ortho[i] * (r_mm + 1.0) for i in range(3)]
+                        ct_op: dict[str, Any] = {
+                            "op": "cosmetic_thread",
+                            "label": ct_lbl,
+                            "surface": {
+                                "kind": "geometry_selector",
+                                "target": "surface",
+                                "points_mm": [wall_pt],
+                                "tolerance_mm": 0.5,
+                                "axis": list(ax),
+                                "radius_mm": r_mm,
+                                "coaxial": "any",
+                            },
+                            "start_ref": {
+                                "kind": "geometry_selector",
+                                "target": "surface",
+                                "points_mm": [start_pt],
+                                "tolerance_mm": 0.5,
+                                "axis": list(face_nrm),
+                            },
+                            "thread_diameter": major_mm,
+                            "depth": thread_depth_mm,
+                            "flip": True,
+                        }
+                        ops.append(ct_op)
+                        op_nodes.append(node_id)
+                        produced.append(ct_lbl)
+                        used_labels.add(ct_lbl)
+                    return ops, op_nodes, produced
+                row = resolve_standard_hole(SERIES_ISO_METRIC_COARSE, matched_size)
+                std_block: dict[str, Any] = {
+                    "series": row["series"],
+                    "size": row["size"],
+                    "fastener_id": row["fastener_id"],
+                    "nominal_diameter_mm": row["nominal_diameter_mm"],
+                    "tap_drill_mm": row["tap_drill_diameter_mm"],
+                    "thread_depth_limit_mm": row["thread_depth_limit_mm"],
+                }
+                if thread_spec.get("through_thread") is True:
+                    std_block["through_thread"] = True
+                else:
+                    std_block["thread_depth"] = m_to_mm(float(thread_spec["depth"]))
+                for idx_p, pt in enumerate(pts_list):
+                    lbl = (
+                        node_id
+                        if len(pts_list) == 1
+                        else make_unique_label(node_id, f"_{idx_p + 1}", used_labels)
+                    )
+                    hole_op: dict[str, Any] = {
+                        "op": "hole",
+                        "label": lbl,
+                        "placement": {
+                            "kind": "point_on_face",
+                            "point_mm": pt3_m_to_mm(pt),
+                            "normal": face_nrm,
+                        },
+                        "standard": dict(std_block),
+                    }
+                    if not is_through:
+                        hole_op["depth"] = m_to_mm(float(node["depth"]))
+                    ops.append(hole_op)
+                    op_nodes.append(node_id)
+                    produced.append(lbl)
+                    used_labels.add(lbl)
+                return ops, op_nodes, produced
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message=f"hole.thread designation {desig!r} is not in Creo's verified ISO metric hole chart.",
+                hint="Use an ISO metric coarse thread (M3..M12) or emit a plain hole + cosmetic_thread.",
+            )
+            return ops, op_nodes, produced
+        if node.get("points") is not None:
+            # RFC-003 P1-A1: multi-point coplanar same-parameter hole.points[].
+            pts_list = node["points"]
+            sk_label = make_unique_label(node_id, "_sk", used_labels)
+            plane = normal_to_analytic_plane(pts_list[0], node["axis"])
+            o_mm = plane["origin"]
+            u_vec = plane["u_axis"]
+            v_vec = plane["v_axis"]
+            circles: list[dict[str, Any]] = []
+            for idx_p, pt in enumerate(pts_list):
+                p_mm = pt3_m_to_mm(pt)
+                delta = [p_mm[i] - o_mm[i] for i in range(3)]
+                cu = vec_dot(delta, u_vec)
+                cv = vec_dot(delta, v_vec)
+                circles.append(
+                    {
+                        "type": "circle",
+                        "name": f"c{idx_p + 1}",
+                        "center": [cu, cv],
+                        "radius": diam_mm / 2.0,
+                    }
+                )
+            ops.append(
+                {
+                    "op": "sketch",
+                    "label": sk_label,
+                    "plane": plane,
+                    "dimensioning": "coordinates",
+                    "entities": circles,
+                }
+            )
+            op_nodes.append(node_id)
+            produced.append(sk_label)
+            ext_op_mp: dict[str, Any] = {
+                "op": "extrude",
+                "label": node_id,
+                "sketch": sk_label,
+                "mode": "cut",
+            }
+            if node.get("through") is True:
+                ext_op_mp["depth_type"] = "through_all"
+                ext_op_mp["both_sides"] = True
+            else:
+                ext_op_mp["direction"] = "negative"
+                ext_op_mp["depth_type"] = "blind"
+                ext_op_mp["depth"] = m_to_mm(node["depth"])
+            ops.append(ext_op_mp)
+            op_nodes.append(node_id)
+            produced.append(node_id)
+            used_labels.add(node_id)
+            return ops, op_nodes, produced
         if node.get("point") is not None:
             # Mode C: 3D point + axis -> circle sketch + cut extrude.
             sk_label = make_unique_label(node_id, "_sk", used_labels)
@@ -4621,6 +5148,78 @@ def _compile_node(
             produced=produced,
             used_labels=used_labels,
         )
+    elif ntype == "cosmetic_thread":
+        # RFC-003 P0-A2: node #40 cosmetic_thread -> native ProThread.h cosmetic_thread
+        placement = str(node.get("placement") or "external")
+        major_mm = m_to_mm(float(node["major_diameter"]))
+        pitch_mm = m_to_mm(float(node["pitch"]))
+        minor_mm = (
+            m_to_mm(float(node["minor_diameter"]))
+            if node.get("minor_diameter") is not None
+            else (major_mm - 1.082532 * pitch_mm)
+        )
+        thread_diam_mm = minor_mm if placement == "external" else major_mm
+        start_face = node.get("start_face")
+        if not isinstance(start_face, dict):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message="Creo cosmetic_thread requires a planar start_face anchor.",
+                hint="Provide start_face: {kind:'plane', near:[...], dir:[...]}.",
+            )
+            return ops, op_nodes, produced
+        face_anchor = dict(node["face"])
+        if (
+            face_anchor.get("dir") is None
+            and is_vec3(start_face.get("dir"))
+            and vec_norm(start_face["dir"]) > 1e-12
+        ):
+            face_anchor["dir"] = list(start_face["dir"])
+        surf_ref = surface_anchor_to_ref(face_anchor)
+        if (
+            isinstance(surf_ref, dict)
+            and surf_ref.get("kind") == "geometry_selector"
+            and surf_ref.get("radius_mm") is not None
+            and surf_ref.get("axis") is not None
+        ):
+            surf_ref["coaxial"] = "any"
+        start_ref = surface_anchor_to_ref(start_face)
+        flip_dir = False
+        if (
+            is_vec3(node["face"].get("near"))
+            and is_vec3(start_face.get("near"))
+            and is_vec3(start_face.get("dir"))
+        ):
+            delta = [
+                float(node["face"]["near"][i]) - float(start_face["near"][i]) for i in range(3)
+            ]
+            flip_dir = vec_dot(delta, [float(c) for c in start_face["dir"]]) < 0.0
+        ct_op: dict[str, Any] = {
+            "op": "cosmetic_thread",
+            "label": node_id,
+            "surface": surf_ref,
+            "start_ref": start_ref,
+            "thread_diameter": thread_diam_mm,
+            "flip": flip_dir,
+        }
+        if node.get("depth") is not None:
+            ct_op["depth"] = m_to_mm(float(node["depth"]))
+        else:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message="Through cosmetic_thread without explicit depth requires an end_ref face.",
+                hint="Supply explicit blind depth in meters.",
+            )
+            return ops, op_nodes, produced
+        ops.append(ct_op)
+        op_nodes.append(node_id)
+        produced.append(node_id)
+        used_labels.add(node_id)
 
     return ops, op_nodes, produced
 

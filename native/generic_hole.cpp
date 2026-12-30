@@ -166,16 +166,20 @@ static std::string std_hole_fastener_id(const J &op) {
     return standard.at("size").get<std::string>();
 }
 static J hole_thread_json(ProFeature &f, const J &op) {
-    J block = {{"add_thread", nullptr},
-               {"thread_depth_mm", nullptr},
-               {"thread_depth_type", nullptr},
-               {"thread_series", nullptr},
-               {"screw_size", nullptr},
-               {"standard_type", nullptr},
-               {"requested_thread_depth_mm", op["standard"].at("thread_depth")},
-               {"requested_fastener_id", std_hole_fastener_id(op)},
-               {"verified", false},
-               {"query_code", nullptr}};
+    const J &standard = op["standard"];
+    const bool through_thread = standard.value("through_thread", false);
+    J block = {
+        {"add_thread", nullptr},
+        {"thread_depth_mm", nullptr},
+        {"thread_depth_type", nullptr},
+        {"thread_series", nullptr},
+        {"screw_size", nullptr},
+        {"standard_type", nullptr},
+        {"requested_thread_depth_mm", through_thread ? J(nullptr) : standard.at("thread_depth")},
+        {"requested_through_thread", through_thread},
+        {"requested_fastener_id", std_hole_fastener_id(op)},
+        {"verified", false},
+        {"query_code", nullptr}};
     ProElement tree = nullptr;
     ProError code = ProFeatureElemtreeExtract(&f, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &tree);
     block["query_code"] = (int)code;
@@ -262,9 +266,16 @@ static J hole_thread_json(ProFeature &f, const J &op) {
             log(" %d", id);
         log("\n");
     }
-    double requested = op["standard"].at("thread_depth").get<double>();
-    bool depth_ok = block["thread_depth_mm"].is_number() &&
-                    fabs(block["thread_depth_mm"].get<double>() - requested) <= 1e-6;
+    bool depth_ok = false;
+    double requested = 0.0;
+    if (through_thread) {
+        depth_ok = block["thread_depth_type"].is_number() &&
+                   block["thread_depth_type"].get<int>() == PRO_HLE_THRU_THREAD;
+    } else {
+        requested = standard.at("thread_depth").get<double>();
+        depth_ok = block["thread_depth_mm"].is_number() &&
+                   fabs(block["thread_depth_mm"].get<double>() - requested) <= 1e-6;
+    }
     bool names_ok = block["thread_series_name"].is_string() &&
                     block["screw_size_name"].is_string() &&
                     block["thread_series_name"].get<std::string>() ==
@@ -293,7 +304,7 @@ static void standard_hole_elements(ProElement com, ProElement root, const J &op)
         throw std::runtime_error(
             "Standard hole requires the resolved hole-table tap drill diameter");
     double tap_drill = standard["tap_drill_mm"].get<double>();
-    double thread_depth = standard.at("thread_depth").get<double>();
+    const bool through_thread = standard.value("through_thread", false);
     integer(com, PRO_E_HLE_STAN_TYPE, PRO_HLE_TAPPED_TYPE);
     integer(com, PRO_E_HLE_FITTYPE, PRO_HLE_CLOSE_FIT);
     integer(com, PRO_E_HLE_ADD_THREAD, PRO_HLE_ADD_THREAD);
@@ -302,8 +313,13 @@ static void standard_hole_elements(ProElement com, ProElement root, const J &op)
     integer(com, PRO_E_HLE_ADD_EXIT_CSINK, PRO_HLE_NO_EXIT_CSINK);
     real(com, PRO_E_HLE_HOLEDIAM, tap_drill);
     real(com, PRO_E_HLE_DRILLANGLE, 118.0);
-    real(com, PRO_E_HLE_THRDDEPTH, thread_depth);
-    integer(com, PRO_E_HLE_THRD_DEPTH, PRO_HLE_VARIABLE_THREAD);
+    if (through_thread) {
+        integer(com, PRO_E_HLE_THRD_DEPTH, PRO_HLE_THRU_THREAD);
+    } else {
+        double thread_depth = standard.at("thread_depth").get<double>();
+        real(com, PRO_E_HLE_THRDDEPTH, thread_depth);
+        integer(com, PRO_E_HLE_THRD_DEPTH, PRO_HLE_VARIABLE_THREAD);
+    }
     integer(com, PRO_E_HLE_DEPTH,
             op.contains("depth") ? PRO_HLE_STD_VAR_DEPTH : PRO_HLE_STD_THRU_ALL_DEPTH);
     if (op.contains("depth")) {
@@ -808,12 +824,16 @@ J extrude_depth_report(ProFeature &f, const J &op) {
 J generic_cosmetic_thread(const J &op) {
     ProElement root = node(nullptr, PRO_E_FEATURE_TREE);
     integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_THREAD);
-    integer(root, PRO_E_FEATURE_FORM, PRO_EXTRUDE);
     if (op.contains("label") && op["label"].is_string())
         text(root, PRO_E_STD_FEATURE_NAME, wide(op["label"].get<std::string>()).c_str());
-    CK(ProElementBooleanSet(node(root, PRO_E_THRD_TYPE_OPT_NEW), PRO_B_FALSE));
+    // Creo 10 ProThread.h declares TYPE_OPT/DEP_OPT as BOOLEAN in comments, but the
+    // live kernel element tree uses PRO_VALUE_TYPE_INT (0/1). Using ProElementBooleanSet
+    // leaves PRO_E_THRD_DEP_COMP_NEW unapplied and status=PRO_FEAT_UNREGENERATED (6).
+    integer(root, PRO_E_THRD_TYPE_OPT_NEW, 0);
 
     ProSelection surf = resolve(op.at("surface"));
+    ProModelitem surf_mi = {};
+    ProSelectionModelitemGet(surf, &surf_mi);
     ref(root, PRO_E_THRD_SURF_NEW, surf);
     ProSelectionFree(&surf);
 
@@ -821,13 +841,33 @@ J generic_cosmetic_thread(const J &op) {
     real(root, PRO_E_THRD_DIAM_NEW, diam);
 
     ProSelection start_sel = resolve(op.at("start_ref"));
+    ProModelitem start_mi = {};
+    ProSelectionModelitemGet(start_sel, &start_mi);
+    auto log_srf_type = [&](const char *tag, int sid) {
+        ProSurface srf = nullptr;
+        if (ProSurfaceInit((ProSolid)board, sid, &srf) == PRO_TK_NO_ERROR) {
+            ProGeomitemdata *gd = nullptr;
+            if (ProSurfaceDataGet(srf, &gd) == PRO_TK_NO_ERROR && gd && gd->data.p_surface_data) {
+                auto *sd = gd->data.p_surface_data;
+                log("COSMETIC_THREAD_SRF %s id=%d srf_type=%d zmin=%.3f zmax=%.3f\n", tag, sid,
+                    (int)sd->type, sd->xyz_min[2], sd->xyz_max[2]);
+            }
+            if (gd)
+                ProGeomitemdataFree(&gd);
+        }
+    };
+    log_srf_type("surf", surf_mi.id);
+    log_srf_type("start", start_mi.id);
+    log("COSMETIC_THREAD_REFS surf_id=%d surf_type=%d start_id=%d start_type=%d diam=%.6f "
+        "flip=%d\n",
+        surf_mi.id, (int)surf_mi.type, start_mi.id, (int)start_mi.type, diam,
+        (int)op.value("flip", false));
     ref(root, PRO_E_THRD_START_REF_NEW, start_sel);
     ProSelectionFree(&start_sel);
 
     ProElement dep = node(root, PRO_E_THRD_DEP_COMP_NEW);
     bool to_selected = op.contains("end_ref") && !op["end_ref"].is_null();
-    CK(ProElementBooleanSet(node(dep, PRO_E_THRD_DEP_OPT_NEW),
-                            to_selected ? PRO_B_TRUE : PRO_B_FALSE));
+    integer(dep, PRO_E_THRD_DEP_OPT_NEW, to_selected ? 1 : 0);
     if (to_selected) {
         ProSelection end_sel = resolve(op.at("end_ref"));
         ref(dep, PRO_E_THRD_END_REF, end_sel);
@@ -841,12 +881,17 @@ J generic_cosmetic_thread(const J &op) {
 
     ProFeature f = {};
     try {
-        f = create(root, PRO_FEAT_CR_DEFINE_MISS_ELEMS);
+        f = create(root);
     } catch (...) {
         ProElementFree(&root);
         throw;
     }
     ProElementFree(&root);
+    ProFeatStatus fstat = PRO_FEAT_INVALID;
+    ProFeatureStatusGet(&f, &fstat);
+    if (fstat == PRO_FEAT_UNREGENERATED) {
+        ProSolidRegenerate((ProSolid)board, PRO_REGEN_FORCE_REGEN);
+    }
     remember(op, f);
     J details = {
         {"feature_id", f.id},

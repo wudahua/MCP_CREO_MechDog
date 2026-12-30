@@ -835,10 +835,15 @@ def validate_operations(operations: list[dict]) -> list[dict]:
     for index, operation in enumerate(dumped):
         label = operation.get("label")
         if isinstance(label, str):
-            point_count = len(operation["points"]) if operation["op"] == "datum_points" else -1
+            pts_list = (
+                (operation.get("points") or operation.get("on_curve") or [])
+                if operation["op"] == "datum_points"
+                else None
+            )
+            point_count = len(pts_list) if pts_list is not None else -1
             producers[label] = (index, operation["op"], point_count)
-            if operation["op"] == "datum_points":
-                for pt in operation.get("points") or []:
+            if pts_list is not None:
+                for pt in pts_list:
                     pt_name = pt.get("name") if isinstance(pt, dict) else None
                     if isinstance(pt_name, str) and pt_name:
                         point_producers.setdefault(pt_name, []).append((index, label))
@@ -960,10 +965,8 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         raise ValueError("Datum reference requires a label")
                 elif k in ("plane", "datum_plane"):
                     validate_planar_reference(x, path)
-                elif k == "through_points":
-                    # FEAT-053: the three-point datum_plane reference. Its shape
-                    # is validated by PlaneOp and its producers by the plan-level
-                    # check below; nothing else accepts this kind.
+                elif k in ("through_points", "normal_to_curve", "parallel_through_point"):
+                    # FEAT-053 / RFC-003 P0-A5-2: composite datum_plane references.
                     pass
                 elif k == "sketch_points":
                     # DEV-100 (§8): two 2D points in the revolve sketch frame.
@@ -1058,7 +1061,12 @@ def validate_operations(operations: list[dict]) -> list[dict]:
 
     for index, operation in enumerate(dumped):
         if operation["op"] not in ("component_constraints", "assemble_component"):
-            coaxial_outside_constraints(operation, f"operations[{index}]")
+            if operation["op"] == "cosmetic_thread":
+                for key, item in operation.items():
+                    if key != "surface":
+                        coaxial_outside_constraints(item, f"operations[{index}].{key}")
+            else:
+                coaxial_outside_constraints(operation, f"operations[{index}]")
     # BUG-275 / FEAT-152: validate hole reference slot shapes offline with exact slot name.
     accepted_hole_placement = (
         "{kind:'surface', id:N}, {kind:'feature_face', feature:'<prior_label>', "

@@ -57,23 +57,26 @@ class PlaneOp(StrictModel):
         # BUG-094: a kindless reference reached the native executor as a JSON
         # missing-key error, and an angled plane silently dropped a nonzero offset.
         validate_datum_plane_reference_kind(self.reference, "reference")
-        if self.reference.get("kind") == "through_points":
-            # FEAT-053: three points fully determine the plane; the angle/axis
-            # and offset modes are separate constraint forms and cannot mix in.
+        if self.reference.get("kind") in (
+            "through_points",
+            "normal_to_curve",
+            "parallel_through_point",
+        ):
+            kind = self.reference.get("kind")
             if self.angle is not None:
                 raise ValueError(
-                    "datum_plane reference {kind:'through_points'} is fully determined by its "
-                    "three points and cannot be combined with angle"
+                    f"datum_plane reference {{kind:'{kind}'}} is fully determined by its "
+                    "constraints and cannot be combined with angle"
                 )
             if self.axis is not None:
                 raise ValueError(
-                    "datum_plane reference {kind:'through_points'} is fully determined by its "
-                    "three points and cannot be combined with axis"
+                    f"datum_plane reference {{kind:'{kind}'}} is fully determined by its "
+                    "constraints and cannot be combined with axis"
                 )
             if self.offset != 0:
                 raise ValueError(
-                    "datum_plane reference {kind:'through_points'} is fully determined by its "
-                    "three points and cannot be combined with a nonzero offset"
+                    f"datum_plane reference {{kind:'{kind}'}} is fully determined by its "
+                    "constraints and cannot be combined with a nonzero offset"
                 )
             return self
         if self.angle is not None:
@@ -188,14 +191,25 @@ class DatumPoint(StrictModel):
     position: Point3
 
 
+class CurvePoint(StrictModel):
+    name: Label
+    curve: dict[str, Any]
+    ratio: Annotated[float, Field(ge=0.0, le=1.0)]
+
+
 class PointsOp(StrictModel):
     op: Literal["datum_points"]
     label: Label
     reference: dict[str, Any] = {"kind": "default_csys"}
-    points: Annotated[list[DatumPoint], Field(min_length=1, max_length=200)]
+    points: Annotated[list[DatumPoint], Field(min_length=1, max_length=200)] | None = None
+    on_curve: Annotated[list[CurvePoint], Field(min_length=1, max_length=200)] | None = None
 
     @model_validator(mode="after")
     def unique_names(self):
-        if len({p.name for p in self.points}) != len(self.points):
+        if (self.points is None) == (self.on_curve is None):
+            raise ValueError("datum_points requires either 'points' or 'on_curve', not both")
+        items = self.points if self.points is not None else self.on_curve
+        assert items is not None
+        if len({p.name for p in items}) != len(items):
             raise ValueError("Datum point names must be unique")
         return self

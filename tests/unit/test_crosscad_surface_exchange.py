@@ -60,10 +60,12 @@ class SurfaceExchangeTests(unittest.TestCase):
         self.assertEqual(matrix["matrix_version"], PROFILE_VERSION)
         self.assertEqual(matrix["profile_version"], "1.2.0")
         self.assertEqual(
-            set(matrix["by_type"]) - NEW_SURFACES - {"surface_cut", "var_fillet"},
+            set(matrix["by_type"])
+            - NEW_SURFACES
+            - {"surface_cut", "var_fillet", "cosmetic_thread"},
             {n["node_type"] for n in matrix["nodes"] if n["index"] <= 32},
         )
-        self.assertEqual([n["index"] for n in matrix["nodes"]], list(range(1, 39)))
+        self.assertEqual([n["index"] for n in matrix["nodes"]], list(range(1, 40)))
 
     def test_plans(self):
         for kind, op in [

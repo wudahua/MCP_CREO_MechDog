@@ -552,7 +552,8 @@ class StandardHoleSpec(StrictModel):
 
     series: str
     size: str
-    thread_depth: Annotated[float, Field(gt=0)]
+    thread_depth: Annotated[float, Field(gt=0)] | None = None
+    through_thread: bool = False
     fastener_id: str | None = None
     nominal_diameter_mm: float | None = None
     tap_drill_mm: float | None = None
@@ -669,6 +670,14 @@ class HoleOp(StrictModel):
                 f"standard hole {row['series']} {row['size']} has a nominal diameter of "
                 f"{row['nominal_diameter_mm']} mm, but diameter is {self.diameter} mm"
             )
+        if self.standard.through_thread:
+            if self.standard.thread_depth is not None:
+                raise ValueError(
+                    "standard hole cannot set both through_thread=true and thread_depth"
+                )
+            return
+        if self.standard.thread_depth is None:
+            raise ValueError("standard hole requires thread_depth when through_thread is false")
         if self.standard.thread_depth > row["thread_depth_limit_mm"]:
             raise ValueError(
                 f"thread depth {self.standard.thread_depth} mm exceeds the "

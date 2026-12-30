@@ -203,7 +203,15 @@ THROUGH_POINTS_DESCRIPTION = (
 _LABEL_PATTERN = r"^[a-z][a-z0-9_]{0,27}$"
 
 DATUM_PLANE_REFERENCE_KINDS = frozenset(
-    {"datum_plane", "plane", "surface", "datum_feature", "through_points"}
+    {
+        "datum_plane",
+        "plane",
+        "surface",
+        "datum_feature",
+        "through_points",
+        "normal_to_curve",
+        "parallel_through_point",
+    }
 )
 
 
