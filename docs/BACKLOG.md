@@ -51,7 +51,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-271 | P2 | 部分交付（0.135.0 交付 Task 1.1A/1.1B；Creo 12.4 实机 44/44 通过，Creo 10 未测；其余待开发） | 0.135.0（部分交付） | 在线接缝 G2（`max_abs_curvature_diff_per_mm` 与 `relative_epsilon_per_mm` 保护）与有效 UV 域 K/H、局部凹曲率风险、Draft（原分支编号 `FEAT-270`，因 `v0.134.0` 占用重编号为 `FEAT-271`）；Creo 12.4.0.0 实机 44/44 通过（本机无 Creo 10，经用户确认替代验收）。下一步为 Task 1.2 Loft Normal/G2 探针；Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset 未探针成功前保持 Fail-Closed。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
+| FEAT-271 | P2 | 部分交付（0.135.0 交付 Task 1.1A/1.1B；0.136.0 交付 Task 1.2 方案 A 受限公开 `control_points`；`normal`/`curvature` G2 及阶段 2–5 仍开放） | 0.136.0（部分交付） | `0.135.0` 交付 Task 1.1A/1.1B（Creo 12.4 实机 44/44 通过）；`0.136.0` 交付 Task 1.2 方案 A 受限公开 `resident_panel` `control_points`（仅 2 截面、无导引线、1–2 组、回调就绪；Creo 10 多窗口 `N>1` E2E 与公开黑盒通过）。`normal`/`curvature` G2、VSS、非平面 Fill 和独立 Quilt Offset 未探针成功前保持 Fail-Closed。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
 
 ## 钣金
 
@@ -73,6 +73,8 @@
 
 ## 近期动态
 
+
+- 2026-12-30（v0.136.0）交付并归档 `FEAT-273`、部分交付 `FEAT-271`（Task 1.2 方案 A，未归档；`normal`/`curvature` G2 及阶段 2–5 仍开放）：合入 PR #34（`FEAT-273`：CrossCAD-IR `@v1.4.0` 冻结 Profile 1.4 升锁、L1/L2 58/58 合规与 `cosmetic_thread`/平底盲孔螺纹/`driving_radius` 修复）与 `FEAT-271` Task 1.2 方案 A（受限公开 `resident_panel` `control_points` 与 Creo 10 多窗口 `N>1` E2E / 公开黑盒）。含 C++ 原生与常驻回调 DLL 变更，须重编 `creo_worker.exe` 与常驻回调 DLL。开放台账维持 **4** 项。
 
 - 2026-12-30（v0.135.1）交付并归档 `FEAT-265`、`FEAT-272`：合入 PR #28 与 PR #32，交付离线通孔五线净空与凸台外露高度核验（FEAT-265）及安装孔孔型/直径/阵列位置逐孔比对（FEAT-272 / MD02）。。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **4** 项。
 
