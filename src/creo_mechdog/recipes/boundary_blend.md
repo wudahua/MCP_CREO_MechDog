@@ -15,11 +15,11 @@
 
 ## 2. Boundary Conditions (`boundary_conditions`, element_tree only)
 - Up to 4 `{boundary, condition}` items (`first_section | last_section | first_guide | last_guide`).
-- Published conditions (`v0.137.0`):
+- Published conditions (`v0.138.0`): Only condition='tangent' is published for non-free continuity.
   - `'free'`: accepted on any boundary (kernel default).
-  - `'tangent'`: published ONLY at `boundary='first_section' or 'last_section'`, where that section is an `edge {kind:'edge',id:N}` with a single adjacent face (quilt boundary edge). Optional `stretch` in `(0, 5]` (default `1.0`) scales tangent influence. The direction is fixed: the surface leaves the boundary continuing the neighbouring face.
+  - `'tangent'`: published ONLY at `boundary='first_section' or 'last_section'`, where that section is an edge {kind:'edge',id:N} with a single adjacent face (quilt boundary edge). Optional `stretch` in `(0, 5]` (default `1.0`) scales tangent influence. The direction is fixed: the surface leaves the boundary continuing the neighbouring face.
   - Example: `boundary_conditions=[{boundary:'first_section', condition:'tangent'}, {boundary:'last_section', condition:'tangent'}]` (Creo 12.4.0.0 measured `982.5888 mm2` arch with `G1 0.0 deg` at both seams vs `800 mm2` plane at 90 deg).
-- **Fail-Closed boundaries (`v0.137.0`)**: `'curvature'` (G2), `'normal'`, and non-free conditions on `first_guide/last_guide` are refused before a job is queued (`SURFACE_LOFT_BOUNDARY_CONDITION_REJECTED`). Do not assume "lying on a symmetry plane" implies `normal`.
+- **Fail-Closed boundaries (`v0.138.0`)**: `'curvature'` (G2), `'normal'`, and non-free conditions on `first_guide/last_guide` are refused before a job is queued (`SURFACE_LOFT_BOUNDARY_CONDITION_REJECTED`). Do not assume "lying on a symmetry plane" implies `normal`.
 
 ## 3. Creation Routes, Restricted `control_points` & Creo Version Boundaries
 - `creation_route="element_tree"` (default):
@@ -37,14 +37,14 @@
   - Format: `[[{"section": 0, "t": 0.79}, {"section": 1, "t": 0.50}]]` (`t` in `[0, 1]`, strictly increasing per section across sets). The worker creates arc-length curve datum points and binds them in the panel control-point table.
   - Out-of-scope requests (non-`resident_panel`, `>=3` sections, with `guides`, `>=3` sets, convergence-point section, or invalid/duplicate/out-of-order `t`) fail closed before queuing with `LOFT_CP_*` / `BLEND_CALLBACK_SETUP_REQUIRED`.
 
-## 4. Industrial Surface Engineering Practices (`v0.137.0`)
+## 4. Industrial Surface Engineering Practices (`v0.138.0`)
 1. **Symmetry-plane control (对称中面控制)**:
    - Model the right half (`X >= 0`) and mirror across `X=0` (`YZ` plane).
-   - Because Loft `normal` and `curvature` (G2) are still Fail-Closed on `v0.137.0`, control symmetry tangency at the wireframe/section level: make cross-section start/end tangents orthogonal to `X=0` (or, on `element_tree` hosts supporting `tangent`, build a thin auxiliary helper surface normal to `X=0` and constrain `tangent` to its edge).
+   - Because Loft `normal` and `curvature` (G2) are still Fail-Closed on `v0.138.0`, control symmetry tangency at the wireframe/section level: make cross-section start/end tangents orthogonal to `X=0` (or, on `element_tree` hosts supporting `tangent`, build a thin auxiliary helper surface normal to `X=0` and constrain `tangent` to its edge).
    - After `mirror` + `quilt_merge`, always measure the actual midline seam with `creo_inspect_surface_quality(edges=[...])` (target `max_g1_angle_deg < 0.1°` and check online `sampled_g2`).
 2. **Prefer 4-sided primary patches (优先四边大面)**:
    - Decompose major exterior shells into clean, untwisted 4-sided patches (2–8 sections + 2–8 intersecting guides) before trimming secondary cutouts.
-   - Multi-segment `wireframe_chain_loft` and non-planar N-sided `surface_fill` remain Fail-Closed on `v0.137.0`; use single-chain sections/guides or `composite_curve` + `resident_panel` `surface_loft` / planar `surface_fill`.
+   - Multi-segment `wireframe_chain_loft` and non-planar N-sided `surface_fill` remain Fail-Closed on `v0.138.0`; use single-chain sections/guides or `composite_curve` + `resident_panel` `surface_loft` / planar `surface_fill`.
 3. **Avoid degenerate poles (避免退化极点)**:
    - Do not pinch an entire primary patch into a zero-length pole; keep pole curvature isolated.
    - When a convergent tip is required (e.g., grip end `P3`), build the main body as a 4-sided patch up to the penultimate section (`P2`) and add the convergent tip as a separate `surface_loft` sharing the boundary section (and never combine a convergence point with `guides` in one `resident_panel` loft).

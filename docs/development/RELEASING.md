@@ -32,7 +32,9 @@
 已发布 Release、标签与附件保持原样；直通只影响 `main` 上的文档，不回填旧版本。
 
 ## 版本约定
-当前版本为 0.137.0（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` 阶段 2（Task 2.1 + Task 2.2）：公开 `intersect_curve` 与受限公开 `surface_curve_offset`（显式 `kernel_normal_to_surface` 法向偏移），并完成原生 VSS 离线校验与 Creo 10 实机 `trajpar` GAP 留痕（保持 Fail-Closed）。 [版本说明](../release-notes/RELEASE_NOTES_0.137.0.md) · [发布记录](../validation/RELEASE-0.137.0.md)
+当前版本为 0.138.0（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` 阶段 3–4（Task 3.1/3.2 Creo 10 实机 Fail-Closed 留痕；Task 3.3 公开 `surface_round` `chordal`/`conic`［G2 保持 Fail-Closed］；Task 4.1 跨作业 `as_quilt` 持久别名；Task 4.2 四类专用语义边链选择器；Task 4.3 工业曲面配方、Skill 与 PS5 骨架对齐）。 [版本说明](../release-notes/RELEASE_NOTES_0.138.0.md) · [发布记录](../validation/RELEASE-0.138.0.md)
+
+此前的 0.137.0（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` 阶段 2（Task 2.1 + Task 2.2）：公开 `intersect_curve` 与受限公开 `surface_curve_offset`（显式 `kernel_normal_to_surface` 法向偏移），并完成原生 VSS 离线校验与 Creo 10 实机 `trajpar` GAP 留痕（保持 Fail-Closed）。 [版本说明](../release-notes/RELEASE_NOTES_0.137.0.md) · [发布记录](../validation/RELEASE-0.137.0.md)
 
 此前的 0.136.0（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生与常驻回调 DLL 变更，须重编 `creo_worker.exe` 与常驻回调 DLL。交付 `FEAT-273`、部分交付 `FEAT-271`：合入 PR #34（CrossCAD-IR `@v1.4.0` 冻结 Profile 1.4 升锁、L1/L2 58/58 合规与实机修复）与 `FEAT-271` Task 1.2 方案 A（受限公开 `resident_panel` `control_points` 与 Creo 10 多窗口 E2E）。 [版本说明](../release-notes/RELEASE_NOTES_0.136.0.md) · [发布记录](../validation/RELEASE-0.136.0.md)
 

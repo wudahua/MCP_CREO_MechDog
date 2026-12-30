@@ -196,7 +196,8 @@ def surface_families() -> dict:
                 "rolled back cleanly (rollback_succeeded=true, inspection_source=rollback_verified)"
             ),
             "limits": (
-                "exactly two member faces of one quilt with one shared edge, one reference set; "
+                "exactly two member faces of one quilt with one shared edge, one reference set "
+                "(kernel decides adjacency); "
                 "Chordal requires explicit chordal_length_mm in (0, 10000] mm; Conic requires "
                 "conic_rho in [0.05, 0.95] (uses radius as leg length); G2 curvature-continuous "
                 "(round_type='g2' / curvature_continuous / g2) remains Fail-Closed "
