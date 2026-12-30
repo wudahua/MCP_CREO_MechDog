@@ -627,6 +627,13 @@ def compact_operation(operation: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(operation, dict):
         return {}
     projected = {key: operation[key] for key in operation_keys(operation) if key in operation}
+    seam = projected.get("seam")
+    if isinstance(seam, dict) and seam.get("seam_mode") in ("shared_edge", "seam_plane"):
+        # Preserve the bilateral verdict under the compact budget, without mutating full evidence.
+        if isinstance(seam.get("samples"), list):
+            summary = dict(seam)
+            summary["samples_omitted"] = len(summary.pop("samples"))
+            projected["seam"] = summary
     weld = projected.get("endpoint_weld")
     if isinstance(weld, dict):
         projected_weld = {

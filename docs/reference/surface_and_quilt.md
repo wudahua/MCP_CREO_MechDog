@@ -229,6 +229,24 @@ python -m creo_mechdog.loft_chain_preflight examples/loft_preflight/cover_missed
 
 `extrude(mode="surface")`、`revolve(mode="surface")`（含局部角度）以及曲面特征上的 `axis_pattern` 已有 Creo 10 报告方实机正证据；它们不替代多截面放样或 quilt 合并。`creo_quilt_merge` 自 0.19.0（FEAT-039 H03）起已公开：只支持两片相接/相交 quilt 的 JOIN，在 `target` 上原地重剪（`result_quilt_source="retrimmed_target_quilt"`）。**merge/mirror/trim 的结果在 BUG-143 起可由特征标签重新引用**：原生把该标签解析为操作实测的结果 quilt（同计划内），回执同时给出 `quilt_id`；无法唯一定位结果 quilt 时明确拒绝并附候选，不按 bbox 或最近 quilt 猜测。2026-11-21 本机 Creo 10 实机：`quilt_merge` 结果标签被同计划的 `solidify` 消费，`target_quilt_id=71`、体积 785.3981633974481 mm³、保存重载通过；`surface_fill` 标签同样可被引用（开放 quilt 被正确拒绝）。`creo_surface_loft` 的 `resident_panel` 路线自 2026-12-01（BUG-034）起同样登记放样标签：此前该路线从不登记别名，同计划 `trim` 与后续作业的 `thicken` 都报 `Unknown feature label`；修复后本机 Creo 10 实测同计划修剪 400 mm²、跨作业加厚 1600 mm³，均重载通过。该路线的放样记录同时给出保存重载后测得的 `surface_area_mm2`、`quilt_closed_native`、`feature_type`、`quilt_ids` 与 `has_solid_before`/`has_solid_after`（`outcome_measurement_source="saved_reloaded"`，同计划放样后再修剪时面积为修剪后的值）。标签别名按作业持有，**跨作业**应使用前一次回执发布的 `quilt_id`，或继续引用**原始 target** 的标签或几何 ID；旧版本解析 merge 特征标签会得到 `ProFeatureGeomitemVisit -4`（2026-11-10 Creo 10 上报，见 BUG-115）。修剪结果 quilt 通过特征标签再次引用、弯曲 quilt 的偏置距离读回与保留侧的几何判据仍未闭环；需要从当前模型的 `inspect_model(section="quilts")` 获取实际几何 ID，不能把请求值当成实测值。
 
+## 合并面组中缝测量
+
+FEAT-271 Task 1.1C 开发分支。先用合并后当前修订的面、面组或边定位接缝。合并可能抹掉内部边，旧边 ID 仍能配对位置也不能证明新面的平顺性。
+
+`creo_inspect_surface_quality` 的三种接缝输入互斥，均可另传 `faces` 做面质量检查。离线快照不能混用在线目标。
+
+|几何状态|输入与定位|
+|---|---|
+|两个独立开放边|沿用 `edges=[e1,e2]` 双向采样。|
+|两个不同邻面的共享边|传 `shared_edge={"kind":"edge","id":N}`，按边参数从 0 到 1 采样。若仅一个邻面则拒绝。|
+|中缝融合或保留为内边|传 `seam_plane={"origin":[0,0,0],"normal":[1,0,0]}` 和一个目标。原点单位 mm，法向非零，正负两侧分别记 A/B。|
+
+目标可为 `seam_faces=[{"kind":"surface","id":N}]`（一个面或两个相邻面），也可为 `seam_quilt={"kind":"quilt_alias","alias":"outer_q"}`，支持现有面组引用。更大的面组请显式选取中缝附近的一对面。纯面组的开放边可从 `creo_measure_surface_group` 的 `open_edge_records` 获取，内部边不在该表中。双面模式成功时可从 `seam.edge_ids` 读取当前共享边，单面截线没有边 ID。
+
+单面模式求裁剪边界与平面的交点，以两端弦向参数和剖切平面方程在曲面参数域内求根。要求单一开放分支且能用弦向坐标排序。闭环、多分支、相切退化、多个共享边和跨多条边的链不在验收范围。双面模式要求所选两面有唯一位于该剖面内的共享边。探测使用面内有效性检查，端点仅沿路径内移辅助判别，测量位置保留端点。测量不建特征、不保存、不推进修订。
+
+新增模式每站检查两侧一次，`edge_samples` 默认 33（5–129），不重复计为 66。核对 `position_samples`、`side_a_valid_samples`、`side_b_valid_samples`、`angle_samples`、`curvature_samples`。G1 读取 `max_normal_angle_deg` 与 `sampled_g1.status`。G2 读取 `sampled_g2` 下的 `max_abs_curvature_diff_per_mm`、`relative_curvature_diff_at_worst` 和 `worst_station`。缺侧或覆盖不足返回 `incomplete`，导数不足不能判 G2 通过。折痕导致 G1 失败时 G2 失败、曲率差为 null。摘要保留结论和计数，`include_samples=true` 提供逐站导数。有限采样不证明站间连续性。
+
 ## 双边接缝的采样 G1
 
 用 `creo_inspect_surface_quality` 指定两条各有一个邻面的开放边。相切接续要求两侧沿接缝贴合，横跨接缝时切平面方向连续。回执 `seam.sampled_g1` 使用本次测量的间隙容差 `tolerance_mm` 和横向折角容差 `angle_tolerance_deg`，默认分别为 0.01 mm 和 0.5°。与限值相等时算作容差内。

@@ -56,6 +56,7 @@ IN_PLACE_QUILT_MODIFIER_OPS = frozenset({"surface_trim", "surface_extend", "surf
 
 #: Reference field names on operations that may hold a single quilt reference dict.
 _SINGLE_QUILT_REF_FIELDS = (
+    "seam_quilt",
     "target",
     "tool",
     "reference",
