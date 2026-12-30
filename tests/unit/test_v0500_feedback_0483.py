@@ -144,7 +144,9 @@ class Bug205Creo10SurfaceLoftTests(unittest.TestCase):
         self.addCleanup(capability_pages.reset_snapshot)
         payload = server._capabilities_payload([])
         payload["families"] = capabilities.project_worker_availability(
-            payload["families"],
+            # Start from static families. The local worker may already have a
+            # real -18 observation, unlike this unobserved Creo 10 fixture.
+            server.families(),
             self._creo10_identity(),
             callback_runtime={
                 "readiness": "not_loaded",

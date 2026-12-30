@@ -65,6 +65,8 @@ J dispatch_surface_loft(const J &op, const std::string &) {
     // Only an absent field falls back to the element tree. An unrecognised
     // route is refused, because silently building the tree is exactly the
     // fallback BUG-120 rules out.
+    if (op.contains("control_points") && route != "element_tree")
+        throw std::runtime_error("LOFT_CP_ROUTE");
     if (route == "element_tree")
         generic_surface_loft(op);
     else if (route == "resident_panel")

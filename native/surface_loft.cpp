@@ -933,6 +933,93 @@ static std::string surface_loft_slot_label(const J &reference) {
     return "slot";
 }
 
+// FEAT-271 private probe. Single +X lines stacked along +Z only.
+// XYZ asserts the parameter binding, never select by nearest point.
+static void probe_loft_controls(const J &groups, const std::vector<SurfaceLoftInput> &inputs,
+                                J &details) {
+    const auto reject = [&](const char *code) {
+        details["control_points_error"] = code;
+        stage_operation_result(details);
+        throw std::runtime_error(code);
+    };
+    if (!groups.is_array() || groups.empty())
+        reject("LOFT_CP_COUNT");
+    for (const auto &group : groups)
+        if (!group.is_array() || group.size() != inputs.size())
+            reject("LOFT_CP_COUNT");
+    constexpr double eps = 1e-6;
+    double last_z = 0;
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        const auto &input = inputs[i];
+        ProCurve curve{};
+        ProEdge edge{};
+        ProEnttype type = PRO_ENT_NONE;
+        if (input.ids.size() != 1)
+            reject("LOFT_CP_CHAIN");
+        const int id = input.ids.front();
+        if (input.type == PRO_CURVE) {
+            if (ProCurveInit((ProSolid)board, id, &curve) != PRO_TK_NO_ERROR ||
+                ProCurveTypeGet(curve, &type) != PRO_TK_NO_ERROR)
+                reject("LOFT_CP_CHAIN");
+        } else if (input.type == PRO_EDGE) {
+            if (ProEdgeInit((ProSolid)board, id, &edge) != PRO_TK_NO_ERROR ||
+                ProEdgeTypeGet(edge, &type) != PRO_TK_NO_ERROR)
+                reject("LOFT_CP_CHAIN");
+        }
+        if (type != PRO_ENT_LINE)
+            reject("LOFT_CP_CHAIN");
+        const auto evaluate = [&](double t, ProVector xyz) {
+            ProError rc = input.type == PRO_CURVE
+                              ? ProCurveXyzdataEval(curve, t, xyz, nullptr, nullptr)
+                              : ProEdgeXyzdataEval(edge, t, xyz, nullptr, nullptr, nullptr);
+            if (rc != PRO_TK_NO_ERROR || !std::isfinite(xyz[0]) || !std::isfinite(xyz[1]) ||
+                !std::isfinite(xyz[2]))
+                reject("LOFT_CP_MAPPING");
+        };
+        ProVector a{}, b{};
+        evaluate(0, a);
+        evaluate(1, b);
+        if (b[0] - a[0] <= eps || std::abs(b[1] - a[1]) > eps || std::abs(b[2] - a[2]) > eps ||
+            (i && a[2] - last_z <= 4 * eps))
+            reject("LOFT_CP_AMBIGUOUS");
+        last_z = a[2];
+        double previous = -1;
+        double previous_x = 0;
+        double declared_x = 0;
+        for (const auto &group : groups) {
+            const auto &point = group[i];
+            if (!point.is_object() || point.size() != 3 || !point.contains("section") ||
+                !point.contains("t") || !point.contains("xyz"))
+                reject("LOFT_CP_FORMAT");
+            if (!point["section"].is_number_integer() || point["section"] != i)
+                reject("LOFT_CP_SECTION");
+            const auto &xyz = point["xyz"];
+            if (!point["t"].is_number() || !xyz.is_array() || xyz.size() != 3)
+                reject("LOFT_CP_RANGE");
+            const double t = point["t"].get<double>();
+            if (!(t >= 0 && t <= 1))
+                reject("LOFT_CP_RANGE");
+            if (t <= previous)
+                reject(t == previous ? "LOFT_CP_DUPLICATE" : "LOFT_CP_ORDER");
+            ProVector actual{};
+            evaluate(t, actual);
+            for (int k = 0; k < 3; ++k) {
+                if (!xyz[k].is_number() || !(std::abs(xyz[k].get<double>()) <= 1e6))
+                    reject("LOFT_CP_RANGE");
+                if (std::abs(xyz[k].get<double>() - actual[k]) > eps)
+                    reject("LOFT_CP_MAPPING");
+            }
+            if (previous >= 0 &&
+                (actual[0] - previous_x <= eps || xyz[0].get<double>() - declared_x <= eps))
+                reject("LOFT_CP_DUPLICATE");
+            previous = t;
+            previous_x = actual[0];
+            declared_x = xyz[0].get<double>();
+        }
+    }
+    details["control_groups_verified"] = groups.size();
+}
+
 void generic_surface_loft(const J &op) {
     const J &sections = op.at("sections");
     // FEAT-065/M1 (2026-11-10): the same PRO_E_BNBLN_1DIR tree that carries two
@@ -1002,6 +1089,13 @@ void generic_surface_loft(const J &op) {
                                 "keep a point at one end only; the other end needs a curve or "
                                 "edge section");
         section_inputs.push_back(std::move(input));
+    }
+
+    const bool controls = op.contains("control_points");
+    if (controls) {
+        if (has_guides || (op.contains("template") && !op["template"].is_null()))
+            throw std::runtime_error("LOFT_CP_ROUTE");
+        probe_loft_controls(op["control_points"], section_inputs, details);
     }
 
     // FEAT-065/M2: guides are the second direction. Probbl.h lists
@@ -1212,8 +1306,8 @@ void generic_surface_loft(const J &op) {
     // skeleton fails (PRO_TK_GENERAL_ERROR) and the kernel fills the element tree
     // during the extraction/redefine round trip. Boundary conditions and a
     // template are tree consumers, so they never accept geometry-only completion.
-    const bool accept_unverified =
-        op.value("accept_unverified_completion", false) && conditions.empty() && !template_tree;
+    const bool accept_unverified = op.value("accept_unverified_completion", false) &&
+                                   conditions.empty() && !template_tree && !controls;
 
     // INCOMPLETE lets the kernel fill the defaults it owns; the extracted tree
     // is then the completed tree for ProFeatureWithoptionsRedefine. A failed
@@ -1398,6 +1492,9 @@ void generic_surface_loft(const J &op) {
         // unmapped condition is refused here, before redefine; the job rollback
         // then discards the incomplete feature like every other failure below.
         try {
+            // The reference XML contains only empty CTRL_PTS_SETS.
+            if (controls)
+                throw std::runtime_error("LOFT_CP_BINDING_UNVERIFIED");
             surface_loft_apply_conditions(extracted, conditions, details);
         } catch (...) {
             details["tan_cond_tree"] = tan_cond_tree;

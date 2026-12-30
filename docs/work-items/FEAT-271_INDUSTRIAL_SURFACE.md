@@ -4,7 +4,7 @@
 
 优先级：P2
 
-状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 及阶段 2–5 待开发）
+状态：部分交付（0.135.0 交付 Task 1.1A/1.1B，Creo 12.4.0.0 实机通过、Creo 10 未测；Task 1.2 已完成 Creo 10 拒绝与回滚探针，几何验收待完成；阶段 2–5 待开发）
 
 目标版本：0.135.0（部分交付；后续阶段按可独立验收增量排期）
 
@@ -76,7 +76,8 @@
 
 - [ ] 先核对 `Probbl.h`、真实成功特征树和既有失败记录，分别验证 `normal`、`curvature`，不得仅修改准入枚举后交付。
 - [ ] 只有独立几何测量证明目标连续性后才开放对应 Schema；失败则保留现有拒绝并记录探针边界。
-- [ ] `control_points` 作为独立子任务验证截面配对、点数一致性、越界和歧义拒绝；不与 Normal/G2 捆成一次不可定位的大提交。
+- [x] 独立验证 `control_points` 的截面配对、点数一致性、越界和歧义拒绝（Creo 10 单直线截面探针）。
+- [ ] 取得非空控制点树、写入并重载，独立测量配对效果与扭转、自交后再开放。
 - [ ] 继续使用现有 `boundary_conditions[].stretch∈(0,5]`，不新增同义权重字段。
 
 **完成标准**：对称半模的 Normal 边界镜像合并后，完整覆盖的中缝采样 `max_g1_angle_deg < 0.1°`；G2 只有在绝对曲率差达标时通过。所有新增分支保存重载并验证失败回滚。
@@ -210,3 +211,11 @@
 - **Fail-Closed 结论与交付物**：
   - `native/surface_loft.cpp`、`src/creo_mechdog/surface_ops.py` 与 `capabilities_parts/families_surface.py` **严格保持 `normal`、`curvature` 准入拒绝**，不放开未证明的公开 Schema。
   - 新增可复现探针与判据驱动 `tools/live_tests/test_feat271_loft_normal_g2_probe.py` 及单测 `tests/unit/test_feat271_loft_normal_g2_probe.py`，沉淀 Scene A（斜切对称半模 `53.1301°` 折痕 vs Normal 镜像中缝 `< 0.1°`）与 Scene B（R20 圆柱 `0.05/mm` 曲率 G2 判据）离线基线及 Creo 10 Fail-Closed 实机复核；**真正的 `PRO_E_BNBLN_TAN_COND_TYPE` 试值与几何验收须在支持 `ProFeatureElemtreeExtract=0` 的 Creo 12.4+ 宿主上执行**，`control_points` 仍保持独立子任务。
+
+2026-12-30（Task 1.2 独立控制点探针，基线 `8eb7cf1c`，Creo 10 / release 42）：
+
+- SDK 与参照：13.4 的 `Probbl.h` 仅在 `PRO_E_CTRL_PTS` 下列出 `PRO_E_BLEND_TYPE`。10 和 13.4 的 `ProElemId.h` 有 `PRO_E_CTRL_PTS_SETS`、`SETHOLDER`、`REFHOLDER` 等标识，但 [12.4 参照树](../../templates/elemtree/loft_s3g3_creo12.4.xml) 两方向 SETS 皆空，不能据此推断非空引用。即便能读取树，未证明绑定时也以 `LOFT_CP_BINDING_UNVERIFIED` 拒绝。
+- 私有输入形如 `[[{"section":0,"t":0.25,"xyz":[10,0,0]},{"section":1,"t":0.25,"xyz":[10,0,20]}]]`。每组按零基索引覆盖全部截面一次，组间每截面 t∈[0,1] 严格递增。仅探测沿 +Z 分层、各含一条 +X 直线的截面，不接受导引线、模板、面板或猜测匹配。模型坐标各分量限 ±10⁶ mm，原生逐点按参数求值，分量容差 10⁻⁶ mm。Python 检查声明，真实链归属由 Toolkit 核验。沿用 `boundary_conditions[].stretch ∈ (0,5]`，Normal/G2 仍拒绝。
+- 复现：Creo 10 服务就绪后运行 `.venv/Scripts/python.exe tools/live_tests/test_feat271_loft_control_points.py --live --confirm-session-usable`。仅在独立驱动进程内确认原准入报 -18 后向新模型注入原生测试请求，显式要求允许未验证完成以检查无降级。公开 Schema 不含该参数。
+- 实机：基准 job `8164d833cdab471aad95ed4d5594c3cc` 的两条 40 mm 草绘线相距 20 mm，保存重载通过。job `ba88595dcdc04cd18e29688fcccae03d` 两组 t=0.25/0.75 均匹配，基础特征创建 0，`ProFeatureElemtreeExtract` 和 `ProFeatureElemtreeCreate` 均 -18，`SURFACE_LOFT_EXTRACT_UNSUPPORTED`。未写入控制点，放样 `saved_file_reloaded_and_verified=false`，无防扭转或自交结论。
+- 另 9 例在创建前拒绝：索引 SECTION、参数/坐标 RANGE、重复 DUPLICATE、逆序 ORDER、空组表/缺点 COUNT、跨截面重合/偏离指定参数 MAPPING（均带 `LOFT_CP_` 前缀）。10 例均 `rollback_succeeded=true`、`inspection_source=rollback_verified`，9 个特征 ID、类型、状态和完整性与基准一致，曲面与面组均为 0，revision 保持 1。下一步需有非空配对的参照与支持读树的宿主。

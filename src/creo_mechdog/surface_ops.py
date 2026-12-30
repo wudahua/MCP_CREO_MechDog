@@ -560,6 +560,18 @@ class SurfaceLoftOp(StrictModel):
     # the dumped plan of every earlier request byte-identical.
     accept_unverified_completion: bool | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def refuse_unverified_controls(cls, values):
+        # Keep the field out of the public schema. Diagnose malformed groups
+        # before refusing even well-formed requests until bindings are proven.
+        if isinstance(values, dict) and "control_points" in values:
+            base = values.copy()
+            groups = base.pop("control_points")
+            validate_loft_control_probe(cls.model_validate(base), groups)
+            raise ValueError("LOFT_CP_BINDING_UNVERIFIED: control_points is probe-only")
+        return values
+
     @field_validator("sections", "guides", mode="after")
     @classmethod
     def curve_chains_require_offline_preflight(cls, values, info):
@@ -896,6 +908,59 @@ class SurfaceLoftOp(StrictModel):
                     "is that edge's adjacent face"
                 )
         return self
+
+
+def validate_loft_control_probe(loft: SurfaceLoftOp, groups: Any) -> None:
+    """Private FEAT-271 probe only. Native evaluation must still verify XYZ on each line."""
+    if loft.creation_route not in (None, "element_tree") or loft.guides or loft.template:
+        raise ValueError("LOFT_CP_ROUTE")
+    if any(
+        isinstance(section, dict) and section.get("kind") not in {"curve", "edge"}
+        for section in loft.sections
+    ):
+        raise ValueError("LOFT_CP_CHAIN")
+    count = len(loft.sections)
+    if (
+        not isinstance(groups, list)
+        or not groups
+        or any(not isinstance(group, list) or len(group) != count for group in groups)
+    ):
+        raise ValueError("LOFT_CP_COUNT")
+
+    def bounded(value: Any, low: float, high: float) -> bool:
+        return type(value) in (int, float) and low <= value <= high
+
+    eps = 1e-6
+    for i in range(count):
+        previous_x = first_y = first_z = 0.0
+        previous_t = -1.0
+        for group in groups:
+            point = group[i]
+            if not isinstance(point, dict) or set(point) != {"section", "t", "xyz"}:
+                raise ValueError("LOFT_CP_FORMAT")
+            if type(point["section"]) is not int or point["section"] != i:
+                raise ValueError("LOFT_CP_SECTION")
+            t, xyz = point["t"], point["xyz"]
+            if (
+                not bounded(t, 0, 1)
+                or not isinstance(xyz, list)
+                or len(xyz) != 3
+                or not all(bounded(v, -1e6, 1e6) for v in xyz)
+            ):
+                raise ValueError("LOFT_CP_RANGE")
+            if t <= previous_t:
+                raise ValueError("LOFT_CP_DUPLICATE" if t == previous_t else "LOFT_CP_ORDER")
+            x, y, z = xyz
+            if i and z - group[i - 1]["xyz"][2] <= 4 * eps:
+                raise ValueError("LOFT_CP_AMBIGUOUS")
+            if previous_t >= 0:
+                if abs(x - previous_x) <= eps:
+                    raise ValueError("LOFT_CP_DUPLICATE")
+                if x < previous_x or abs(y - first_y) > eps or abs(z - first_z) > eps:
+                    raise ValueError("LOFT_CP_AMBIGUOUS")
+            else:
+                first_y, first_z = y, z
+            previous_t, previous_x = t, x
 
 
 class QuiltMergeOp(StrictModel):
