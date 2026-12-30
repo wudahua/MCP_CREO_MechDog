@@ -22,6 +22,7 @@ from creo_mechdog.boundary_fill_probe import (
 )
 from creo_mechdog.schema_base import Label, Point2, Point3, Positive, StrictModel
 from creo_mechdog.seam_g1 import SURFACE_QUALITY_MAX_EDGE_SAMPLES, SURFACE_QUALITY_MIN_EDGE_SAMPLES
+from creo_mechdog.wireframe_chain import validate_member_refs
 
 
 def quilt_reference_problem(
@@ -1927,4 +1928,400 @@ class CurveFromSurfaceUvOp(StrictModel):
             raise ValueError(
                 "curve_from_surface_uv surface.id must be a nonnegative 32-bit integer"
             )
+        return self
+
+
+def _reject_non_dict_ref(value: Any, name: str) -> Any:
+    if not isinstance(value, dict):
+        raise ValueError(
+            f"{name} must be a single {{kind:...}} reference object, not a list or scalar"
+        )
+    return value
+
+
+def _validate_branch_policy_fields(op: Any, policy_owner: str) -> None:
+    if op.branch_policy == "nearest_midpoint":
+        if op.near_point_mm is None:
+            raise ValueError(
+                f"{policy_owner} branch_policy='nearest_midpoint' requires near_point_mm"
+            )
+    else:
+        if op.near_point_mm is not None:
+            raise ValueError(
+                f"{policy_owner} near_point_mm is only valid with branch_policy='nearest_midpoint'"
+            )
+        if "selection_margin_mm" in op.model_fields_set:
+            raise ValueError(
+                f"{policy_owner} selection_margin_mm is only used with branch_policy='nearest_midpoint'"
+            )
+
+
+def _datum_plane_ref_problem(ref: dict[str, Any]) -> str | None:
+    kind = ref.get("kind")
+    if kind == "datum_feature":
+        if set(ref) - {"kind", "label"}:
+            return "datum_feature accepts only kind and label"
+        if not isinstance(ref.get("label"), str) or not ref["label"]:
+            return "datum_feature requires a non-empty label"
+        return None
+    if kind == "datum_plane":
+        if "label" in ref:
+            return (
+                "kind='datum_plane' does not honour label (it would resolve a different plane); "
+                "use {kind:'datum_feature',label:...} for a named plane feature"
+            )
+        keys = [k for k in ("id", "name", "axis", "normal") if k in ref]
+        if len(keys) != 1:
+            return "datum_plane requires exactly one of id, name, axis or normal"
+        key = keys[0]
+        if key == "id" and (type(ref["id"]) is not int or not 0 <= ref["id"] <= 2147483647):
+            return "datum_plane.id must be a nonnegative 32-bit integer"
+        if key == "name" and (not isinstance(ref["name"], str) or not ref["name"]):
+            return "datum_plane.name must be a non-empty plane name such as FRONT/TOP/RIGHT"
+        if key == "axis" and ref["axis"] not in ("x", "y", "z"):
+            return "datum_plane.axis must be 'x', 'y' or 'z'"
+        if key == "normal":
+            vec = ref["normal"]
+            if (
+                not isinstance(vec, list)
+                or len(vec) != 3
+                or not all(
+                    isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                    for v in vec
+                )
+            ):
+                return "datum_plane.normal must be a finite 3-vector"
+        allowed = {"kind", key, "offset"}
+        if set(ref) - allowed:
+            return f"datum_plane with {key} only accepts kind, {key} and optional offset"
+        if "offset" in ref and (
+            isinstance(ref["offset"], bool)
+            or not isinstance(ref["offset"], (int, float))
+            or not math.isfinite(ref["offset"])
+        ):
+            return "datum_plane.offset must be finite (mm)"
+        return None
+    return f"expected datum_feature or datum_plane reference, got kind={kind!r}"
+
+
+class IntersectCurveOp(StrictModel):
+    """Schema for Quilt–Quilt / Quilt–datum-plane intersection (FEAT-271 Task 2.1).
+
+    Published plan op (Creo 10 live-verified). SDK basis: ``ProDtmCrv.h`` lines
+    144-234 (INTERSECT tree and Table 2 selection rules), lines 686-728
+    (``PRO_CURVE_TYPE_INTSRF=2``, ``ProCrvIpSelType`` ``MULTIPLE_SEL=1`` / ``WHOLE=2``)
+    and Creo 10 ``protkdoc/manual0/Datum_curves.html`` "Intersect Curves".
+    ``mode='quilt_datum_plane'`` is locked to ``PRO_CURVE_TYPE_MULTIPLE_SEL`` +
+    ``PRO_SURFACE``. Branches are reported individually and never merged.
+    """
+
+    op: Literal["intersect_curve"]
+    label: Label
+    mode: Literal["quilt_quilt", "quilt_datum_plane"] = "quilt_quilt"
+    first: dict[str, Any]
+    second: dict[str, Any]
+    branch_policy: Literal["all_branches", "require_single", "nearest_midpoint"] = "all_branches"
+    near_point_mm: Point3 | None = None
+    selection_margin_mm: float | None = Field(default=None, strict=True, gt=0, le=10000)
+
+    @field_validator("first", "second", mode="before")
+    @classmethod
+    def single_ref_objects(cls, value: Any, info):
+        return _reject_non_dict_ref(value, f"intersect_curve.{info.field_name}")
+
+    @model_validator(mode="after")
+    def check_references_and_policy(self):
+        p1 = quilt_reference_problem(self.first, allow_datum_plane=False)
+        if p1:
+            raise ValueError(f"intersect_curve first must be a single quilt reference ({p1})")
+        if self.mode == "quilt_quilt":
+            p2 = quilt_reference_problem(self.second, allow_datum_plane=False)
+            if p2:
+                raise ValueError(
+                    "intersect_curve mode='quilt_quilt' requires second to be a quilt reference "
+                    f"({p2}); use mode='quilt_datum_plane' for a datum plane"
+                )
+            same_id = (
+                self.first.get("kind") == "quilt"
+                and self.second.get("kind") == "quilt"
+                and self.first["id"] == self.second["id"]
+            )
+            same_label = (
+                self.first.get("kind") == "quilt_feature"
+                and self.second.get("kind") == "quilt_feature"
+                and self.first["label"] == self.second["label"]
+            )
+            if same_id or same_label:
+                raise ValueError("INTERSECT_SELF_REFERENCE: first and second name the same quilt")
+        else:
+            dp_problem = _datum_plane_ref_problem(self.second)
+            if dp_problem:
+                raise ValueError(
+                    f"intersect_curve second datum plane reference is invalid: {dp_problem}"
+                )
+        _validate_branch_policy_fields(self, "intersect_curve")
+        return self
+
+
+class SurfaceCurveOffsetOp(StrictModel):
+    """Restricted-public schema for kernel normal-to-surface curve offset (FEAT-271 Task 2.1).
+
+    Published plan op (Creo 10 live-verified) restricted strictly to
+    ``offset_semantics='kernel_normal_to_surface'`` (``PRO_CURVE_TYPE_OFFSET=13`` with
+    ``PRO_E_CRV_OFFS_FEAT_TYPE = PRO_OFFSET_FROM_SURFACE=1``, fixed minimal tree).
+    Its ``distance_mm`` is the kernel normal-to-surface offset value in mm, never geodesic
+    or on-surface arc length. Offset along a quilt (``PRO_CURVE_TYPE_OFFSET_IN_QUILT=52`` /
+    ``PRO_OFFSET_TANGENT=0``), Boundary Offset (``PRO_OFFSET_BOUNDARY=2``) and legacy
+    tangent offset creation are explicitly unsupported by C TOOLKIT and refused Fail-Closed.
+    """
+
+    op: Literal["surface_curve_offset"]
+    label: Label
+    source: dict[str, Any]
+    surface: dict[str, Any]
+    distance_mm: Positive
+    side: Literal["positive", "negative"] = "positive"
+    offset_semantics: Literal["kernel_normal_to_surface"]
+    branch_policy: Literal["all_branches", "require_single", "nearest_midpoint"] = "require_single"
+    near_point_mm: Point3 | None = None
+    selection_margin_mm: float | None = Field(default=None, strict=True, gt=0, le=10000)
+
+    @field_validator("source", "surface", mode="before")
+    @classmethod
+    def single_refs(cls, value: Any, info):
+        return _reject_non_dict_ref(value, f"surface_curve_offset.{info.field_name}")
+
+    @field_validator("distance_mm", mode="before")
+    @classmethod
+    def finite_distance_not_bool(cls, value: Any):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("distance_mm must be a finite number in mm, not a boolean")
+        return value
+
+    @field_validator("offset_semantics", mode="before")
+    @classmethod
+    def explicit_offset_semantics(cls, value: Any):
+        if value == "kernel_normal_to_surface":
+            return value
+        raise ValueError(
+            "SURFACE_OFFSET_SEMANTICS_UNSUPPORTED: only 'kernel_normal_to_surface' "
+            "(PRO_CURVE_TYPE_OFFSET=13, PRO_OFFSET_FROM_SURFACE=1) has a documented tree. "
+            "Along-surface/geodesic/boundary offset (PRO_CURVE_TYPE_OFFSET_IN_QUILT=52, "
+            "PRO_OFFSET_TANGENT=0, PRO_OFFSET_BOUNDARY=2) is not supported by Creo TOOLKIT; "
+            "3D straight-line distance must never be substituted for it."
+        )
+
+    @model_validator(mode="after")
+    def check_source_and_surface(self):
+        skind = self.source.get("kind")
+        if skind == "feature":
+            has_label = "label" in self.source
+            has_id = "id" in self.source
+            if has_label == has_id or set(self.source) != (
+                {"kind", "label"} if has_label else {"kind", "id"}
+            ):
+                raise ValueError(
+                    "source kind='feature' requires exactly one of label (string) or id (int)"
+                )
+            if has_label and (
+                not isinstance(self.source["label"], str) or not self.source["label"]
+            ):
+                raise ValueError("source feature label must be a non-empty string")
+            if has_id and (
+                type(self.source["id"]) is not int or not 0 <= self.source["id"] <= 2147483647
+            ):
+                raise ValueError("source feature id must be a nonnegative 32-bit integer")
+        elif skind == "curve":
+            if set(self.source) != {"kind", "id"}:
+                raise ValueError("source curve id form requires only kind='curve' and id")
+            sid = self.source["id"]
+            if type(sid) is not int or not 0 <= sid <= 2147483647:
+                raise ValueError("source.id must be a nonnegative 32-bit integer")
+        else:
+            raise ValueError(
+                "SURFACE_OFFSET_SOURCE_UNSUPPORTED: source must be {'kind':'curve','id':N} or "
+                "{'kind':'feature','label':...} (or feature id); PRO_E_CRV_OFFS_CRV_REF is a "
+                "PRO_CURVE reference (ProDtmCrv.h Table 3), while boundary/edge-chain offset "
+                "on a quilt is not supported by C TOOLKIT"
+            )
+
+        kind = self.surface.get("kind")
+        if kind == "surface":
+            if (
+                set(self.surface) != {"kind", "id"}
+                or type(self.surface.get("id")) is not int
+                or not (0 <= self.surface["id"] <= 2147483647)
+            ):
+                raise ValueError("surface {kind:'surface'} requires only a nonnegative integer id")
+        elif kind in ("quilt", "quilt_feature"):
+            problem = quilt_reference_problem(self.surface, allow_datum_plane=False)
+            expected_keys = {"kind", "id"} if kind == "quilt" else {"kind", "label"}
+            if problem or set(self.surface) != expected_keys:
+                raise ValueError(
+                    f"invalid quilt surface reference ({problem or 'unexpected keys'})"
+                )
+        elif kind == "feature_face":
+            if not set(self.surface).issubset({"kind", "feature", "face", "normal"}):
+                raise ValueError("feature_face surface allows only kind/feature/face/normal")
+            fref = self.surface.get("feature")
+            if not ((isinstance(fref, str) and fref) or (type(fref) is int and fref >= 0)):
+                raise ValueError(
+                    "feature_face surface requires a non-empty feature label or nonnegative feature id"
+                )
+        else:
+            raise ValueError(
+                "surface_curve_offset surface must be {kind:'surface',id:N}, "
+                "{kind:'feature_face',feature:...,face:...}, {kind:'quilt',id:N} or "
+                "{kind:'quilt_feature',label:...}"
+            )
+        _validate_branch_policy_fields(self, "surface_curve_offset")
+        return self
+
+
+class ProjectCurveChainOp(StrictModel):
+    """Draft/probe schema for relaxing ``project_curve`` to multi-segment/multi-target.
+
+    NOT published and intentionally NOT an extension of published ``project_curve``:
+    official ``PRO_CURVE_TYPE_PROJECTED=8`` is marked "Reserved for future use" in
+    ``ProDtmCrv.h`` and ``Datum_curves.html`` "Other Datum Curve Types" states Project
+    has no element-tree access (``PRO_E_PROJ_CRV_*`` IDs exist without a tree). Native
+    dispatch refuses creation with ``PROJECT_CURVE_CHAIN_ELEMENT_TREE_UNAVAILABLE``
+    and reports SDK element-ID presence diagnostics instead of guessing a tree.
+    """
+
+    op: Literal["project_curve_chain"]
+    label: Label
+    source_chain: list[dict[str, Any]]
+    targets: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=16)]
+    direction: Point3 | None = None
+
+    @field_validator("source_chain")
+    @classmethod
+    def valid_source_chain(cls, value: Any):
+        return validate_member_refs(
+            value,
+            field="source_chain",
+            min_items=2,
+            max_items=64,
+            allowed_kinds=("curve", "edge"),
+            allow_direction=True,
+            allow_feature_ref=True,
+        )
+
+    @field_validator("targets")
+    @classmethod
+    def valid_targets(cls, value: Any):
+        if not isinstance(value, list) or not 1 <= len(value) <= 16:
+            raise ValueError("targets must be a list of 1 to 16 surface/quilt references")
+        seen: set[tuple] = set()
+        for index, target in enumerate(value):
+            if not isinstance(target, dict):
+                raise ValueError(f"targets[{index}] must be a reference object")
+            kind = target.get("kind")
+            if kind in ("quilt", "quilt_feature"):
+                problem = quilt_reference_problem(target, allow_datum_plane=False)
+                expected = {"kind", "id"} if kind == "quilt" else {"kind", "label"}
+                if problem or set(target) != expected:
+                    raise ValueError(
+                        f"targets[{index}] invalid quilt reference ({problem or 'unexpected keys'})"
+                    )
+                key = (
+                    ("quilt_label", target["label"])
+                    if kind == "quilt_feature"
+                    else ("quilt", target["id"])
+                )
+            elif kind == "surface":
+                if (
+                    set(target) != {"kind", "id"}
+                    or type(target.get("id")) is not int
+                    or not (0 <= target["id"] <= 2147483647)
+                ):
+                    raise ValueError(
+                        f"targets[{index}] {{kind:'surface'}} requires only nonnegative integer id"
+                    )
+                key = ("surface", target["id"])
+            else:
+                raise ValueError(
+                    f"targets[{index}] kind {kind!r} unsupported; expected quilt/quilt_feature/surface"
+                )
+            if key in seen:
+                raise ValueError(
+                    f"PROJECT_CURVE_DUPLICATE_TARGET: duplicate target at index {index}"
+                )
+            seen.add(key)
+        return value
+
+    @model_validator(mode="after")
+    def valid_direction(self):
+        if self.direction is not None:
+            norm = math.sqrt(sum(float(v) ** 2 for v in self.direction))
+            if not math.isfinite(norm) or norm <= 1e-12:
+                raise ValueError("direction vector must be finite and non-zero")
+        return self
+
+
+class WireframeChainLoftOp(StrictModel):
+    """Draft/probe schema for two multi-segment chains forming one 2DIR blend patch.
+
+    NOT published and separate from ``surface_loft``. Each ``chains[i].members``
+    is an open multi-segment chain in traversal order (>=2 segments; ``curve`` or
+    ``edge`` numeric ids, or ``{kind:'feature',label:...}`` for a single-curve feature
+    created earlier in the same isolated probe plan). ``direction`` is ``forward``
+    (native parameter start->end), ``reverse`` (end->start) or ``auto``. For a closed
+    four-sided wireframe A-B-C-D-A, pass traversal-ordered chains such as
+    ``[AB, BC]`` (A->B->C) and ``[DA, DC]`` ordered A->D->C (first member endpoints
+    span A-D and second member endpoints span D-C).
+    The last member of chain 0 and first of chain 1 are the two guides.
+    Native code runs ``wireframe_chain_math.h`` on measured model endpoints before
+    creating any feature and refuses disconnected, branching, out-of-order, duplicate
+    or non-corner-paired rails.
+    """
+
+    op: Literal["wireframe_chain_loft"]
+    label: Label
+    chains: list[dict[str, Any]]
+    tolerance_mm: float = Field(default=0.05, strict=True, gt=0, le=10.0)
+    verify_points_mm: list[Point3] | None = Field(default=None, max_length=256)
+    verify_tolerance_mm: float = Field(default=0.5, strict=True, gt=0, le=50.0)
+
+    @field_validator("chains")
+    @classmethod
+    def two_open_chains(cls, value: Any):
+        if not isinstance(value, list) or len(value) != 2:
+            raise ValueError("wireframe_chain_loft requires exactly two chains (2DIR patch)")
+        out: list[dict[str, Any]] = []
+        global_seen: dict[tuple[str, object], int] = {}
+        for index, chain in enumerate(value):
+            if not isinstance(chain, dict) or set(chain) != {"members"}:
+                raise ValueError(
+                    f"chains[{index}] must be an object containing only 'members' "
+                    "(closed=False open rail; single-segment rails belong to surface_loft)"
+                )
+            members = validate_member_refs(
+                chain.get("members"),
+                field=f"chains[{index}].members",
+                min_items=2,
+                max_items=64,
+                allowed_kinds=("curve", "edge"),
+                allow_direction=True,
+                allow_feature_ref=True,
+            )
+            for m in members:
+                if m["kind"] == "feature":
+                    key = ("feature_label", m["label"]) if "label" in m else ("feature_id", m["id"])
+                else:
+                    key = (m["kind"], m["id"])
+                if key in global_seen:
+                    raise ValueError(
+                        f"CHAIN_DUPLICATE_MEMBER: {key} appears in both chains "
+                        f"(chains[{global_seen[key]}] and chains[{index}])"
+                    )
+                global_seen[key] = index
+            out.append({"members": members})
+        return out
+
+    @model_validator(mode="after")
+    def valid_verify_points(self):
+        if self.verify_points_mm is not None and len(self.verify_points_mm) < 1:
+            raise ValueError("verify_points_mm must be non-empty when supplied")
         return self

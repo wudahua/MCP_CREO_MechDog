@@ -260,7 +260,14 @@ def surface_families() -> dict:
                 "ProImportfeatCreate(PRO_INTF_NEUTRAL) with zero external .ibl file or ATB link "
                 "and per-point distance readback; create an associative 3D curve from two sketches "
                 "via PRO_CURVE_TYPE_TWO_PROJ with branch disclosure; prototype "
-                "curve_from_surface_uv evaluates UV points into an in-memory PRO_INTF_NEUTRAL curve"
+                "curve_from_surface_uv evaluates UV points into an in-memory PRO_INTF_NEUTRAL curve; "
+                "plan op intersect_curve (Creo 10 live-verified, FEAT-271 Task 2.1) creates "
+                "Quilt–Quilt or Quilt–datum-plane (locked to PRO_CURVE_TYPE_MULTIPLE_SEL + "
+                "PRO_SURFACE) intersection curves with individual branch reporting (never merged), "
+                "require_single multi-branch refusal and nearest_midpoint tie refusal; "
+                "plan op surface_curve_offset (Creo 10 live-verified, restricted-public) creates "
+                "explicit kernel_normal_to_surface curve offsets (PRO_CURVE_TYPE_OFFSET / "
+                "PRO_OFFSET_FROM_SURFACE, fixed minimal tree) on positive/negative sides"
             ),
             "limits": (
                 "creo_curve_from_points creates an imported in-memory curve without per-point "
@@ -271,7 +278,14 @@ def surface_families() -> dict:
                 "curve_from_points); creo_curve_two_projections discloses multiple_branches when "
                 "more than one simple curve branch is produced; curve_from_surface_uv is an "
                 "in-memory PRO_INTF_NEUTRAL prototype (no .ibl file) that is not associative to "
-                "parent surface edits"
+                "parent surface edits. surface_curve_offset is strictly limited to explicit "
+                "offset_semantics='kernel_normal_to_surface' (distance_mm is kernel normal offset, "
+                "NOT geodesic or on-surface arc length; PRO_CURVE_TYPE_OFFSET_IN_QUILT=52 and "
+                "PRO_OFFSET_BOUNDARY=2 have no C TOOLKIT creation tree and remain Fail-Closed). "
+                "FEAT-271 T2.1 unverified ops (project_curve_chain, wireframe_chain_loft) stay "
+                "in UNAVAILABLE_OPERATIONS and Fail-Closed: Project has no C TOOLKIT element tree "
+                "(PRO_CURVE_TYPE_PROJECTED=8 Reserved, Datum_curves.html), and wireframe_chain_loft "
+                "element_tree surface completion returns -1 on Creo 10"
             ),
         },
         "sweep": {
