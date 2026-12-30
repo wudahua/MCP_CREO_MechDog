@@ -2,6 +2,8 @@
 #include "generic_api.h"
 #include "surface_measure.h"
 #include <ProCurve.h>
+#include <ProEdge.h>
+#include <ProFeature.h>
 // spatial_curve.cpp — FEAT-100 / BUG-399: 3D spatial curves from point lists
 // (in-memory PRO_INTF_NEUTRAL cubic B-spline with zero external IBL link),
 // two-projection sketches (PRO_CURVE_TYPE_TWO_PROJ), and surface-UV point
@@ -12,6 +14,8 @@
 //
 // Included by generic.cpp after project_curve.cpp / surface_curvature.cpp.
 #include "spatial_curve_math.h"
+#include "toolkit_raii.h"
+#include "wireframe_chain_math.h"
 #include <ProATB.h>
 #include <ProCurvedata.h>
 #include <ProDatumdata.h>
@@ -27,6 +31,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -44,20 +49,31 @@ struct SpatialCurveCandidate {
 };
 
 static std::vector<SpatialCurveCandidate> collect_spatial_curves(ProFeature &feat,
-                                                                 const MillimeterScale &scale) {
+                                                                 const MillimeterScale &scale,
+                                                                 bool strict = false) {
     J raw_ids = J::array();
     ProError visit_code =
         ProFeatureGeomitemVisit(&feat, PRO_CURVE, collect_geom_ids, nullptr, &raw_ids);
+    if (strict && visit_code != PRO_TK_NO_ERROR && visit_code != PRO_TK_E_NOT_FOUND)
+        CK(visit_code);
     if (visit_code || raw_ids.empty())
         return {};
     std::vector<SpatialCurveCandidate> out;
     for (const auto &entry : raw_ids) {
         SpatialCurveCandidate c;
         c.id = entry.at("id").get<int>();
-        if (ProCurveInit((ProSolid)board, c.id, &c.curve) != PRO_TK_NO_ERROR || !c.curve)
+        const auto init_code = ProCurveInit((ProSolid)board, c.id, &c.curve);
+        if (strict && (init_code != PRO_TK_NO_ERROR || !c.curve))
+            throw std::runtime_error("INTERSECT_BRANCH_INCOMPLETE ProCurveInit code=" +
+                                     std::to_string(init_code));
+        if (init_code != PRO_TK_NO_ERROR || !c.curve)
             continue;
         ProEnttype type = PRO_ENT_NONE;
-        if (ProCurveTypeGet(c.curve, &type) == PRO_TK_NO_ERROR) {
+        const auto type_code = ProCurveTypeGet(c.curve, &type);
+        if (strict && type_code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("INTERSECT_BRANCH_INCOMPLETE ProCurveTypeGet code=" +
+                                     std::to_string(type_code));
+        if (type_code == PRO_TK_NO_ERROR) {
             c.ent_type = type;
             c.composite = (type == PRO_ENT_CMP_CRV);
         }
@@ -622,4 +638,1282 @@ void generic_curve_from_surface_uv(const J &op) {
          "datum curve (no external IBL link), so cross-seam spans are not bridged and "
          "parent-surface edits do not update the curve"}};
     stage_operation_result(details);
+}
+
+// FEAT-271 Task 2.1 probe-only native branches.
+//
+// These functions are NOT published MCP capabilities. Each entry checks a
+// job-scoped permit in request.json (top-level native_probe_permit_ops plus
+// new=true) that Python general.submit writes only for allow_unavailable_probe_ops
+// on model_id=None. Plan JSON cannot carry an operation-level permit (StrictModel
+// extra='forbid'). All refusal codes and measurements are logged as JSON lines
+// starting with TASK21_ and thrown so the runner rolls back the job checkpoint.
+namespace {
+
+using mechdog::wireframe_math::BranchCandidate;
+using mechdog::wireframe_math::BranchReport;
+using mechdog::wireframe_math::ChainReport;
+using mechdog::wireframe_math::SegmentInput;
+
+constexpr const char *kTask21SdkIntersect =
+    "ProDtmCrv.h:144-234 (INTERSECT tree & Table 2), 686-728 (ProCurveType / ProCrvIpSelType); "
+    "Creo 10 protkdoc/manual0/Datum_curves.html#Intersect Curves";
+constexpr const char *kTask21SdkOffset =
+    "ProDtmCrv.h:331-445 (PRO_E_CRV_OFFS_* tree & Table 3, OFFSET_IN_QUILT unsupported note); "
+    "Datum_curves.html#Curve Offset Normal to a Surface (lines 387-488)";
+
+bool task21_probe_permitted(const std::string &kind) {
+    if (kind != "intersect_curve" && kind != "surface_curve_offset" &&
+        kind != "project_curve_chain" && kind != "wireframe_chain_loft")
+        return false;
+    try {
+        std::ifstream in(generic_job + L"\\request.json", std::ios::binary);
+        if (!in)
+            return false;
+        J req;
+        in >> req;
+        if (!req.is_object() || !req.contains("model") || !req["model"].is_object())
+            return false;
+        const J &model = req["model"];
+        if (model.value("status", std::string()) != "new" || !model.contains("part_file") ||
+            !model["part_file"].is_null() || model.value("revision", -1) != 0)
+            return false;
+        if (!req.contains("native_probe_permit_ops") || !req["native_probe_permit_ops"].is_array())
+            return false;
+        for (const auto &name : req["native_probe_permit_ops"]) {
+            if (name.is_string() && name.get<std::string>() == kind)
+                return true;
+        }
+    } catch (const std::exception &) {
+        return false;
+    }
+    return false;
+}
+
+void task21_require_probe_permit(const J &op, const std::string &kind) {
+    if (task21_probe_permitted(kind))
+        return;
+    J diag = {{"code", "TASK21_PROBE_NOT_AUTHORIZED"},
+              {"op", kind},
+              {"label", op.value("label", std::string())},
+              {"native_executed", false},
+              {"reason",
+               "probe-only op requires general.submit(allow_unavailable_probe_ops=...) on a new "
+               "model (model_id=None -> request.model.status=='new', part_file=null, revision=0); "
+               "plan JSON and manifest operations cannot self-authorize"}};
+    log("TASK21_PROBE_REFUSAL=%s\n", diag.dump().c_str());
+    throw std::runtime_error("TASK21_PROBE_NOT_AUTHORIZED: " + kind +
+                             " lacks an explicit new-model job probe permit");
+}
+
+J task21_point_json(const ProVector &p, const MillimeterScale &scale) {
+    if (!scale.known)
+        return nullptr;
+    return J::array({p[0] * scale.scale, p[1] * scale.scale, p[2] * scale.scale});
+}
+
+bool task21_tangent_unit(ProCurve curve, double t, std::array<double, 3> &out) {
+    ProVector xyz = {0.0, 0.0, 0.0}, d1 = {0.0, 0.0, 0.0};
+    if (!curve || ProCurveXyzdataEval(curve, t, xyz, d1, nullptr) != PRO_TK_NO_ERROR)
+        return false;
+    const double n = std::sqrt(d1[0] * d1[0] + d1[1] * d1[1] + d1[2] * d1[2]);
+    if (!(n > 1e-12) || !std::isfinite(n))
+        return false;
+    out = {d1[0] / n, d1[1] / n, d1[2] / n};
+    return true;
+}
+
+J task21_unit_json(const std::array<double, 3> &u, bool ok) {
+    if (!ok)
+        return nullptr;
+    return J::array({u[0], u[1], u[2]});
+}
+
+J task21_chord_unit_json(const std::array<double, 3> &a, const std::array<double, 3> &b) {
+    std::array<double, 3> u{};
+    if (!mechdog::wireframe_math::chord_unit3(a, b, u))
+        return nullptr;
+    return task21_unit_json(u, true);
+}
+
+J task21_chain_json(const ChainReport &r) {
+    J components = nullptr;
+    if (r.component_indices_known) {
+        components = J::array();
+        for (const auto &c : r.component_indices)
+            components.push_back(c);
+    }
+    J branch_vertex = nullptr;
+    if (r.branch_vertex_known) {
+        if (r.code == "CHAIN_JUNCTION_AMBIGUOUS") {
+            branch_vertex = {{"point_mm", r.branch_vertex_mm},
+                             {"component_diameter_mm", r.branch_vertex_diameter_mm},
+                             {"incident_indices", r.branch_vertex_incident_indices}};
+        } else {
+            branch_vertex = {{"point_mm", r.branch_vertex_mm},
+                             {"degree", r.branch_vertex_degree},
+                             {"incident_indices", r.branch_vertex_incident_indices}};
+        }
+    }
+    J self_crossing = nullptr;
+    if (r.self_crossing_pair.size() == 2) {
+        self_crossing = {{"pair_indices", r.self_crossing_pair},
+                         {"chord_distance_mm", r.self_crossing_chord_distance_mm}};
+    }
+    J gaps = nullptr;
+    J members = nullptr;
+    if (r.passed) {
+        gaps = r.junction_gaps_mm;
+        members = J::array();
+        for (const auto &m : r.members) {
+            members.push_back({{"index", m.index},
+                               {"kind", m.kind},
+                               {"id", m.id},
+                               {"reversed", m.reversed},
+                               {"direction", m.direction}});
+        }
+    }
+    J relation = nullptr;
+    J closed_val = nullptr;
+    if (r.endpoint_relation_known) {
+        relation = r.endpoint_relation();
+        closed_val = r.closed;
+    }
+    J failure_index = r.failure_index >= 0 ? J(r.failure_index) : J(nullptr);
+    J conflict_pos = r.conflict_position >= 0 ? J(r.conflict_position) : J(nullptr);
+    J suggested = r.suggested_order_indices.empty() ? J(nullptr) : J(r.suggested_order_indices);
+    return {{"status", r.passed ? "passed" : "failed"},
+            {"passed", r.passed},
+            {"code", r.code},
+            {"message", r.message},
+            {"units", "mm"},
+            {"basis", "native_model_measured_endpoints_converted_to_mm"},
+            {"tolerance_mm", r.tolerance_mm >= 0.0 ? J(r.tolerance_mm) : J(nullptr)},
+            {"closed_required", r.closed_required},
+            {"endpoint_relation", relation},
+            {"closed", closed_val},
+            {"component_count", r.component_count >= 0 ? J(r.component_count) : J(nullptr)},
+            {"closure_gap_mm", r.closure_gap_known ? J(r.closure_gap_mm) : J(nullptr)},
+            {"open_end_nearest_gap_mm",
+             r.open_end_nearest_gap_mm >= 0.0 ? J(r.open_end_nearest_gap_mm) : J(nullptr)},
+            {"min_cross_component_gap_mm",
+             r.min_cross_component_gap_mm >= 0.0 ? J(r.min_cross_component_gap_mm) : J(nullptr)},
+            {"components", components},
+            {"failure_index", failure_index},
+            {"conflict_position", conflict_pos},
+            {"branch_vertex", branch_vertex},
+            {"self_crossing", self_crossing},
+            {"junction_gaps_mm", gaps},
+            {"members", members},
+            {"suggested_order_indices", suggested},
+            {"start_mm", r.endpoints_mm_known ? J(r.start_mm) : J(nullptr)},
+            {"end_mm", r.endpoints_mm_known ? J(r.end_mm) : J(nullptr)},
+            {"global_reversal_equivalent", r.global_reversal_equivalent},
+            {"never_reorders", true},
+            {"never_merges", true}};
+}
+
+J task21_branch_report_json(const BranchReport &br, const J &branch_records) {
+    J selected_records = J::array();
+    for (int idx : br.selected_indices) {
+        if (idx >= 0 && static_cast<std::size_t>(idx) < branch_records.size())
+            selected_records.push_back(branch_records[static_cast<std::size_t>(idx)]);
+    }
+    return {{"passed", br.passed},
+            {"code", br.code},
+            {"message", br.message},
+            {"branch_count", br.branch_count},
+            {"multiple_branches", br.multiple_branches},
+            {"ambiguous", br.ambiguous},
+            {"unique_branch_resolved", br.unique_branch_resolved},
+            {"never_merged", br.never_merged},
+            {"selected_indices", br.selected_indices},
+            {"selected_curve_ids", br.selected_curve_ids},
+            {"selected_branches", selected_records},
+            {"distances_mm", br.distances_known ? J(br.distances_mm) : J(nullptr)},
+            {"margin_gap_mm", br.margin_gap_known ? J(br.margin_gap_mm) : J(nullptr)}};
+}
+
+J task21_branch_records(const std::vector<SpatialCurveCandidate> &cands,
+                        const MillimeterScale &scale, std::vector<BranchCandidate> *pure_out) {
+    J records = J::array();
+    if (pure_out)
+        pure_out->clear();
+    for (const auto &c : cands) {
+        if (c.composite)
+            continue;
+        const bool have_mm = c.endpoints_known && scale.known;
+        BranchCandidate bc;
+        bc.curve_id = c.id;
+        bc.length_known = c.length.available && scale.known;
+        bc.length_mm = bc.length_known ? c.length.value * scale.scale : 0.0;
+        J start_mm = nullptr, end_mm = nullptr, mid_mm = nullptr;
+        if (have_mm) {
+            const auto s =
+                std::array<double, 3>{c.start_pt[0] * scale.scale, c.start_pt[1] * scale.scale,
+                                      c.start_pt[2] * scale.scale};
+            const auto e = std::array<double, 3>{
+                c.end_pt[0] * scale.scale, c.end_pt[1] * scale.scale, c.end_pt[2] * scale.scale};
+            bc.start_mm = s;
+            bc.end_mm = e;
+            const auto m = mechdog::wireframe_math::midpoint3(s, e);
+            start_mm = {s[0], s[1], s[2]};
+            end_mm = {e[0], e[1], e[2]};
+            mid_mm = {m[0], m[1], m[2]};
+        } else {
+            const double nan = std::numeric_limits<double>::quiet_NaN();
+            bc.start_mm = {nan, nan, nan};
+            bc.end_mm = {nan, nan, nan};
+        }
+        std::array<double, 3> tan0{}, tan1{};
+        bool tan0_ok = false, tan1_ok = false;
+        if (have_mm) {
+            ProCurve crv = nullptr;
+            if (ProCurveInit((ProSolid)board, c.id, &crv) == PRO_TK_NO_ERROR) {
+                tan0_ok = task21_tangent_unit(crv, 0.0, tan0);
+                tan1_ok = task21_tangent_unit(crv, 1.0, tan1);
+            }
+        }
+        records.push_back(
+            {{"curve_id", c.id},
+             {"start_mm", start_mm},
+             {"end_mm", end_mm},
+             {"chord_midpoint_mm", mid_mm},
+             {"chord_unit", have_mm ? task21_chord_unit_json(bc.start_mm, bc.end_mm) : J(nullptr)},
+             {"length_mm", bc.length_known ? J(bc.length_mm) : J(nullptr)},
+             {"length_known", bc.length_known},
+             {"start_tangent_unit", task21_unit_json(tan0, tan0_ok)},
+             {"end_tangent_unit", task21_unit_json(tan1, tan1_ok)},
+             {"direction",
+              {{"convention", "curve_parameter_start_to_end"},
+               {"parameter_start_mm", start_mm},
+               {"parameter_end_mm", end_mm},
+               {"start_tangent_unit", task21_unit_json(tan0, tan0_ok)},
+               {"end_tangent_unit", task21_unit_json(tan1, tan1_ok)},
+               {"chord_unit",
+                have_mm ? task21_chord_unit_json(bc.start_mm, bc.end_mm) : J(nullptr)}}},
+             {"never_merged", true}});
+        if (pure_out)
+            pure_out->push_back(bc);
+    }
+    return records;
+}
+
+BranchReport task21_run_branch_policy(const J &op, const std::vector<BranchCandidate> &bcands) {
+    const std::string policy = op.value("branch_policy", std::string("all_branches"));
+    const double margin = op.value("selection_margin_mm", 0.5);
+    std::array<double, 3> near_pt{};
+    const std::array<double, 3> *near_ptr = nullptr;
+    if (op.contains("near_point_mm") && op["near_point_mm"].is_array() &&
+        op["near_point_mm"].size() == 3) {
+        for (int i = 0; i < 3; ++i)
+            near_pt[i] = op["near_point_mm"][i].get<double>();
+        near_ptr = &near_pt;
+    }
+    return mechdog::wireframe_math::select_intersect_branches(bcands, policy, near_ptr, margin);
+}
+
+J task21_release_numeric_json() {
+    int rel = 0;
+    const ProError code = ProEngineerReleaseNumericversionGet(&rel);
+    return (code == PRO_TK_NO_ERROR) ? J(rel) : J(nullptr);
+}
+
+struct Task21ElementGuard {
+    ProElement e = nullptr;
+    ~Task21ElementGuard() {
+        if (e)
+            ProElementFree(&e);
+    }
+};
+
+ProError task21_collect_ids_cb(ProModelitem *item, ProError status, ProAppData data) {
+    auto *ids = static_cast<std::vector<int> *>(data);
+    if (status != PRO_TK_NO_ERROR || !item || !ids)
+        return PRO_TK_NO_ERROR;
+    ids->push_back(item->id);
+    return PRO_TK_NO_ERROR;
+}
+
+// Resolve {kind:'curve',id}, {kind:'edge',id} or {kind:'feature',id|label} (single
+// PRO_CURVE feature) into a real PRO_CURVE / PRO_EDGE geomitem and measure endpoints
+// in native units (caller converts to mm with scale.scale).
+struct Task21MemberGeom {
+    std::string kind;
+    int id = -1;
+    ProVector start{}, end{};
+    bool endpoints_known = false;
+    bool length_known = false;
+    double length_native = 0.0;
+};
+
+Task21MemberGeom task21_resolve_member(const J &m) {
+    Task21MemberGeom out;
+    const std::string kind = m.value("kind", std::string());
+    ProModelitem probe{};
+    if (kind == "feature") {
+        ProFeature f = feature(m);
+        std::vector<int> ids;
+        const ProError code =
+            ProFeatureGeomitemVisit(&f, PRO_CURVE, task21_collect_ids_cb, nullptr, &ids);
+        if (code != PRO_TK_NO_ERROR || ids.size() != 1) {
+            throw std::runtime_error(
+                "TASK21_FEATURE_REF_NOT_SINGLE_CURVE: feature reference " + m.dump() +
+                " resolved to " + std::to_string(ids.size()) + " PRO_CURVE items (visit code " +
+                std::to_string((int)code) +
+                "); pass a single curve feature label or a {kind:'curve',id:N}");
+        }
+        out.kind = "curve";
+        out.id = ids.front();
+    } else if (kind == "curve" || kind == "edge") {
+        out.kind = kind;
+        out.id = m.at("id").get<int>();
+    } else {
+        throw std::runtime_error("TASK21_MEMBER_KIND_INVALID: unsupported member kind " + kind);
+    }
+    if (out.id < 0 || ProModelitemInit(board, out.id, out.kind == "curve" ? PRO_CURVE : PRO_EDGE,
+                                       &probe) != PRO_TK_NO_ERROR)
+        throw std::runtime_error("TASK21_MEMBER_NOT_FOUND: " + out.kind + " id " +
+                                 std::to_string(out.id) + " is not a model geometry item");
+    if (out.kind == "curve") {
+        ProCurve crv = nullptr;
+        if (ProCurveInit((ProSolid)board, out.id, &crv) != PRO_TK_NO_ERROR || !crv)
+            throw std::runtime_error("TASK21_CURVE_INIT_FAILED: ProCurveInit failed for id " +
+                                     std::to_string(out.id));
+        const auto ends = curve_endpoints_native(crv);
+        out.endpoints_known = ends.available;
+        if (ends.available) {
+            for (int i = 0; i < 3; ++i) {
+                out.start[i] = curve_endpoint_start[i];
+                out.end[i] = curve_endpoint_end[i];
+            }
+        }
+        const auto len = curve_length_native(crv);
+        out.length_known = len.available;
+        out.length_native = len.available ? len.value : 0.0;
+    } else {
+        ProEdge edge = nullptr;
+        if (ProEdgeInit((ProSolid)board, out.id, &edge) != PRO_TK_NO_ERROR || !edge)
+            throw std::runtime_error("TASK21_EDGE_INIT_FAILED: ProEdgeInit failed for id " +
+                                     std::to_string(out.id));
+        const ProError e0 = ProEdgeXyzdataEval(edge, 0.0, out.start, nullptr, nullptr, nullptr);
+        const ProError e1 = ProEdgeXyzdataEval(edge, 1.0, out.end, nullptr, nullptr, nullptr);
+        out.endpoints_known = (e0 == PRO_TK_NO_ERROR && e1 == PRO_TK_NO_ERROR);
+        double len = 0.0;
+        if (ProEdgeLengthEval(edge, &len) == PRO_TK_NO_ERROR && std::isfinite(len) && len >= 0.0) {
+            out.length_known = true;
+            out.length_native = len;
+        }
+    }
+    return out;
+}
+
+ProCurve task21_curve_handle_from_ref(const J &ref, int &curve_id_out) {
+    if (ref.at("kind").get<std::string>() == "feature") {
+        ProFeature f = feature(ref);
+        std::vector<int> ids;
+        const ProError code =
+            ProFeatureGeomitemVisit(&f, PRO_CURVE, task21_collect_ids_cb, nullptr, &ids);
+        if (code != PRO_TK_NO_ERROR || ids.size() != 1) {
+            throw std::runtime_error(
+                "SURFACE_OFFSET_SOURCE_AMBIGUOUS: source feature reference resolved to " +
+                std::to_string(ids.size()) +
+                " PRO_CURVE items; pass one curve_from_points feature or {kind:'curve',id:N}");
+        }
+        curve_id_out = ids.front();
+    } else {
+        curve_id_out = ref.at("id").get<int>();
+    }
+    selection(curve_id_out, PRO_CURVE); // throws if not a valid PRO_CURVE item
+    ProCurve crv = nullptr;
+    if (curve_id_out < 0 || ProCurveInit((ProSolid)board, curve_id_out, &crv) != PRO_TK_NO_ERROR ||
+        !crv)
+        throw std::runtime_error("SURFACE_OFFSET_SOURCE_NOT_CURVE: source is not a PRO_CURVE item");
+    return crv;
+}
+
+} // namespace
+
+void generic_intersect_curve(const J &op) {
+    const std::string label = op.at("label").get<std::string>();
+    task21_require_probe_permit(op, "intersect_curve");
+    const auto units = inspect_length_units(board);
+    const auto scale = length_scale_to_mm(board, units);
+    if (!scale.known || scale.scale <= 0.0)
+        throw std::runtime_error(
+            "INTERSECT_LENGTH_SCALE_UNKNOWN: length_scale_to_mm unknown; refusing mm conversion");
+
+    const std::string mode = op.value("mode", std::string("quilt_quilt"));
+    const std::string dp_sel_type =
+        op.value("datum_plane_selection_type", std::string("datum_plane"));
+    ProSelection sel1 = resolve(op.at("first"));
+    ProModelitem item1{};
+    CK(ProSelectionModelitemGet(sel1, &item1));
+    if (item1.type != PRO_QUILT) {
+        throw std::runtime_error("INTERSECT_FIRST_NOT_QUILT: first reference resolved to ProType " +
+                                 std::to_string((int)item1.type) + " (expected PRO_QUILT)");
+    }
+
+    Task21ElementGuard root_guard{node(nullptr, PRO_E_FEATURE_TREE)};
+    ProElement root = root_guard.e;
+    integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_CURVE);
+    integer(root, PRO_E_CURVE_TYPE, PRO_CURVE_TYPE_INTSRF);
+    text(root, PRO_E_STD_FEATURE_NAME, wide(label).c_str());
+    integer(root, PRO_E_CRV_IP_REF_TYPE, PRO_CURVE_TYPE_INTSRF);
+
+    ProElement one = node(root, PRO_E_CRV_IP_COMP_REF1);
+    ref(one, PRO_E_CRV_IP_REF1, sel1);
+    integer(one, PRO_E_CRV_IP_REF_SEL1_TYPE, PRO_CURVE_TYPE_WHOLE);
+
+    if (mode == "quilt_quilt") {
+        ProSelection sel2 = resolve(op.at("second"));
+        ProModelitem item2{};
+        CK(ProSelectionModelitemGet(sel2, &item2));
+        if (item2.type != PRO_QUILT) {
+            throw std::runtime_error(
+                "INTERSECT_SECOND_NOT_QUILT: second reference resolved to ProType " +
+                std::to_string((int)item2.type) + " (expected PRO_QUILT)");
+        }
+        ProElement two = node(root, PRO_E_CRV_IP_COMP_REF2);
+        ref(two, PRO_E_CRV_IP_REF2, sel2);
+        integer(two, PRO_E_CRV_IP_REF_SEL2_TYPE, PRO_CURVE_TYPE_WHOLE);
+    } else {
+        ProSelection plane_sel = resolve(op.at("second"));
+        ProModelitem plane_item{};
+        CK(ProSelectionModelitemGet(plane_sel, &plane_item));
+        ProElement two = node(root, PRO_E_CRV_IP_COMP_REF2);
+        if (dp_sel_type == "surface") {
+            // ProDtmCrv.h Table 2: PRO_SURFACE selections use MULTIPLE_SEL even for one surface.
+            J refs = J::array({{{"kind", "surface"}, {"id", plane_item.id}}});
+            set_refs(node(two, PRO_E_CRV_IP_REF2), refs);
+            integer(two, PRO_E_CRV_IP_REF_SEL2_TYPE, PRO_CURVE_TYPE_MULTIPLE_SEL);
+        } else {
+            // Explicit Table 2 interpretation: PRO_DATUM_PLANE item under WHOLE.
+            // plane_item.id is the planar PRO_SURFACE geomitem id; find its owning datum
+            // plane feature id (PRO_DATUM_PLANE modelitem id) without any fallback to
+            // PRO_SURFACE on failure.
+            refresh_planes();
+            int dp_feature_id = -1;
+            for (const auto &pl : planes) {
+                if (pl.id == plane_item.id && pl.feature_id > 0) {
+                    dp_feature_id = pl.feature_id;
+                    break;
+                }
+            }
+            if (dp_feature_id <= 0)
+                throw std::runtime_error(
+                    "INTERSECT_DATUM_PLANE_ITEM_UNRESOLVED: could not resolve owning "
+                    "PRO_DATUM_PLANE feature id for surface id " +
+                    std::to_string(plane_item.id));
+            ProModelitem dp_item{};
+            CK(ProModelitemInit(board, dp_feature_id, PRO_DATUM_PLANE, &dp_item));
+            ProSelection dp_sel = nullptr;
+            CK(ProSelectionAlloc(nullptr, &dp_item, &dp_sel));
+            ref(two, PRO_E_CRV_IP_REF2, dp_sel);
+            integer(two, PRO_E_CRV_IP_REF_SEL2_TYPE, PRO_CURVE_TYPE_WHOLE);
+        }
+    }
+
+    log("TASK21_INTERSECT_TREE_PLAN={\"label\":\"%s\",\"mode\":\"%s\","
+        "\"datum_plane_selection_type\":\"%s\"}\n",
+        label.c_str(), mode.c_str(), dp_sel_type.c_str());
+    ProFeature feat{};
+    try {
+        feat = create(root);
+    } catch (const std::exception &e) {
+        stage_operation_result({{"op", "intersect_curve"},
+                                {"label", label},
+                                {"code", "INTERSECT_CREATE_FAILED"},
+                                {"mode", mode},
+                                {"datum_plane_selection_type", dp_sel_type},
+                                {"error", e.what()}});
+        throw;
+    }
+
+    ProFeatStatus status = PRO_FEAT_INVALID;
+    CK(ProFeatureStatusGet(&feat, &status));
+    auto candidates = collect_spatial_curves(feat, scale, true);
+    int composite_count = 0;
+    J all_ids = J::array();
+    std::vector<SpatialCurveCandidate> simple;
+    for (const auto &c : candidates) {
+        all_ids.push_back(c.id);
+        if (c.composite)
+            ++composite_count;
+        else
+            simple.push_back(c);
+    }
+    if (simple.empty()) {
+        stage_operation_result({{"op", "intersect_curve"},
+                                {"label", label},
+                                {"code", "INTERSECT_NO_SIMPLE_BRANCHES"},
+                                {"feature_id", (int)feat.id},
+                                {"feature_status", (int)status},
+                                {"geometry_item_count", (int)candidates.size()},
+                                {"composite_wrapper_count", composite_count},
+                                {"geometry_ids", all_ids},
+                                {"branch_count", nullptr},
+                                {"branches", J::array()}});
+        throw std::runtime_error(
+            "INTERSECT_NO_SIMPLE_BRANCHES: intersect curve feature produced 0 simple PRO_CURVE "
+            "branches (total geometry items=" +
+            std::to_string(candidates.size()) +
+            ", composite wrappers=" + std::to_string(composite_count) + ")");
+    }
+
+    std::vector<BranchCandidate> bcands;
+    J branch_records = task21_branch_records(simple, scale, &bcands);
+    bool all_endpoints_known = true;
+    for (const auto &c : simple)
+        all_endpoints_known = all_endpoints_known && c.endpoints_known;
+    BranchReport br;
+    if (!all_endpoints_known) {
+        br.branch_count = (int)simple.size();
+        br.multiple_branches = br.branch_count > 1;
+        br.ambiguous = true;
+        br.code = "INTERSECT_BRANCH_ENDPOINTS_UNKNOWN";
+        br.message = "one or more branch endpoint evaluations failed; refusing to invent endpoints";
+    } else {
+        br = task21_run_branch_policy(op, bcands);
+    }
+
+    const std::string policy = op.value("branch_policy", std::string("all_branches"));
+    const bool unique_ok = br.passed && br.unique_branch_resolved && !br.selected_curve_ids.empty();
+    J curve_id = unique_ok ? J(br.selected_curve_ids.front()) : J(nullptr);
+    J details = {
+        {"op", "intersect_curve"},
+        {"label", label},
+        {"mode", mode},
+        {"datum_plane_selection_type", mode == "quilt_datum_plane" ? J(dp_sel_type) : J(nullptr)},
+        {"sdk_basis", kTask21SdkIntersect},
+        {"feature_id", (int)feat.id},
+        {"feature_status", (int)status},
+        {"branch_policy", policy},
+        {"branch_count", (int)simple.size()},
+        {"multiple_branches", (int)simple.size() > 1},
+        {"ambiguous", br.ambiguous},
+        {"unique_branch_resolved", unique_ok},
+        {"never_merged", true},
+        {"composite_wrapper_count", composite_count},
+        {"geometry_ids", all_ids},
+        {"branches", branch_records},
+        {"branch_selection", task21_branch_report_json(br, branch_records)},
+        {"selected_curve_ids", br.selected_curve_ids},
+        {"selected_indices", br.selected_indices},
+        // Single convenience curve_id is ONLY populated when uniquely resolved.
+        // Multi-branch all_branches leaves curve_id=null so callers cannot pick [0] blindly.
+        {"curve_id", curve_id},
+        {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)},
+        {"release_numeric", task21_release_numeric_json()},
+        {"associative_to_sources", nullptr}};
+    remember(op, feat, {{"branch_count", (int)simple.size()}});
+    stage_operation_result(details);
+
+    if (status != PRO_FEAT_ACTIVE) {
+        throw std::runtime_error("INTERSECT_FEATURE_NOT_ACTIVE: ProFeatureStatusGet=" +
+                                 std::to_string((int)status));
+    }
+    if (!br.passed) {
+        log("TASK21_BRANCH_REFUSAL=%s\n",
+            task21_branch_report_json(br, branch_records).dump().c_str());
+        throw std::runtime_error("INTERSECT_BRANCH_CONTRACT_REFUSED: " + br.code + ": " +
+                                 br.message);
+    }
+}
+
+struct Task21QuiltSurfaceIds {
+    std::vector<int> ids;
+    bool visit_ok = true;
+};
+
+ProError task21_quilt_surface_cb(ProSurface surface, ProError status, ProAppData data) {
+    auto *acc = static_cast<Task21QuiltSurfaceIds *>(data);
+    if (status) {
+        acc->visit_ok = false;
+        return PRO_TK_NO_ERROR;
+    }
+    int id = -1;
+    if (!ProSurfaceIdGet(surface, &id))
+        acc->ids.push_back(id);
+    return PRO_TK_NO_ERROR;
+}
+
+// Resolve the surface argument of PRO_CURVE_TYPE_OFFSET (PRO_OFFSET_FROM_SURFACE) to a
+// genuine PRO_SURFACE selection. A quilt/quilt_feature argument is accepted only when it
+// owns exactly one PRO_SURFACE; multi-face quilts fail closed so callers pick explicitly.
+ProSelection task21_offset_surface_selection(const J &srf) {
+    const std::string kind = srf.at("kind").get<std::string>();
+    if (kind == "surface") {
+        return selection(srf.at("id").get<int>(), PRO_SURFACE);
+    }
+    if (kind == "feature_face") {
+        ProSelection s = resolve(srf);
+        ProModelitem item{};
+        CK(ProSelectionModelitemGet(s, &item));
+        if (item.type != PRO_SURFACE) {
+            ProSelectionFree(&s);
+            throw std::runtime_error("SURFACE_OFFSET_FEATURE_FACE_NOT_SURFACE: resolved type=" +
+                                     std::to_string((int)item.type));
+        }
+        return s;
+    }
+    int quilt_id = -1;
+    if (kind == "quilt") {
+        quilt_id = srf.at("id").get<int>();
+    } else if (kind == "quilt_feature") {
+        ProFeature qf = feature(srf.at("label"));
+        J qids = J::array();
+        CK(ProFeatureGeomitemVisit(&qf, PRO_QUILT, collect_geom_ids, nullptr, &qids));
+        if (qids.size() != 1 || !qids[0].contains("id"))
+            throw std::runtime_error("SURFACE_OFFSET_QUILT_FEATURE_AMBIGUOUS: feature does not own "
+                                     "exactly one PRO_QUILT");
+        quilt_id = qids[0]["id"].get<int>();
+    } else {
+        throw std::runtime_error("SURFACE_OFFSET_SURFACE_KIND_UNSUPPORTED: kind=" + kind);
+    }
+    ProQuilt q = nullptr;
+    CK(ProQuiltInit((ProSolid)board, quilt_id, &q));
+    Task21QuiltSurfaceIds members;
+    const ProError visit = ProQuiltSurfaceVisit(q, task21_quilt_surface_cb, nullptr, &members);
+    if (visit != PRO_TK_NO_ERROR || !members.visit_ok)
+        throw std::runtime_error("SURFACE_OFFSET_QUILT_VISIT_FAILED: code=" +
+                                 std::to_string((int)visit));
+    if (members.ids.size() != 1) {
+        throw std::runtime_error(
+            "SURFACE_OFFSET_QUILT_SURFACE_NOT_UNIQUE: quilt surface count=" +
+            std::to_string(members.ids.size()) +
+            "; pass explicit {\"kind\":\"feature_face\",\"feature\":\"<label>\",\"face\":...} "
+            "or {\"kind\":\"surface\",\"id\":...}");
+    }
+    return selection(members.ids[0], PRO_SURFACE);
+}
+
+void generic_surface_curve_offset(const J &op) {
+    const std::string label = op.at("label").get<std::string>();
+    task21_require_probe_permit(op, "surface_curve_offset");
+    const auto units = inspect_length_units(board);
+    const auto scale = length_scale_to_mm(board, units);
+    if (!scale.known || scale.scale <= 0.0)
+        throw std::runtime_error(
+            "SURFACE_OFFSET_LENGTH_SCALE_UNKNOWN: length_scale_to_mm unknown; refusing conversion");
+    if (op.value("offset_semantics", std::string()) != "kernel_normal_to_surface")
+        throw std::runtime_error(
+            "SURFACE_OFFSET_SEMANTICS_UNSUPPORTED: only kernel_normal_to_surface is eligible");
+
+    int src_curve_id = -1;
+    ProCurve src_crv = task21_curve_handle_from_ref(op.at("source"), src_curve_id);
+    ProSelection curve_sel = selection(src_curve_id, PRO_CURVE);
+    ProSelection surface_sel = task21_offset_surface_selection(op.at("surface"));
+    ProModelitem srf_item{};
+    CK(ProSelectionModelitemGet(surface_sel, &srf_item));
+
+    const double distance_mm = op.at("distance_mm").get<double>();
+    const double native_dist = distance_mm / scale.scale;
+    const std::string side = op.value("side", std::string("positive"));
+    const int flip_val = side == "negative" ? PRO_OFFSET_DIR_FLIP_FLIP : PRO_OFFSET_DIR_FLIP_OK;
+    const std::string variant = op.value("tree_variant", std::string("minimal"));
+    if (!(native_dist > 0.0) || !std::isfinite(native_dist))
+        throw std::runtime_error("SURFACE_OFFSET_DISTANCE_INVALID: non-positive native distance");
+
+    Task21ElementGuard root_guard{node(nullptr, PRO_E_FEATURE_TREE)};
+    ProElement root = root_guard.e;
+    integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_CURVE);
+    integer(root, PRO_E_CURVE_TYPE, PRO_CURVE_TYPE_OFFSET);
+    text(root, PRO_E_STD_FEATURE_NAME, wide(label).c_str());
+    integer(root, PRO_E_CRV_OFFS_FEAT_TYPE, PRO_OFFSET_FROM_SURFACE);
+    ref(root, PRO_E_CRV_OFFS_SRF_REF, surface_sel);
+    integer(root, PRO_E_CRV_OFFS_DIR_FLIP, flip_val);
+    ref(root, PRO_E_CRV_OFFS_CRV_REF, curve_sel);
+    real(root, PRO_E_DATUM_CURVE_OFFSET_VAL, native_dist);
+    if (variant == "with_st_end")
+        integer(root, PRO_E_CRV_OFFS_ST_END, PRO_OFFSET_ST_GRAPH);
+
+    ProFeature feat{};
+    try {
+        feat = create(root);
+    } catch (const std::exception &e) {
+        stage_operation_result({{"op", "surface_curve_offset"},
+                                {"label", label},
+                                {"code", "SURFACE_OFFSET_CREATE_FAILED"},
+                                {"tree_variant", variant},
+                                {"offset_semantics", "kernel_normal_to_surface"},
+                                {"error", e.what()}});
+        throw;
+    }
+
+    ProFeatStatus status = PRO_FEAT_INVALID;
+    CK(ProFeatureStatusGet(&feat, &status));
+    auto candidates = collect_spatial_curves(feat, scale, true);
+    std::vector<SpatialCurveCandidate> simple;
+    int composite_count = 0;
+    for (const auto &c : candidates) {
+        if (c.composite)
+            ++composite_count;
+        else
+            simple.push_back(c);
+    }
+    std::vector<BranchCandidate> bcands;
+    J branch_records = task21_branch_records(simple, scale, &bcands);
+    bool endpoints_ok = !simple.empty();
+    for (const auto &c : simple)
+        endpoints_ok = endpoints_ok && c.endpoints_known;
+    BranchReport br;
+    if (!endpoints_ok) {
+        br.branch_count = (int)simple.size();
+        br.multiple_branches = br.branch_count > 1;
+        br.ambiguous = true;
+        br.code = "SURFACE_OFFSET_BRANCH_ENDPOINTS_UNKNOWN";
+        br.message = "offset branch endpoints could not be measured; refusing unknown-as-zero";
+    } else {
+        br = task21_run_branch_policy(op, bcands);
+    }
+
+    // Geometric readback only: 3D projection distances to the result curve are NOT
+    // geodesic or on-surface distance proofs, and are labelled as such.
+    J sample_distances_mm = J::array();
+    const bool unique_ok =
+        br.passed && br.unique_branch_resolved && br.selected_indices.size() == 1;
+    const auto *selected = unique_ok ? &simple.at(br.selected_indices.front()) : nullptr;
+    bool samples_ok = unique_ok;
+    double max_sample_distance_mm = 0.0;
+    if (selected) {
+        ProCurve result_crv = nullptr;
+        const int selected_curve_id = selected->id;
+        if (ProCurveInit((ProSolid)board, selected_curve_id, &result_crv) == PRO_TK_NO_ERROR &&
+            result_crv) {
+            for (int k = 0; k < 5; ++k) {
+                const double t = 0.25 * static_cast<double>(k);
+                ProVector sp{}, rp{};
+                double param = 0.0;
+                if (ProCurveXyzdataEval(src_crv, t, sp, nullptr, nullptr) != PRO_TK_NO_ERROR ||
+                    ProCurveParamEval(result_crv, sp, &param) != PRO_TK_NO_ERROR ||
+                    ProCurveXyzdataEval(result_crv, param, rp, nullptr, nullptr) !=
+                        PRO_TK_NO_ERROR) {
+                    sample_distances_mm.push_back(nullptr);
+                    samples_ok = false;
+                    continue;
+                }
+                const double d = std::sqrt((rp[0] - sp[0]) * (rp[0] - sp[0]) +
+                                           (rp[1] - sp[1]) * (rp[1] - sp[1]) +
+                                           (rp[2] - sp[2]) * (rp[2] - sp[2])) *
+                                 scale.scale;
+                sample_distances_mm.push_back(d);
+                max_sample_distance_mm = std::max(max_sample_distance_mm, d);
+            }
+        } else {
+            for (int k = 0; k < 5; ++k)
+                sample_distances_mm.push_back(nullptr);
+            samples_ok = false;
+        }
+    }
+
+    J details = {{"op", "surface_curve_offset"},
+                 {"label", label},
+                 {"sdk_basis", kTask21SdkOffset},
+                 {"offset_semantics", "kernel_normal_to_surface"},
+                 {"offset_semantics_description",
+                  "Creo kernel normal-to-surface offset (PRO_CURVE_TYPE_OFFSET / "
+                  "PRO_OFFSET_FROM_SURFACE); distance_mm is the kernel offset value in mm, NOT "
+                  "geodesic distance and NOT on-surface arc length"},
+                 {"geodesic_verified", false},
+                 {"on_surface_offset_verified", false},
+                 {"tree_variant", variant},
+                 {"feature_id", (int)feat.id},
+                 {"feature_status", (int)status},
+                 {"source_curve_id", src_curve_id},
+                 {"surface_ref_type", (int)srf_item.type},
+                 {"requested_distance_mm", distance_mm},
+                 {"native_offset_value", native_dist},
+                 {"side", side},
+                 {"dir_flip_value", flip_val},
+                 {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)},
+                 {"branch_count", (int)simple.size()},
+                 {"multiple_branches", (int)simple.size() > 1},
+                 {"composite_wrapper_count", composite_count},
+                 {"unique_branch_resolved", unique_ok},
+                 {"never_merged", true},
+                 {"branches", branch_records},
+                 {"branch_selection", task21_branch_report_json(br, branch_records)},
+                 {"selected_curve_ids", br.selected_curve_ids},
+                 {"curve_id", unique_ok ? J(br.selected_curve_ids.front()) : J(nullptr)},
+                 {"release_numeric", task21_release_numeric_json()},
+                 {"curve_length_mm", (selected && selected->length.available && scale.known)
+                                         ? J(selected->length.value * scale.scale)
+                                         : J(nullptr)},
+                 {"sample_parameters", {0.0, 0.25, 0.5, 0.75, 1.0}},
+                 {"sample_3d_projection_distances_mm", sample_distances_mm},
+                 {"max_sample_3d_projection_distance_mm",
+                  samples_ok ? J(max_sample_distance_mm) : J(nullptr)},
+                 {"projection_distance_note",
+                  "3D point-to-curve projection distances only; they never establish geodesic "
+                  "or on-surface offset semantics"},
+                 {"associative_to_sources", nullptr}};
+    remember(op, feat, {{"branch_count", (int)simple.size()}});
+    stage_operation_result(details);
+
+    if (status != PRO_FEAT_ACTIVE) {
+        throw std::runtime_error("SURFACE_OFFSET_FEATURE_NOT_ACTIVE: ProFeatureStatusGet=" +
+                                 std::to_string((int)status));
+    }
+    if (!br.passed) {
+        log("TASK21_BRANCH_REFUSAL=%s\n",
+            task21_branch_report_json(br, branch_records).dump().c_str());
+        throw std::runtime_error("SURFACE_OFFSET_BRANCH_CONTRACT_REFUSED: " + br.code + ": " +
+                                 br.message);
+    }
+}
+
+void generic_project_curve_chain(const J &op) {
+    const std::string label = op.at("label").get<std::string>();
+    task21_require_probe_permit(op, "project_curve_chain");
+
+    // Fail-Closed by construction: native Project curve has NO documented element
+    // tree in C TOOLKIT. PRO_CURVE_TYPE_PROJECTED is 'Reserved for future use' in
+    // ProDtmCrv.h and Datum_curves.html lists Project under 'Other Datum Curve Types'
+    // with no element-tree access. Do NOT assemble PRO_E_PROJ_CRV_* / PRO_E_COPYTRIM_*
+    // guesses (7 candidate layouts already failed ProFeatureCreate with -1 on
+    // 2026-11-04). Only report which numeric IDs exist in this binary's SDK headers.
+    J ids_present = J::object();
+#ifdef PRO_E_PROJ_CRV_CURVE
+    ids_present["PRO_E_PROJ_CRV_CURVE"] = (int)PRO_E_PROJ_CRV_CURVE;
+#else
+    ids_present["PRO_E_PROJ_CRV_CURVE"] = nullptr;
+#endif
+#ifdef PRO_E_PROJ_CRV_SURFS
+    ids_present["PRO_E_PROJ_CRV_SURFS"] = (int)PRO_E_PROJ_CRV_SURFS;
+#else
+    ids_present["PRO_E_PROJ_CRV_SURFS"] = nullptr;
+#endif
+#ifdef PRO_E_PROJ_CRV_DIR
+    ids_present["PRO_E_PROJ_CRV_DIR"] = (int)PRO_E_PROJ_CRV_DIR;
+#else
+    ids_present["PRO_E_PROJ_CRV_DIR"] = nullptr;
+#endif
+#ifdef PRO_E_PROJ_CRV_PROJ_TYPE
+    ids_present["PRO_E_PROJ_CRV_PROJ_TYPE"] = (int)PRO_E_PROJ_CRV_PROJ_TYPE;
+#else
+    ids_present["PRO_E_PROJ_CRV_PROJ_TYPE"] = nullptr;
+#endif
+#ifdef PRO_E_PROJ_CRV_ONESRF_REF
+    ids_present["PRO_E_PROJ_CRV_ONESRF_REF"] = (int)PRO_E_PROJ_CRV_ONESRF_REF;
+#else
+    ids_present["PRO_E_PROJ_CRV_ONESRF_REF"] = nullptr;
+#endif
+#ifdef PRO_E_COPYTRIM_CURVES
+    ids_present["PRO_E_COPYTRIM_CURVES"] = (int)PRO_E_COPYTRIM_CURVES;
+#else
+    ids_present["PRO_E_COPYTRIM_CURVES"] = nullptr;
+#endif
+#ifdef PRO_E_COPYTRIM_SURFS
+    ids_present["PRO_E_COPYTRIM_SURFS"] = (int)PRO_E_COPYTRIM_SURFS;
+#else
+    ids_present["PRO_E_COPYTRIM_SURFS"] = nullptr;
+#endif
+#ifdef PRO_E_COPYTRIM_DIR
+    ids_present["PRO_E_COPYTRIM_DIR"] = (int)PRO_E_COPYTRIM_DIR;
+#else
+    ids_present["PRO_E_COPYTRIM_DIR"] = nullptr;
+#endif
+    J diag = {
+        {"code", "PROJECT_CURVE_CHAIN_ELEMENT_TREE_UNAVAILABLE"},
+        {"op", "project_curve_chain"},
+        {"label", label},
+        {"feature_created", false},
+        {"native_tree_attempted", false},
+        {"source_member_count",
+         op.at("source_chain").is_array() ? (int)op.at("source_chain").size() : -1},
+        {"target_count", op.at("targets").is_array() ? (int)op.at("targets").size() : -1},
+        {"pro_curve_type_projected_reserved_value", 8},
+        {"sdk_evidence",
+         "ProDtmCrv.h ProCurveType: PRO_CURVE_TYPE_PROJECTED=8 Reserved for future use; "
+         "Creo 10 protkdoc/manual0/Datum_curves.html lines 768-784 'Other Datum Curve Types': "
+         "'Copy, Project, Boundary Offset' do not provide element tree access; "
+         "ProElemId.h defines PRO_E_PROJ_CRV_* IDs without a published parent tree"},
+        {"element_ids_in_compiled_sdk", ids_present},
+        {"next_probe_step",
+         "capture GUI Project Curve feature trees via ProFeatureElemtreeExtract on Creo 10 "
+         "reference models before writing any creation tree"}};
+    log("TASK21_PROJECT_CURVE_CHAIN_REFUSAL=%s\n", diag.dump().c_str());
+    stage_operation_result(diag);
+    throw std::runtime_error(
+        "PROJECT_CURVE_CHAIN_ELEMENT_TREE_UNAVAILABLE: native Project curve has no documented C "
+        "TOOLKIT element tree (PRO_CURVE_TYPE_PROJECTED=8 reserved; Project excluded in "
+        "Datum_curves.html); refusing to guess PRO_E_PROJ_CRV_* tree; public project_curve remains "
+        "single-curve/single-quilt swept-surface route");
+}
+
+namespace {
+
+struct Task21PointOnSurfacesCtx {
+    std::vector<ProSurface> surfaces;
+};
+
+ProError task21_collect_surfaces_cb(ProModelitem *item, ProError status, ProAppData data) {
+    auto *ctx = static_cast<Task21PointOnSurfacesCtx *>(data);
+    if (status != PRO_TK_NO_ERROR || !item || !ctx)
+        return PRO_TK_NO_ERROR;
+    ProSurface surf = nullptr;
+    if (ProSurfaceInit((ProSolid)board, item->id, &surf) == PRO_TK_NO_ERROR && surf)
+        ctx->surfaces.push_back(surf);
+    return PRO_TK_NO_ERROR;
+}
+
+// Closest distance in mm from an mm point to any member surface of the patch.
+// Uses ProSurfaceParamEval (closest UV) + ProSurfaceXyzdataEval (closest XYZ).
+bool task21_point_surface_distance_mm(const std::vector<ProSurface> &surfaces,
+                                      const std::array<double, 3> &p_mm, double scale,
+                                      double &best_mm_out) {
+    if (surfaces.empty() || !(scale > 0.0) || !std::isfinite(scale))
+        return false;
+    ProVector q_native = {p_mm[0] / scale, p_mm[1] / scale, p_mm[2] / scale};
+    double best_native2 = std::numeric_limits<double>::infinity();
+    for (ProSurface surf : surfaces) {
+        ProUvParam uv = {0.0, 0.0};
+        if (ProSurfaceParamEval((ProSolid)board, surf, q_native, uv) != PRO_TK_NO_ERROR)
+            continue;
+        ProVector proj = {0.0, 0.0, 0.0};
+        if (ProSurfaceXyzdataEval(surf, uv, proj, nullptr, nullptr, nullptr) != PRO_TK_NO_ERROR)
+            continue;
+        const double dx = proj[0] - q_native[0], dy = proj[1] - q_native[1],
+                     dz = proj[2] - q_native[2];
+        const double d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < best_native2)
+            best_native2 = d2;
+    }
+    if (!std::isfinite(best_native2))
+        return false;
+    best_mm_out = std::sqrt(best_native2) * scale;
+    return std::isfinite(best_mm_out);
+}
+
+[[noreturn]] void task21_reject_chain(const std::string &label, const std::string &code,
+                                      const std::string &why, J extra_details) {
+    extra_details["code"] = code;
+    extra_details["op"] = "wireframe_chain_loft";
+    extra_details["label"] = label;
+    extra_details["message"] = why;
+    log("TASK21_CHAIN_PRECHECK_REFUSAL=%s\n", extra_details.dump().c_str());
+    stage_operation_result(extra_details);
+    throw std::runtime_error(code + ": " + why);
+}
+
+} // namespace
+
+void generic_wireframe_chain_loft(const J &op) {
+    const std::string label = op.at("label").get<std::string>();
+    task21_require_probe_permit(op, "wireframe_chain_loft");
+
+    const auto units = inspect_length_units(board);
+    const auto scale = length_scale_to_mm(board, units);
+    if (!scale.known || scale.scale <= 0.0)
+        throw std::runtime_error(
+            "WIREFRAME_LOFT_LENGTH_SCALE_UNKNOWN: length_scale_to_mm unknown; refusing mm math");
+    const double tol_mm = op.value("tolerance_mm", 0.05);
+    const double verify_tol_mm = op.value("verify_tolerance_mm", 0.5);
+
+    const J &chains = op.at("chains");
+    J chain_reports_json = J::array();
+    J member_refs_json = J::array();
+    std::vector<ChainReport> chain_reports;
+    std::vector<std::vector<SegmentInput>> rails;
+    for (int ci = 0; ci < 2; ++ci) {
+        std::vector<SegmentInput> segs;
+        J refs = J::array();
+        const J &members = chains[static_cast<std::size_t>(ci)].at("members");
+        for (const auto &m : members) {
+            Task21MemberGeom g = task21_resolve_member(m);
+            if (!g.endpoints_known) {
+                task21_reject_chain(label, "WIRE_FRAME_MEMBER_ENDPOINTS_UNKNOWN",
+                                    "member endpoints could not be measured from the model; "
+                                    "refusing to run topology precheck with unknown endpoints",
+                                    {{"chain_index", ci},
+                                     {"member_id", g.id},
+                                     {"member_kind", g.kind},
+                                     {"start_mm", nullptr},
+                                     {"end_mm", nullptr}});
+            }
+            SegmentInput s;
+            s.kind = g.kind;
+            s.id = g.id;
+            s.start_mm = {g.start[0] * scale.scale, g.start[1] * scale.scale,
+                          g.start[2] * scale.scale};
+            s.end_mm = {g.end[0] * scale.scale, g.end[1] * scale.scale, g.end[2] * scale.scale};
+            s.direction = m.value("direction", std::string("auto"));
+            segs.push_back(s);
+            refs.push_back({{"kind", g.kind}, {"id", g.id}});
+        }
+        ChainReport cr = mechdog::wireframe_math::validate_chain(segs, tol_mm, false);
+        chain_reports_json.push_back(task21_chain_json(cr));
+        member_refs_json.push_back(refs);
+        chain_reports.push_back(cr);
+        rails.push_back(std::move(segs));
+        if (!cr.passed) {
+            task21_reject_chain(label, cr.code, cr.message,
+                                {{"failed_chain_index", ci},
+                                 {"chain_precheck", chain_reports_json},
+                                 {"geometry_created", false}});
+        }
+    }
+
+    // Corner pairing check: both open rails must run from the same start corner to
+    // the same end corner so the 1DIR patch closes on the four-sided perimeter
+    // without adding connector diagonals. Never reorders chains automatically.
+    const auto &r0 = chain_reports[0];
+    const auto &r1 = chain_reports[1];
+    const double ss = mechdog::wireframe_math::dist3(r0.start_mm, r1.start_mm);
+    const double ee = mechdog::wireframe_math::dist3(r0.end_mm, r1.end_mm);
+    const double se = mechdog::wireframe_math::dist3(r0.start_mm, r1.end_mm);
+    const double es = mechdog::wireframe_math::dist3(r0.end_mm, r1.start_mm);
+    J pairing_gaps = {{"start_to_start_mm", ss},
+                      {"end_to_end_mm", ee},
+                      {"start_to_end_mm", se},
+                      {"end_to_start_mm", es}};
+    if (!(ss <= tol_mm && ee <= tol_mm)) {
+        J advisory = J::array();
+        for (auto it = r1.members.rbegin(); it != r1.members.rend(); ++it)
+            advisory.push_back(it->index);
+        const std::string code = (se <= tol_mm && es <= tol_mm) ? "CHAIN_RAIL_DIRECTION_MISMATCH"
+                                                                : "CHAIN_RAIL_ENDPOINTS_UNPAIRED";
+        const std::string why =
+            (se <= tol_mm && es <= tol_mm)
+                ? "chains[1] runs from chains[0]'s end corner to its start corner (anti-parallel "
+                  "rails would twist the patch); submit chains[1].members in matching start->end "
+                  "corner order"
+                : "chain start/end corners do not pair within tolerance_mm; a closed four-sided "
+                  "wireframe perimeter corner pairing is required";
+        task21_reject_chain(label, code, why,
+                            {{"chain_precheck", chain_reports_json},
+                             {"rail_pairing_gaps_mm", pairing_gaps},
+                             {"advisory_reverse_order_chain1_indices", advisory},
+                             {"geometry_created", false}});
+    }
+
+    const auto perimeter = mechdog::wireframe_math::validate_perimeter(rails[0], rails[1], tol_mm);
+    if (!perimeter.passed)
+        task21_reject_chain(label, perimeter.code, perimeter.message,
+                            {{"chain_precheck", chain_reports_json},
+                             {"perimeter", task21_chain_json(perimeter)},
+                             {"geometry_created", false}});
+
+#if defined(PRO_E_BNBLN_CURVES) && defined(PRO_E_BNBLN_1DIR) && defined(PRO_E_BNBLN_DIR_CURVES)
+#ifndef PRO_E_DTM_SRF_TYPE_BND_BLEND
+#define PRO_E_DTM_SRF_TYPE_BND_BLEND 11
+#endif
+    Task21ElementGuard root_guard{node(nullptr, PRO_E_FEATURE_TREE)};
+    ProElement root = root_guard.e;
+    integer(root, PRO_E_FEATURE_TYPE, PRO_FEAT_DATUM_SURF);
+    integer(root, PRO_E_FEATURE_FORM, PRO_USE_SURFS);
+    integer(root, PRO_E_DTM_SRF_TYPE, PRO_E_DTM_SRF_TYPE_BND_BLEND);
+    text(root, PRO_E_STD_FEATURE_NAME, wide(label).c_str());
+    ProElement curves = node(root, PRO_E_BNBLN_CURVES);
+    ProElement direction = node(curves, PRO_E_BNBLN_1DIR);
+    ProElement holders = node(direction, PRO_E_BNBLN_DIR_CURVES);
+    for (int ci = 0; ci < 2; ++ci) {
+        ProElement holder = node(holders, PRO_E_STD_CHAIN_HOLDER);
+        ProElement collection = node(holder, PRO_E_STD_CURVE_COLLECTION_APPL);
+        curve_collection(collection, member_refs_json[static_cast<std::size_t>(ci)]);
+    }
+
+    // Creo 10 proven completion sequence (mirrors surface_loft.cpp BUG-120/BUG-135):
+    // ProFeatureWithoptionsCreate with PRO_FEAT_CR_INCOMPLETE_FEAT -> extract tree
+    // (fallback ProFeatureElemtreeCreate) -> ProFeatureWithoptionsRedefine; if this
+    // release refuses tree readback, redefine with creation root + ProSolidRegenerate.
+    // A feature left INCOMPLETE is NEVER accepted as success below.
+    J completion_diag = J::object();
+    ProFeature feat{};
+    try {
+        ProModelitem solid_item{};
+        CK(ProMdlToModelitem(board, &solid_item));
+        mechdog::raii::ProSelectionHandle solid_sel;
+        CK(ProSelectionAlloc(nullptr, &solid_item, solid_sel.out()));
+        mechdog::raii::ProArrayHandle<ProFeatureCreateOptions> create_opts;
+        CK(create_opts.allocate(1));
+        create_opts[0] = PRO_FEAT_CR_INCOMPLETE_FEAT;
+        ProErrorlist create_errors{};
+        const ProError create_code = ProFeatureWithoptionsCreate(
+            solid_sel.get(), root, create_opts.get(), PRO_REGEN_NO_FLAGS, &feat, &create_errors);
+        errors(create_errors);
+        completion_diag["create_code"] = (int)create_code;
+        completion_diag["create_element_error_count"] = (int)create_errors.error_number;
+        if (create_code != PRO_TK_NO_ERROR)
+            throw std::runtime_error("WIREFRAME_CHAIN_LOFT_CREATE_FAILED code=" +
+                                     std::to_string((int)create_code));
+
+        ProBoolean incomplete_after_create = PRO_B_FALSE;
+        const ProError incomplete_code = ProFeatureIsIncomplete(&feat, &incomplete_after_create);
+        completion_diag["incomplete_after_create_code"] = (int)incomplete_code;
+        completion_diag["feature_incomplete_after_create"] =
+            (incomplete_code == PRO_TK_NO_ERROR && incomplete_after_create == PRO_B_TRUE);
+
+        ProElement extracted = nullptr;
+        ProError extract_code =
+            ProFeatureElemtreeExtract(&feat, nullptr, PRO_FEAT_EXTRACT_NO_OPTS, &extracted);
+        completion_diag["extract_code"] = (int)extract_code;
+        const char *extract_api = "ProFeatureElemtreeExtract";
+        if (extract_code != PRO_TK_NO_ERROR || !extracted) {
+            ProElement legacy = nullptr;
+            ProError legacy_code = ProFeatureElemtreeCreate(&feat, &legacy);
+            completion_diag["extract_create_code"] = (int)legacy_code;
+            if (legacy_code == PRO_TK_NO_ERROR && legacy != nullptr) {
+                extracted = legacy;
+                extract_api = "ProFeatureElemtreeCreate";
+            }
+        }
+        completion_diag["extract_api"] = extract_api;
+        if (extracted != nullptr) {
+            try {
+                redefine(&feat, extracted);
+                completion_diag["completion_path"] = "redefine_extracted_tree";
+            } catch (...) {
+                ProFeatureElemtreeFree(&feat, extracted);
+                throw;
+            }
+            ProFeatureElemtreeFree(&feat, extracted);
+        } else {
+            mechdog::raii::ProArrayHandle<ProFeatureCreateOptions> ropts;
+            CK(ropts.allocate(1));
+            ropts[0] = PRO_FEAT_CR_NO_OPTS;
+            ProErrorlist re_errors{};
+            const ProError re_code = ProFeatureWithoptionsRedefine(
+                nullptr, &feat, root, ropts.get(), PRO_REGEN_NO_FLAGS, &re_errors);
+            errors(re_errors);
+            completion_diag["creation_tree_redefine_code"] = (int)re_code;
+            if (re_code != PRO_TK_NO_ERROR)
+                throw std::runtime_error(
+                    "WIREFRAME_CHAIN_LOFT_CREATION_TREE_REDEFINE_FAILED code=" +
+                    std::to_string((int)re_code));
+            ProBoolean still_incomplete = PRO_B_FALSE;
+            ProFeatureIsIncomplete(&feat, &still_incomplete);
+            if (still_incomplete == PRO_B_TRUE) {
+                const ProError regen_code = ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS);
+                completion_diag["regen_code"] = (int)regen_code;
+                completion_diag["completion_path"] = "creation_tree_redefine_plus_regenerate";
+            } else {
+                completion_diag["completion_path"] = "creation_tree_redefine";
+            }
+        }
+    } catch (const std::exception &e) {
+        J details = {{"op", "wireframe_chain_loft"},
+                     {"label", label},
+                     {"code", "WIREFRAME_CHAIN_LOFT_CREATE_OR_COMPLETE_FAILED"},
+                     {"chain_precheck", chain_reports_json},
+                     {"rail_pairing_gaps_mm", pairing_gaps},
+                     {"completion_diag", completion_diag},
+                     {"geometry_created", feat.id > 0},
+                     {"error", e.what()}};
+        stage_operation_result(details);
+        throw;
+    }
+
+    ProFeatStatus status = PRO_FEAT_INVALID;
+    CK(ProFeatureStatusGet(&feat, &status));
+    ProBoolean is_incomplete = PRO_B_FALSE;
+    CK(ProFeatureIsIncomplete(&feat, &is_incomplete));
+
+    J quilt_ids = J::array();
+    CK(ProFeatureGeomitemVisit(&feat, PRO_QUILT, collect_geom_ids, nullptr, &quilt_ids));
+    Task21PointOnSurfacesCtx surf_ctx;
+    CK(ProFeatureGeomitemVisit(&feat, PRO_SURFACE, task21_collect_surfaces_cb, nullptr, &surf_ctx));
+
+    J quilt_area_mm2 = nullptr;
+    J quilt_id = nullptr;
+    double area_mm2_sum = 0.0;
+    if (quilt_ids.size() == 1 && quilt_ids[0].is_object() && quilt_ids[0].contains("id")) {
+        const int qid = quilt_ids[0]["id"].get<int>();
+        ProQuilt q = nullptr;
+        if (qid >= 0 && ProQuiltInit((ProSolid)board, qid, &q) == PRO_TK_NO_ERROR && q) {
+            const auto qa = quilt_area_native(q);
+            if (qa.available && std::isfinite(qa.value) && qa.value >= 0.0) {
+                area_mm2_sum = qa.value * scale.scale * scale.scale;
+                quilt_area_mm2 = area_mm2_sum;
+            }
+            quilt_id = qid;
+        }
+    }
+
+    // Post-creation geometric verification: every caller-supplied analytic boundary
+    // sample point (mm) must lie on the patch surface within verify_tolerance_mm.
+    // Unknown/unmeasured projection stays null and refuses success (never faked 0).
+    const bool has_verify_points = op.contains("verify_points_mm") &&
+                                   op["verify_points_mm"].is_array() &&
+                                   !op["verify_points_mm"].empty();
+    J point_deviations_mm = J::array();
+    bool verify_ok = true;
+    double max_dev_mm = 0.0;
+    if (has_verify_points) {
+        for (const auto &p : op["verify_points_mm"]) {
+            std::array<double, 3> p_mm = {p[0].get<double>(), p[1].get<double>(),
+                                          p[2].get<double>()};
+            double dev_mm = 0.0;
+            if (!task21_point_surface_distance_mm(surf_ctx.surfaces, p_mm, scale.scale, dev_mm)) {
+                point_deviations_mm.push_back(nullptr);
+                verify_ok = false;
+            } else {
+                point_deviations_mm.push_back(dev_mm);
+                max_dev_mm = std::max(max_dev_mm, dev_mm);
+            }
+        }
+    }
+    const bool boundary_verified = has_verify_points && verify_ok && max_dev_mm <= verify_tol_mm;
+
+    const bool single_quilt_ok =
+        (quilt_id.is_number_integer() && quilt_area_mm2.is_number() && area_mm2_sum > 0.0);
+    const bool healthy = (status == PRO_FEAT_ACTIVE && is_incomplete == PRO_B_FALSE);
+    J details = {
+        {"op", "wireframe_chain_loft"},
+        {"label", label},
+        {"route", "two_multi_segment_chains_1DIR_bnd_blend_two_step_redefine"},
+        {"feature_id", (int)feat.id},
+        {"feature_status", (int)status},
+        {"feature_incomplete", is_incomplete == PRO_B_TRUE},
+        {"quilt_id", quilt_id},
+        {"quilt_ids", quilt_ids},
+        {"quilt_count", (int)quilt_ids.size()},
+        {"surface_item_count", (int)surf_ctx.surfaces.size()},
+        {"surface_area_mm2", quilt_area_mm2},
+        {"tolerance_mm", tol_mm},
+        {"chain_precheck_passed", true},
+        {"perimeter", task21_chain_json(perimeter)},
+        {"chain_precheck", chain_reports_json},
+        {"rail_pairing_gaps_mm", pairing_gaps},
+        {"never_reorders", true},
+        {"never_merges", true},
+        {"boundary_verification_performed", has_verify_points},
+        {"boundary_verified", boundary_verified},
+        {"verify_points_mm", has_verify_points ? op["verify_points_mm"] : J(nullptr)},
+        {"verify_point_deviations_mm", has_verify_points ? J(point_deviations_mm) : J(nullptr)},
+        {"max_boundary_deviation_mm",
+         (has_verify_points && verify_ok) ? J(max_dev_mm) : J(nullptr)},
+        {"verify_tolerance_mm", has_verify_points ? J(verify_tol_mm) : J(nullptr)},
+        {"completion_diag", completion_diag},
+        {"release_numeric", task21_release_numeric_json()},
+        {"length_scale_to_mm", scale.scale}};
+    remember(op, feat, {{"quilt_id", quilt_id}});
+    stage_operation_result(details);
+
+    if (!healthy || !single_quilt_ok) {
+        log("TASK21_CHAIN_LOFT_VERIFY_REFUSAL=%s\n", details.dump().c_str());
+        throw std::runtime_error(
+            "WIREFRAME_CHAIN_LOFT_UNHEALTHY_OR_NO_QUILT: status=" + std::to_string((int)status) +
+            ", incomplete=" + std::to_string((int)is_incomplete) + ", quilt_count=" +
+            std::to_string((int)quilt_ids.size()) + "; refusing INCOMPLETE/unproven patch");
+    }
+    if (has_verify_points && !verify_ok) {
+        log("TASK21_CHAIN_LOFT_VERIFY_REFUSAL=%s\n", details.dump().c_str());
+        throw std::runtime_error(
+            "WIREFRAME_CHAIN_LOFT_BOUNDARY_UNMEASURED: surface projection failed for at least "
+            "one verify_points_mm sample; null deviation is never treated as 0");
+    }
+    if (has_verify_points && max_dev_mm > verify_tol_mm) {
+        log("TASK21_CHAIN_LOFT_VERIFY_REFUSAL=%s\n", details.dump().c_str());
+        throw std::runtime_error(
+            "WIREFRAME_CHAIN_LOFT_BOUNDARY_MISMATCH: max boundary sample projection deviation " +
+            std::to_string(max_dev_mm) + " mm exceeds verify_tolerance_mm " +
+            std::to_string(verify_tol_mm) + " mm; rolling back");
+    }
+#else
+    task21_reject_chain(label, "WIREFRAME_LOFT_SDK_UNSUPPORTED",
+                        "compiled SDK headers lack BNBLN boundary-blend element IDs",
+                        {{"geometry_created", false}});
+#endif
 }

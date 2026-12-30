@@ -94,6 +94,19 @@
 
 **完成标准**：不借助平行 2D 草图建立闭合四边三维线框，经多段链引用铺出曲面；几何、分支数、保存重载和失败回滚通过。
 
+#### Task 2.1 离线探针记录（基线 v0.136.0，未开放）
+
+本地依据为 `references/creo13.4.0.0-sdk/includes/`，只有头文件。以下是 C TOOLKIT 声明及待证假设，不代表 Creo 10 可创建。四个草案 op 都在 `UNAVAILABLE_OPERATIONS`。只有内部驱动对新模型逐计划显式许可，原生再次核对请求。沿用 `creo_curve_from_points` 和 `composite_curve`，不新增 MCP 工具。仅重编 `creo_worker.exe`，不改常驻 DLL、协议 4 或 `resident_panel`。
+
+| 草案 | SDK 核对 | 探针与拒绝边界 |
+|---|---|---|
+| `intersect_curve` | `ProDtmCrv.h` INTERSECT 表 1、2，`PRO_E_FEATURE_TYPE=PRO_FEAT_CURVE`，`PRO_E_CURVE_TYPE` 和 `PRO_E_CRV_IP_REF_TYPE` 同取 `PRO_CURVE_TYPE_INTSRF`。两组 `PRO_E_CRV_IP_COMP_REF1/2` 分别含 `PRO_E_CRV_IP_REF1/2` 和 `PRO_E_CRV_IP_REF_SEL1_TYPE`、`PRO_E_CRV_IP_REF_SEL2_TYPE`。 | `ProCrvIpSelType` 的 `PRO_CURVE_TYPE_WHOLE` 接单个 `PRO_QUILT` 或 `PRO_DATUM_PLANE`。基准面另测 `PRO_CURVE_TYPE_MULTIPLE_SEL` 加 `PRO_SURFACE`，不自动切换。分支按参数起终点记录方向，复合包装不计为简单分支。全列时多解无唯一 ID，要求单解时拒绝多解。最近弦中点仅在前两名距离差严格超过余量时选取。 |
+| `surface_curve_offset` | `ProDtmCrv.h` OFFSET 表 2、3。沿面 `PRO_CURVE_TYPE_OFFSET_IN_QUILT` / `PRO_OFFSET_TANGENT` 明示不支持创建、访问、重定义。`ProOffsetFeatType` 有 `PRO_OFFSET_BOUNDARY`，未查到可据此创建边界偏移的完整树。 | 只探测显式 `kernel_normal_to_surface`，即 `PRO_CURVE_TYPE_OFFSET`、`PRO_E_CRV_OFFS_FEAT_TYPE=PRO_OFFSET_FROM_SURFACE`、`PRO_E_CRV_OFFS_SRF_REF`、`PRO_E_CRV_OFFS_CRV_REF`、`PRO_E_DATUM_CURVE_OFFSET_VAL` 和 `PRO_E_CRV_OFFS_DIR_FLIP`（`PRO_OFFSET_DIR_FLIP_OK/FLIP`）。表 2 要求 `PRO_E_CRV_OFFS_GRAPH_REF`（单位图传 NULL）与 `PRO_E_CRV_OFFS_ST_END`。省略图引用节点是否等价于 NULL 未证，分别测最小树和加 `PRO_OFFSET_ST_GRAPH`。以平面法向分量、面内漂移和两侧符号判别，不能证明测地距离。 |
+| `project_curve_chain` | `ProDtmCrv.h` 的 `ProCurveType` 标记 `PRO_CURVE_TYPE_PROJECTED` 保留。`ProElemId.h` 列出 `PRO_E_PROJ_CRV_CURVE`、`PRO_E_PROJ_CRV_SURFS`、`PRO_E_PROJ_CRV_DIR`、`PRO_E_PROJ_CRV_PROJ_TYPE`、`PRO_E_PROJ_CRV_ONESRF_REF` 和 `PRO_E_COPYTRIM_CURVES` 等 ID，未给出可依赖的多链多面父子树及投影类型取值。 | 只校验来源、目标和方向，即使许可也拒绝创建。公开 `project_curve` 沿用单草绘扫掠辅助面与单 Quilt 求交。后续须另取参照树、重绑并复验多面分支。 |
+| `wireframe_chain_loft` | `Probbl.h` 的 `PRO_E_BNBLN_CURVES` 下有 `PRO_E_BNBLN_1DIR` 和 `PRO_E_BNBLN_2DIR`，经 `PRO_E_BNBLN_DIR_CURVES`、`PRO_E_STD_CHAIN_HOLDER` 到 `PRO_E_STD_CURVE_COLLECTION_APPL`。`ProCrvcollection.h` 有 `PRO_CURVCOLL_ADD_ONE_INSTR`。 | 只测同向两开链的 1DIR。逐链检验后反向遍历第二条组成整圈，查跨链重复、分叉、非共点和弦交叉。方向预检不证明集合指令的内核方向，端点和弦检查不覆盖曲线内部。导线和公开 Loft 多段链继续拒绝。 |
+
+离线运行 `python tools/test_wireframe_chain.py`、`python tools/live_tests/test_feat271_task21_wireframe_live.py`。有 MSVC 时可加 `--native-syntax-check --sdk-includes <includes目录>` 到前一命令。实机在已配置的独立检出运行 `python tools/live_tests/test_feat271_task21_wireframe_live.py --live --confirm-session-usable`，缺少本地配置可加 `--config-file <路径>`。检查 `jobs/feat271_task21_live_report.json` 和各作业原始回执。圆柱与平面应得两支，法向偏移应为 ±6 mm。四条非共面直线铺面须检查单张正面积 Quilt、边界采样偏差、保存重载与失败回滚。新模型失败只认原生清理回执和已验证无残留。另在本轮已保存的四边模型上带 `expected_revision` 追加 `composite_curve`，用 `require_solid` 触发断言失败，核对 `rollback_verified`、修订号和文件 SHA256。点到曲面距离仅作采样证据，放开前还须回读真实边界和链方向。多面投影拒绝通过不代表创建可用。
+
 ### Task 2.2：原生可变截面扫描 VSS
 
 - [ ] 核对官方树或取得最小成功 Seed，验证 `origin_trajectory`、1–N 条辅助轨迹和截面平面/方向。

@@ -271,7 +271,13 @@ def surface_families() -> dict:
                 "curve_from_points); creo_curve_two_projections discloses multiple_branches when "
                 "more than one simple curve branch is produced; curve_from_surface_uv is an "
                 "in-memory PRO_INTF_NEUTRAL prototype (no .ibl file) that is not associative to "
-                "parent surface edits"
+                "parent surface edits. FEAT-271 T2.1 draft ops (intersect_curve, surface_curve_offset, "
+                "project_curve_chain, wireframe_chain_loft) are in UNAVAILABLE_OPERATIONS and are not "
+                "published tools: INTERSECT tree is documented (ProDtmCrv.h:144-234) but branch/datum-plane "
+                "ref needs Creo 10 probe; surface_curve_offset is kernel normal-to-surface offset only "
+                "(PRO_CURVE_TYPE_OFFSET_IN_QUILT=52 and PRO_OFFSET_BOUNDARY=2 unsupported, ProDtmCrv.h:331-445); "
+                "project_curve multi-source/multi-target stays closed because Project has no element tree "
+                "(PRO_CURVE_TYPE_PROJECTED=8 Reserved, Datum_curves.html Other Datum Curve Types)"
             ),
         },
         "sweep": {
