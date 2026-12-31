@@ -32,7 +32,10 @@
 已发布 Release、标签与附件保持原样；直通只影响 `main` 上的文档，不回填旧版本。
 
 ## 版本约定
-当前版本为 0.139.0（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` Task 1.1C（在 `creo_inspect_surface_quality` 中新增共享内部边 `shared_edge` 与对称面/剖切面只读跨缝采样 `seam_plane`，完成合并面组中缝 G1/G2 连续性测量并闭环 PS5 小样 2 合并后复验）。 [版本说明](../release-notes/RELEASE_NOTES_0.139.0.md) · [发布记录](../validation/RELEASE-0.139.0.md)
+
+当前版本为 0.139.1（2026-12-31 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-274`：合入 PR #33（FEAT-274 / MD02 第二批）：新增离线只读入口 creo_mechdog.flange_evidence.check_flange_holes，联查重载后的法兰双半圆柱孔壁、上下孔口、轴对齐方孔反例及 +Z 五线净空与四周材料探针回执，抽离 hole_pattern_check._validate_design 并补齐 16 项回归单测。 [版本说明](../release-notes/RELEASE_NOTES_0.139.1.md) · [发布记录](../validation/RELEASE-0.139.1.md)
+
+此前的 0.139.0（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` Task 1.1C（在 `creo_inspect_surface_quality` 中新增共享内部边 `shared_edge` 与对称面/剖切面只读跨缝采样 `seam_plane`，完成合并面组中缝 G1/G2 连续性测量并闭环 PS5 小样 2 合并后复验）。 [版本说明](../release-notes/RELEASE_NOTES_0.139.0.md) · [发布记录](../validation/RELEASE-0.139.0.md)
 
 此前的 0.138.0（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` 阶段 3–4（Task 3.1/3.2 Creo 10 实机 Fail-Closed 留痕；Task 3.3 公开 `surface_round` `chordal`/`conic`［G2 保持 Fail-Closed］；Task 4.1 跨作业 `as_quilt` 持久别名；Task 4.2 四类专用语义边链选择器；Task 4.3 工业曲面配方、Skill 与 PS5 骨架对齐）。 [版本说明](../release-notes/RELEASE_NOTES_0.138.0.md) · [发布记录](../validation/RELEASE-0.138.0.md)
 

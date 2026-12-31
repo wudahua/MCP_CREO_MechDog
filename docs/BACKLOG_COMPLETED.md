@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-274 | P1 | 已完成（0.139.1 交付） | 0.139.1 | MD02 第二批：新增离线只读函数 check_flange_holes 与 _hole_geometry.py，联查重载法兰孔壁、上下孔口、五线净空与四向材料探针，附 16 项单测与 Creo 10 两轮实机 10 件/异常注入验证（PR #33）。见[发布记录](validation/RELEASE-0.139.1.md)。 |
 | FEAT-273 | P1 | 已完成（0.136.0 交付） | 0.136.0 | 合入 PR #34：将 `crosscad-ir` 正式锁定至 `wudahua/CrossCAD-IR@v1.4.0`（`Profile 1.4.0` `frozen`），声明 `profiles_supported=["1.4","1.3","1.2","1.1","1.0"]`，离线对拍 67/67 零偏差、L1/L2 58/58 PASS；修复 `cosmetic_thread` 同轴选面、平底盲孔内螺纹与 `driving_radius` 圆弧锁定，并通过 Creo 10 跨端 L3/L4 与原生 1.4 交接包实机验收。见[发布记录](validation/RELEASE-0.136.0.md)。 |
 | FEAT-265 | P1 | 已完成（0.135.1 交付） | 0.135.1 | 新增离线只读函数 check_through_hole_z 与 check_boss_height_z，抽离共享 +Z 探针解析 _z_probe.py 并保留 check_blind_hole_z 兼容性（PR #28）。见[发布记录](validation/RELEASE-0.135.1.md)。 |
 | FEAT-272 | P1 | 已完成（0.135.1 交付） | 0.135.1 | MD02 首批：新增离线只读函数 compare_hole_pattern，按独立设计逐孔核验圆孔/方孔孔型、直径、中心位置与方位角并保留每孔偏差（PR #32）。见[发布记录](validation/RELEASE-0.135.1.md)。 |
