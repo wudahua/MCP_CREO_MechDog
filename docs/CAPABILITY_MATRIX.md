@@ -45,7 +45,7 @@
 
 ## 1. 草图与约束
 
-- **BUG-405 后续（待审）**　非周期 `b_spline` 首尾控制点完全相同时，校验权重数量、有限性与正值后，将完全一致的正权重按省略权重处理。保留原节点和控制点，不转成周期曲线。开放曲线与非等权曲线保持原值。用于避免 Creo 10 对闭合草图执行 `surface_fill` 时无有效几何。[回归用例](../tests/unit/test_b_spline_schema.py)
+- **BUG-414（BUG-405 后续）**　非周期 `b_spline` 首尾控制点完全相同时，校验权重数量、有限性与正值后，将完全一致的正权重按省略权重处理。保留原节点和控制点，不转成周期曲线。开放曲线与非等权曲线保持原值。用于避免 Creo 10 对闭合草图执行 `surface_fill` 时无有效几何。[回归用例](../tests/unit/test_b_spline_schema.py)
 - BUG-398：周期 B 样条在 Toolkit 锁外执行端点和轮廓预检。全 1 权重与无权重走同一采样路径。过密输入超出采样或候选比较预算时拒绝，建议拆分草图。
 
 - **核心能力与代表工具**：`creo_create_sketch` 或在 `creo_execute_plan` 内嵌 `sketch`；支持 `line`、`rectangle`、`circle`、`rounded_rectangle`、`slot`、`arc`（端点/角度/大圆弧 `sweep_deg`）、`ellipse`、`b_spline`（`through_points` + 起止切矢，或 `periodic=true` 周期闭合控制点+区间断点精确转夹持）、`construction` 构造线；默认 `endpoint_policy="weld"` 自动焊接 `<=1e-3 mm` 缝隙（含 3 位小数圆弧），支持参考无关解析倾斜平面与多轮廓 `contour_union` / `region` 子区域选择。
@@ -120,7 +120,7 @@
 
 - **FEAT-274（MD02 第二批，离线 Python 函数）**　离线调用 [check_flange_holes](../src/creo_mechdog/flange_evidence.py)，传入 `final_reload` 完整作业、同一修订的全部面和边分页、专用 +Z 探针批次及采集方的文件核验记录。按独立设计限定孔心半径范围，核对上下孔口、侧壁、五线净空和四周材料，输出每孔偏差及关联面边 ID。缺页、跨修订、证据冲突或不支持的拓扑返回 `UNKNOWN`。仅覆盖毫米制单实体平板上两半圆柱壁组成的直通孔及轴对齐方孔反例。通过只表示所验几何与采样相符，不能排除测线间的局部缺陷。无新增 MCP 工具。[合成回执示例](../tests/unit/test_flange_evidence.py)
 
-- **MD02 第三批（待审）**　[plan_flange_probes 和 check_flange_holes](../src/creo_mechdog/flange_evidence.py) 共用独立孔位清单与完整重载面边证据。指定 `extra_witness_offsets_mm` 启用缺孔和多孔材料复核。先按实测的未匹配孔心补点，计划为 `READY` 时再按原修订调用一次 `creo_probe_points`，最后核对完整回执。缺孔要求该孔位所有测线证实整段板厚。即使总数相同，也分别报告缺孔与多孔。
+- **FEAT-276（MD02 第三批，离线 Python 函数）**　[plan_flange_probes 和 check_flange_holes](../src/creo_mechdog/flange_evidence.py) 共用独立孔位清单与完整重载面边证据。指定 `extra_witness_offsets_mm` 启用缺孔和多孔材料复核。先按实测的未匹配孔心补点，计划为 `READY` 时再按原修订调用一次 `creo_probe_points`，最后核对完整回执。缺孔要求该孔位所有测线证实整段板厚。即使总数相同，也分别报告缺孔与多孔。
 
   `expected_steps` 按从 0 开始的设计孔序列出同轴平底沉孔或阶梯孔的入口直径和自顶面向下的累计深度，也可指定一个锥形沉头的入口直径和夹角。每级需双侧材料测线，锥面另需两个不同半径。仅覆盖毫米制单实体平板、顶侧扩孔、分半孔壁和轴向贯通底孔。单批最多 64 线，超限、歧义或回执冲突返回 `UNKNOWN`。不自动拆批，不写模型，无新增 MCP 工具。[合成回执与边界用例](../tests/unit/test_hole_profiles.py)
 
