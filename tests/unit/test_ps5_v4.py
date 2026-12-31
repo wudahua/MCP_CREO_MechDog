@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+import unittest
 from pathlib import Path
 from typing import Any
-import unittest
 
 from creo_mechdog import recipe_loader
 from creo_mechdog.schema import validate_operations
@@ -90,7 +90,9 @@ class TestPs5V4ProductAppearance(unittest.TestCase):
                     validated = validate_operations(ops)
                     self.assertEqual(len(validated), len(ops))
                     hardcoded = _find_hardcoded_topology_ids(ops)
-                    self.assertEqual(hardcoded, [], f"Hardcoded topology IDs in {part_name}: {hardcoded}")
+                    self.assertEqual(
+                        hardcoded, [], f"Hardcoded topology IDs in {part_name}: {hardcoded}"
+                    )
 
     def test_white_shell_and_black_core_use_revolved_domes_and_quilt_aliases(self) -> None:
         white_stage2 = self.v4.white_shell_mirror_solid_dome_ops()

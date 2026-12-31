@@ -144,7 +144,9 @@ def white_shell_base_ops() -> list[dict[str, Any]]:
                 "label": "loft_wing_top",
                 "creation_route": "resident_panel",
                 "interpolation": "smooth",
-                "sections": [{"label": f"top_s{i}", "open_confirmed": True} for i in (1, 2, 3, 4, 5)],
+                "sections": [
+                    {"label": f"top_s{i}", "open_confirmed": True} for i in (1, 2, 3, 4, 5)
+                ],
                 "as_quilt": "wing_top_q",
             },
             {
@@ -152,10 +154,17 @@ def white_shell_base_ops() -> list[dict[str, Any]]:
                 "label": "loft_wing_bot",
                 "creation_route": "resident_panel",
                 "interpolation": "smooth",
-                "sections": [{"label": f"bot_s{i}", "open_confirmed": True} for i in (1, 2, 3, 4, 5)],
+                "sections": [
+                    {"label": f"bot_s{i}", "open_confirmed": True} for i in (1, 2, 3, 4, 5)
+                ],
                 "as_quilt": "wing_bot_q",
             },
-            {"op": "surface_fill", "label": "cap_s5", "sketch": "cap_s5_sk", "as_quilt": "cap_s5_q"},
+            {
+                "op": "surface_fill",
+                "label": "cap_s5",
+                "sketch": "cap_s5_sk",
+                "as_quilt": "cap_s5_q",
+            },
             {
                 "op": "quilt_merge",
                 "label": "m1",
@@ -220,10 +229,21 @@ def white_shell_mirror_solid_dome_ops() -> list[dict[str, Any]]:
             "plane": "XY",
             "offset": -36.0,
             "entities": [
-                {"name": "axis_r", "type": "centerline", "start": [71.0, -52.0], "end": [80.0, -52.0]},
+                {
+                    "name": "axis_r",
+                    "type": "centerline",
+                    "start": [71.0, -52.0],
+                    "end": [80.0, -52.0],
+                },
                 {"name": "base_r", "type": "line", "start": [72.5, -52.0], "end": [72.5, -45.8]},
                 {"name": "cyl_r", "type": "line", "start": [72.5, -45.8], "end": [73.5, -45.8]},
-                {"name": "ell_r", "type": "b_spline", "degree": 3, "control_points": arc_r, "knots": KNOTS_4},
+                {
+                    "name": "ell_r",
+                    "type": "b_spline",
+                    "degree": 3,
+                    "control_points": arc_r,
+                    "knots": KNOTS_4,
+                },
                 {"name": "close_r", "type": "line", "start": [78.0, -52.0], "end": [72.5, -52.0]},
             ],
         },
@@ -234,10 +254,21 @@ def white_shell_mirror_solid_dome_ops() -> list[dict[str, Any]]:
             "plane": "XY",
             "offset": -36.0,
             "entities": [
-                {"name": "axis_l", "type": "centerline", "start": [-80.0, -52.0], "end": [-71.0, -52.0]},
+                {
+                    "name": "axis_l",
+                    "type": "centerline",
+                    "start": [-80.0, -52.0],
+                    "end": [-71.0, -52.0],
+                },
                 {"name": "base_l", "type": "line", "start": [-72.5, -52.0], "end": [-72.5, -45.8]},
                 {"name": "cyl_l", "type": "line", "start": [-72.5, -45.8], "end": [-73.5, -45.8]},
-                {"name": "ell_l", "type": "b_spline", "degree": 3, "control_points": arc_l, "knots": KNOTS_4},
+                {
+                    "name": "ell_l",
+                    "type": "b_spline",
+                    "degree": 3,
+                    "control_points": arc_l,
+                    "knots": KNOTS_4,
+                },
                 {"name": "close_l", "type": "line", "start": [-78.0, -52.0], "end": [-72.5, -52.0]},
             ],
         },
@@ -364,9 +395,9 @@ def white_shell_front_features_ops() -> list[dict[str, Any]]:
     # Split D-pad centered at (-44.5, 11.5), compact 21 x 21 mm cleanly inside left upper wing!
     dpad_rects = [
         (-47.8, 15.0, -41.2, 22.2),  # up
-        (-47.8, 0.8, -41.2, 8.0),    # down
-        (-55.2, 8.2, -48.0, 14.8),   # left
-        (-41.0, 8.2, -33.8, 14.8),   # right
+        (-47.8, 0.8, -41.2, 8.0),  # down
+        (-55.2, 8.2, -48.0, 14.8),  # left
+        (-41.0, 8.2, -33.8, 14.8),  # right
     ]
     dpad_entities = []
     for i, (x0, y0, x1, y1) in enumerate(dpad_rects):
@@ -428,12 +459,51 @@ def white_shell_front_features_ops() -> list[dict[str, Any]]:
             "direction": "negative",
             "depth": 22.0,
         },
-        {"op": "sketch", "label": "act_holes_sk", "plane": "XY", "offset": 24.0, "entities": act_entities},
-        {"op": "extrude", "label": "act_holes", "sketch": "act_holes_sk", "mode": "cut", "direction": "negative", "depth": 14.0},
-        {"op": "sketch", "label": "dpad_holes_sk", "plane": "XY", "offset": 24.0, "entities": dpad_entities},
-        {"op": "extrude", "label": "dpad_holes", "sketch": "dpad_holes_sk", "mode": "cut", "direction": "negative", "depth": 14.0},
-        {"op": "sketch", "label": "pill_holes_sk", "plane": "XY", "offset": 24.0, "entities": pill_entities},
-        {"op": "extrude", "label": "pill_holes", "sketch": "pill_holes_sk", "mode": "cut", "direction": "negative", "depth": 12.0},
+        {
+            "op": "sketch",
+            "label": "act_holes_sk",
+            "plane": "XY",
+            "offset": 24.0,
+            "entities": act_entities,
+        },
+        {
+            "op": "extrude",
+            "label": "act_holes",
+            "sketch": "act_holes_sk",
+            "mode": "cut",
+            "direction": "negative",
+            "depth": 14.0,
+        },
+        {
+            "op": "sketch",
+            "label": "dpad_holes_sk",
+            "plane": "XY",
+            "offset": 24.0,
+            "entities": dpad_entities,
+        },
+        {
+            "op": "extrude",
+            "label": "dpad_holes",
+            "sketch": "dpad_holes_sk",
+            "mode": "cut",
+            "direction": "negative",
+            "depth": 14.0,
+        },
+        {
+            "op": "sketch",
+            "label": "pill_holes_sk",
+            "plane": "XY",
+            "offset": 24.0,
+            "entities": pill_entities,
+        },
+        {
+            "op": "extrude",
+            "label": "pill_holes",
+            "sketch": "pill_holes_sk",
+            "mode": "cut",
+            "direction": "negative",
+            "depth": 12.0,
+        },
     ]
 
 
@@ -522,7 +592,9 @@ def black_core_base_ops() -> list[dict[str, Any]]:
                 "label": "cap_c5_sk",
                 "plane": "YZ",
                 "offset": 73.0,
-                "entities": [{"name": "cap_c5_c", "type": "circle", "center": [-52.0, -36.0], "radius": 5.5}],
+                "entities": [
+                    {"name": "cap_c5_c", "type": "circle", "center": [-52.0, -36.0], "radius": 5.5}
+                ],
             },
             {
                 "op": "surface_loft",
@@ -549,7 +621,9 @@ def black_core_base_ops() -> list[dict[str, Any]]:
                 "label": "loft_c_w_t",
                 "creation_route": "resident_panel",
                 "interpolation": "smooth",
-                "sections": [{"label": f"top_c{i}", "open_confirmed": True} for i in (1, 2, 3, 4, 5)],
+                "sections": [
+                    {"label": f"top_c{i}", "open_confirmed": True} for i in (1, 2, 3, 4, 5)
+                ],
                 "as_quilt": "c_w_t_q",
             },
             {
@@ -557,10 +631,17 @@ def black_core_base_ops() -> list[dict[str, Any]]:
                 "label": "loft_c_w_b",
                 "creation_route": "resident_panel",
                 "interpolation": "smooth",
-                "sections": [{"label": f"bot_c{i}", "open_confirmed": True} for i in (1, 2, 3, 4, 5)],
+                "sections": [
+                    {"label": f"bot_c{i}", "open_confirmed": True} for i in (1, 2, 3, 4, 5)
+                ],
                 "as_quilt": "c_w_b_q",
             },
-            {"op": "surface_fill", "label": "cap_c5", "sketch": "cap_c5_sk", "as_quilt": "cap_c5_q"},
+            {
+                "op": "surface_fill",
+                "label": "cap_c5",
+                "sketch": "cap_c5_sk",
+                "as_quilt": "cap_c5_q",
+            },
             {
                 "op": "quilt_merge",
                 "label": "cm1",
@@ -632,28 +713,62 @@ def black_core_finish_ops() -> list[dict[str, Any]]:
             "plane": "XY",
             "offset": -36.0,
             "entities": [
-                {"name": "ca_r", "type": "centerline", "start": [70.0, -52.0], "end": [79.0, -52.0]},
+                {
+                    "name": "ca_r",
+                    "type": "centerline",
+                    "start": [70.0, -52.0],
+                    "end": [79.0, -52.0],
+                },
                 {"name": "cb_r", "type": "line", "start": [72.0, -52.0], "end": [72.0, -46.5]},
                 {"name": "cc_r", "type": "line", "start": [72.0, -46.5], "end": [73.0, -46.5]},
-                {"name": "cell_r", "type": "b_spline", "degree": 3, "control_points": carc_r, "knots": KNOTS_4},
+                {
+                    "name": "cell_r",
+                    "type": "b_spline",
+                    "degree": 3,
+                    "control_points": carc_r,
+                    "knots": KNOTS_4,
+                },
                 {"name": "ccl_r", "type": "line", "start": [77.0, -52.0], "end": [72.0, -52.0]},
             ],
         },
-        {"op": "revolve", "label": "cdome_r", "sketch": "cdome_r_sk", "angle": 360.0, "mode": "add"},
+        {
+            "op": "revolve",
+            "label": "cdome_r",
+            "sketch": "cdome_r_sk",
+            "angle": 360.0,
+            "mode": "add",
+        },
         {
             "op": "sketch",
             "label": "cdome_l_sk",
             "plane": "XY",
             "offset": -36.0,
             "entities": [
-                {"name": "ca_l", "type": "centerline", "start": [-79.0, -52.0], "end": [-70.0, -52.0]},
+                {
+                    "name": "ca_l",
+                    "type": "centerline",
+                    "start": [-79.0, -52.0],
+                    "end": [-70.0, -52.0],
+                },
                 {"name": "cb_l", "type": "line", "start": [-72.0, -52.0], "end": [-72.0, -46.5]},
                 {"name": "cc_l", "type": "line", "start": [-72.0, -46.5], "end": [-73.0, -46.5]},
-                {"name": "cell_l", "type": "b_spline", "degree": 3, "control_points": carc_l, "knots": KNOTS_4},
+                {
+                    "name": "cell_l",
+                    "type": "b_spline",
+                    "degree": 3,
+                    "control_points": carc_l,
+                    "knots": KNOTS_4,
+                },
                 {"name": "ccl_l", "type": "line", "start": [-77.0, -52.0], "end": [-72.0, -52.0]},
             ],
         },
-        {"op": "revolve", "label": "cdome_l", "sketch": "cdome_l_sk", "angle": 360.0, "mode": "add"},
+        {
+            "op": "revolve",
+            "label": "cdome_l",
+            "sketch": "cdome_l_sk",
+            "angle": 360.0,
+            "mode": "add",
+        },
         # 1. Strict 0.5 mm clearance relief under white wings for ALL |X| >= 22.5 (so U-chin sides & wings NEVER touch!)
         {
             "op": "sketch",
@@ -754,15 +869,49 @@ def black_core_finish_ops() -> list[dict[str, Any]]:
             "offset": 45.0,
             "entities": [
                 {"name": "u_top", "type": "line", "start": [-2.9, 5.7], "end": [2.9, 5.7]},
-                {"name": "u_r", "type": "arc", "center": [2.9, 4.0], "start": [2.9, 5.7], "end": [2.9, 2.3], "dir": -1},
+                {
+                    "name": "u_r",
+                    "type": "arc",
+                    "center": [2.9, 4.0],
+                    "start": [2.9, 5.7],
+                    "end": [2.9, 2.3],
+                    "dir": -1,
+                },
                 {"name": "u_bot", "type": "line", "start": [2.9, 2.3], "end": [-2.9, 2.3]},
-                {"name": "u_l", "type": "arc", "center": [-2.9, 4.0], "start": [-2.9, 2.3], "end": [-2.9, 5.7], "dir": -1},
+                {
+                    "name": "u_l",
+                    "type": "arc",
+                    "center": [-2.9, 4.0],
+                    "start": [-2.9, 2.3],
+                    "end": [-2.9, 5.7],
+                    "dir": -1,
+                },
             ],
         },
-        {"op": "extrude", "label": "usbc_cut", "sketch": "usbc_sk", "mode": "cut", "direction": "positive", "depth": 6.0},
+        {
+            "op": "extrude",
+            "label": "usbc_cut",
+            "sketch": "usbc_sk",
+            "mode": "cut",
+            "direction": "positive",
+            "depth": 6.0,
+        },
         # 6. Speaker micro-hole array on lower center chin
-        {"op": "sketch", "label": "spk_sk", "plane": "XY", "offset": 20.0, "entities": spk_entities},
-        {"op": "extrude", "label": "spk_holes", "sketch": "spk_sk", "mode": "cut", "direction": "negative", "depth": 11.0},
+        {
+            "op": "sketch",
+            "label": "spk_sk",
+            "plane": "XY",
+            "offset": 20.0,
+            "entities": spk_entities,
+        },
+        {
+            "op": "extrude",
+            "label": "spk_holes",
+            "sketch": "spk_sk",
+            "mode": "cut",
+            "direction": "negative",
+            "depth": 11.0,
+        },
     ]
 
 
@@ -793,7 +942,14 @@ def bumper_ops(side: int) -> list[dict[str, Any]]:
                 {"name": "b_in", "type": "line", "start": [x0, 39.5], "end": [x0, 32.2]},
             ],
         },
-        {"op": "extrude", "label": "bumper_body", "sketch": "bumper_sk", "mode": "add", "direction": "positive", "depth": 6.5},
+        {
+            "op": "extrude",
+            "label": "bumper_body",
+            "sketch": "bumper_sk",
+            "mode": "add",
+            "direction": "positive",
+            "depth": 6.5,
+        },
     ]
 
 
@@ -826,7 +982,14 @@ def trigger_ops(side: int) -> list[dict[str, Any]]:
                 {"name": "t_close", "type": "line", "start": [33.0, 1.5], "end": [33.0, 5.2]},
             ],
         },
-        {"op": "extrude", "label": "trigger_body", "sketch": "trigger_sk", "mode": "add", "direction": "positive", "depth": 18.0},
+        {
+            "op": "extrude",
+            "label": "trigger_body",
+            "sketch": "trigger_sk",
+            "mode": "add",
+            "direction": "positive",
+            "depth": 18.0,
+        },
     ]
 
 
@@ -849,24 +1012,68 @@ def touchpad_ops() -> list[dict[str, Any]]:
                 {"name": "tp4", "type": "line", "start": [-29.5, y1], "end": [-25.0, y0]},
             ],
         },
-        {"op": "extrude", "label": "tp_block", "sketch": "tp_plan_sk", "mode": "add", "direction": "positive", "depth": 14.0},
+        {
+            "op": "extrude",
+            "label": "tp_block",
+            "sketch": "tp_plan_sk",
+            "mode": "add",
+            "direction": "positive",
+            "depth": 14.0,
+        },
         {
             "op": "sketch",
             "label": "tp_tilt_cut_sk",
             "plane": "YZ",
             "offset": -35.0,
             "entities": [
-                {"name": "tu1", "type": "line", "start": [y0 - 2, zt0 + 2 * tan12], "end": [y1 + 2, zt1 - 2 * tan12]},
-                {"name": "tu2", "type": "line", "start": [y1 + 2, zt1 - 2 * tan12], "end": [y1 + 2, 28.0]},
+                {
+                    "name": "tu1",
+                    "type": "line",
+                    "start": [y0 - 2, zt0 + 2 * tan12],
+                    "end": [y1 + 2, zt1 - 2 * tan12],
+                },
+                {
+                    "name": "tu2",
+                    "type": "line",
+                    "start": [y1 + 2, zt1 - 2 * tan12],
+                    "end": [y1 + 2, 28.0],
+                },
                 {"name": "tu3", "type": "line", "start": [y1 + 2, 28.0], "end": [y0 - 2, 28.0]},
-                {"name": "tu4", "type": "line", "start": [y0 - 2, 28.0], "end": [y0 - 2, zt0 + 2 * tan12]},
-                {"name": "tb1", "type": "line", "start": [y0 - 2, zb0 + 2 * tan12], "end": [y1 + 2, zb1 - 2 * tan12]},
-                {"name": "tb2", "type": "line", "start": [y1 + 2, zb1 - 2 * tan12], "end": [y1 + 2, 10.0]},
+                {
+                    "name": "tu4",
+                    "type": "line",
+                    "start": [y0 - 2, 28.0],
+                    "end": [y0 - 2, zt0 + 2 * tan12],
+                },
+                {
+                    "name": "tb1",
+                    "type": "line",
+                    "start": [y0 - 2, zb0 + 2 * tan12],
+                    "end": [y1 + 2, zb1 - 2 * tan12],
+                },
+                {
+                    "name": "tb2",
+                    "type": "line",
+                    "start": [y1 + 2, zb1 - 2 * tan12],
+                    "end": [y1 + 2, 10.0],
+                },
                 {"name": "tb3", "type": "line", "start": [y1 + 2, 10.0], "end": [y0 - 2, 10.0]},
-                {"name": "tb4", "type": "line", "start": [y0 - 2, 10.0], "end": [y0 - 2, zb0 + 2 * tan12]},
+                {
+                    "name": "tb4",
+                    "type": "line",
+                    "start": [y0 - 2, 10.0],
+                    "end": [y0 - 2, zb0 + 2 * tan12],
+                },
             ],
         },
-        {"op": "extrude", "label": "tp_tilt_cut", "sketch": "tp_tilt_cut_sk", "mode": "cut", "direction": "positive", "depth": 70.0},
+        {
+            "op": "extrude",
+            "label": "tp_tilt_cut",
+            "sketch": "tp_tilt_cut_sk",
+            "mode": "cut",
+            "direction": "positive",
+            "depth": 70.0,
+        },
     ]
 
 
@@ -893,24 +1100,68 @@ def lightbar_ops(side: int) -> list[dict[str, Any]]:
                 {"name": "l4", "type": "line", "start": p3, "end": p0},
             ],
         },
-        {"op": "extrude", "label": "lb_block", "sketch": "lb_plan_sk", "mode": "add", "direction": "positive", "depth": 11.0},
+        {
+            "op": "extrude",
+            "label": "lb_block",
+            "sketch": "lb_plan_sk",
+            "mode": "add",
+            "direction": "positive",
+            "depth": 11.0,
+        },
         {
             "op": "sketch",
             "label": "lb_tilt_sk",
             "plane": "YZ",
             "offset": -35.0,
             "entities": [
-                {"name": "lu1", "type": "line", "start": [y0 - 2, zt0 + 2 * tan12], "end": [y1 + 2, zt1 - 2 * tan12]},
-                {"name": "lu2", "type": "line", "start": [y1 + 2, zt1 - 2 * tan12], "end": [y1 + 2, 27.0]},
+                {
+                    "name": "lu1",
+                    "type": "line",
+                    "start": [y0 - 2, zt0 + 2 * tan12],
+                    "end": [y1 + 2, zt1 - 2 * tan12],
+                },
+                {
+                    "name": "lu2",
+                    "type": "line",
+                    "start": [y1 + 2, zt1 - 2 * tan12],
+                    "end": [y1 + 2, 27.0],
+                },
                 {"name": "lu3", "type": "line", "start": [y1 + 2, 27.0], "end": [y0 - 2, 27.0]},
-                {"name": "lu4", "type": "line", "start": [y0 - 2, 27.0], "end": [y0 - 2, zt0 + 2 * tan12]},
-                {"name": "lb1", "type": "line", "start": [y0 - 2, zb0 + 2 * tan12], "end": [y1 + 2, zb1 - 2 * tan12]},
-                {"name": "lb2", "type": "line", "start": [y1 + 2, zb1 - 2 * tan12], "end": [y1 + 2, 12.0]},
+                {
+                    "name": "lu4",
+                    "type": "line",
+                    "start": [y0 - 2, 27.0],
+                    "end": [y0 - 2, zt0 + 2 * tan12],
+                },
+                {
+                    "name": "lb1",
+                    "type": "line",
+                    "start": [y0 - 2, zb0 + 2 * tan12],
+                    "end": [y1 + 2, zb1 - 2 * tan12],
+                },
+                {
+                    "name": "lb2",
+                    "type": "line",
+                    "start": [y1 + 2, zb1 - 2 * tan12],
+                    "end": [y1 + 2, 12.0],
+                },
                 {"name": "lb3", "type": "line", "start": [y1 + 2, 12.0], "end": [y0 - 2, 12.0]},
-                {"name": "lb4", "type": "line", "start": [y0 - 2, 12.0], "end": [y0 - 2, zb0 + 2 * tan12]},
+                {
+                    "name": "lb4",
+                    "type": "line",
+                    "start": [y0 - 2, 12.0],
+                    "end": [y0 - 2, zb0 + 2 * tan12],
+                },
             ],
         },
-        {"op": "extrude", "label": "lb_tilt", "sketch": "lb_tilt_sk", "mode": "cut", "direction": "positive", "depth": 70.0},
+        {
+            "op": "extrude",
+            "label": "lb_tilt",
+            "sketch": "lb_tilt_sk",
+            "mode": "cut",
+            "direction": "positive",
+            "depth": 70.0,
+        },
     ]
 
 
@@ -934,21 +1185,52 @@ def thumbstick_ops(cx: float, cy: float = -7.5) -> list[dict[str, Any]]:
                     "end": [cx + 3.2, z_dome_top],
                     "dir": 1,
                 },
-                {"name": "s_stem", "type": "line", "start": [cx + 3.2, z_dome_top], "end": [cx + 3.2, 24.5]},
-                {"name": "s_flare", "type": "line", "start": [cx + 3.2, 24.5], "end": [cx + 8.8, 26.2]},
-                {"name": "s_rim", "type": "line", "start": [cx + 8.8, 26.2], "end": [cx + 8.8, 28.2]},
-                {"name": "s_lip", "type": "line", "start": [cx + 8.8, 28.2], "end": [cx + 7.2, 28.6]},
+                {
+                    "name": "s_stem",
+                    "type": "line",
+                    "start": [cx + 3.2, z_dome_top],
+                    "end": [cx + 3.2, 24.5],
+                },
+                {
+                    "name": "s_flare",
+                    "type": "line",
+                    "start": [cx + 3.2, 24.5],
+                    "end": [cx + 8.8, 26.2],
+                },
+                {
+                    "name": "s_rim",
+                    "type": "line",
+                    "start": [cx + 8.8, 26.2],
+                    "end": [cx + 8.8, 28.2],
+                },
+                {
+                    "name": "s_lip",
+                    "type": "line",
+                    "start": [cx + 8.8, 28.2],
+                    "end": [cx + 7.2, 28.6],
+                },
                 {
                     "name": "s_dish",
                     "type": "b_spline",
                     "degree": 3,
-                    "control_points": [[cx + 7.2, 28.6], [cx + 4.8, 27.6], [cx + 2.4, 27.3], [cx, 27.3]],
+                    "control_points": [
+                        [cx + 7.2, 28.6],
+                        [cx + 4.8, 27.6],
+                        [cx + 2.4, 27.3],
+                        [cx, 27.3],
+                    ],
                     "knots": KNOTS_4,
                 },
                 {"name": "s_close", "type": "line", "start": [cx, 27.3], "end": [cx, 11.0]},
             ],
         },
-        {"op": "revolve", "label": "stick_body", "sketch": "stick_sk", "angle": 360.0, "mode": "add"},
+        {
+            "op": "revolve",
+            "label": "stick_body",
+            "sketch": "stick_sk",
+            "angle": 360.0,
+            "mode": "add",
+        },
     ]
 
 
@@ -961,9 +1243,24 @@ def action_button_ops(cx: float, cy: float, z_top: float) -> list[dict[str, Any]
             "plane": "XZ",
             "offset": cy,
             "entities": [
-                {"name": "ba", "type": "centerline", "start": [cx, z_top - 8.0], "end": [cx, z_top + 2.0]},
-                {"name": "b1", "type": "line", "start": [cx, z_top - 5.5], "end": [cx + 3.5, z_top - 5.5]},
-                {"name": "b2", "type": "line", "start": [cx + 3.5, z_top - 5.5], "end": [cx + 3.5, z_top - 0.6]},
+                {
+                    "name": "ba",
+                    "type": "centerline",
+                    "start": [cx, z_top - 8.0],
+                    "end": [cx, z_top + 2.0],
+                },
+                {
+                    "name": "b1",
+                    "type": "line",
+                    "start": [cx, z_top - 5.5],
+                    "end": [cx + 3.5, z_top - 5.5],
+                },
+                {
+                    "name": "b2",
+                    "type": "line",
+                    "start": [cx + 3.5, z_top - 5.5],
+                    "end": [cx + 3.5, z_top - 0.6],
+                },
                 {
                     "name": "b3",
                     "type": "b_spline",
@@ -976,7 +1273,12 @@ def action_button_ops(cx: float, cy: float, z_top: float) -> list[dict[str, Any]
                     ],
                     "knots": KNOTS_4,
                 },
-                {"name": "b4", "type": "line", "start": [cx, z_top + 0.4], "end": [cx, z_top - 5.5]},
+                {
+                    "name": "b4",
+                    "type": "line",
+                    "start": [cx, z_top + 0.4],
+                    "end": [cx, z_top - 5.5],
+                },
             ],
         },
         {"op": "revolve", "label": "btn_body", "sketch": "btn_sk", "angle": 360.0, "mode": "add"},
@@ -1008,7 +1310,14 @@ def dpad_key_ops(direction: str) -> list[dict[str, Any]]:
                 {"name": "d4", "type": "line", "start": [x0, y1], "end": [x0, y0]},
             ],
         },
-        {"op": "extrude", "label": "dpk_body", "sketch": "dpk_sk", "mode": "add", "direction": "positive", "depth": z_hi - z_base + 0.5},
+        {
+            "op": "extrude",
+            "label": "dpk_body",
+            "sketch": "dpk_sk",
+            "mode": "add",
+            "direction": "positive",
+            "depth": z_hi - z_base + 0.5,
+        },
     ]
     if direction in ("up", "down"):
         za, zb = (z_lo, z_hi) if direction == "up" else (z_hi, z_lo)
@@ -1020,13 +1329,40 @@ def dpad_key_ops(direction: str) -> list[dict[str, Any]]:
                     "plane": "YZ",
                     "offset": x0 - 1.0,
                     "entities": [
-                        {"name": "s1", "type": "line", "start": [y0 - 0.5, za], "end": [y1 + 0.5, zb]},
-                        {"name": "s2", "type": "line", "start": [y1 + 0.5, zb], "end": [y1 + 0.5, z_hi + 2.0]},
-                        {"name": "s3", "type": "line", "start": [y1 + 0.5, z_hi + 2.0], "end": [y0 - 0.5, z_hi + 2.0]},
-                        {"name": "s4", "type": "line", "start": [y0 - 0.5, z_hi + 2.0], "end": [y0 - 0.5, za]},
+                        {
+                            "name": "s1",
+                            "type": "line",
+                            "start": [y0 - 0.5, za],
+                            "end": [y1 + 0.5, zb],
+                        },
+                        {
+                            "name": "s2",
+                            "type": "line",
+                            "start": [y1 + 0.5, zb],
+                            "end": [y1 + 0.5, z_hi + 2.0],
+                        },
+                        {
+                            "name": "s3",
+                            "type": "line",
+                            "start": [y1 + 0.5, z_hi + 2.0],
+                            "end": [y0 - 0.5, z_hi + 2.0],
+                        },
+                        {
+                            "name": "s4",
+                            "type": "line",
+                            "start": [y0 - 0.5, z_hi + 2.0],
+                            "end": [y0 - 0.5, za],
+                        },
                     ],
                 },
-                {"op": "extrude", "label": "dpk_slp", "sketch": "dpk_slp_sk", "mode": "cut", "direction": "positive", "depth": (x1 - x0) + 2.0},
+                {
+                    "op": "extrude",
+                    "label": "dpk_slp",
+                    "sketch": "dpk_slp_sk",
+                    "mode": "cut",
+                    "direction": "positive",
+                    "depth": (x1 - x0) + 2.0,
+                },
             ]
         )
     else:
@@ -1039,19 +1375,48 @@ def dpad_key_ops(direction: str) -> list[dict[str, Any]]:
                     "plane": "XZ",
                     "offset": y1 + 1.0,
                     "entities": [
-                        {"name": "s1", "type": "line", "start": [x0 - 0.5, za], "end": [x1 + 0.5, zb]},
-                        {"name": "s2", "type": "line", "start": [x1 + 0.5, zb], "end": [x1 + 0.5, z_hi + 2.0]},
-                        {"name": "s3", "type": "line", "start": [x1 + 0.5, z_hi + 2.0], "end": [x0 - 0.5, z_hi + 2.0]},
-                        {"name": "s4", "type": "line", "start": [x0 - 0.5, z_hi + 2.0], "end": [x0 - 0.5, za]},
+                        {
+                            "name": "s1",
+                            "type": "line",
+                            "start": [x0 - 0.5, za],
+                            "end": [x1 + 0.5, zb],
+                        },
+                        {
+                            "name": "s2",
+                            "type": "line",
+                            "start": [x1 + 0.5, zb],
+                            "end": [x1 + 0.5, z_hi + 2.0],
+                        },
+                        {
+                            "name": "s3",
+                            "type": "line",
+                            "start": [x1 + 0.5, z_hi + 2.0],
+                            "end": [x0 - 0.5, z_hi + 2.0],
+                        },
+                        {
+                            "name": "s4",
+                            "type": "line",
+                            "start": [x0 - 0.5, z_hi + 2.0],
+                            "end": [x0 - 0.5, za],
+                        },
                     ],
                 },
-                {"op": "extrude", "label": "dpk_slp", "sketch": "dpk_slp_sk", "mode": "cut", "direction": "positive", "depth": (y1 - y0) + 2.0},
+                {
+                    "op": "extrude",
+                    "label": "dpk_slp",
+                    "sketch": "dpk_slp_sk",
+                    "mode": "cut",
+                    "direction": "positive",
+                    "depth": (y1 - y0) + 2.0,
+                },
             ]
         )
     return ops
 
 
-def small_pill_key_ops(cx: float, cy: float, w: float, h: float, z0: float, z1: float) -> list[dict[str, Any]]:
+def small_pill_key_ops(
+    cx: float, cy: float, w: float, h: float, z0: float, z1: float
+) -> list[dict[str, Any]]:
     hw, hh = w * 0.5, h * 0.5
     return [
         {
@@ -1060,11 +1425,38 @@ def small_pill_key_ops(cx: float, cy: float, w: float, h: float, z0: float, z1: 
             "plane": "XY",
             "offset": z0,
             "entities": [
-                {"name": "p1", "type": "line", "start": [cx - hw, cy - hh], "end": [cx + hw, cy - hh]},
-                {"name": "p2", "type": "line", "start": [cx + hw, cy - hh], "end": [cx + hw, cy + hh]},
-                {"name": "p3", "type": "line", "start": [cx + hw, cy + hh], "end": [cx - hw, cy + hh]},
-                {"name": "p4", "type": "line", "start": [cx - hw, cy + hh], "end": [cx - hw, cy - hh]},
+                {
+                    "name": "p1",
+                    "type": "line",
+                    "start": [cx - hw, cy - hh],
+                    "end": [cx + hw, cy - hh],
+                },
+                {
+                    "name": "p2",
+                    "type": "line",
+                    "start": [cx + hw, cy - hh],
+                    "end": [cx + hw, cy + hh],
+                },
+                {
+                    "name": "p3",
+                    "type": "line",
+                    "start": [cx + hw, cy + hh],
+                    "end": [cx - hw, cy + hh],
+                },
+                {
+                    "name": "p4",
+                    "type": "line",
+                    "start": [cx - hw, cy + hh],
+                    "end": [cx - hw, cy - hh],
+                },
             ],
         },
-        {"op": "extrude", "label": "pill_body", "sketch": "pill_sk", "mode": "add", "direction": "positive", "depth": z1 - z0},
+        {
+            "op": "extrude",
+            "label": "pill_body",
+            "sketch": "pill_sk",
+            "mode": "add",
+            "direction": "positive",
+            "depth": z1 - z0,
+        },
     ]
