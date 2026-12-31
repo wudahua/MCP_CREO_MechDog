@@ -4,9 +4,9 @@
 
 优先级：P2
 
-状态：已验证（待合入发版）
+状态：已关闭
 
-目标版本：0.141.0（待合入 main 后发布）
+目标版本：0.141.0
 
 来源与关联：承接已归档的 [FEAT-271](FEAT-271_INDUSTRIAL_SURFACE.md)（`v0.140.0` 完成阶段 1–5 与 Benchmark V1–V3.1 闭环）；参考 [PS5 DualSense Benchmark 参考](../../examples/ps5_dualsense/README.md)、[功能能力地图](../CAPABILITY_MATRIX.md) 与 [曲面开发与跨端互操作备忘](../development/SURFACE_INTEROP_PLAYBOOK.md)。
 
