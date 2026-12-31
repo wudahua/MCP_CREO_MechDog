@@ -1,15 +1,15 @@
-"""FEAT-277 PS5 DualSense V5 product-level 23-part appearance generator.
+"""FEAT-281 PS5 DualSense V5 product-level 23-part appearance generator.
 
 Upgrades over V4 (v0.141.0):
 1. White shell: sculpted revolved flared volcano craters (no harsh washer rings) + smooth grip domes.
 2. Black core: tucked-in smaller grip domes (zero black nub protruding below white grip tips) + piano_black finish.
 3. Split D-pad: 4 low-profile rounded arrow-pentagon keys with inward slope + top-edge fillet + translucent finish.
-4. Action buttons: 4 low-profile revolved crystal dome keys with recessed △/○/×/□ symbols + translucent finish.
+4. Action buttons: 4 low-profile revolved crystal dome keys with recessed 鈻?鈼?脳/鈻?symbols + translucent finish.
 5. Thumbsticks: revolved spherical dust dome + tapered stalk + rolled tactile lip + concave dish + satin finish.
 6. Shoulder L1/R1/L2/R2: crescent-curved bumpers & curved finger-hook triggers with outer edge rounds.
 7. Touchpad & lightbars: flush rounded 12-deg touchpad + glowing emissive ice-blue lightbars.
 8. Create / Options / PS / Mute: true rounded stadium/pill capsules instead of sharp rectangular blocks.
-9. 100% zero hardcoded topology IDs; uses FEAT-277 optical materials + shaded_with_reflection preview.
+9. 100% zero hardcoded topology IDs; uses FEAT-281 optical materials + shaded_with_reflection preview.
 """
 
 from __future__ import annotations
@@ -261,7 +261,7 @@ def v5_white_shell_front_features_ops() -> list[dict[str, Any]]:
 
 def v5_black_core_finish_ops() -> list[dict[str, Any]]:
     """V5 piano-black inner core: tucked grip domes (ZERO black nub below white tips!) + 0-interference reliefs."""
-    # Tucked dome: center X=±73.0, Y=-52.0, Z=-35.0, R=4.2, rx=2.8 -> completely inside white dome (R=6.2, Z=-36.0)!
+    # Tucked dome: center X=卤73.0, Y=-52.0, Z=-35.0, R=4.2, rx=2.8 -> completely inside white dome (R=6.2, Z=-36.0)!
     carc_r = _oval_arc_pts(73.0, -52.0, 2.8, 4.2)
     carc_l = [[-p[0], p[1]] for p in carc_r]
     spk_entities = [
@@ -836,7 +836,7 @@ def v5_thumbstick_ops(cx: float, cy: float = -7.5) -> list[dict[str, Any]]:
 
 
 def v5_action_button_ops(cx: float, cy: float, z_top: float, symbol: str) -> list[dict[str, Any]]:
-    """V5 low-profile translucent crystal dome action button with recessed △/○/×/□ micro-symbol."""
+    """V5 low-profile translucent crystal dome action button with recessed 鈻?鈼?脳/鈻?micro-symbol."""
     ops: list[dict[str, Any]] = [
         {
             "op": "sketch",

@@ -1,4 +1,4 @@
-"""Offline unit tests for FEAT-277 material finish presets and JPEG display_style."""
+"""Offline unit tests for FEAT-281 material finish presets and JPEG display_style."""
 
 from __future__ import annotations
 
