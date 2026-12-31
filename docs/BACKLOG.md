@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -21,7 +21,7 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 1 |
+| 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
@@ -49,9 +49,7 @@
 
 ## 曲面、放样与种子库
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-283 | P1 | 已实现，待随 v0.145.0 归档 | 0.145.0 | 新增离线斜截面等参重采样与防扭转对齐辅助（`section_rebuild.py`）、沉淀 4 条消费电子分壳/刀具切齐工程配方，并完成 PS5 DualSense V6 23 件实体总装实机闭环（Creo 10 `ProFit` 干涉 0 对、24/24 配对间隙全 `ok`、中缝 G1 `1.207e-6°`、5 视角聚焦图目视通过）。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 钣金
 
@@ -73,6 +71,8 @@
 
 ## 近期动态
 
+
+- 2026-12-31（v0.145.0）交付并归档 `FEAT-283`：交付并归档 FEAT-283：新增斜截面非平行放样离线等参重采样与防扭转对齐辅助（section_rebuild.py），沉淀 4 条消费电子分壳/刀具切齐工程配方（拆面不硬挤、16–20 点等参采样+双 3D 侧导轨、基准刀面完全穿透切齐肩键/接口、放大实体刀具切出 0.5–1.0 mm 嵌入式灯带沉槽），并完成 PS5 DualSense V6 23 件实体总装实机闭环（Creo 10 中缝 G1 1.207e-6°、ProFit 精确干涉 0 对、24/24 配对间隙全 ok、STEP 1,393,054 B、全套光学材质 5 视角聚焦图目视通过）。。纯 Python / 配方 / 示例 / 单测 / 文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
 
 - 2026-12-31（v0.144.0）交付并归档 `FEAT-282`：交付并归档 FEAT-282：新增原生曲面定点/射线求值与局部法向标架查询（实体面与面组 Quilt，未命中/歧义 Fail-Closed）、装配指定组件对最小间隙防浮空体检（返回 min_distance_mm 与 ok/too_close/floating_gap）、JPEG 预览局部聚焦取景（focus_box_mm/focus_components/padding_ratio 与视图纯旋转恢复回读），并完成 PS5 DualSense V5.2 按真实曲面法向倾斜嵌合的 23 件实体总装实机验收（Creo 10 ProFit 干涉 0 对、14 对关键间隙 0.30–0.50 mm 全部 ok）。。含 C++ 原生变更（surface_quality.cpp、surface_quality_core.h、point_probe.cpp、assembly_constraints.cpp、preview.h、generic_dispatch.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 
