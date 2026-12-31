@@ -71,6 +71,8 @@
 
 ## 近期动态
 
+- 2026-12-31 [FEAT-282 阶段 A](work-items/FEAT-282_SURFACE_EVAL_CLEARANCE_AND_FOCUS.md) 独立分支验证曲面点标架、ProFit 配对间隙、JPEG 局部取景和 PS5 V5.2。未合入或发版。
+
 
 - 2026-12-31（v0.143.0）交付并归档 `FEAT-281`：交付并归档 FEAT-281：装配/零件光学材质预设（recolor_assembly materials、recolor_part material：matte/satin/gloss/piano_black/translucent/emissive/metallic 与显式光学参数，回读新增 optical）、JPEG jpeg_options.display_style（shaded/shaded_with_edges/shaded_with_reflection，会话 display 选项临时切换并恢复），并按壳体曲面解析高度重做 PS5 DualSense V5.1 正面 10 枚贴面按键（23 件总装 Creo 10 ProFit 精确干涉 0 对）。。含 C++ 原生变更（appearance.h、preview.h、generic_dispatch.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL开放台账维持 **3** 项。
 

@@ -1801,10 +1801,43 @@ class SeamPlane(StrictModel):
         return self
 
 
+class SurfaceQuery(StrictModel):
+    @field_validator("origin", "direction", "target_point", mode="before")
+    @classmethod
+    def vector(cls, value):
+        if value is not None and (
+            not isinstance(value, (list, tuple)) or any(type(v) not in (int, float) for v in value)
+        ):
+            raise ValueError("expected a numeric vector")
+        return value
+
+    origin: tuple[float, float, float] | None = None
+    direction: tuple[float, float, float] | None = None
+    target_point: tuple[float, float, float] | None = None
+    quilt_id: Annotated[int, Field(strict=True, ge=0)] | None = None
+
+    @model_validator(mode="after")
+    def check_query(self):
+        ray = self.target_point is None
+        if ray != (self.origin is not None) or ray != (self.direction is not None):
+            raise ValueError("provide either origin and direction or target_point")
+        if any(
+            not math.isfinite(x)
+            for v in (self.origin, self.direction, self.target_point)
+            if v
+            for x in v
+        ):
+            raise ValueError("nonfinite vector")
+        if ray and math.hypot(*self.direction) < 1e-12:
+            raise ValueError("zero direction")
+        return self
+
+
 class SurfaceQualityInspectOp(StrictModel):
     """Read-only two-edge seam inspection and face smoothness check (FEAT-099)."""
 
     op: Literal["surface_quality_inspect"]
+    queries: list[SurfaceQuery] | None = Field(None, min_length=1, max_length=128)
     shared_edge: dict[str, Any] | None = None
     seam_plane: SeamPlane | None = None
     seam_faces: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=2)] | None = None
@@ -1876,7 +1909,7 @@ class SurfaceQualityInspectOp(StrictModel):
         if self.seam_quilt is not None:
             if problem := quilt_reference_problem(self.seam_quilt, allow_datum_plane=False):
                 raise ValueError(problem)
-        if not modes and self.faces is None:
+        if not modes and self.faces is None and not self.queries:
             raise ValueError("surface_quality_inspect requires edges and/or faces")
         if self.edges is not None:
             if len(self.edges) != 2:

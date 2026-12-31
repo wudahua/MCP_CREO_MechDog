@@ -241,6 +241,7 @@ def surface_families() -> dict:
         "surface_quality_inspect": {
             "enabled": True,
             "tool": "creo_inspect_surface_quality",
+            "queries": "1..128 {origin, direction} forward first hit or {target_point} interior projection in mm, optional quilt_id. Read evaluations[].hit before using point_mm, normal and tangent_u/v.",
             "offline_g2_snapshot": "Sampled seam G2 on a supplied bicubic patch pair or a bilateral receipt with first and second surface derivatives in mm.",
             "scope": (
                 "read-only two-edge seam inspection (bidirectional sampling for max_gap_mm, "

@@ -67,6 +67,10 @@ DATUM_DISPLAY_KEYS = (
 # without effective_zoom / viewport_model_bbox_mm while operations[0].preview
 # had them.
 PREVIEW_FRAMING_KEYS = (
+    "focus_applied",
+    "focus_box_mm",
+    "padding_ratio",
+    "view_restored",
     "effective_zoom",
     "aspect_crop_applied",
     "requested_fit",
@@ -79,6 +83,10 @@ PREVIEW_FRAMING_KEYS = (
     "requested_view_matrix",
 )
 COMPACT_PREVIEW_KEYS = (
+    "focus_applied",
+    "focus_box_mm",
+    "padding_ratio",
+    "view_restored",
     "status",
     "path",
     "bytes",

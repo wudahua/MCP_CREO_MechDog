@@ -91,6 +91,17 @@ inline bool normalize(Vec3 &a) {
     a = a * (1.0 / length);
     return true;
 }
+// Deterministic sketch frame. Avoid the singular projection of X at a side wall.
+inline bool sketch_frame(Vec3 &normal, Vec3 &u, Vec3 &v) {
+    if (!normalize(normal))
+        return false;
+    u = std::abs(normal.x) < 0.9 ? v3(1, 0, 0) : v3(0, 1, 0);
+    u = u - normal * dot(u, normal);
+    if (!normalize(u))
+        return false;
+    v = cross(normal, u);
+    return normalize(v);
+}
 inline double angle_deg(const Vec3 &a, const Vec3 &b) {
     double c = dot(a, b);
     c = std::max(-1.0, std::min(1.0, c));

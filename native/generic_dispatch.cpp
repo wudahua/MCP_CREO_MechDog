@@ -401,11 +401,22 @@ J dispatch_export(const J &op, const std::string &kind) {
                           : view == "right"  ? right
                           : view == "left"   ? left
                                              : preview_isometric_view;
-            PreviewStepOutcome preview = capture_preview(
-                board, generic_job + L"\\output\\" + model_name + wide(extension), true,
-                width / 100.0, height / 100.0, PRORASTERTYPE_JPEG, matrix, req_zoom, has_target,
-                has_target ? target_mm : nullptr, tight_fit, solids_only_tight, display_style);
+            PreviewStepOutcome preview =
+                capture_preview(board, generic_job + L"\\output\\" + model_name + wide(extension),
+                                true, width / 100.0, height / 100.0, PRORASTERTYPE_JPEG, matrix,
+                                req_zoom, has_target, has_target ? target_mm : nullptr, tight_fit,
+                                solids_only_tight, display_style, options);
             J preview_json = preview_outcome_json(preview);
+            preview_json["focus_applied"] = preview.focus_applied;
+            if (!preview.focus_box.is_null()) {
+                if (!preview.focus_applied)
+                    throw std::runtime_error("focus failed: " + preview_json.dump());
+                if (!preview.view_restored)
+                    throw std::runtime_error("view restoration failed");
+                preview_json["focus_box_mm"] = preview.focus_box;
+                preview_json["padding_ratio"] = preview.padding;
+                preview_json["view_restored"] = preview.view_restored;
+            }
             preview_json["requested_view"] = use_custom ? "custom_matrix" : view;
             preview_json["requested_fit"] = fit;
             preview_json["fit_scope"] = fit_scope;

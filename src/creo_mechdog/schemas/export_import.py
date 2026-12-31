@@ -115,6 +115,21 @@ def _validate_target_mm(value: Any) -> list[float] | None:
 
 
 class JpegOptions(StrictModel):
+    focus_box_mm: list[Annotated[list[float], BeforeValidator(_validate_target_mm)]] | None = Field(
+        None, min_length=2, max_length=2
+    )
+    padding_ratio: float | None = Field(None, ge=0, le=1, strict=True)
+
+    @model_validator(mode="after")
+    def check_focus(self):
+        if self.focus_box_mm is not None:
+            lo, hi = self.focus_box_mm
+            if any(a >= b for a, b in zip(lo, hi)) or self.target_mm is not None or self.zoom != 1:
+                raise ValueError("focus_box_mm needs increasing bounds and excludes target_mm/zoom")
+        elif self.padding_ratio is not None:
+            raise ValueError("padding_ratio requires focus_box_mm")
+        return self
+
     view: Literal["isometric", "front", "back", "top", "bottom", "left", "right"] = "isometric"
     view_matrix: Annotated[list[list[float]] | None, BeforeValidator(_validate_view_matrix)] = None
     width_px: Annotated[int, Field(strict=True, ge=200, le=2400)] = 800
@@ -151,6 +166,9 @@ class JpegOptions(StrictModel):
             data.pop("display_style", None)
         if data.get("zoom") == 1.0:
             data.pop("zoom", None)
+        for key in ("focus_box_mm", "padding_ratio"):
+            if data.get(key) is None:
+                data.pop(key, None)
         if data.get("target_mm") is None:
             data.pop("target_mm", None)
         return data

@@ -294,6 +294,7 @@ SURFACE_CURVATURE_KEYS = (
 )
 
 SURFACE_QUALITY_KEYS = (
+    "evaluations",
     "unit_name",
     "length_scale_to_mm",
     "seam",
@@ -417,6 +418,7 @@ CURVE_FROM_SURFACE_UV_KEYS = (
 #: BUG-276: native assembly interference check verdict and pair details.
 #: Without this whitelist compact/poll silently strips every interference field.
 CHECK_INTERFERENCE_KEYS = (
+    "clearances",
     "method",
     "exact_check_available",
     "pro_fit_code",

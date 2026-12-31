@@ -370,10 +370,34 @@ class AssemblyPatternOp(AssemblyPose):
         return self
 
 
+ComponentRef = (
+    Annotated[str, Field(min_length=1, pattern=r"^\S+$")]
+    | Annotated[list[Annotated[int, Field(strict=True, ge=1)]], Field(min_length=1, max_length=25)]
+)
+
+
+class ClearancePair(StrictModel):
+    a: ComponentRef
+    b: ComponentRef
+    min_ok_mm: float | None = Field(None, ge=0, allow_inf_nan=False)
+    max_ok_mm: float | None = Field(None, ge=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def check_pair(self):
+        if (
+            self.a == self.b
+            or (self.min_ok_mm is None) != (self.max_ok_mm is None)
+            or (self.min_ok_mm is not None and self.min_ok_mm > self.max_ok_mm)
+        ):
+            raise ValueError("need distinct components and ordered clearance limits")
+        return self
+
+
 class CheckInterferenceOp(StrictModel):
     """Wave 3 / A7: native assembly solid interference check via ProFitGlobalinterferenceCompute."""
 
     op: Literal["check_interference"]
+    pairs: list[ClearancePair] | None = Field(None, min_length=1, max_length=128)
     include_subassemblies: bool = False
 
 
