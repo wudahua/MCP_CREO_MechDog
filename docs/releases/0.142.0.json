@@ -4,7 +4,7 @@
   "previous_version": "0.141.1",
   "previous_release_tag": "v0.141.1",
   "previous_release_commit": "5b9a5ac2b56f8005e65823a0e5814f518aafa0fa",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-415",
     "FEAT-277",
