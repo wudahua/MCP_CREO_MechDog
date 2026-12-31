@@ -4,9 +4,9 @@
 
 优先级：P2
 
-状态：部分交付（0.135.0–0.137.0 交付阶段 1–2；0.138.0 交付阶段 3–4：Task 3.1/3.2 Creo 10 实机 Fail-Closed 留痕、Task 3.3 公开 `surface_round` `chordal`/`conic`［G2 保持 Fail-Closed］、Task 4.1 跨作业持久 Quilt 别名 `as_quilt`、Task 4.2 四类专用语义边链选择器、Task 4.3 配方/Skill/PS5 骨架对齐；阶段 5 PS5 Benchmark 按冻结范围通过，Fail-Closed 缺口仍开放）
+状态：已完成（0.135.0–0.140.0 分阶段交付并归档；阶段 1–4 工业曲面能力与阶段 5 PS5 DualSense Benchmark V1/V2/V3/V3.1 全部闭环，Creo 10 Fail-Closed 缺口留痕）
 
-目标版本：0.138.0（部分交付；阶段 5 PS5 DualSense Benchmark V1–V3 实测见下文）
+目标版本：0.140.0
 
 来源与关联：用户提供的 `ROADMAP_INDUSTRIAL_SURFACE.md`、`PS5_CONTROLLER_REF_SPECS.md`；`FEAT-099`、`FEAT-101`、`FEAT-259`；[能力地图](../CAPABILITY_MATRIX.md)；[PS5 Benchmark 参考](../../examples/ps5_dualsense/README.md)。
 

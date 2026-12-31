@@ -1,6 +1,6 @@
 # 统一开发台账（按功能域）
 
-最新正式版 **0.139.0**（2026-12-30 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。部分交付 `FEAT-271` Task 1.1C（在 `creo_inspect_surface_quality` 中新增共享内部边 `shared_edge` 与对称面/剖切面只读跨缝采样 `seam_plane`，完成合并面组中缝 G1/G2 连续性测量并闭环 PS5 小样 2 合并后复验），当前开放台账为 **4** 项。
+最新正式版 **0.140.0**（2026-12-31 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python / 示例 / 单测 / 文档变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。正式收口并归档 `FEAT-271`（阶段 5 PS5 DualSense Benchmark V1 单色流线白模、V2 双色总装与 12° 触摸板、V3 按键/火山口/分型/DFM/七参摄动及 V3.1 流线曲面融合总装与整壳七参联动全通），当前开放台账降至 **3** 项。
 
 历史版本 **0.134.0**（2026-12-29 MINOR）。交付 `FEAT-270`。钣金折边偏移由 `SMT_THICKNESS` 驱动。开放矩形平面偏置通过草图尺寸关系式跟随源宽度，仍使用替代特征 `RELATION_LINKED_PLANAR_OFFSET`，不覆盖任意曲面。须重编 `creo_worker.exe`。
 
@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -21,7 +21,7 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 1 |
+| 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
@@ -49,9 +49,7 @@
 
 ## 曲面、放样与种子库
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-271 | P2 | 部分交付（0.135.0–0.138.0 交付阶段 1–4；0.139.0 交付 Task 1.1C 合并面组中缝 `shared_edge`/`seam_plane` 只读 G1/G2 连续性测量；阶段 5 PS5 Benchmark 及既有 Fail-Closed 缺口仍开放） | 0.139.0（部分交付） | `0.135.0`–`0.138.0` 交付阶段 1–4；`0.139.0` 交付 Task 1.1C：在 `creo_inspect_surface_quality` 中新增 `shared_edge`（共享内部边）与 `seam_plane`（对称面/剖切面只读跨缝采样，支持 `seam_faces`/`seam_quilt`/持久别名），Creo 10 实机 6/6 组全通并闭环 PS5 小样 2 合并后融合面复验（33/33、G1/G2 passed、revision 不变）。阶段 5（PS5 DualSense V1–V3）待续跑。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[Benchmark](../examples/ps5_dualsense/README.md)。 |
+当前无开放待办（`FEAT-271` 已于 `0.140.0` 完成阶段 1–5 闭合并归档至[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 钣金
 

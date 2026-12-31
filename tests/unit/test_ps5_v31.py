@@ -1,4 +1,5 @@
 import unittest
+
 from examples.ps5_dualsense import v31
 from examples.ps5_dualsense.v3_checks import validate_v3_chain
 

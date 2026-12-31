@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-271 | P2 | 已完成（0.135.0–0.140.0 分阶段交付） | 0.140.0 | 工业级曲面能力与 PS5 DualSense 参数化 Benchmark 阶段 1–5 全部闭环：0.135.0–0.139.0 交付在线 G2/K-H/Draft、受限 `resident_panel control_points`、`intersect_curve`、受限 `surface_curve_offset`、`surface_round` `chordal`/`conic`、跨作业持久 Quilt 别名 `as_quilt`、4 类语义边链选择器、合并面组中缝 `shared_edge`/`seam_plane` 测量与工业曲面配方；0.140.0 交付阶段 5 PS5 DualSense Benchmark V1（单色流线白模 `Rmin=2.590 mm`、2.0 mm 抽壳与 4 点壁厚）、V2（42 步零硬编码双色总装与 12° 触摸板）、V3（双摇杆火山口/按键/分型/131 面 DFM 与七参 17 次同模型改参）及 V3.1（流线曲面融合总装、527 处中框座面贴合、42° 斜面开孔与流线整壳总宽/下垂同模型改参）。Creo 10 Fail-Closed 缺口（Loft G2、原生 VSS、非平面 N 边 Fill、独立 `quilt_offset`、`surface_round` G2）均已实机留痕，后续按需另开新项。见[工作卡](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)与[发布记录](validation/RELEASE-0.140.0.md)。 |
 | FEAT-274 | P1 | 已完成（0.139.1 交付） | 0.139.1 | MD02 第二批：新增离线只读函数 check_flange_holes 与 _hole_geometry.py，联查重载法兰孔壁、上下孔口、五线净空与四向材料探针，附 16 项单测与 Creo 10 两轮实机 10 件/异常注入验证（PR #33）。见[发布记录](validation/RELEASE-0.139.1.md)。 |
 | FEAT-273 | P1 | 已完成（0.136.0 交付） | 0.136.0 | 合入 PR #34：将 `crosscad-ir` 正式锁定至 `wudahua/CrossCAD-IR@v1.4.0`（`Profile 1.4.0` `frozen`），声明 `profiles_supported=["1.4","1.3","1.2","1.1","1.0"]`，离线对拍 67/67 零偏差、L1/L2 58/58 PASS；修复 `cosmetic_thread` 同轴选面、平底盲孔内螺纹与 `driving_radius` 圆弧锁定，并通过 Creo 10 跨端 L3/L4 与原生 1.4 交接包实机验收。见[发布记录](validation/RELEASE-0.136.0.md)。 |
 | FEAT-265 | P1 | 已完成（0.135.1 交付） | 0.135.1 | 新增离线只读函数 check_through_hole_z 与 check_boss_height_z，抽离共享 +Z 探针解析 _z_probe.py 并保留 check_blind_hole_z 兼容性（PR #28）。见[发布记录](validation/RELEASE-0.135.1.md)。 |
