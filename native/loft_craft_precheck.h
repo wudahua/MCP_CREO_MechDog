@@ -35,9 +35,9 @@ namespace mechdog_loft_craft {
 using Point3 = std::array<double, 3>;
 
 constexpr double PI = 3.1415926535897932384626433832795;
-constexpr double AREA_DROP_WARN = 0.20;   // area_ratio < 0.80
-constexpr double AREA_GROW_WARN = 0.25;   // area_ratio > 1.25
-constexpr double PHASE_STEP_WARN = 0.30;  // cycles per lobe period per station
+constexpr double AREA_DROP_WARN = 0.20;  // area_ratio < 0.80
+constexpr double AREA_GROW_WARN = 0.25;  // area_ratio > 1.25
+constexpr double PHASE_STEP_WARN = 0.30; // cycles per lobe period per station
 // Hard coincidence tolerance (mm): centroid AND max corresponding point gap.
 constexpr double COINCIDENT_CENTROID_MM = 0.02;
 constexpr double COINCIDENT_POINT_MM = 0.05;
@@ -46,8 +46,7 @@ inline double dot(const Point3 &a, const Point3 &b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 inline Point3 cross(const Point3 &a, const Point3 &b) {
-    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0]};
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
 }
 inline Point3 sub(const Point3 &a, const Point3 &b) {
     return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
@@ -60,10 +59,10 @@ inline double distance(const Point3 &a, const Point3 &b) {
 }
 
 struct SectionInput {
-    std::size_t request_index = 0;  // original slot index in `sections`
-    int number = 0;                 // 1-based slot number for messages
+    std::size_t request_index = 0; // original slot index in `sections`
+    int number = 0;                // 1-based slot number for messages
     std::string label;
-    std::vector<Point3> samples;    // uniform parameter samples in mm
+    std::vector<Point3> samples; // uniform parameter samples in mm
     bool closed = false;
     bool measured = false;
     std::string unverified_reason;
@@ -183,8 +182,8 @@ inline PairMetric measure_pair(const SectionSummary &a, const SectionSummary &b,
 
 // Resample closed radial profile onto uniform angles in [0, 2*pi) and return
 // complex Fourier coefficient C_k = (re, im) of r(theta)*exp(-i*k*theta)/M.
-inline bool radial_harmonic(const SectionInput &in, const SectionSummary &summary,
-                            int harmonic, double &re_out, double &im_out, double &mean_r) {
+inline bool radial_harmonic(const SectionInput &in, const SectionSummary &summary, int harmonic,
+                            double &re_out, double &im_out, double &mean_r) {
     re_out = im_out = mean_r = 0.0;
     if (!summary.closed || in.samples.size() < 32)
         return false;
@@ -272,8 +271,8 @@ struct CraftReportData {
     double expected_lateral_area_mm2 = 0.0;
 };
 
-inline CraftReportData analyse(const std::vector<SectionInput> &inputs,
-                               bool guide_radius_measured, double guide_min_radius_mm) {
+inline CraftReportData analyse(const std::vector<SectionInput> &inputs, bool guide_radius_measured,
+                               double guide_min_radius_mm) {
     CraftReportData out;
     out.checked = true;
     out.coincident_pairs_available = true;
@@ -314,8 +313,7 @@ inline CraftReportData analyse(const std::vector<SectionInput> &inputs,
             out.coincident_pairs.push_back({m.index_a, m.index_b});
             out.warnings.push_back(
                 "adjacent sections at slot " + std::to_string(m.number_a) + " and " +
-                std::to_string(m.number_b) +
-                " coincide geometrically (centroid gap " +
+                std::to_string(m.number_b) + " coincide geometrically (centroid gap " +
                 std::to_string(m.centroid_distance_mm) + " mm, max point gap " +
                 std::to_string(m.max_corresponding_displacement_mm) +
                 " mm); extrapolate end-cap stations along the end tangent instead of "
@@ -327,24 +325,22 @@ inline CraftReportData analyse(const std::vector<SectionInput> &inputs,
                 out.max_area_drop_fraction = std::max(out.max_area_drop_fraction, drop);
             if (m.area_ratio < 1.0 - AREA_DROP_WARN) {
                 out.warnings.push_back(
-                    "section area drops by " + std::to_string(100.0 * drop) +
-                    "% from slot " + std::to_string(m.number_a) + " to " +
-                    std::to_string(m.number_b) + " (area_ratio=" +
-                    std::to_string(m.area_ratio) +
+                    "section area drops by " + std::to_string(100.0 * drop) + "% from slot " +
+                    std::to_string(m.number_a) + " to " + std::to_string(m.number_b) +
+                    " (area_ratio=" + std::to_string(m.area_ratio) +
                     " < 0.80); check radial harmonic amplitudes and self-folding profiles");
             } else if (m.area_ratio > 1.0 + AREA_GROW_WARN) {
                 out.warnings.push_back(
-                    "section area grows by " +
-                    std::to_string(100.0 * (m.area_ratio - 1.0)) + "% from slot " +
-                    std::to_string(m.number_a) + " to " + std::to_string(m.number_b) +
-                    " (area_ratio=" + std::to_string(m.area_ratio) +
+                    "section area grows by " + std::to_string(100.0 * (m.area_ratio - 1.0)) +
+                    "% from slot " + std::to_string(m.number_a) + " to " +
+                    std::to_string(m.number_b) + " (area_ratio=" + std::to_string(m.area_ratio) +
                     " > 1.25); watch for smooth-loft end overshoot");
             }
         }
         if (m.oriented_normal_available && m.oriented_normal_dot < -0.5) {
             out.warnings.push_back(
-                "oriented section normals oppose between slots " +
-                std::to_string(m.number_a) + " and " + std::to_string(m.number_b) +
+                "oriented section normals oppose between slots " + std::to_string(m.number_a) +
+                " and " + std::to_string(m.number_b) +
                 " (dot=" + std::to_string(m.oriented_normal_dot) +
                 "); verify curve start/direction alignment (a reversed parameter direction "
                 "also flips the oriented Newell normal)");
@@ -366,8 +362,8 @@ inline CraftReportData analyse(const std::vector<SectionInput> &inputs,
             const Point3 ab = sub(b.centroid, a.centroid);
             const Point3 bc = sub(c.centroid, b.centroid);
             const double l1 = norm(ab), l2 = norm(bc), l3 = distance(a.centroid, c.centroid);
-            const double cross_len = norm(cross(sub(b.centroid, a.centroid),
-                                                sub(c.centroid, a.centroid)));
+            const double cross_len =
+                norm(cross(sub(b.centroid, a.centroid), sub(c.centroid, a.centroid)));
             if (l1 <= 1e-6 || l2 <= 1e-6 || cross_len <= 1e-6)
                 continue; // collinear -> locally infinite bend radius
             const double r_mm = (l1 * l2 * l3) / (2.0 * cross_len);
@@ -381,13 +377,11 @@ inline CraftReportData analyse(const std::vector<SectionInput> &inputs,
             out.centerline_min_curvature_radius_mm = min_r;
             if (out.max_section_radius_mm > 0.0) {
                 out.centerline_ratio_available = true;
-                out.centerline_radius_to_section_ratio =
-                    min_r / out.max_section_radius_mm;
+                out.centerline_radius_to_section_ratio = min_r / out.max_section_radius_mm;
                 if (out.centerline_radius_to_section_ratio < 1.0) {
                     out.warnings.push_back(
                         "loft section-centreline minimum curvature radius " +
-                        std::to_string(min_r) +
-                        " mm is smaller than the largest section radius " +
+                        std::to_string(min_r) + " mm is smaller than the largest section radius " +
                         std::to_string(out.max_section_radius_mm) +
                         " mm (R_curv/max_section_radius=" +
                         std::to_string(out.centerline_radius_to_section_ratio) +
@@ -403,24 +397,20 @@ inline CraftReportData analyse(const std::vector<SectionInput> &inputs,
         out.guide_radius_to_section_ratio = guide_min_radius_mm / out.max_section_radius_mm;
         if (out.guide_radius_to_section_ratio < 1.0) {
             out.warnings.push_back(
-                "guide/spine minimum curvature radius " +
-                std::to_string(guide_min_radius_mm) +
+                "guide/spine minimum curvature radius " + std::to_string(guide_min_radius_mm) +
                 " mm is smaller than the largest section radius " +
-                std::to_string(out.max_section_radius_mm) +
-                " mm (R_curv/max_section_radius=" +
+                std::to_string(out.max_section_radius_mm) + " mm (R_curv/max_section_radius=" +
                 std::to_string(out.guide_radius_to_section_ratio) +
                 " < 1.0); inner-bend foldover is likely — increase bend radius");
         }
     }
 
     // Dominant lobe harmonic & phase-step heuristic (closed fluted sections).
-    const std::size_t first_curve_count =
-        curve_inputs.size() >= 6 ? curve_inputs.size() : 0;
+    const std::size_t first_curve_count = curve_inputs.size() >= 6 ? curve_inputs.size() : 0;
     if (first_curve_count >= 6) {
         // Measure dominant harmonic on the middle section (least end-cap taper).
         const auto &mid_in = *curve_inputs[curve_inputs.size() / 2];
-        const SectionSummary &mid_s =
-            out.sections[curve_positions[curve_positions.size() / 2]];
+        const SectionSummary &mid_s = out.sections[curve_positions[curve_positions.size() / 2]];
         int best_k = 0;
         double best_rel = 0.0;
         for (int k = 3; k <= 24; ++k) {
@@ -459,8 +449,8 @@ inline CraftReportData analyse(const std::vector<SectionInput> &inputs,
             }
             if (out.max_phase_step_cycles > PHASE_STEP_WARN) {
                 out.warnings.push_back(
-                    "dominant lobe harmonic k=" + std::to_string(best_k) +
-                    " advances by up to " + std::to_string(out.max_phase_step_cycles) +
+                    "dominant lobe harmonic k=" + std::to_string(best_k) + " advances by up to " +
+                    std::to_string(out.max_phase_step_cycles) +
                     " cycles per station (> 0.30); B-spline loft blends peaks into beads "
                     "(aliasing) — add stations or reduce twist/lobes");
             }

@@ -15,6 +15,7 @@ from pathlib import Path
 
 os.environ.setdefault("CREO_MCP_TOOL_PROFILE", "full")
 
+import creo_mechdog.server as _server  # noqa: F401  (initializes tool registry first)
 from creo_mechdog import recipe_loader
 from creo_mechdog.fail_closed_catalog import (
     CATALOG,
@@ -23,7 +24,6 @@ from creo_mechdog.fail_closed_catalog import (
 from creo_mechdog.model_queries import inspect_page
 from creo_mechdog.operation_results import enforce_compact_budget
 from creo_mechdog.results.field_tiers import FIELD_RULES
-import creo_mechdog.server as _server  # noqa: F401  (initializes tool registry first)
 from creo_mechdog.server_parts import tools_server
 from creo_mechdog.surface_ops import CurveFromPointsOp, SurfaceLoftOp
 

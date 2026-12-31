@@ -33,13 +33,12 @@ inline J curve_continuity_report_json(ProCurve curve, double scale_to_mm, bool c
             ProVector xyz = {0.0, 0.0, 0.0};
             const ProError code = ProCurveXyzdataEval(curve, t, xyz, nullptr, nullptr);
             if (code != PRO_TK_NO_ERROR) {
-                report["unavailable_reason"] =
-                    "ProCurveXyzdataEval failed with code " + std::to_string((int)code) +
-                    " at t=" + std::to_string(t);
+                report["unavailable_reason"] = "ProCurveXyzdataEval failed with code " +
+                                               std::to_string((int)code) +
+                                               " at t=" + std::to_string(t);
                 return report;
             }
-            pts.push_back({xyz[0] * scale_to_mm, xyz[1] * scale_to_mm,
-                           xyz[2] * scale_to_mm});
+            pts.push_back({xyz[0] * scale_to_mm, xyz[1] * scale_to_mm, xyz[2] * scale_to_mm});
         }
         samples.push_back(std::move(pts));
     }
@@ -69,25 +68,22 @@ inline J curve_continuity_report_json(ProCurve curve, double scale_to_mm, bool c
         {"levels", levels},
         {"tangent_jump_convergence_ratios", data.tangent_jump_ratios},
         {"median_tangent_jump_convergence_ratio",
-         data.median_tangent_jump_ratio_available ? J(data.median_tangent_jump_ratio)
-                                                  : J(nullptr)},
+         data.median_tangent_jump_ratio_available ? J(data.median_tangent_jump_ratio) : J(nullptr)},
         {"curvature_step_convergence_ratios", data.curvature_step_ratios},
-        {"median_curvature_step_convergence_ratio",
-         data.median_curvature_step_ratio_available ? J(data.median_curvature_step_ratio)
-                                                    : J(nullptr)},
+        {"median_curvature_step_convergence_ratio", data.median_curvature_step_ratio_available
+                                                        ? J(data.median_curvature_step_ratio)
+                                                        : J(nullptr)},
         {"g0_degenerated", data.g0_degenerated},
         {"g0_rule",
          {{"median_tangent_jump_ratio_below", G0_RATIO_MAX},
           {"min_finest_jump_deg", G0_ANGLE_FLOOR_DEG},
           {"note", "uses multi-resolution convergence ratio, never a fixed 5 deg angle cut"}}},
         {"g2_consistent", data.g2_consistent},
-        {"g2_rule",
-         "consistent with G2 when not G0-degenerated and adjacent curvature steps halve "
-         "(median ratio >= 1.5) or finest step is <= 10% of peak curvature"},
+        {"g2_rule", "consistent with G2 when not G0-degenerated and adjacent curvature steps halve "
+                    "(median ratio >= 1.5) or finest step is <= 10% of peak curvature"},
         {"peak_curvature_per_mm", finest.peak_curvature_per_mm},
-        {"min_curvature_radius_mm", finest.min_curvature_radius_finite
-                                       ? J(finest.min_curvature_radius_mm)
-                                       : J(nullptr)},
+        {"min_curvature_radius_mm",
+         finest.min_curvature_radius_finite ? J(finest.min_curvature_radius_mm) : J(nullptr)},
         {"verdict", data.g0_degenerated ? "g0_kink_suspected" : "no_g0_kink_detected"},
         {"scope_note",
          "Sampling-based evidence on the measured curve, not an analytic proof of C2."},

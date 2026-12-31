@@ -35,8 +35,7 @@ inline double dot(const Point3 &a, const Point3 &b) {
 }
 
 inline Point3 cross(const Point3 &a, const Point3 &b) {
-    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0]};
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
 }
 
 inline Point3 sub(const Point3 &a, const Point3 &b) {
@@ -64,8 +63,7 @@ inline double chord_angle_deg(const Point3 &p0, const Point3 &p1, const Point3 &
 
 // Curvature of the circumcircle through three points in mm (1/mm). Collinear or
 // coincident points return 0.0 (infinite radius) rather than a fabricated value.
-inline double circumcircle_curvature_per_mm(const Point3 &a, const Point3 &b,
-                                           const Point3 &c) {
+inline double circumcircle_curvature_per_mm(const Point3 &a, const Point3 &b, const Point3 &c) {
     const double l1 = distance(a, b);
     const double l2 = distance(b, c);
     const double l3 = distance(a, c);
@@ -110,8 +108,8 @@ inline PolylineSummary summarize_polyline(const std::vector<Point3> &points, boo
 
     std::vector<double> curvatures;
     for (std::size_t j = 1; j + 1 < n; ++j)
-        curvatures.push_back(circumcircle_curvature_per_mm(points[j - 1], points[j],
-                                                          points[j + 1]));
+        curvatures.push_back(
+            circumcircle_curvature_per_mm(points[j - 1], points[j], points[j + 1]));
     if (!curvatures.empty()) {
         double max_step = 0.0;
         for (std::size_t i = 0; i < curvatures.size(); ++i) {
@@ -188,18 +186,17 @@ inline ContinuityReportData analyse_levels(const std::vector<int> &intervals,
 
     const PolylineSummary &finest = out.levels.back();
     out.g0_degenerated =
-        (out.median_tangent_jump_ratio_available &&
-         out.median_tangent_jump_ratio < G0_RATIO_MAX &&
+        (out.median_tangent_jump_ratio_available && out.median_tangent_jump_ratio < G0_RATIO_MAX &&
          finest.max_tangent_jump_deg > G0_ANGLE_FLOOR_DEG);
     const double step_to_peak =
         finest.peak_curvature_per_mm > 1e-12
             ? (finest.max_curvature_step_per_mm / finest.peak_curvature_per_mm)
             : 0.0;
-    out.g2_consistent = !out.g0_degenerated &&
-                        (!out.median_curvature_step_ratio_available
-                             ? step_to_peak <= G2_STEP_TO_PEAK_MAX
-                             : (out.median_curvature_step_ratio >= G2_STEP_RATIO_MIN ||
-                                step_to_peak <= G2_STEP_TO_PEAK_MAX));
+    out.g2_consistent =
+        !out.g0_degenerated && (!out.median_curvature_step_ratio_available
+                                    ? step_to_peak <= G2_STEP_TO_PEAK_MAX
+                                    : (out.median_curvature_step_ratio >= G2_STEP_RATIO_MIN ||
+                                       step_to_peak <= G2_STEP_TO_PEAK_MAX));
     out.measured = true;
     return out;
 }

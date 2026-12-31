@@ -651,6 +651,7 @@ async def case_live() -> dict:
                 "hidden_curve_import_feature_count", dd2.get("hidden_curve_import_feature_count", 0)
             )
             >= 3
+            and bool(img_sha)
             or ((dd2.get("hidden_curve_import_feature_count") or 0) >= 3)
             or (
                 isinstance(pv2.get("datum_display"), dict)

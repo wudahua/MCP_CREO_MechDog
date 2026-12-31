@@ -45,15 +45,13 @@ bool sample_input_points(const InputT &input, int curve_samples, std::vector<Poi
     } else {
         for (std::size_t c = 0; c < count; ++c) {
             ProCurve curve = nullptr;
-            if (ProCurveInit((ProSolid)board, input.ids[c], &curve) != PRO_TK_NO_ERROR ||
-                !curve)
+            if (ProCurveInit((ProSolid)board, input.ids[c], &curve) != PRO_TK_NO_ERROR || !curve)
                 return false;
             // Two-curve closed profile: 32 points per curve. Single curve: full budget.
             const int n = count == 2 ? (curve_samples / 2) : curve_samples;
             for (int i = 0; i < n; ++i) {
-                const double t = count == 2
-                                     ? static_cast<double>(i) / static_cast<double>(n)
-                                     : static_cast<double>(i) / static_cast<double>(n - 1);
+                const double t = count == 2 ? static_cast<double>(i) / static_cast<double>(n)
+                                            : static_cast<double>(i) / static_cast<double>(n - 1);
                 ProVector xyz = {0.0, 0.0, 0.0};
                 const ProError code = ProCurveXyzdataEval(curve, t, xyz, nullptr, nullptr);
                 if (code != PRO_TK_NO_ERROR) {
@@ -67,14 +65,12 @@ bool sample_input_points(const InputT &input, int curve_samples, std::vector<Poi
     }
     const Point3 first = out.front();
     const Point3 last = out.back();
-    closed_detected = input.ids.size() == 2 ||
-                      craft::distance(first, last) <= 1e-3;
+    closed_detected = input.ids.size() == 2 || craft::distance(first, last) <= 1e-3;
     return true;
 }
 
 template <typename InputT>
-J run_craft_precheck(const std::vector<InputT> &sections,
-                     const std::vector<InputT> &guides,
+J run_craft_precheck(const std::vector<InputT> &sections, const std::vector<InputT> &guides,
                      double scale_to_mm, bool scale_known) {
     namespace craft = mechdog_loft_craft;
     using namespace mechdog_curve_continuity;
@@ -115,8 +111,8 @@ J run_craft_precheck(const std::vector<InputT> &sections,
         bool closed_det = false;
         if (!sample_input_points(sections[i], 65, native_pts, err, closed_det)) {
             in.measured = false;
-            in.unverified_reason = "ProCurve/ProEdge sampling failed (code " +
-                                   std::to_string(err) + ")";
+            in.unverified_reason =
+                "ProCurve/ProEdge sampling failed (code " + std::to_string(err) + ")";
             unmeasured++;
             inputs.push_back(std::move(in));
             continue;
@@ -158,8 +154,7 @@ J run_craft_precheck(const std::vector<InputT> &sections,
                 if (max_r2 > 1e-12)
                     u = {best[0] / std::sqrt(max_r2), best[1] / std::sqrt(max_r2),
                          best[2] / std::sqrt(max_r2)};
-                Point3 ref = std::fabs(u[0]) < 0.9 ? Point3{1.0, 0.0, 0.0}
-                                                   : Point3{0.0, 1.0, 0.0};
+                Point3 ref = std::fabs(u[0]) < 0.9 ? Point3{1.0, 0.0, 0.0} : Point3{0.0, 1.0, 0.0};
                 Point3 nvec = craft::cross(u, ref);
                 const double nl = craft::norm(nvec);
                 if (nl > 1e-12) {
@@ -211,37 +206,37 @@ J run_craft_precheck(const std::vector<InputT> &sections,
     for (const auto &s : rep.sections) {
         if (!s.measured)
             continue;
-        sec_json.push_back({{"request_index", (int)s.request_index},
-                            {"number", s.number},
-                            {"closed", s.closed},
-                            {"area_mm2", s.area_available ? J(s.area_mm2) : J(nullptr)},
-                            {"perimeter_mm", s.perimeter_mm},
-                            {"max_radius_mm", s.max_radius_mm},
-                            {"centroid_mm", J::array({s.centroid[0], s.centroid[1], s.centroid[2]})}});
+        sec_json.push_back(
+            {{"request_index", (int)s.request_index},
+             {"number", s.number},
+             {"closed", s.closed},
+             {"area_mm2", s.area_available ? J(s.area_mm2) : J(nullptr)},
+             {"perimeter_mm", s.perimeter_mm},
+             {"max_radius_mm", s.max_radius_mm},
+             {"centroid_mm", J::array({s.centroid[0], s.centroid[1], s.centroid[2]})}});
     }
     J pair_json = J::array();
     for (const auto &m : rep.pairs) {
-        pair_json.push_back({
-            {"section_index_a", (int)m.index_a},
-            {"section_index_b", (int)m.index_b},
-            {"number_a", m.number_a},
-            {"number_b", m.number_b},
-            {"centroid_distance_mm", m.centroid_distance_mm},
-            {"min_point_distance_mm", m.min_point_distance_mm},
-            {"mean_corresponding_displacement_mm", m.mean_corresponding_displacement_mm},
-            {"max_corresponding_displacement_mm", m.max_corresponding_displacement_mm},
-            {"area_ratio", m.area_ratio_available ? J(m.area_ratio) : J(nullptr)},
-            {"oriented_normal_dot", m.oriented_normal_available ? J(m.oriented_normal_dot)
-                                                                 : J(nullptr)}});
+        pair_json.push_back(
+            {{"section_index_a", (int)m.index_a},
+             {"section_index_b", (int)m.index_b},
+             {"number_a", m.number_a},
+             {"number_b", m.number_b},
+             {"centroid_distance_mm", m.centroid_distance_mm},
+             {"min_point_distance_mm", m.min_point_distance_mm},
+             {"mean_corresponding_displacement_mm", m.mean_corresponding_displacement_mm},
+             {"max_corresponding_displacement_mm", m.max_corresponding_displacement_mm},
+             {"area_ratio", m.area_ratio_available ? J(m.area_ratio) : J(nullptr)},
+             {"oriented_normal_dot",
+              m.oriented_normal_available ? J(m.oriented_normal_dot) : J(nullptr)}});
     }
     J coinc_json = J::array();
     for (const auto &pair : rep.coincident_pairs) {
         // Pair stores original request_index values (0-based).
-        coinc_json.push_back(
-            {{"section_index_a", (int)pair.first},
-             {"section_index_b", (int)pair.second},
-             {"number_a", (int)pair.first + 1},
-             {"number_b", (int)pair.second + 1}});
+        coinc_json.push_back({{"section_index_a", (int)pair.first},
+                              {"section_index_b", (int)pair.second},
+                              {"number_a", (int)pair.first + 1},
+                              {"number_b", (int)pair.second + 1}});
     }
     block["section_metrics"] = std::move(sec_json);
     block["adjacent_pairs"] = std::move(pair_json);
@@ -253,19 +248,16 @@ J run_craft_precheck(const std::vector<InputT> &sections,
     block["max_section_radius_mm"] = rep.max_section_radius_mm;
     block["centerline_curvature"] = {
         {"min_curvature_radius_mm",
-         rep.centerline_radius_available ? J(rep.centerline_min_curvature_radius_mm)
-                                         : J(nullptr)},
+         rep.centerline_radius_available ? J(rep.centerline_min_curvature_radius_mm) : J(nullptr)},
         {"max_section_radius_mm", rep.max_section_radius_mm},
         {"radius_to_section_radius_ratio",
-         rep.centerline_ratio_available ? J(rep.centerline_radius_to_section_ratio)
-                                        : J(nullptr)},
-        {"method",
-         "circumcircle radius of consecutive section centroids (minimum over non-collinear triples)"}};
+         rep.centerline_ratio_available ? J(rep.centerline_radius_to_section_ratio) : J(nullptr)},
+        {"method", "circumcircle radius of consecutive section centroids (minimum over "
+                   "non-collinear triples)"}};
     block["guide_curvature"] = {
         {"available", rep.guide_radius_measured},
-        {"min_curvature_radius_mm", rep.guide_radius_measured
-                                       ? J(rep.guide_min_curvature_radius_mm)
-                                       : J(nullptr)},
+        {"min_curvature_radius_mm",
+         rep.guide_radius_measured ? J(rep.guide_min_curvature_radius_mm) : J(nullptr)},
         {"radius_to_section_radius_ratio",
          rep.guide_ratio_available ? J(rep.guide_radius_to_section_ratio) : J(nullptr)}};
     block["phase_aliasing"] = {
@@ -282,17 +274,15 @@ J run_craft_precheck(const std::vector<InputT> &sections,
         {"available", rep.expected_lateral_area_available},
         {"expected_lateral_area_mm2",
          rep.expected_lateral_area_available ? J(rep.expected_lateral_area_mm2) : J(nullptr)},
-        {"basis",
-         "sum of 0.5*(P_i+P_{i+1})*centroid_spacing_mm over adjacent closed non-point "
-         "sections (dimension mm2; compare with measured surface_area_mm2)"}};
+        {"basis", "sum of 0.5*(P_i+P_{i+1})*centroid_spacing_mm over adjacent closed non-point "
+                  "sections (dimension mm2; compare with measured surface_area_mm2)"}};
     J warns = J::array();
     for (const auto &w : rep.warnings)
         warns.push_back(w);
     block["warnings"] = std::move(warns);
     block["warning_count"] = (int)rep.warnings.size();
-    block["method"] =
-        "64-point per-curve polylines from ProCurveXyzdataEval / ProEdgeXyzdataEval "
-        "(angle-ordered for two-curve profiles); craft warnings are advisory only";
+    block["method"] = "64-point per-curve polylines from ProCurveXyzdataEval / ProEdgeXyzdataEval "
+                      "(angle-ordered for two-curve profiles); craft warnings are advisory only";
     return block;
 }
 
