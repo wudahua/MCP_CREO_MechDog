@@ -100,7 +100,13 @@ async def creo_callback_status(
     detail: Literal["full", "compact"] = "full",
     enable_autostart: bool = False,
 ) -> dict[str, Any]:
-    """Read resident Blend readiness without building, loading a DLL, launching Creo or changing models. Each native probe launch has a 9-second budget (a direct worker answering toolkit_code=-4 is retried once through the desktop, like creo_session_status) and verifies a fresh nonce, module/loader hashes, protocol, command and resource root. Returns ready/not_loaded/version_mismatch/unknown with identities, checked_at, affected_operations, unaffected_alternatives and recovery_steps. not_loaded is provable (never loaded, or registered but not running) and its instruction leads with the one-time registration entry; unknown means the loaded state cannot be confirmed. GUI registration stays unknown; busy, unreachable and timeout never imply unregistered. Old protocol-2 registration requires a one-time migration; stable loader upgrades normally require a Creo restart and starting the same registration. A failed probe never changes channel health or startup readiness: it returns unknown with modeling_admission_affected=false and an observation (source, launches, times), so creo_new_part and creo_execute_plan need no retry afterwards. Do not replay unknown_outcome. Pass detail='compact' for a bounded summary."""
+    """Read resident Blend readiness without building, loading a DLL, launching Creo or changing models.
+
+    Explicit enable_autostart=True saves the preference and republishes prepared
+    registry files for future sessions. Check autostart_configuration for progress.
+    Creo config.pro is not edited. Only a live probe can establish readiness.
+
+    Each native probe launch has a 9-second budget (a direct worker answering toolkit_code=-4 is retried once through the desktop, like creo_session_status) and verifies a fresh nonce, module/loader hashes, protocol, command and resource root. Returns ready/not_loaded/version_mismatch/unknown with identities, checked_at, affected_operations, unaffected_alternatives and recovery_steps. not_loaded is provable (never loaded, or registered but not running) and its instruction leads with the one-time registration entry; unknown means the loaded state cannot be confirmed. GUI registration stays unknown; busy, unreachable and timeout never imply unregistered. Old protocol-2 registration requires a one-time migration; stable loader upgrades normally require a Creo restart and starting the same registration. A failed probe never changes channel health or startup readiness: it returns unknown with modeling_admission_affected=false and an observation (source, launches, times), so creo_new_part and creo_execute_plan need no retry afterwards. Do not replay unknown_outcome. Pass detail='compact' for a bounded summary."""
     autostart_configuration: dict[str, Any] | None = None
     if enable_autostart:
         from creo_mechdog.blend_callback import configure_callback_autostart
@@ -118,6 +124,8 @@ async def creo_callback_status(
             readiness_phase="starting",
             next_action="wait_for_startup_then_requery_callback_status",
         )
+        if autostart_configuration is not None:
+            payload["autostart_configuration"] = autostart_configuration
         return (
             compact_status_response(payload, tool_name="creo_callback_status")
             if detail == "compact"

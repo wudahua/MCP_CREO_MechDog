@@ -771,12 +771,15 @@ def configure_callback_autostart(
     cfg: dict[str, Any] = {}
     if config_path.is_file():
         try:
-            loaded = json.loads(config_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                cfg = loaded
+            loaded = json.loads(config_path.read_text(encoding="utf-8-sig"))
+            if not isinstance(loaded, dict):
+                raise ValueError("Expected a JSON object")
+            cfg = loaded
         except (OSError, ValueError) as exc:
             raise ValueError(f"Cannot read {config_path}: {exc}") from exc
-    previous = bool(cfg.get("allow_resident_callback_autostart", False))
+    previous = cfg.get("allow_resident_callback_autostart", False)
+    if not isinstance(previous, bool):
+        raise ValueError("allow_resident_callback_autostart must be a boolean")
     cfg["allow_resident_callback_autostart"] = bool(enabled)
     _publish(config_path, json.dumps(cfg, indent=2, ensure_ascii=False) + "\n")
 
@@ -804,8 +807,33 @@ def configure_callback_autostart(
             )
             republished = True
 
+    # A saved preference cannot establish that Creo read config.pro, loaded
+    # the intended library or answered the live identity probe.
+    registration_config = build / "blend_callback.config.pro"
+    steps = []
+    if not republished:
+        steps.append(
+            "Prepare the native callback artifacts for this installation first, "
+            "then recheck the registry before restarting Creo."
+        )
+    steps.append(
+        "Check the active Creo config.pro for the protkdat line from "
+        f"{registration_config.resolve()}. This tool does not edit Creo startup files."
+    )
+    steps.append(
+        "Restart Creo to use delay_start false, or start the registered application "
+        "manually in Creo Auxiliary Applications."
+        if enabled
+        else "Restart Creo to use delay_start true. A running callback is not stopped."
+    )
+    steps.append("Call creo_callback_status() to confirm readiness='ready' before submitting loft.")
     return {
         "configured": True,
+        "configuration_stage": "registry_published" if republished else "preference_saved",
+        "artifact_status": setup.get("artifact_status"),
+        "persistent_registration_config": str(registration_config.resolve())
+        if republished
+        else None,
         "previous_autostart": previous,
         "allow_resident_callback_autostart": bool(enabled),
         "delay_start": not bool(enabled),
@@ -813,15 +841,5 @@ def configure_callback_autostart(
         "registry_file": registry_file,
         "protk_dat_republished": republished,
         "restart_creo_required": True,
-        "next_steps": [
-            (
-                "Ensure your Creo config.pro includes the protkdat line from "
-                f"{(build / 'blend_callback.config.pro').resolve()}."
-            ),
-            (
-                "Restart Creo so it loads the registered Blend callback automatically "
-                "(delay_start false), or Start it manually once in Creo Auxiliary Applications."
-            ),
-            "Call creo_callback_status() to confirm readiness='ready' before submitting loft.",
-        ],
+        "next_steps": steps,
     }

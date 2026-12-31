@@ -176,6 +176,23 @@ def compact_status_response(payload: dict[str, Any], *, tool_name: str) -> dict[
         out["update"] = {
             k: update[k] for k in ("status", "current_version", "latest_version") if k in update
         }
+    configuration = payload.get("autostart_configuration")
+    if isinstance(configuration, dict):
+        out["autostart_configuration"] = {
+            k: configuration[k]
+            for k in (
+                "configured",
+                "configuration_stage",
+                "artifact_status",
+                "allow_resident_callback_autostart",
+                "delay_start",
+                "protk_dat_republished",
+                "restart_creo_required",
+                "registry_file",
+                "persistent_registration_config",
+            )
+            if k in configuration
+        }
     inv = payload.get("generation_inventory")
     if isinstance(inv, dict):
         out["generation_inventory_summary"] = {

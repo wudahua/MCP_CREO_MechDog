@@ -1,5 +1,6 @@
 """Resident callback artifacts are immutable and never grant loader permission."""
 
+import asyncio
 import contextlib
 import hashlib
 import json
@@ -11,7 +12,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import bridge
-from creo_mechdog.blend_callback import callback_setup_status, prepare_callback
+from creo_mechdog.blend_callback import (
+    callback_setup_status,
+    configure_callback_autostart,
+    prepare_callback,
+)
 
 
 class BlendCallbackSetupTests(unittest.TestCase):
@@ -25,6 +30,90 @@ class BlendCallbackSetupTests(unittest.TestCase):
         self.digest = hashlib.sha256(self.dll.read_bytes()).hexdigest()
         (self.build / "creo_blend_loader.dll").write_bytes(b"fixture loader")
         self.prepare = partial(prepare_callback, loader_fingerprint="a" * 64)
+
+    def test_bom_preference_only_keeps_other_settings(self):
+        config = self.build.parent / "config.json"
+        original = {"label": "中文目录", "nested": {"enabled": False}}
+        config.write_text(json.dumps(original, ensure_ascii=False), encoding="utf-8-sig")
+        result = configure_callback_autostart(config.parent, self.build)
+        self.assertEqual(result["configuration_stage"], "preference_saved")
+        self.assertEqual(result["artifact_status"], "not_prepared")
+        self.assertFalse(result["protk_dat_republished"])
+        self.assertIsNone(result["persistent_registration_config"])
+        self.assertNotIn("readiness", result)
+        self.assertEqual(
+            json.loads(config.read_text(encoding="utf-8")),
+            dict(original, allow_resident_callback_autostart=True),
+        )
+        self.assertFalse((self.build / "blend_callback_protk.dat").exists())
+
+    def test_bad_config_never_replaces_settings_or_registry(self):
+        setup = self.prepare(self.build, self.digest)
+        registry = Path(setup["registry_file"])
+        initial = registry.read_bytes()
+        config = self.build.parent / "config.json"
+        for text in ("{", "null", "[]", '{"allow_resident_callback_autostart": "false"}'):
+            with self.subTest(text=text):
+                config.write_text(text, encoding="utf-8-sig")
+                before = config.read_bytes()
+                with self.assertRaises(ValueError):
+                    configure_callback_autostart(config.parent, self.build)
+                self.assertEqual(config.read_bytes(), before)
+                self.assertEqual(registry.read_bytes(), initial)
+
+    def test_prepared_bom_config_republishes_registry_but_does_not_register(self):
+        prepared = self.prepare(self.build, self.digest)
+        config = self.build.parent / "config.json"
+        config.write_text("{}", encoding="utf-8-sig")
+        for enabled, previous in ((True, False), (True, True), (False, True)):
+            result = configure_callback_autostart(config.parent, self.build, enabled=enabled)
+            self.assertEqual(result["previous_autostart"], previous)
+            self.assertEqual(result["configuration_stage"], "registry_published")
+            self.assertEqual(
+                result["persistent_registration_config"], prepared["persistent_registration_config"]
+            )
+            self.assertTrue(result["restart_creo_required"])
+            for key in ("registry_file", "registry_generation_file"):
+                self.assertIn(
+                    "delay_start " + str(not enabled).lower(),
+                    Path(prepared[key]).read_text(encoding="utf-8").splitlines(),
+                )
+            self.assertEqual(callback_setup_status(self.build)["readiness"], "unknown")
+            self.assertFalse((config.parent / "config.pro").exists())
+
+    def test_autostart_receipt_survives_startup_and_compact_projection(self):
+        from creo_mechdog import server
+
+        self.prepare(self.build, self.digest)
+        with (
+            patch.object(bridge, "ROOT", self.build.parent),
+            patch.object(
+                bridge,
+                "callback_status",
+                return_value={"readiness": "not_loaded", "reason": "no_runtime_identity_record"},
+            ) as probe,
+        ):
+            for starting in (True, False):
+                with patch.object(
+                    server.startup, "status", return_value={"coordinator_running": starting}
+                ):
+                    for detail in ("full", "compact"):
+                        with self.subTest(starting=starting, detail=detail):
+                            result = asyncio.run(
+                                server.creo_callback_status(detail=detail, enable_autostart=True)
+                            )
+                            receipt = result["autostart_configuration"]
+                            self.assertEqual(receipt["configuration_stage"], "registry_published")
+                            self.assertTrue(receipt["protk_dat_republished"])
+                            self.assertFalse(receipt["delay_start"])
+                            self.assertEqual(
+                                result["readiness"], "unknown" if starting else "not_loaded"
+                            )
+                            if starting:
+                                probe.assert_not_called()
+                            if detail == "compact":
+                                self.assertNotIn("next_steps", receipt)
+        self.assertEqual(probe.call_count, 2)
 
     def test_verified_build_creates_setup_with_no_authorization_or_ready_claim(self):
         result = self.prepare(self.build, self.digest)
