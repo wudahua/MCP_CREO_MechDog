@@ -128,6 +128,7 @@ def compact_precheck(block: dict[str, Any], *, op: str | None = None) -> dict[st
         out["suggested_group_sizes"] = [
             len(g.get("edge_ids", [])) for g in groups if isinstance(g, dict)
         ]
+    return out
 
 
 def compact_craft_precheck(block: dict[str, Any]) -> dict[str, Any]:
@@ -209,7 +210,6 @@ def compact_craft_precheck(block: dict[str, Any]) -> dict[str, Any]:
         out["flagged_adjacent_pair_count"] = len(flagged)
         if flagged:
             out["flagged_adjacent_pairs"] = flagged[:SAMPLE_LIMIT]
-    return out
     return out
 
 

@@ -191,8 +191,9 @@ class FailClosedCatalogTests(unittest.TestCase):
                 self.assertEqual(fc[0]["capability"], expected_cap)
                 self.assertTrue(res.get("fail_closed_note"))
         sweep_res = self._caps(keyword="sweep")
-        caps = [e["capability"] for e in sweep_res.get("fail_closed_capabilities", [])]
-        self.assertIn("variable_section_sweep_trajpar", caps)
+        self.assertTrue(sweep_res.get("exact_match"))
+        self.assertNotIn("fail_closed_capabilities", sweep_res)
+        self.assertLess(len(json.dumps(sweep_res, ensure_ascii=False)), 6000)
 
     def test_surface_loft_exact_keyword_publishes_contract_notes(self):
         res = self._caps(keyword="surface_loft")

@@ -793,17 +793,6 @@ def _category_capabilities_response(
         result["keyword"] = kw_text
     if category_fallback_info is not None:
         result["category_fallback"] = category_fallback_info
-    # FEAT-279: fail-closed clarity and surface_loft contract notes, attached to
-    # `result` so all three keyword return branches and the surface category
-    # view carry them consistently.
-    fc_hits = matching_fail_closed_entries(kw_text)
-    if fc_hits:
-        result["fail_closed_capabilities"] = fc_hits
-        result["fail_closed_note"] = (
-            "These capabilities are NOT verified native tools/operations. Do not confuse "
-            "fuzzy matching_operations below (e.g. round conic_rho or drawing line style) "
-            "with them; use callback_free_alternatives and state the limitation explicitly."
-        )
     if cat_key == "surface" and not kw_text:
         result["fail_closed_capabilities"] = surface_fail_closed_catalog()
         result["surface_loft_contract"] = SURFACE_LOFT_CONTRACT_NOTES
@@ -1031,6 +1020,14 @@ def _category_capabilities_response(
         result["suggestions"] = suggestions
     if kw_lower == "surface_loft":
         result["surface_loft_contract"] = SURFACE_LOFT_CONTRACT_NOTES
+    fc_hits = matching_fail_closed_entries(kw_text)
+    if fc_hits and not result.get("exact_match"):
+        result["fail_closed_capabilities"] = fc_hits
+        result["fail_closed_note"] = (
+            "These capabilities are NOT verified native tools/operations. Do not confuse "
+            "fuzzy matching_operations below (e.g. round conic_rho or drawing line style) "
+            "with them; use callback_free_alternatives and state the limitation explicitly."
+        )
     return _enforce_capabilities_query_budget(result)
 
 

@@ -390,28 +390,30 @@ FIELD_RULES: tuple[FieldRule, ...] = (
     ),
     # BUG-415 / FEAT-277: resolved feature->curve ref count and craft warnings on
     # surface_loft; continuity_report requested via curve_from_points.
-    *_rules_from_keys(
-        ("resolved_feature_ref_count",),
+    FieldRule(
+        path="resolved_feature_ref_count",
         tier="essential",
         source_ref="BUG-415",
-        group="outcome_operation",
     ),
     FieldRule(
         path="craft_precheck",
         tier="essential",
         source_ref="FEAT-277",
-        groups=("outcome_operation",),
     ),
     FieldRule(
         path="continuity_report",
         tier="essential",
         source_ref="FEAT-278",
     ),
-    *_rules_from_keys(
-        ("result_quilt_id", "open_boundary_edges"),
+    FieldRule(
+        path="result_quilt_id",
         tier="essential",
         source_ref="FEAT-277",
-        group="outcome_operation",
+    ),
+    FieldRule(
+        path="open_boundary_edges",
+        tier="essential",
+        source_ref="FEAT-277",
     ),
     # ------------------------------------------------------------------
     # Nested sub-block essential keys: precheck / surface_group / sketch
