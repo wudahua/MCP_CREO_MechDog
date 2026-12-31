@@ -303,9 +303,13 @@ async def creo_inspect_surface_quality(
     seam_plane: dict[str, Any] | None = None,
     seam_faces: list[dict[str, Any]] | None = None,
     seam_quilt: dict[str, Any] | None = None,
+    queries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Inspect two-edge seam quality and/or face smoothness (read-only).
 
+    queries accepts up to 128 {origin,direction} forward rays or {target_point}
+    nearest projections (mm). Optional quilt_id selects a quilt instead of solid faces.
+    Use evaluations[].hit before reading point_mm, normal and tangent_u/v.
     Alternatively use shared_edge (one edge with two distinct adjacent faces),
     or seam_plane={origin:[x,y,z],normal:[nx,ny,nz]} in mm with seam_faces
     (1-2 surface refs) or seam_quilt (including a persistent quilt_alias).
@@ -341,7 +345,7 @@ async def creo_inspect_surface_quality(
         from creo_mechdog.seam_g2 import analyze_snapshot
 
         if (
-            any(x is not None for x in (shared_edge, seam_plane, seam_faces, seam_quilt))
+            any(x is not None for x in (shared_edge, seam_plane, seam_faces, seam_quilt, queries))
             or edges is not None
             or faces is not None
             or include_samples
@@ -398,6 +402,7 @@ async def creo_inspect_surface_quality(
                 seam_plane=seam_plane,
                 seam_faces=seam_faces,
                 seam_quilt=seam_quilt,
+                queries=queries,
             ).items()
             if v is not None
         },

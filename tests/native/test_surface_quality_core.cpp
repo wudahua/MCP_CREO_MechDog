@@ -717,7 +717,22 @@ static void merged_cases() {
     auto single = sq::section_station(edge, f, f, .5, &plane, true);
     check(!single.b.valid, "one-sided cut");
 }
+static void fit_cases() {
+    for (auto n : {v3(0, 0, 2), v3(3, 4, 0), v3(2, 3, 6), v3(1, 0, 0)}) {
+        Vec3 u, v;
+        check(sq::sketch_frame(n, u, v), "analytic frame");
+        check(sq::norm(sq::cross(u, v) - n) < 1e-10, "right-handed");
+        check(std::abs(sq::norm(u) - 1) < 1e-10 && std::abs(sq::dot(u, v)) < 1e-10, "orthonormal");
+        auto a = n * 10;
+        auto b = n * 10.3;
+        check(std::abs(sq::norm(a - b) - 0.3) < 1e-4, "concentric radial gap");
+    }
+    Vec3 zero{}, u, v;
+    check(!sq::sketch_frame(zero, u, v), "degenerate normal");
+}
+
 int main() {
+    fit_cases();
     merged_cases();
     plate_frames();
     holed_plate_frames();

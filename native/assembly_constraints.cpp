@@ -1013,6 +1013,93 @@ static ProError collect_top_components_cb(ProFeature *feat, ProError status, Pro
     return PRO_TK_NO_ERROR;
 }
 
+static J clearance_path(const J &ref) {
+    if (ref.is_array())
+        return ref;
+    std::string name = ref.get<std::string>();
+    if (aliases.contains(name) && aliases.at(name).contains("source_model_id"))
+        return J::array({aliases.at(name).at("feature_id")});
+    std::vector<ProFeature> comps;
+    CK(ProSolidFeatVisit((ProSolid)board, collect_top_components_cb, nullptr, &comps));
+    J found = J::array();
+    for (auto &comp : comps) {
+        ProMdl model = nullptr;
+        ProName wname = {};
+        CK(ProAsmcompMdlGet(&comp, &model));
+        CK(ProMdlNameGet(model, wname));
+        if (!_stricmp(utf8(wname).c_str(), name.c_str()))
+            found.push_back(comp.id);
+    }
+    if (found.size() != 1)
+        throw std::runtime_error("unknown or ambiguous component: " + name);
+    return found;
+}
+
+static void select_part(const J &path, ConstraintSelection &sel) {
+    ProIdTable ids = {};
+    if (path.empty() || path.size() > sizeof(ids) / sizeof(ids[0]))
+        throw std::runtime_error("invalid occurrence path");
+    for (size_t i = 0; i < path.size(); ++i)
+        ids[i] = path.at(i).get<int>();
+    ProAsmcomppath occurrence = {};
+    CK(ProAsmcomppathInit((ProSolid)board, ids, (int)path.size(), &occurrence));
+    ProMdl model = nullptr;
+    CK(ProAsmcomppathMdlGet(&occurrence, &model));
+    ProModelitem item = {};
+    CK(ProMdlToModelitem(model, &item));
+    if (item.type != PRO_PART)
+        throw std::runtime_error("clearance requires part occurrences");
+    CK(ProSelectionAlloc(&occurrence, &item, sel.out()));
+}
+
+static J measure_clearances(const J &requests, const J &interferences, double mm) {
+    J rows = J::array();
+    for (auto &request : requests) {
+        J a = clearance_path(request.at("a")), b = clearance_path(request.at("b"));
+        if (a == b)
+            throw std::runtime_error("identical occurrences");
+        ConstraintSelection sa, sb;
+        select_part(a, sa);
+        select_part(b, sb);
+        double dist = -1, projected = 0;
+        ProBoolean overlap = PRO_B_FALSE;
+        Pro3dPnt points[2] = {};
+        CK(ProFitClearanceCompute(sa.get(), PRO_FIT_INCLUDE_NONE, sb.get(), PRO_FIT_INCLUDE_NONE,
+                                  PRO_FIT_WHOLE_SURFACE, nullptr, PRO_B_FALSE, &dist, &projected,
+                                  &overlap, points));
+        for (auto &pair : interferences) {
+            auto &x = pair.at("part_1").at("component_path"),
+                 &y = pair.at("part_2").at("component_path");
+            if ((a == x && b == y) || (a == y && b == x))
+                overlap = PRO_B_TRUE;
+        }
+        double d = overlap ? 0 : dist * mm;
+        double check = 0;
+        for (int k = 0; k < 3; ++k)
+            check = std::hypot(check, (points[0][k] - points[1][k]) * mm);
+        if (!std::isfinite(check) || !std::isfinite(d) || d < 0 ||
+            (!overlap && std::abs(check - d) > 0.01))
+            throw std::runtime_error("inconsistent ProFit clearance");
+        auto point = [&](int i) {
+            return J::array({points[i][0] * mm, points[i][1] * mm, points[i][2] * mm});
+        };
+        J row = request;
+        row["path_a"] = a;
+        row["path_b"] = b;
+        row["min_distance_mm"] = d;
+        row["point_a_mm"] = point(0);
+        row["point_b_mm"] = point(1);
+        row["status"] = overlap ? "interference" : "clear";
+        if (request.contains("min_ok_mm") && !request.at("min_ok_mm").is_null())
+            row["clearance_status"] = overlap || d < request.at("min_ok_mm").get<double>()
+                                          ? "too_close"
+                                      : d > request.at("max_ok_mm").get<double>() ? "floating_gap"
+                                                                                  : "ok";
+        rows.push_back(row);
+    }
+    return rows;
+}
+
 J generic_check_interference(const J &op) {
     ProMdlType mdl_type = PRO_MDL_UNUSED;
     CK(ProMdlTypeGet(board, &mdl_type));
@@ -1059,15 +1146,23 @@ J generic_check_interference(const J &op) {
             }
             ProInterferenceInfoProarrayFree(infos);
         }
-        return {{"has_interference", count > 0},
-                {"interference_count", count},
-                {"total_interference_volume_mm3", total_vol_mm3},
-                {"method", "pro_fit_exact"},
-                {"exact_check_available", true},
-                {"pro_fit_code", (int)err},
-                {"interferences", pairs}};
+        J report = {{"has_interference", count > 0},
+                    {"interference_count", count},
+                    {"total_interference_volume_mm3", total_vol_mm3},
+                    {"method", "pro_fit_exact"},
+                    {"exact_check_available", true},
+                    {"pro_fit_code", (int)err},
+                    {"interferences", pairs}};
+        if (op.contains("pairs")) {
+            if (!scale.known || scale.scale <= 0)
+                throw std::runtime_error("unit_scale_unknown");
+            report["clearances"] = measure_clearances(op.at("pairs"), pairs, len_scale);
+        }
+        return report;
     }
 
+    if (op.contains("pairs"))
+        throw std::runtime_error("exact interference unavailable");
     // Only fall back to coarse AABB proxy when ProFitGlobalinterferenceCompute itself fails.
     std::vector<ProFeature> comps;
     ProSolidFeatVisit((ProSolid)board, collect_top_components_cb, nullptr, &comps);

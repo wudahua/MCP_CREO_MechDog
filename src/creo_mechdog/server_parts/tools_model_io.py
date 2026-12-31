@@ -141,6 +141,8 @@ async def creo_export_model(
     rendered ``path``) for the view to display; a model without geometry reports
     ``status="skipped_no_geometry"`` and a render failure reports ``status="failed"``
     with ``failed_step``/``failed_code`` instead of a picture.
+    For local framing pass jpeg_options.focus_box_mm=[min_xyz,max_xyz] with optional
+    padding_ratio (default 0.08 per side), excluding zoom and target_mm.
     Part and assembly JPEG exports accept ``jpeg_options`` with a view and dimensions in pixels.
     Pass ``response_detail="summary"`` to get a compact receipt with ``preview.path``,
     ``preview_path``, ``preview.effective_zoom`` and ``preview.viewport_model_bbox_mm``

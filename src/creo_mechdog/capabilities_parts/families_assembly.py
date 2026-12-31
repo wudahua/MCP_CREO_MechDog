@@ -177,6 +177,7 @@ def assembly_families() -> dict:
             ),
         },
         "assembly": {
+            "clearances": "creo_check_interference(pairs=[{a,b,min_ok_mm?,max_ok_mm?}]) by label, unique part name or occurrence ID path. ProFit nearest points in assembly mm.",
             "enabled": True,
             "orientation_input": (
                 "XYZ Euler degrees (X then Y then Z), or exclusive nested 3x3 rotation_matrix; "
