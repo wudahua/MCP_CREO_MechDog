@@ -120,11 +120,13 @@
 
 ### 7.1 当前验证状态（严禁伪造通过记录）
 
-| Benchmark 关卡 | 当前状态 | 实机运行次数 | 当前 `main`（`v0.138.0`）主要阻塞项 |
-| --- | --- | ---: | --- |
-| **V1（单色流线白模母体）** | **未验证（Unverified）** | 0 | Task 1.2 Loft `normal`/G2（Fail-Closed）；非平面 N 边 Fill（Task 3.1 Fail-Closed，须拆四边大面）；握把暂走多截面 `surface_loft` 回退（原生 VSS 保持 Fail-Closed） |
-| **V2（双色壳、触摸板与渐消棱线）** | **未验证（Unverified）** | 0 | Task 3.2 独立 `quilt_offset`（Fail-Closed）与 Task 3.3 `surface_round` G2（Fail-Closed；Chordal/Conic 已可用）；Task 4.1 `as_quilt` 与 Task 4.2 语义边选择器已合入（注意纯面组在 Creo 10 下 `inspection["edges"]` 为空，开放面组边链须经 `creo_measure_surface_group` 的 `open_edge_records` 获取） |
-| **V3（按键、火山口、分型与 DFM）** | **未验证（Unverified）** | 0 | 依赖 V1/V2 闭环及改参链路实机验证 |
+| 关卡 | Creo 10.0.0.0 | 运行时 | 实测结论与范围 |
+| --- | --- | --- | --- |
+| [V1](V1.md) | 通过 | 0.139.0 | 合并后中缝、全 10 面、2 mm 抽壳和壁厚探针通过，握把使用非退化端盖。 |
+| [V2](V2.md) | 通过 | 0.139.0 | 42 条操作，7 次零件续接，精确干涉为零。覆盖式中框后缘悬空。 |
+| [V3](V3.md) | 通过 | 0.139.1 | 四件总装、131 面拔模、七组共 17 次改参及恢复。总宽与 P1 在独立试件验证。 |
+
+每关计一次完整验收，分批作业与调试不重复计数。早期骨架中的路径为设计参考，实测范围以各关冻结计划和 [工作卡](../../docs/work-items/FEAT-271_INDUSTRIAL_SURFACE.md) 为准。通过不代表未开放的曲面能力已解锁，也不代表已达到开模条件。
 
 ### 7.2 与 `v0.138.0` 公开能力的对齐边界
 

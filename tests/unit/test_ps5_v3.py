@@ -34,6 +34,7 @@ def fixture():
         exact=True,
         unexpected_interference_pairs=0,
         step_bytes=100,
+        step_valid=True,
         step_volumes=[10] * 4,
         jpeg_reviewed=dict.fromkeys(PLAN["views"], True),
     )
@@ -66,6 +67,7 @@ def fixture():
                     expected_revision=rev[mid],
                     revision=rev[mid] + 1,
                     target=x,
+                    probe_job_id="probe",
                     measured=x,
                     values=[
                         dict(expected_owner=1, expected_symbol="d1", expected_value=old, value=x)
@@ -93,6 +95,14 @@ class V3Tests(unittest.TestCase):
             plans["ps5_v3_upper_shell"][0][0][key] = 1
             with self.assertRaisesRegex(ValueError, "topology"):
                 validate_v3_chain(plans)
+
+    def test_stale_pins_and_missing_probe(self):
+        ev = fixture()
+        ev["edits"]["overall_width_mm"][1]["values"][0]["expected_value"] = 160
+        self.assertFalse(complete_v3(PLAN, ev))
+        ev = fixture()
+        del ev["edits"]["wall_thickness_mm"][0]["probe_job_id"]
+        self.assertFalse(complete_v3(PLAN, ev))
 
     def test_complete(self):
         self.assertTrue(complete_v3(PLAN, fixture()))

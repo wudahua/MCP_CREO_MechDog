@@ -22,7 +22,7 @@ def validate_v3_chain(part_plans):
         raise ValueError("empty plan")
     walk(part_plans)
     for stages in part_plans.values():
-        if not stages:
+        if not stages or not all(stages):
             raise ValueError("empty part")
         for stage in stages:
             validate_operations(stage)
@@ -54,6 +54,7 @@ def _edits(plan, e):
         old = driver["nominal"]
         if len(rows) != len(driver["sequence"]) or driver["sequence"][-1] != old:
             return False
+        previous = {}
         for row, target in zip(rows, driver["sequence"]):
             rev = revisions.get(mid, model["revision"])
             if not (
@@ -75,6 +76,22 @@ def _edits(plan, e):
                     for v in row["values"]
                 )
             ):
+                return False
+            current = {
+                (v["expected_owner"], v["expected_symbol"]): v["value"] for v in row["values"]
+            }
+            if len(current) != len(row["values"]) or (
+                previous and previous.keys() != current.keys()
+            ):
+                return False
+            for v in row["values"]:
+                ident = (v["expected_owner"], v["expected_symbol"])
+                if v["value"] == v["expected_value"] or (
+                    previous and not _near(v["expected_value"], previous[ident], 1e-6)
+                ):
+                    return False
+            previous = current
+            if name == "wall_thickness_mm" and not row["probe_job_id"]:
                 return False
             if name.startswith("joystick"):
                 if not (
@@ -157,7 +174,9 @@ def complete_v3(plan, evidence):
             and a["exact"] is True
             and type(a["unexpected_interference_pairs"]) is int
             and a["unexpected_interference_pairs"] == 0
+            and type(a["step_bytes"]) is int
             and a["step_bytes"] > 0
+            and a["step_valid"] is True
             and len(a["step_volumes"]) == plan["step_solids"]
             and all(
                 _near(x, y, y * plan["volume_relative_tol"])
