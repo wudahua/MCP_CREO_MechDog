@@ -26,8 +26,10 @@ def _walk_for_hardcoded_ids(obj: Any, path: str = "") -> list[str]:
             cur = f"{path}.{key}" if path else key
             if key in ("edge_id", "quilt_id") and isinstance(val, int):
                 hits.append(f"{cur}={val}")
-            elif key in ("edge_ids", "quilt_ids") and isinstance(val, list) and any(
-                isinstance(x, int) for x in val
+            elif (
+                key in ("edge_ids", "quilt_ids")
+                and isinstance(val, list)
+                and any(isinstance(x, int) for x in val)
             ):
                 hits.append(f"{cur}={val}")
             else:
@@ -98,7 +100,9 @@ class TestPs5V6Plans(unittest.TestCase):
             self.assertLess(row["min_ok_mm"], row["max_ok_mm"])
 
         views = v6_focused_views()
-        self.assertEqual(set(views.keys()), {"iso", "front", "right", "action_dpad", "grip_shoulder"})
+        self.assertEqual(
+            set(views.keys()), {"iso", "front", "right", "action_dpad", "grip_shoulder"}
+        )
         for opts in views.values():
             self.assertEqual(opts["display_style"], "shaded_with_reflection")
             self.assertIn("focus_box_mm", opts)

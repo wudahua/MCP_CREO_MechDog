@@ -88,8 +88,7 @@ V6_PART_ORDER: list[str] = [
 
 def _ellipse_2d(a: float, b: float, n: int = 36) -> list[list[float]]:
     return [
-        [a * math.cos(2.0 * math.pi * i / n), b * math.sin(2.0 * math.pi * i / n)]
-        for i in range(n)
+        [a * math.cos(2.0 * math.pi * i / n), b * math.sin(2.0 * math.pi * i / n)] for i in range(n)
     ]
 
 
@@ -101,7 +100,12 @@ def build_oblique_grip_stations(
     *,
     inset_mm: float = 0.0,
     sample_count: int = 20,
-) -> tuple[list[tuple[str, ObliqueFrame, list[list[float]], list[list[float]]]], list[float], list[float], dict[str, Any]]:
+) -> tuple[
+    list[tuple[str, ObliqueFrame, list[list[float]], list[list[float]]]],
+    list[float],
+    list[float],
+    dict[str, Any],
+]:
     """Build isoparametric 20-point anti-twist oblique grip stations along reference_geometry.json.
 
     Returns ``(stations, root_tip_xyz, grip_tip_xyz, alignment_report)`` where each
@@ -575,29 +579,7 @@ def v6_white_shell_solidify_ops() -> list[dict[str, Any]]:
 
 def v6_white_shell_carve_ops() -> list[dict[str, Any]]:
     """Stage 2: Dual-tone U-chin + oversized lightbar recess + concave joystick craters + USB-C."""
-    # Oversized sloped touchpad recess contour (XY plane at Z=28, cut down to tilted floor):
-    # Touchpad is X in [-30.2, 30.2] at front (Y=43.6) tapering to [-25.4, 25.4] at rear (Y=9.8).
-    # Enlarged cutter adds +1.5 mm per side (for 0.8 mm lightbar + 0.35 mm gaps each side)!
-    tp_cut_pts = [
-        [-27.1, 8.8],
-        [27.1, 8.8],
-        [32.2, 44.6],
-        [-32.2, 44.6],
-    ]
-    tp_cut_entities = [
-        {
-            "name": f"tpc_{i}",
-            "type": "line",
-            "start": tp_cut_pts[i],
-            "end": tp_cut_pts[(i + 1) % 4],
-        }
-        for i in range(4)
-    ]
-
-    # Tilted 12-deg touchpad bay floor plane: origin=[0, 26, 14.2], normal=[0, sin(12°), cos(12°)]
-    # Wait: cutting with an XY sketch down to Z=13.0 and leaving the black_core floor at Z=13.2
-    # creates a crisp recessed pocket where the 12-deg touchpad and embedded lightbars sit flush!
-    # Even better: use a tilted 12-deg sketch plane directly so the pocket floor itself is sloped 12°!
+    # Oversized 12-deg sloped touchpad bay cutter (+1.5 mm per side for 0.8 mm lightbar + clearance):
     ang = math.radians(12.0)
     tp_plane = {
         "origin": [0.0, 26.0, 22.0],
@@ -820,7 +802,10 @@ def v6_white_shell_carve_ops() -> list[dict[str, Any]]:
 
 def v6_front_key_surface_queries() -> list[dict[str, Any]]:
     """A1 ray-cast queries for the 10 front keys on the V6 pre-pocket white shell."""
-    return [{"origin": [cx, cy, 45.0], "direction": [0.0, 0.0, -1.0]} for _, cx, cy in V6_FRONT_KEY_CENTERS]
+    return [
+        {"origin": [cx, cy, 45.0], "direction": [0.0, 0.0, -1.0]}
+        for _, cx, cy in V6_FRONT_KEY_CENTERS
+    ]
 
 
 def v6_white_shell_normal_pockets_ops(frames: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1301,7 +1286,12 @@ def v6_thumbstick_ops(cx: float, cy: float) -> list[dict[str, Any]]:
                     ],
                     "knots": KNOTS_4,
                 },
-                {"name": "stalk", "type": "line", "start": [r0 + 3.2, 17.8], "end": [r0 + 3.4, 24.0]},
+                {
+                    "name": "stalk",
+                    "type": "line",
+                    "start": [r0 + 3.2, 17.8],
+                    "end": [r0 + 3.4, 24.0],
+                },
                 {
                     "name": "under",
                     "type": "b_spline",

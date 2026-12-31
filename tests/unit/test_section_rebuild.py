@@ -19,10 +19,15 @@ from creo_mechdog.section_rebuild import (
 )
 
 
-def _ellipse(a: float, b: float, n: int, *, phase: float = 0.0, ccw: bool = True) -> list[list[float]]:
+def _ellipse(
+    a: float, b: float, n: int, *, phase: float = 0.0, ccw: bool = True
+) -> list[list[float]]:
     sign = 1.0 if ccw else -1.0
     return [
-        [a * math.cos(phase + sign * 2.0 * math.pi * i / n), b * math.sin(phase + sign * 2.0 * math.pi * i / n)]
+        [
+            a * math.cos(phase + sign * 2.0 * math.pi * i / n),
+            b * math.sin(phase + sign * 2.0 * math.pi * i / n),
+        ]
         for i in range(n)
     ]
 
@@ -41,7 +46,9 @@ class TestSectionRebuild(unittest.TestCase):
 
         # Edge lengths should be nearly uniform (arc-length parameterization)
         segs = [
-            math.hypot(rebuilt[(i + 1) % 20][0] - rebuilt[i][0], rebuilt[(i + 1) % 20][1] - rebuilt[i][1])
+            math.hypot(
+                rebuilt[(i + 1) % 20][0] - rebuilt[i][0], rebuilt[(i + 1) % 20][1] - rebuilt[i][1]
+            )
             for i in range(20)
         ]
         self.assertLess(max(segs) - min(segs), 0.35)
