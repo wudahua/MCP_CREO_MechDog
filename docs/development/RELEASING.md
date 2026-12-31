@@ -32,6 +32,7 @@
 已发布 Release、标签与附件保持原样；直通只影响 `main` 上的文档，不回填旧版本。
 
 ## 版本约定
+
 当前版本为 0.141.0（2026-12-31 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python / 示例 / 配方 / 单测变更，无需重编 creo_worker.exe 或常驻回调 DLL交付 `FEAT-275`：交付并归档 FEAT-275（PS5 DualSense 产品级外观建模与工业细节装配 V4）：基于 v0.140.0 公开能力完成 23 个独立单实体零件零硬编码 ID 建模与 8 组材质分色总装（白翼包黑芯 + 椭球回转握把端盖 + L1/R1/L2/R2 + USB-C + 12° 触摸板与双冰蓝光条 + 双凹顶蘑菇摇杆 + 动作键与分体十字键 + 功能小键与扬声器微孔阵），Creo 10 ProFit 精确干涉 0 对（0.0 mm³）、STEP 685,000 B，并回流第 16 篇消费电子多件装配工程配方与离线单测。 [版本说明](../release-notes/RELEASE_NOTES_0.141.0.md) · [发布记录](../validation/RELEASE-0.141.0.md)
 
 此前的 0.140.0（2026-12-31 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python / 示例 / 单测 / 文档变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。正式收口并归档 `FEAT-271`（阶段 5 PS5 DualSense Benchmark V1/V2/V3/V3.1 全部 Creo 10 实机闭环）。 [版本说明](../release-notes/RELEASE_NOTES_0.140.0.md) · [发布记录](../validation/RELEASE-0.140.0.md)此前的 0.139.1（2026-12-31 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-274`：合入 PR #33（FEAT-274 / MD02 第二批）：新增离线只读入口 creo_mechdog.flange_evidence.check_flange_holes，联查重载后的法兰双半圆柱孔壁、上下孔口、轴对齐方孔反例及 +Z 五线净空与四周材料探针回执，抽离 hole_pattern_check._validate_design 并补齐 16 项回归单测。 [版本说明](../release-notes/RELEASE_NOTES_0.139.1.md) · [发布记录](../validation/RELEASE-0.139.1.md)
