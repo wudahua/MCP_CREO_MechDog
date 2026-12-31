@@ -240,6 +240,27 @@ class BuildNativeMigrationTests(unittest.TestCase):
             (self.root / "build/blend_loader" / legacy / "protk.dat").read_text(), registry
         )
 
+    def test_autostart_and_session_selection_reuse_the_registered_loader(self):
+        self.settings.update(allow_resident_callback_autostart=False, creo_session_id="first")
+        bridge.build_native()
+        initial = self.setup_metadata()
+        registry = Path(initial["registry_file"])
+        self.assertIn("delay_start true", registry.read_text().splitlines())
+        self.settings["allow_resident_callback_autostart"] = True
+        bridge.build_native()
+        self.assertIn("delay_start false", registry.read_text().splitlines())
+        self.settings["creo_session_id"] = "second"
+        bridge.build_native()
+        current = self.setup_metadata()
+        for field in ("command", "loader_file", "loader_sha256", "dll_sha256"):
+            self.assertEqual(current[field], initial[field])
+        self.assertEqual(self.compiles, 1)
+
+        # Runtime-only changes do not exempt invalid settings from validation.
+        self.settings["allow_resident_callback_autostart"] = "false"
+        with self.assertRaisesRegex(ValueError, "must be a boolean"):
+            bridge.build_native()
+
     def test_line_ending_flip_keeps_worker_cache_too(self):
         bridge.build_native()
         first_stamp = (self.root / "build/source.sha256").read_text()
