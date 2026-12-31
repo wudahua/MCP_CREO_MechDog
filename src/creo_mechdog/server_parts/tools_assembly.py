@@ -253,8 +253,12 @@ async def creo_list_components(
 async def creo_check_interference(
     model_id: str,
     include_subassemblies: bool = False,
+    pairs: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run a read-only native assembly solid interference check via ProFitGlobalinterferenceCompute (BUG-276).
+
+    Optional pairs=[{a,b,min_ok_mm?,max_ok_mm?}] use labels, part names or feature ID paths.
+    clearances reports ProFit minimum distance and closest points in root assembly mm.
 
     Does not modify the assembly, advance revision, save/reload, or rasterize a preview.
     When ProFitGlobalinterferenceCompute succeeds (pro_fit_code=0), returns method="pro_fit_exact",
@@ -263,7 +267,12 @@ async def creo_check_interference(
     with exact_check_available=false, has_interference=null, aabb_overlap_detected, and a warning
     (coarse AABB overlap never fabricates solid interference for nested/hollow components).
     """
-    return await _facade.invoke(general.check_interference, model_id, include_subassemblies)
+    return await _facade.invoke(
+        general.check_interference,
+        model_id,
+        include_subassemblies,
+        **({"pairs": pairs} if pairs is not None else {}),
+    )
 
 
 TOOLS = (

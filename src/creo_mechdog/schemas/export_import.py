@@ -72,7 +72,12 @@ def _validate_view_matrix(value: Any) -> list[list[float]] | None:
             target = 1.0 if i == j else 0.0
             if abs(dot_val - target) > 1e-4:
                 raise ValueError(
-                    "jpeg_options.view_matrix must be orthonormal (M * M^T = I within 1e-4)"
+                    "jpeg_options.view_matrix must be orthonormal (M * M^T = I within 1e-4). "
+                    "Rows are orthonormal view axes (row0=right, row1=up, row2=view direction; "
+                    "ProMatrix row-vector convention: v' = v * M, i.e. dot products of rows). "
+                    "If you computed a Gram-Schmidt basis from cross products, re-check row vs "
+                    "column layout: a non-transposed [u, v, w] basis fails M*M^T=I while "
+                    "[u, v, w] row placement passes. Verify with max(abs(M*M^T-I)) <= 1e-4."
                 )
     det = (
         rows[0][0] * (rows[1][1] * rows[2][2] - rows[1][2] * rows[2][1])
@@ -110,12 +115,30 @@ def _validate_target_mm(value: Any) -> list[float] | None:
 
 
 class JpegOptions(StrictModel):
+    focus_box_mm: list[Annotated[list[float], BeforeValidator(_validate_target_mm)]] | None = Field(
+        None, min_length=2, max_length=2
+    )
+    padding_ratio: float | None = Field(None, ge=0, le=1, strict=True)
+
+    @model_validator(mode="after")
+    def check_focus(self):
+        if self.focus_box_mm is not None:
+            lo, hi = self.focus_box_mm
+            if any(a >= b for a, b in zip(lo, hi)) or self.target_mm is not None or self.zoom != 1:
+                raise ValueError("focus_box_mm needs increasing bounds and excludes target_mm/zoom")
+        elif self.padding_ratio is not None:
+            raise ValueError("padding_ratio requires focus_box_mm")
+        return self
+
     view: Literal["isometric", "front", "back", "top", "bottom", "left", "right"] = "isometric"
     view_matrix: Annotated[list[list[float]] | None, BeforeValidator(_validate_view_matrix)] = None
     width_px: Annotated[int, Field(strict=True, ge=200, le=2400)] = 800
     height_px: Annotated[int, Field(strict=True, ge=200, le=2400)] = 600
     fit: Literal["default", "tight", "bbox"] = "default"
     fit_scope: Literal["solids", "all_geometry"] = "solids"
+    display_style: Literal["default", "shaded", "shaded_with_edges", "shaded_with_reflection"] = (
+        "default"
+    )
     zoom: Annotated[float, Field(ge=0.1, le=20.0)] = 1.0
     target_mm: Annotated[list[float] | None, BeforeValidator(_validate_target_mm)] = None
 
@@ -139,8 +162,13 @@ class JpegOptions(StrictModel):
             data.pop("fit", None)
         if data.get("fit_scope") == "solids":
             data.pop("fit_scope", None)
+        if data.get("display_style") == "default":
+            data.pop("display_style", None)
         if data.get("zoom") == 1.0:
             data.pop("zoom", None)
+        for key in ("focus_box_mm", "padding_ratio"):
+            if data.get(key) is None:
+                data.pop(key, None)
         if data.get("target_mm") is None:
             data.pop("target_mm", None)
         return data

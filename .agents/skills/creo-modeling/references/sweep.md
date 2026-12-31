@@ -73,8 +73,48 @@
 2. **优先四边大面、避免退化极点**：主壳体按清晰四边拓扑拆片（`surface_loft` 2–8 截面 + 2–8 导线，先用 `mode="preflight_references"` 检查网格相交与顺序），避免把大片自由曲面强行收束到单极点导致法向退化或抽壳崩溃。确实需要尖端收口（如握把尾端 `P3`）时，把主体铺到次末截面（`P2`）后**单独建一个共享边界截面的收敛点放样**（Creo 10 `resident_panel` 严禁在同特征内同时传收敛点与 `guides`）。2 开放非复合曲线且无导线时，可在 `resident_panel` 使用受限公开 `control_points`（`v0.136.0`，1–2 组、`t` 严格递增、常驻回调 `protocol=4` 就绪；超界返回 `LOFT_CP_*` Fail-Closed）抑制扭转。
 3. **三维线网与变截面回退边界（`v0.137.0`）**：
    - 已公开：`creo_curve_from_points`、`composite_curve`、`intersect_curve`（`quilt_quilt` / `quilt_datum_plane`，`branch_policy="all_branches"|"require_single"|"nearest_midpoint"`，多支绝不静默合并）、受限 `surface_curve_offset`（必填 `offset_semantics="kernel_normal_to_surface"`，沿参考面法向偏移，**非测地沿面距离**，`geodesic_verified=false`）。
-   - 仍 Fail-Closed：原生可变截面扫描 VSS/`trajpar`（Task 2.2 Creo 10 实机 4/6 通过、2/6 截面 `trajpar` 关系无公开 C TOOLKIT API 阻塞）→ **统一回退多截面 `surface_loft` 配方**（`creo_get_recipe("variable_section_sweep")`）；测地沿面偏移（`OFFSET_IN_QUILT` / `PRO_OFFSET_BOUNDARY`）、多段 `project_curve_chain`、`wireframe_chain_loft`、非平面 N 边 Fill（Task 3.1）、独立 `quilt_offset`（Task 3.2，注意 `creo_surface_offset` 产出偏置实体壁而非独立面组）及 `surface_round` Chordal/Conic/G2（Task 3.3）均未在 `main` 公开，严禁提前调用或假定可用。
+   - 仍 Fail-Closed：原生可变截面扫描 VSS/`trajpar`（Task 2.2 Creo 10 实机 4/6 通过、2/6 截面 `trajpar` 关系无公开 C TOOLKIT API 阻塞）→ **统一回退多截面 `surface_loft` 配方**（`creo_get_recipe("variable_section_sweep")`）；测地沿面偏移（`OFFSET_IN_QUILT` / `PRO_OFFSET_BOUNDARY`）、多段 `project_curve_chain`、`wireframe_chain_loft`、非平面 N 边 Fill（Task 3.1）、独立 `quilt_offset`（Task 3.2，注意 `creo_surface_offset` 产出偏置实体壁而非独立面组）保持 Fail-Closed，严禁提前调用或假定可用（勘误：`surface_round` 边缘圆角的 `chordal` 与 `conic`（`conic_rho`）后续版本已开放，仅 `surface_round` G2 圆角仍 Fail-Closed；圆角 `conic_rho` 是圆角横截面参数，**不是草绘截面 Conic 曲线**）。
 4. **加厚 / 抽壳前先做曲面体检**：在 `thicken` 或 `solidify -> shell` 前，先调只读 `creo_inspect_surface_quality`（`revision` 不变）：
    - 传 `edges=[边A, 边B]` 核对在线 G1 与 `seam.sampled_g2`（`max_abs_curvature_diff_per_mm`、`worst_station.point_mm`）；
    - 传 `faces=[{"kind":"surface","id":N}, ...]`、`wall_thickness_mm` 与 `pull_direction` 核对裁剪有效 UV 域 K/H 曲率、`local_min_concave_radius_mm` / `local_thicken_risk_level` 与拔模角 `draft`（正角=正常出模、负角=倒扣）。注意 `local_thicken_risk_level` 只是**局部有向凹曲率风险筛查**，不保证全局加厚/抽壳无自交。
 5. **长链操作前先保存重载**：大面骨架与关键 `mirror -> quilt_merge` 完成后，先用 `verify_mode="final_reload"` 落盘确认 `saved_file_reloaded_and_verified=true`，再用 `creo_inspect_model(section="quilts")` / `creo_measure_surface_group`（`open_edge_records`）确认当前拓扑与开放边 ID，再接下游 `surface_trim` / `surface_round` / `solidify` / `shell`（跨作业持久 `as_quilt` 别名与专用边链选择器 Task 4.1/4.2 尚未合入 `main`）。参考配方：`creo_get_recipe("boundary_blend")`、`creo_get_recipe("surface_trim_merge")`、`creo_get_recipe("variable_section_sweep")`。
+
+## 多站放样花纹把手与截面工艺护栏（BUG-415 / FEAT-277 / FEAT-278 / BUG-416 / FEAT-279）
+
+> 完整造型流程、参数权衡与验收清单直接调用 `creo_get_recipe(topic="fluted_l_handle")`（配方文件 `fluted_l_handle.md`）。本节给调用时的速查规则。
+
+### A. 截面上限 32 与密花纹相位混叠规避
+- `surface_loft` `sections` **2～32（含首尾收敛点）**；`resident_panel` 上限 8；非 `smooth` 插值段 >2 会被拒（要把直段与弯段组合请拆成独立特征后 `quilt_merge`，不要传 `straight` 给 >2 截面）。
+- 收敛点 `{kind:'point',...}` **最多 1 个**，只能在 `sections[0]` 或 `sections[-1]`；两端都要收口时用「微缩末截面（面积非零）+ 端盖/圆角」或两次共边界放样，不要传双端点。
+- **相位步进判据**：对 `k` 瓣周向花纹，相邻两站花纹物理转角 `Δφ` 对应的每站瓣周期相位步进为 `p = k·|Δφ|/(2π)`。B-spline 插值在 `p > 0.33`（Nyquist 极限）必混叠成「串珠」，工程控制线取 **`p ≤ 0.30`**（新版 `craft_precheck.phase_aliasing.max_phase_step_cycles_per_station` 会直接算给你并给出 >0.30 告警）。
+  - `N` 站（上限 32 含端点）放不下高瓣数 × 大总扭转时：优先**减少瓣数 `k` 或减小总扭转角 `Φ`**，并把站位向扭转变化剧烈区集中；不要为了塞下而砍断单段内波形。`interpolation="smooth"` 是离散截面的 B-spline 逼近，报告中如实声明「非解析螺旋律严格无混叠」，以 `craft_precheck` 和实测体积/面积为证。
+- **端帽禁止 `clamp` 截面位置**：用 `C_end + n_end·(s - S_TOTAL)` 沿端切矢直线外推。把 `s` 夹紧到 `S_TOTAL` 会产生多个完全重合的截面，导致 smooth 放样端部剧烈过冲/体积缩水一半。新版在创建前对相邻非点截面重合（质心距 <0.02 mm 且对应点最大偏差 <0.05 mm）直接报 `SURFACE_LOFT_PRECHECK_REJECTED`，不创建特征。
+
+### B. 曲线 ID 命名空间与 `surface_loft` 提交前核对
+- `curve_from_points` 回执里 **`curve_id` 才是 `PRO_CURVE` 几何 ID（type 62）**，`feature_id` 是 `PRO_FEATURE` 特征 ID（type 3）。
+- 批量映射一次查：`creo_inspect_model(detail="full", section="features", include_geometry_ids=True)` → 每条特征的 `geometry_ids` 与 `curve_geometry_ids`（FEAT-279 新增参数）。不带该参数的旧版用 `section="feature_geometry"` 过滤 `type == 62`。
+- **BUG-415 起**：`{kind:'curve', id}` 若 `id` 命中 `PRO_FEATURE` 且恰有 1 个非复合 `PRO_CURVE`，自动解析并在 `section_sources[].resolved_from_feature_id` 披露；若特征是点/面等非曲线特征或有 ≥2 条非复合曲线，提前报 `SURFACE_LOFT_INPUT_REJECTED`（附 `candidate_curve_ids` 和 `use_instead`）。闭合双弧草图截面仍优先传草图 `label` 或裸整数 ID（不带 `kind:'curve'`）。
+- 旧版（0.139.1～0.141.1）误传特征 ID 时，`ProModelitemInit` 不会报类型错，会一路走到 `CompleteFeature=-1`，`section_errors.available=false` 并显示 `no section solve ran before this failure`（放样引用外部曲线，本来就没有 `ProSectionSolve` 截面求解阶段）。新版把真实原因和已解析 ID 对照写进 `unavailable_reason` 并在 `section_sources` / `craft_precheck` 中给出上下文。
+- 放样回执重点核对（不要只看 `feature_status`）：`section_sources[].ids` 与 `resolved_feature_ref_count`、`craft_precheck.warnings`（面积骤降 >20%、面积增长 >25%、中心线最小弯半径/最大截面半径 <1.0、相位步进 >0.30、法向绕向相反、面积低于周长积分预估 80%）；`quilt_merge` 回执 compact 直接给 `closed`、`quilt_closed_native`、`open_boundary_edges`，**闭合且体积合理后再 `solidify`/`thicken`**。杆部体积用 `Σ 0.5·(A_i+A_{i+1})·Δs` 做量级核对，偏差 >20% 或实体数不符预期立即停线排查。
+
+### C. 主脊线 G0 内部连续性：看收敛比，不看固定角度阈值
+- 对放样/扫掠主脊线调用 `creo_curve_from_points(..., include_continuity=True)`（或 plan op `curve_from_points` 传 `"include_continuity": true`，FEAT-278），读 `continuity_report`：
+  - 采样区间数 `180 / 360 / 720 / 1440`；`tangent_jump_convergence_ratios` 按「粗分辨率跳变 / 细分辨率跳变」计算，**光滑 G1 曲线比值 ≈ 2**，真正 G0 折角比值 ≈ 1。
+  - `g0_degenerated` 判定规则：比值中位数 `< 1.5` 且最细分辨率最大跳变角 `> 1.0°`。因此光滑圆弧在 180 区间下本来就有约 2° 弦切角跳变不会误判，而 2° 的小折角（传统 5° 阈值会漏掉）也能识别。
+  - 辅助指标：`peak_curvature_per_mm`、`min_curvature_radius_mm`、`g2_consistent`（采样证据，非解析 C2 证明；失败时 `measured=false` 且不给伪造的 `false` 标志）。
+  - 注意语义边界：`continuity_report` 测的是**拟合生成后的曲线**。`curve_from_points` 用三次 C2 B-spline 插值，输入折角会被圆滑过渡，因此它对输入折点通常报 `g0_degenerated=false`，此时要看 `min_curvature_radius_mm` 是否过小而暴露局部曲率尖峰；要判断分段直线/圆弧本身是否相切连续，应对原始点列分段端点另行核对。
+
+### D. 四类曲面 Fail-Closed 与标准声明模板
+查 `creo_capabilities(keyword="fail_closed")` 或 `creo_capabilities(category="surface")` 的 `fail_closed_capabilities` 数组；关键词消歧已由 FEAT-279 内置：
+
+1. **草绘 Conic 截面曲线**：`fail_closed_unsupported`。`keyword="conic"` 返回的 `round`/`surface_round` 是边缘圆角 `conic_rho`，不是草绘 Conic。替代：圆/椭圆用精确草图圆/椭圆/弧；抛物线/双曲线按解析式密采样 → `curve_from_points` 并声明为 B-spline 插值逼近（核对 `max_point_error_mm`）。
+2. **原生 Style 曲面**：`fail_closed_unsupported`。`keyword="style"` 只命中工程图线型 `creo_drawing_view_update`。替代：多截面 `surface_loft` / `boundary_blend`，或 CrossCAD-IR 显式交换。
+3. **VSS / `trajpar` 可变截面扫描**：`fail_closed_unsupported`（FEAT-271 Task 2.2 已留 `trajpar` 关系式 API 硬缺口 GAP）。`keyword="sweep"` 只返回定截面 `creo_sweep`；`trajpar` 零命中也不许猜字段。替代：离散站位截面曲线 + 多截面 `surface_loft`（本节前 A–C 护栏）。
+4. **独立 `curve` 截面端切向约束 / Loft `normal`、`curvature` G2 边界**：`partial_fail_closed` / `fail_closed`。`boundary_conditions` 的 `tangent` 只支持首尾 `edge` 截面（借所属面定切向）。替代：用几何过渡截面逼近并在结果中声明非原生边界约束，或实测 `creo_inspect_surface_quality` 核对中缝 G1/G2。
+
+**标准声明模板（回复用户与验收报告统一句式）**：
+> 当前 MCP `<实测版本>` 未验证支持 `<X>`（`creo_capabilities(keyword=...)` 返回的模糊命中 `<Y>` 实际是 `<Y的真实功能>`，不能当 `<X>` 用）。本次采用免 Callback 替代 `<Z>`，其近似点/未证明项是 `<如实列出>`；全程未虚构工具名、计划 `op` 名或参数名。
+
+### E. 预览辅助曲线与自定义视角（问题 4 / 8）
+- `curve_from_points` 用 `ProImportfeatCreate` 生成的是 `PRO_FEAT_IMPORT`（特征类型码随版本，勿只按固定整数硬编码判断），旧版 `preview.h` 只隐藏 `PRO_FEAT_CURVE` 导致截面线污染所有预览图。BUG-416 起预览守卫把「0 个 `PRO_SURFACE` 且 ≥1 个 `PRO_CURVE` 的纯曲线导入特征」一并临时隐藏、截图后恢复，回执 `datum_display` 给 `hidden_curve_feature_count`（含导入曲线）与 `hidden_curve_import_feature_count`，并保留 `restore_status`。
+- `jpeg_options.view_matrix` 为 3×3 正交矩阵：按 `M·Mᵀ=I`（容差 1e-4）与 `det=+1` 校验，行向量约定 `v' = v·M`，三行分别是相机的右/上/观察方向单位轴。用叉积做 Gram-Schmidt 得到基向量 `u, v, w` 后要逐行写入（不要把三个基向量堆成三列），提交前本地自检 `max(abs(M·Mᵀ - I)) <= 1e-4`。

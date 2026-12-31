@@ -17,6 +17,11 @@ from creo_mechdog import bridge, recipe_loader
 from creo_mechdog.capabilities import KNOWN_LIMITATIONS
 from creo_mechdog.capability_pages import capabilities_response
 from creo_mechdog.config import COMPACT_TOOL_SET
+from creo_mechdog.fail_closed_catalog import (
+    SURFACE_LOFT_CONTRACT_NOTES,
+    matching_fail_closed_entries,
+    surface_fail_closed_catalog,
+)
 from creo_mechdog.model_queries import RESPONSE_BUDGET, serialized_size
 from creo_mechdog.server_parts.base import READ
 
@@ -788,6 +793,9 @@ def _category_capabilities_response(
         result["keyword"] = kw_text
     if category_fallback_info is not None:
         result["category_fallback"] = category_fallback_info
+    if cat_key == "surface" and not kw_text:
+        result["fail_closed_capabilities"] = surface_fail_closed_catalog()
+        result["surface_loft_contract"] = SURFACE_LOFT_CONTRACT_NOTES
     if cat_key == "surface":
         result["callback_free_alternatives"] = {
             "summary": (
@@ -935,6 +943,8 @@ def _category_capabilities_response(
                 ),
             }
         )
+        if exact_op_name == "surface_loft":
+            result["surface_loft_contract"] = SURFACE_LOFT_CONTRACT_NOTES
         if matching_highlights:
             result["matching_boundary_highlight_count"] = len(matching_highlights)
             result["matching_boundary_highlights"] = matching_highlights
@@ -1008,6 +1018,16 @@ def _category_capabilities_response(
         corpus = sorted(all_op_names | set(_CATEGORY_ALIASES) | all_tool_names)
         suggestions = difflib.get_close_matches(kw_text.lower(), corpus, n=8, cutoff=0.45)
         result["suggestions"] = suggestions
+    if kw_lower == "surface_loft":
+        result["surface_loft_contract"] = SURFACE_LOFT_CONTRACT_NOTES
+    fc_hits = matching_fail_closed_entries(kw_text)
+    if fc_hits and not result.get("exact_match"):
+        result["fail_closed_capabilities"] = fc_hits
+        result["fail_closed_note"] = (
+            "These capabilities are NOT verified native tools/operations. Do not confuse "
+            "fuzzy matching_operations below (e.g. round conic_rho or drawing line style) "
+            "with them; use callback_free_alternatives and state the limitation explicitly."
+        )
     return _enforce_capabilities_query_budget(result)
 
 

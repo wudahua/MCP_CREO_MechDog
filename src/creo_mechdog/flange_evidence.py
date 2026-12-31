@@ -7,14 +7,13 @@ import re
 from typing import Any
 
 from ._hole_geometry import EPS, EvidenceError, openings, require
+from ._hole_profile import compare_profile, missing_witnesses, validate_profiles, witnesses
 from ._z_probe import READBACK_EPS_MM, finite, read_z_line
 from .axial_check import check_through_hole_z
 from .hole_pattern_check import Point, _point, _validate_design, compare_hole_pattern
 
 
-def _snapshot(job, verified, probe):
-    # A point probe carries a revision, but no file hash. The collector records
-    # the probe job between two checks of the saved part and its model metadata.
+def _job_identity(job):
     mid, rev = job["model_id"], job["revision"]
     digest = job["result"]["sha256"]
     require(
@@ -33,8 +32,17 @@ def _snapshot(job, verified, probe):
         and type(job["result"]["toolkit_code"]) is int
         and job["result"]["toolkit_code"] == 0
         and job["result"]["verify_mode"] == "final_reload"
-        and job["result"]["saved_file_reloaded_and_verified"] is True
-        and verified["after_reload"] is True
+        and job["result"]["saved_file_reloaded_and_verified"] is True,
+        "UNVERIFIED_SNAPSHOT",
+    )
+    return mid, rev, digest
+
+
+def _verify_probe(job, verified, probe, mid, rev, digest):
+    # The probe carries a revision, but no file hash. Bind it to the collector's
+    # independent checks of the saved file and model before and after probing.
+    require(
+        verified["after_reload"] is True
         and verified["unchanged_after_queries"] is True
         and verified["sha256"] == digest
         and verified["model_id"] == mid
@@ -59,40 +67,144 @@ def _snapshot(job, verified, probe):
         and verified["lines"] == len(probe["results"]),
         "PROBE_MISMATCH",
     )
-    return mid, rev, digest
 
 
-def _witnesses(row, probe, mid, rev, levels, offsets):
-    x, y = (round(t, 6) for t in row["expected_xy_mm"])
-    exterior = set()
-    inside = 0
-    for dx, dy in offsets:
-        xy = (x + dx, y + dy)
-        spans, error = read_z_line(probe, mid, rev, xy)
-        require(error is None, "INCOMPLETE_PROBE")
-        # Even unmatched sites must account for every requested line. There is
-        # no unique geometry there against which to classify inside/outside.
-        if "kind" not in row:
-            continue
-        center = row["xy_mm"]
-        if row["kind"] == "circle":
-            margin = math.dist(xy, center) - row["diameter_mm"] / 2
-        else:
-            margin = max(abs(xy[k] - center[k]) for k in (0, 1)) - row["side_mm"] / 2
-        require(abs(margin) > EPS, "BOUNDARY_WITNESS")
-        if margin < 0:
-            require(not spans, "INTERIOR_CONFLICT")
-            inside += 1
-        else:
-            require(len(spans) == 1 and math.dist(spans[0], levels) <= EPS, "EXTERIOR_CONFLICT")
-            if dx == 0 and dy != 0:
-                exterior.add((0, math.copysign(1, dy)))
-            if dy == 0 and dx != 0:
-                exterior.add((math.copysign(1, dx), 0))
-    if "kind" not in row:
-        return None
-    require(inside and len(exterior) == 4, "INSUFFICIENT_WITNESSES")
-    return {"empty": inside, "solid": len(offsets) - inside}
+def _distinct_lines(points):
+    return all(map(_point, points)) and all(
+        max(abs(x - u), abs(y - v)) > 2 * READBACK_EPS_MM
+        for i, (x, y) in enumerate(points)
+        for u, v in points[:i]
+    )
+
+
+def _prepare(
+    surface_pages,
+    edge_pages,
+    job,
+    *,
+    expected_xy_mm: list[Point],
+    origin_mm: Point,
+    diameter_mm: float,
+    search_radius_mm: float,
+    position_tol_mm: float,
+    diameter_tol_mm: float,
+    angle_tol_deg: float,
+    radial_band_mm: Point,
+    z_limits_mm: Point,
+    clearance_offset_mm: float,
+    witness_offsets_mm: list[Point],
+    expected_steps: dict[int, list[dict[str, float]]] | None = None,
+    depth_tol_mm: float = 0.01,
+    extra_witness_offsets_mm: list[Point] | None = None,
+):
+    design = dict(
+        expected_xy_mm=expected_xy_mm,
+        origin_mm=origin_mm,
+        diameter_mm=diameter_mm,
+        search_radius_mm=search_radius_mm,
+        position_tol_mm=position_tol_mm,
+        diameter_tol_mm=diameter_tol_mm,
+        angle_tol_deg=angle_tol_deg,
+    )
+    # Validate the caller's specification before reading evidence.
+    _validate_design(**design)
+    d = clearance_offset_mm
+    if (
+        not _point(z_limits_mm)
+        or not finite(z_limits_mm[1] - z_limits_mm[0])
+        or z_limits_mm[1] - z_limits_mm[0] <= 2 * EPS
+        or not _point(radial_band_mm)
+        or radial_band_mm[0] < 0
+        or any(
+            not radial_band_mm[0] + search_radius_mm
+            <= math.dist(pt, origin_mm)
+            <= radial_band_mm[1] - search_radius_mm
+            for pt in expected_xy_mm
+        )
+        or not finite(d)
+        or not EPS < d < diameter_mm / 2
+        or not isinstance(witness_offsets_mm, (list, tuple))
+        or not witness_offsets_mm
+        or not all(map(_point, witness_offsets_mm))
+    ):
+        raise ValueError("Invalid plate bounds, inspection annulus or probe layout")
+
+    profiles = {} if expected_steps is None else expected_steps
+    validate_profiles(
+        profiles, len(expected_xy_mm), diameter_mm, z_limits_mm[1] - z_limits_mm[0], depth_tol_mm
+    )
+    clearance = [(0, 0), (d, 0), (-d, 0), (0, d), (0, -d)]
+    offsets = clearance + list(witness_offsets_mm)
+    extra_offsets = []
+    if extra_witness_offsets_mm is not None:
+        if (
+            not isinstance(extra_witness_offsets_mm, (list, tuple))
+            or not extra_witness_offsets_mm
+            or not all(map(_point, extra_witness_offsets_mm))
+        ):
+            raise ValueError("Invalid extra-hole offsets")
+        extra_offsets = clearance + list(extra_witness_offsets_mm)
+        if not _distinct_lines(extra_offsets):
+            raise ValueError("Extra-hole probe offsets overlap")
+    points = _positions(expected_xy_mm, offsets)
+    if not _distinct_lines(points):
+        raise ValueError("Probe positions must be finite and distinct at readback precision")
+    try:
+        mid, rev, digest = _job_identity(job)
+        require(
+            all(p["last_job"] == job["job_id"] for p in (*surface_pages, *edge_pages)),
+            "INSPECTION_JOB_MISMATCH",
+        )
+        actual, count = openings(
+            surface_pages, edge_pages, mid, rev, digest, origin_mm, radial_band_mm, z_limits_mm
+        )
+
+        result = compare_hole_pattern(actual, **design)
+        require("rows" in result, "INVALID_OPENING")
+        result.update(model_id=mid, revision=rev, part_sha256=digest, openings=actual)
+        if extra_offsets and result["extra_indices"]:
+            centers = [actual[i]["xy_mm"] for i in result["extra_indices"]]
+            points.extend(_positions(centers, extra_offsets))
+            require(_distinct_lines(points), "OVERLAPPING_WITNESSES")
+        return result, count, points, offsets, extra_offsets
+    except EvidenceError:
+        raise
+    except (KeyError, IndexError, TypeError, ValueError, ArithmeticError, AttributeError) as exc:
+        raise EvidenceError("MALFORMED_EVIDENCE") from exc
+
+
+def _positions(centers, offsets):
+    return [(round(x, 6) + dx, round(y, 6) + dy) for x, y in centers for dx, dy in offsets]
+
+
+def plan_flange_probes(
+    surface_pages: list[dict], edge_pages: list[dict], *, job: dict, **design
+) -> dict[str, Any]:
+    """Return one +Z probe layout from complete saved geometry, without making a verdict.
+
+    Pass the design keywords of check_flange_holes, including extra_witness_offsets_mm
+    to discover unassigned holes. Use the returned points and direction only for
+    the identified model and revision. READY is not an inspection verdict.
+    UNKNOWN has no partial plan. Invalid design specifications raise ValueError.
+    """
+    try:
+        result, _, points, _, _ = _prepare(surface_pages, edge_pages, job, **design)
+        require(result["status"] != "UNKNOWN", "AMBIGUOUS_PATTERN")
+        # One dedicated creo_probe_points batch is limited to 64 lines.
+        require(len(points) <= 64, "PROBE_LIMIT")
+        z = design["z_limits_mm"][0] - 1.0
+        require(finite(z) and z < design["z_limits_mm"][0], "INVALID_PROBE_ORIGIN")
+        return dict(
+            status="READY",
+            model_id=result["model_id"],
+            revision=result["revision"],
+            part_sha256=result["part_sha256"],
+            direction=[0, 0, 1],
+            points=[[x, y, z] for x, y in points],
+            extra_centers_mm=[result["openings"][i]["xy_mm"] for i in result["extra_indices"]],
+        )
+    except EvidenceError as exc:
+        return {"status": "UNKNOWN", "reason": str(exc)}
 
 
 def check_flange_holes(
@@ -113,6 +225,9 @@ def check_flange_holes(
     z_limits_mm: Point,
     clearance_offset_mm: float,
     witness_offsets_mm: list[Point],
+    expected_steps: dict[int, list[dict[str, float]]] | None = None,
+    depth_tol_mm: float = 0.01,
+    extra_witness_offsets_mm: list[Point] | None = None,
 ) -> dict[str, Any]:
     """Check +Z holes in one saved, reloaded mm flange. No MCP calls or model edits.
 
@@ -132,75 +247,69 @@ def check_flange_holes(
     clearance_offset_mm=1 and witness_offsets_mm=[(3,0),(-3,0),(0,3),(0,-3)]
     where material is expected at those four offsets. Measure one dedicated
     batch of nine lines per site in this example, including the center.
-    The radial band selects centers, not wall points. Only split cylindrical
-    walls and axis-aligned square walls between the two Z planes are supported.
+    The radial band selects centers, not wall points. For split cylindrical
+    bores, expected_steps maps zero-based slots to a list of flat recesses
+    (diameter_mm and cumulative depth_mm from the top, widest first) or one
+    countersink (diameter_mm and included angle_deg). Other slots require
+    plain holes. Probe both sides of each step and two radii on a cone.
+
+    Set extra_witness_offsets_mm to opt into material confirmation of missing
+    and extra holes. Use plan_flange_probes before probing. It adds the five
+    clearance lines and these extra offsets around each unmatched opening.
+    Omitting this option retains the original NO_MATCH / extra_indices report.
+
     Invalid designs raise ValueError. Unverifiable evidence returns UNKNOWN.
     FAIL identifies design mismatches. PASS covers only this topology and
     the measured lines, not the entire volume between probes.
     """
-    design = dict(
-        expected_xy_mm=expected_xy_mm,
-        origin_mm=origin_mm,
-        diameter_mm=diameter_mm,
-        search_radius_mm=search_radius_mm,
-        position_tol_mm=position_tol_mm,
-        diameter_tol_mm=diameter_tol_mm,
-        angle_tol_deg=angle_tol_deg,
-    )
-    # Validate the caller's specification before reading evidence.
-    _validate_design(**design)
-    d = clearance_offset_mm
-    if (
-        not _point(z_limits_mm)
-        or z_limits_mm[1] - z_limits_mm[0] <= 2 * EPS
-        or not _point(radial_band_mm)
-        or radial_band_mm[0] < 0
-        or any(
-            not radial_band_mm[0] + search_radius_mm
-            <= math.dist(pt, origin_mm)
-            <= radial_band_mm[1] - search_radius_mm
-            for pt in expected_xy_mm
-        )
-        or not finite(d)
-        or not EPS < d < diameter_mm / 2
-        or not isinstance(witness_offsets_mm, (list, tuple))
-        or not witness_offsets_mm
-        or not all(map(_point, witness_offsets_mm))
-    ):
-        raise ValueError("Invalid plate bounds, inspection annulus or probe layout")
-    offsets = [(0, 0), (d, 0), (-d, 0), (0, d), (0, -d), *witness_offsets_mm]
-    points = [(round(x, 6) + dx, round(y, 6) + dy) for x, y in expected_xy_mm for dx, dy in offsets]
-    if not all(map(_point, points)) or any(
-        max(abs(x - u), abs(y - v)) <= 2 * READBACK_EPS_MM
-        for i, (x, y) in enumerate(points)
-        for u, v in points[:i]
-    ):
-        raise ValueError("Probe positions must be finite and distinct at readback precision")
     try:
-        mid, rev, digest = _snapshot(job, verified, probe)
-        require(
-            all(p["last_job"] == job["job_id"] for p in (*surface_pages, *edge_pages)),
-            "INSPECTION_JOB_MISMATCH",
+        result, count, points, offsets, extra_offsets = _prepare(
+            surface_pages,
+            edge_pages,
+            job,
+            expected_xy_mm=expected_xy_mm,
+            origin_mm=origin_mm,
+            diameter_mm=diameter_mm,
+            search_radius_mm=search_radius_mm,
+            position_tol_mm=position_tol_mm,
+            diameter_tol_mm=diameter_tol_mm,
+            angle_tol_deg=angle_tol_deg,
+            radial_band_mm=radial_band_mm,
+            z_limits_mm=z_limits_mm,
+            clearance_offset_mm=clearance_offset_mm,
+            witness_offsets_mm=witness_offsets_mm,
+            expected_steps=expected_steps,
+            depth_tol_mm=depth_tol_mm,
+            extra_witness_offsets_mm=extra_witness_offsets_mm,
         )
-        actual, count = openings(
-            surface_pages, edge_pages, mid, rev, digest, origin_mm, radial_band_mm, z_limits_mm
-        )
+    except EvidenceError as exc:
+        return {"status": "UNKNOWN", "reason": str(exc)}
+    mid, rev = result["model_id"], result["revision"]
+    actual = result["openings"]
+    d = clearance_offset_mm
+    profiles = expected_steps or {}
+    try:
+        _verify_probe(job, verified, probe, mid, rev, result["part_sha256"])
+        result["probe_job_id"] = probe["job_id"]
         require(
             type(probe["active_solid_surface_count"]) is int
             and probe["active_solid_surface_count"] == count
-            and len(probe["results"]) == len(points),
+            and len(probe["results"]) == len(points) <= 64,
             "PROBE_COUNT_CONFLICT",
         )
-        result = compare_hole_pattern(actual, **design)
-        require("rows" in result, "INVALID_OPENING")
-        result.update(
-            model_id=mid,
-            revision=rev,
-            part_sha256=digest,
-            probe_job_id=probe["job_id"],
-            openings=actual,
-        )
-        for row in result["rows"]:
+        extras = [actual[i] for i in result["extra_indices"]] if extra_offsets else []
+        result["extra_holes"] = []
+        for item in extras:
+            extra = dict(item, expected_xy_mm=item["xy_mm"])
+            try:
+                extra["witnesses"] = witnesses(extra, probe, mid, rev, z_limits_mm, extra_offsets)
+                extra["issue"] = "EXTRA_HOLE"
+            except EvidenceError as exc:
+                extra["evidence_error"] = str(exc)
+                result.update(status="UNKNOWN", reason="UNRELIABLE_PROBE")
+            del extra["expected_xy_mm"]
+            result["extra_holes"].append(extra)
+        for slot, row in enumerate(result["rows"]):
             xy = tuple(round(t, 6) for t in row["expected_xy_mm"])
             paths = check_through_hole_z(
                 probe,
@@ -218,11 +327,26 @@ def check_flange_holes(
                     result["status"] = "FAIL"
             try:
                 require(paths["status"] != "UNKNOWN", "INCOMPLETE_PROBE")
-                witnesses = _witnesses(row, probe, mid, rev, z_limits_mm, offsets)
                 if "kind" in row:
                     item = actual[row["candidates"][0]]
-                    row.update(wall_ids=item["wall_ids"], rim_ids=item["rim_ids"])
-                    row["witnesses"] = witnesses
+                    row.update(
+                        wall_ids=item["wall_ids"],
+                        rim_ids=item["rim_ids"],
+                        steps=[dict(s) for s in item.get("steps", [])],
+                    )
+                    compare_profile(
+                        row, profiles.get(slot, []), diameter_tol_mm, depth_tol_mm, angle_tol_deg
+                    )
+                    if row["issues"] and result["status"] == "PASS":
+                        result["status"] = "FAIL"
+                    row["witnesses"] = witnesses(row, probe, mid, rev, z_limits_mm, offsets)
+                elif extra_offsets and "NO_MATCH" in row["issues"]:
+                    row["witnesses"] = missing_witnesses(probe, mid, rev, z_limits_mm, xy, offsets)
+                    row["issues"].append("MISSING_HOLE")
+                else:
+                    for pt in _positions([xy], offsets):
+                        _, error = read_z_line(probe, mid, rev, pt)
+                        require(error is None, "INCOMPLETE_PROBE")
             except EvidenceError as exc:
                 row["evidence_error"] = str(exc)
                 result.update(status="UNKNOWN", reason="UNRELIABLE_PROBE")

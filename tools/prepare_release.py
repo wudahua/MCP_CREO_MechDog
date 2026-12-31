@@ -430,7 +430,8 @@ def prepare_metadata(
                 f"[发布记录](../validation/RELEASE-{version}.md)"
             )
             sep = paragraphs[i + 1] if i + 1 < len(paragraphs) else "\n\n"
-            paragraphs[i : i + 2] = [lead, sep, prev_lead]
+            lead_prefix = re.match(r"\s*", paragraphs[i]).group(0)
+            paragraphs[i : i + 2] = [lead_prefix + lead, sep, prev_lead]
             replaced_lead = True
             break
     if not replaced_lead:

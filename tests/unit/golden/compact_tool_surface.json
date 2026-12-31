@@ -270,10 +270,11 @@
         "label",
         "surface_filter",
         "include_extent",
+        "include_geometry_ids",
         "fields",
         "include_summary"
       ],
-      "schema_sha256": "69f35943ccef7a3e9ec172a4a530129ab4406d1c7125c068a869e90c0284f4b5"
+      "schema_sha256": "b2300b0bc4e8312656f4079f24c8b845475717428bfbd8d736bf9f79546a681d"
     },
     {
       "description_sha256": "b1006d354f8a9343740f8c172c3d78bb66848402b510ccb2dc43062f96bb22b9",

@@ -174,6 +174,18 @@ async def creo_callback_status(
         )
     result = {**result, **callback_guidance(result)}
     if autostart_configuration is not None:
+        autostart_configuration["effect_scope"] = (
+            "protk_dat_delay_start_enabled_for_future_creo_sessions"
+        )
+        autostart_configuration["current_session_live_note"] = (
+            "enable_autostart=true writes delay_start=false into protk.dat so Creo starts "
+            "the callback DLL on future launches (Tools > Auxiliary Applications). It does "
+            "NOT inject the DLL into an already running Creo process; for a running session, "
+            "confirm readiness in `status` (ready / live_identity_verified) and under the "
+            "workspace standing authorization restart Creo (or start the registered "
+            "auxiliary app manually in UI) before retrying callback routes."
+        )
+        autostart_configuration["autostart_config_key"] = "allow_resident_callback_autostart"
         result["autostart_configuration"] = autostart_configuration
     return (
         compact_status_response(result, tool_name="creo_callback_status")

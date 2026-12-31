@@ -30,6 +30,7 @@
 #include "merged_seam_core.h"
 #include <ProContour.h>
 #include <map>
+#include <set>
 
 static constexpr int SURFACE_QUALITY_MIN_EDGE_SAMPLES = 5;
 static constexpr int SURFACE_QUALITY_MAX_EDGE_SAMPLES = 129;
@@ -759,6 +760,185 @@ J merged_seam(ProSolid solid, const J &op, const InspectionLengthUnits &units,
 }
 } // namespace
 
+ProError collect_active_solid_surface_ids(ProSolid, std::set<int> &);
+
+static J evaluate_surface(ProSolid solid, const J &q, double mm) {
+    auto miss = [](const char *why) {
+        return J{
+            {"hit", false},         {"reason", why},        {"surface_id", nullptr},
+            {"uv", nullptr},        {"point_mm", nullptr},  {"normal", nullptr},
+            {"tangent_u", nullptr}, {"tangent_v", nullptr}, {"min_curvature_radius_mm", nullptr}};
+    };
+    std::set<int> ids;
+    const bool quilt = q.contains("quilt_id") && !q["quilt_id"].is_null();
+    if (quilt) {
+        ProQuilt handle = nullptr;
+        if (ProQuiltInit(solid, q.at("quilt_id").get<int>(), &handle) ||
+            ProQuiltSurfaceVisit(
+                handle,
+                [](ProSurface f, ProError e, ProAppData data) -> ProError {
+                    if (e)
+                        return e;
+                    int id;
+                    e = ProSurfaceIdGet(f, &id);
+                    if (!e)
+                        static_cast<std::set<int> *>(data)->insert(id);
+                    return e;
+                },
+                nullptr, &ids))
+            return miss("quilt_unavailable");
+    } else if (collect_active_solid_surface_ids(solid, ids))
+        return miss("solid_unavailable");
+    auto vec = [](const J &v) {
+        return sq::v3(v.at(0).get<double>(), v.at(1).get<double>(), v.at(2).get<double>());
+    };
+    auto arr = [](sq::Vec3 v) { return J::array({v.x, v.y, v.z}); };
+    bool ray = q.contains("origin") && !q.at("origin").is_null();
+    auto origin = vec(q.at(ray ? "origin" : "target_point"));
+    sq::Vec3 dir;
+    ProSelection *hits = nullptr;
+    int count = 0;
+    if (ray) {
+        dir = vec(q.at("direction"));
+        if (!sq::normalize(dir))
+            return miss("invalid_direction");
+        ProRay r = {{origin.x / mm, origin.y / mm, origin.z / mm}, {dir.x, dir.y, dir.z}};
+        auto code = ProSolidRayIntersectionCompute((ProMdl)solid, 0.001, &r, &hits, &count);
+        if (code)
+            return miss(code == PRO_TK_E_NOT_FOUND ? "no_hit" : "ray_query_failed");
+    }
+    double best = 1e100;
+    J result = miss("no_hit");
+    auto consider = [&](int id, ProVector xyz) {
+        ProSurface f = nullptr;
+        ProUvParam uv = {};
+        ProUvStatus inside = PRO_UV_OUTSIDE;
+        ProVector p = {}, d1[2] = {}, d2[3] = {}, n = {};
+        if (ProSurfaceInit(solid, id, &f) || ProSurfaceParamEval(solid, f, xyz, uv) ||
+            ProSurfaceUvpntVerify(solid, f, uv, &inside) || inside != PRO_UV_INSIDE ||
+            ProSurfaceXyzdataEval(f, uv, p, d1, d2, n))
+            return;
+        auto point = sq::v3(p[0], p[1], p[2]) * mm;
+        auto delta = point - origin;
+        double distance = ray ? sq::dot(delta, dir) : sq::norm(delta);
+        if (!std::isfinite(distance) || distance < -1e-7 || distance > best + 1e-6 ||
+            (ray && sq::norm(delta - dir * distance) > 1e-4))
+            return;
+        if (std::abs(distance - best) <= 1e-6) {
+            if (result["surface_id"] != id)
+                result = miss("ambiguous_hit");
+            return;
+        }
+        best = distance;
+        auto normal = sq::v3(n[0], n[1], n[2]);
+        result = miss("degenerate_frame");
+        sq::Vec3 u, v;
+        if (!sq::sketch_frame(normal, u, v))
+            return;
+        double a = 0, b = 0;
+        ProVector axes[2] = {};
+        J radius = nullptr;
+        if (!ProSurfacePrincipalCrvtEval(f, uv, &a, &b, axes) && std::isfinite(a) &&
+            std::isfinite(b)) {
+            double k = std::max(std::abs(a), std::abs(b));
+            if (k > 1e-14)
+                radius = mm / k;
+        }
+        result = {{"hit", true},
+                  {"surface_id", id},
+                  {"uv", {uv[0], uv[1]}},
+                  {"point_mm", arr(point)},
+                  {"normal", arr(normal)},
+                  {"orient", quilt ? "quilt_surface" : "outward"},
+                  {"tangent_u", arr(u)},
+                  {"tangent_v", arr(v)},
+                  {"min_curvature_radius_mm", radius}};
+    };
+    if (ray) {
+        // Borrowed selection array remains valid until the next ray call.
+        // The SDK sorts by signed distance and includes the negative half-ray.
+        // Resolve the first piercing before evaluating UV. An unusable entry
+        // must not let a deeper face on the opposite wall win.
+        int first = -1;
+        double near_t = 0;
+        ProPoint3d first_point = {};
+        for (int i = 0; i < count; i++) {
+            ProModelitem item = {};
+            ProPoint3d p = {};
+            if (ProSelectionModelitemGet(hits[i], &item))
+                return miss("selection_unavailable");
+            if (item.type != PRO_SURFACE || !ids.count(item.id))
+                continue;
+            if (ProSelectionPoint3dGet(hits[i], p))
+                return miss("hit_point_unavailable");
+            double t = sq::dot(sq::v3(p[0], p[1], p[2]) * mm - origin, dir);
+            if (!std::isfinite(t))
+                return miss("invalid_hit_point");
+            if (t < -1e-7)
+                continue;
+            if (first >= 0) {
+                if (t > near_t + 1e-6)
+                    break;
+                if (item.id != first)
+                    return miss("ambiguous_hit");
+                continue;
+            }
+            first = item.id;
+            near_t = t;
+            std::copy_n(p, 3, first_point);
+        }
+        if (first >= 0) {
+            consider(first, first_point);
+            if (best == 1e100)
+                return miss("first_hit_outside_face_interior");
+        }
+    } else {
+        ProVector p = {origin.x / mm, origin.y / mm, origin.z / mm};
+        for (int id : ids)
+            consider(id, p);
+    }
+    // A trimmed-out orthogonal projection must never cause a more distant face
+    // to win when an edge is closer. A boundary lacks a unique incident frame.
+    if (!ray && best == 1e100)
+        return miss("no_interior_projection");
+    if (!ray && result.at("hit").get<bool>()) {
+        std::set<int> checked;
+        for (int id : ids) {
+            ProSurface face = nullptr;
+            if (ProSurfaceInit(solid, id, &face))
+                return miss("face_unavailable");
+            for (auto &edge : seam_boundary(face)) {
+                if (!checked.insert(edge.first).second)
+                    continue;
+                // Certify that the entire edge is farther than the candidate.
+                // For any point Q on an arc AB, d(A)+d(B) <= 2*d(Q)+length(AB).
+                // ParamEval alone may fail for a far-away target or find a local minimum.
+                auto distance_at = [&](double s) {
+                    ProVector p = {}, d1 = {}, d2 = {}, tangent = {};
+                    if (ProEdgeXyzdataEval(edge.second, s, p, d1, d2, tangent))
+                        return -1.;
+                    return sq::norm(sq::v3(p[0], p[1], p[2]) * mm - origin);
+                };
+                int budget = 256;
+                auto prove = [&](auto &self, double a, double b, double da, double db) -> bool {
+                    if (--budget < 0 || !(da > best + 1e-6) || !(db > best + 1e-6))
+                        return false;
+                    double length = 0;
+                    if (ProEdgeLengthT1T2Eval(edge.second, a, b, &length) || !(length >= 0))
+                        return false;
+                    if (da + db - length * mm > 2 * (best + 1e-6))
+                        return true;
+                    double mid = (a + b) / 2, dm = distance_at(mid);
+                    return self(self, a, mid, da, dm) && self(self, mid, b, dm, db);
+                };
+                if (!prove(prove, 0., 1., distance_at(0.), distance_at(1.)))
+                    return miss("boundary_clearance_unresolved");
+            }
+        }
+    }
+    return result;
+}
+
 void generic_surface_quality_inspect(const J &op) {
     const bool has_edges = op.contains("edges") && !op.at("edges").is_null();
     const bool has_faces = op.contains("faces") && !op.at("faces").is_null();
@@ -770,7 +950,7 @@ void generic_surface_quality_inspect(const J &op) {
         throw std::runtime_error("seam_plane requires exactly one target");
     if (int(shared) + int(cut) + int(has_edges) > 1)
         throw std::runtime_error("mutually exclusive seam modes");
-    if (!shared && !cut && !has_edges && !has_faces)
+    if (!shared && !cut && !has_edges && !has_faces && !op.contains("queries"))
         throw std::runtime_error("surface_quality_inspect requires edges and/or faces");
 
     std::vector<int> edge_ids;
@@ -865,6 +1045,13 @@ void generic_surface_quality_inspect(const J &op) {
                  {"unit_name", units.length.name[0] ? J(utf8(units.length.name)) : J(nullptr)},
                  {"length_scale_to_mm", scale.known ? J(scale.scale) : J(nullptr)}};
 
+    if (op.contains("queries")) {
+        if (!scale.known || scale.scale <= 0)
+            throw std::runtime_error("unit_scale_unknown");
+        details["evaluations"] = J::array();
+        for (const auto &q : op.at("queries"))
+            details["evaluations"].push_back(evaluate_surface((ProSolid)board, q, scale.scale));
+    }
     if (shared || cut)
         details["seam"] = merged_seam((ProSolid)board, op, units, scale);
     if (has_edges)

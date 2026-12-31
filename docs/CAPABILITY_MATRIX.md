@@ -1,5 +1,11 @@
 # MCP_CREO_MechDog 功能能力地图（Capability Matrix）
 
+### [FEAT-282 曲面求值、间隙与取景](work-items/FEAT-282_SURFACE_EVAL_CLEARANCE_AND_FOCUS.md)（开发分支）
+
+- 曲面检测沿用 `creo_inspect_surface_quality`。传 `queries=[{"origin":[0,0,50],"direction":[0,0,-1]},{"target_point":[0,0,20]}]`，每项可加 `quilt_id`。默认查活动实体面。先判 `evaluations[].hit`，再用毫米坐标、外法向和右手正交切向建草图。面组方向随面定义。投影落在修剪边界或等距多面时拒绝给出唯一标架。
+- 装配检测沿用 `creo_check_interference`。传 `pairs=[{"a":"key","b":[40],"min_ok_mm":0.1,"max_ok_mm":0.6}]`，可用标签、唯一顶层零件名或实例特征 ID 路径。输出 `clearances`，按总装坐标系给最近点和最小间隙。干涉距离按零计。指定配对后禁止用包围盒代替 ProFit。
+- 预览沿用 `creo_export_model(format="jpeg")`。传 `jpeg_options.focus_box_mm=[[0,0,0],[20,20,10]]`，每侧留量 `padding_ratio` 默认 0.08，不能与目标平移或额外变焦叠加。回执报告取景框、`focus_applied`、`view_restored`。默认 compact 工具数不变。
+
 ### Creo 10 闭合轮廓和交付检查
 
 - BUG-401 在放样面板启动前检查目标窗口。安全警告和检索窗口需由操作员判断，出现自动回溯或 IPC -97 应停止投递并保留现场。
@@ -40,11 +46,12 @@
 | [6. 钣金](#6-钣金) | 新建钣金、原生平面首壁、附着折边法兰（`bend_outside` / `corner_relief` / `miter_cuts`，`creo_capabilities` 展开 `nested_fields`）、180° 闭合卷边实体等效配方（`sheetmetal_closed_hem`）、折弯/切口/展平与折回 | 2 | [0 项](BACKLOG.md#钣金) |
 | [7. 装配与干涉](#7-装配与干涉) | 装配创建、`default`/`packaged` 位姿约束（含 `transform_13` 13 元组、正交化与手性诊断）、同源零件冻结快照复用（`reuse_snapshot`）与去重重载零漂移校验、嵌套子装配递归 `native_bundle` 打包与同步/异步摘要透出（`BUG-359`/`FEAT-251`/`BUG-368`）、嵌套子装配干涉叶级标识（`BUG-368`）、SO(3) 组件阵列、删件与替换、分色、实例包围盒、干涉检查与分页 | 4 | [0 项](BACKLOG.md#装配与干涉) |
 | [8. 工程图、检测与视觉预览](#8-工程图检测与视觉预览) | 质量属性/what-if 密度/惯量张量、点/射线探测、离线平底盲孔 `+Z` 材料区间核验（`check_blind_hole_z`）、通孔五线净空与凸台外露高度核验（`check_through_hole_z`/`check_boss_height_z`）、安装孔孔型/直径/阵列位置逐孔比对（`compare_hole_pattern`）、空间弧长/距离查询、`surface_type_summary`、`single_material_solid` 判定、`edges` 统一 `type_name`/`midpoint_mm` 与 `fields` 投影、JPEG 正交与自定义视图矩阵导出（含 Creo 10 隐藏坐标系）、纯曲面 STL 导出前置拒绝（`STL_REQUIRES_ACTIVE_SOLID`）、`list_jobs`/`list_models` 增量索引、工程图视图/剖视图/局部放大图/装配自动 BOM 与标注 | 11 | [0 项](BACKLOG.md#工程图检测与视觉预览) |
-| [9. MCP 协议、IR 与工程治理](#9-mcp-协议ir-与工程治理) | compact/full 工具面、能力按需检索、15 篇零件/曲面/钣金/跨软件配方、视觉自检与建模参考 Skill（`0.132.0`）。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。弯管支持圆弧路径 `surface_sweep` 和以 `surface_planar` 为工具的 `trim_surface`。另含崩溃恢复/安全警告弹窗实时拦截（`blocking_dialogs`）、无警告成功 `compact` 回执压缩（`DEV-149`）、静态预检、受控长任务取消与通道恢复状态机（`creo_cancel_job(auto_recover=...)`）、`creo_server_info.crosscad` L2 能力声明（`CR-07`）、`creo_execute_ir`（统一 crosscad 路由、`dry_run=true`、`compact`/`summary`/`poll` 离线拒收压缩与 `*.ir_skeleton.json` 骨架识别 `BUG-371`、内联解包 `creo-analysis/1`、升锁 MIT `wudahua/CrossCAD-IR@v1.3.0` 零豁免 Layer 1 契约校验与离线 `conformance-adapter` L1/L2 CI 门禁、Profile `1.2.0` / `crosscad-ir/1.2` 冻结 `surface_cut`/`var_fillet`/严格 `extrude_direction_basis`/缺省 `box` `front` `+Z` 与 `extensions_used`/`extensions_required` 完整语义 `CR-03`/`CR-05`、导出器按需扩展声明与写盘前 `crosscad_ir.validate()` 硬自检 `CR-04`、级联 `trim_surface`）、逆向导出 `1.3.0`、C1 节点编译（**36/39**，含 `FEAT-263` 受限 `draft`、 `FEAT-260` 开放截面 `surface_sweep`、`FEAT-261` 受限 `mirror_body`、`helix.reverse` 与自定义截面螺旋扫掠 `FEAT-255`）、C00–C05 离线硬核验与整装 `run_analysis_file` 入口、`compact` 更新检查提示修复（`BUG-372`）、跨仓双端契约/R9/R12 离线门禁、Creo 10 7/7 L3 实机证据（含首次真实 `catia -> creo` 两套交接包）、`ResultProjector`、飞行记录器、静态 C++ 分派表与四道发版硬门禁 | 11 | [1 项](BACKLOG.md#mcp-协议ir-与工程治理) |
+| [9. MCP 协议、IR 与工程治理](#9-mcp-协议ir-与工程治理) | compact/full 工具面、能力按需检索、16 篇零件/曲面/钣金/跨软件配方、视觉自检与建模参考 Skill（`0.132.0`）。独立 L4 试验 `crosscad-edit-trial/0` 检查改参后原模型能否继续编辑。Pilot #0–#3 已有 Creo 10 回执 23/23，服务能力声明保持 L2。弯管支持圆弧路径 `surface_sweep` 和以 `surface_planar` 为工具的 `trim_surface`。另含崩溃恢复/安全警告弹窗实时拦截（`blocking_dialogs`）、无警告成功 `compact` 回执压缩（`DEV-149`）、静态预检、受控长任务取消与通道恢复状态机（`creo_cancel_job(auto_recover=...)`）、`creo_server_info.crosscad` L2 能力声明（`CR-07`）、`creo_execute_ir`（统一 crosscad 路由、`dry_run=true`、`compact`/`summary`/`poll` 离线拒收压缩与 `*.ir_skeleton.json` 骨架识别 `BUG-371`、内联解包 `creo-analysis/1`、升锁 MIT `wudahua/CrossCAD-IR@v1.3.0` 零豁免 Layer 1 契约校验与离线 `conformance-adapter` L1/L2 CI 门禁、Profile `1.2.0` / `crosscad-ir/1.2` 冻结 `surface_cut`/`var_fillet`/严格 `extrude_direction_basis`/缺省 `box` `front` `+Z` 与 `extensions_used`/`extensions_required` 完整语义 `CR-03`/`CR-05`、导出器按需扩展声明与写盘前 `crosscad_ir.validate()` 硬自检 `CR-04`、级联 `trim_surface`）、逆向导出 `1.3.0`、C1 节点编译（**36/39**，含 `FEAT-263` 受限 `draft`、 `FEAT-260` 开放截面 `surface_sweep`、`FEAT-261` 受限 `mirror_body`、`helix.reverse` 与自定义截面螺旋扫掠 `FEAT-255`）、C00–C05 离线硬核验与整装 `run_analysis_file` 入口、`compact` 更新检查提示修复（`BUG-372`）、跨仓双端契约/R9/R12 离线门禁、Creo 10 7/7 L3 实机证据（含首次真实 `catia -> creo` 两套交接包）、`ResultProjector`、飞行记录器、静态 C++ 分派表与四道发版硬门禁 | 11 | [1 项](BACKLOG.md#mcp-协议ir-与工程治理) |
 ---
 
 ## 1. 草图与约束
 
+- **BUG-414（BUG-405 后续）**　非周期 `b_spline` 首尾控制点完全相同时，校验权重数量、有限性与正值后，将完全一致的正权重按省略权重处理。保留原节点和控制点，不转成周期曲线。开放曲线与非等权曲线保持原值。用于避免 Creo 10 对闭合草图执行 `surface_fill` 时无有效几何。[回归用例](../tests/unit/test_b_spline_schema.py)
 - BUG-398：周期 B 样条在 Toolkit 锁外执行端点和轮廓预检。全 1 权重与无权重走同一采样路径。过密输入超出采样或候选比较预算时拒绝，建议拆分草图。
 
 - **核心能力与代表工具**：`creo_create_sketch` 或在 `creo_execute_plan` 内嵌 `sketch`；支持 `line`、`rectangle`、`circle`、`rounded_rectangle`、`slot`、`arc`（端点/角度/大圆弧 `sweep_deg`）、`ellipse`、`b_spline`（`through_points` + 起止切矢，或 `periodic=true` 周期闭合控制点+区间断点精确转夹持）、`construction` 构造线；默认 `endpoint_policy="weld"` 自动焊接 `<=1e-3 mm` 缝隙（含 3 位小数圆弧），支持参考无关解析倾斜平面与多轮廓 `contour_union` / `region` 子区域选择。
@@ -97,6 +104,8 @@
   - `s20_new_loft_part_yz_and_append_extrude`、`s29_seeds_12_and_missing_combo_rejection`、`s45_spatial_curve_from_points_and_edge_inspect`。
 - **当前开放项**：[FEAT-271 工业级曲面能力与 PS5 Benchmark](work-items/FEAT-271_INDUSTRIAL_SURFACE.md)。先扩展测量（Task 1.1A/1.1B 已随 `0.135.0` 部分交付），再按探针结果开放 Loft Normal/G2、VSS、非平面 Fill 和独立 Quilt Offset；规划内容不计入当前公开能力。
 
+- **多站放样与花纹把手护栏（`BUG-415`、`FEAT-277`、`FEAT-278`、`FEAT-279`、`BUG-416`）**：`surface_loft` `{kind:'curve',id}` 核验真实 `PRO_CURVE` 曲线类型，唯一单曲线 `PRO_FEATURE` ID 自动解引用并披露 `resolved_from_feature_id`（非曲线/多曲线特征提前 `SURFACE_LOFT_INPUT_REJECTED` 并给 `candidate_curve_ids`），`sections` 32 上限（含收敛点）公开进 schema 与 `creo_capabilities`；提交前 `craft_precheck` 提供面积骤降 >20%/增长 >25%、中心线弯半径/截面半径 <1、主导瓣谐波相位步进 >0.30 混叠等非阻断告警，并对相邻非点截面重合硬拒绝（`SURFACE_LOFT_PRECHECK_REJECTED`）。`curve_from_points(include_continuity=True)` 输出 180/360/720/1440 多分辨率切向跳变收敛比、`g0_degenerated`（比值法非固定角度阈值）、`min_curvature_radius_mm` 与 `g2_consistent` 采样证据。`creo_inspect_model(detail='full', section='features', include_geometry_ids=True)` 直出 `geometry_ids` 与 `curve_geometry_ids`；`quilt_merge` compact 回执含 `closed`/`quilt_closed_native`/`open_boundary_edges`。`creo_capabilities` 新增 `fail_closed_capabilities` 显式目录与 `conic`/`style`/`trajpar` 关键词消歧（草绘 Conic 截面、原生 Style 曲面、VSS `trajpar` 保持 Fail-Closed 并提供免 Callback 替代路线）；`preview.h` 临时隐藏并恢复无曲面纯曲线导入特征（`curve_from_points` 辅助曲线不再污染预览 JPEG，回执 `hidden_curve_import_feature_count`）。配套第 16 个独立配方文件 `fluted_l_handle`（第 17 个 topic）与 `creo-modeling` Skill Fail-Closed 声明模板。
+
 ## 6. 钣金
 
 - **FEAT-231 分支**：C1 新建矩形首壁，可选一次 90° 整边折边或贯穿直线折弯。后者自动分两次提交，先保存重载折线。展开长需独立核对，高级释放与多段折弯离线拒绝。详见 [Profile 第 3 节](interop/MECHDOG_EXCHANGE_PROFILE.md) 与 `tools/test_feat231_sheetmetal_live.py`。
@@ -118,6 +127,10 @@
 ## 8. 工程图、检测与视觉预览
 
 - **FEAT-274（MD02 第二批，离线 Python 函数）**　离线调用 [check_flange_holes](../src/creo_mechdog/flange_evidence.py)，传入 `final_reload` 完整作业、同一修订的全部面和边分页、专用 +Z 探针批次及采集方的文件核验记录。按独立设计限定孔心半径范围，核对上下孔口、侧壁、五线净空和四周材料，输出每孔偏差及关联面边 ID。缺页、跨修订、证据冲突或不支持的拓扑返回 `UNKNOWN`。仅覆盖毫米制单实体平板上两半圆柱壁组成的直通孔及轴对齐方孔反例。通过只表示所验几何与采样相符，不能排除测线间的局部缺陷。无新增 MCP 工具。[合成回执示例](../tests/unit/test_flange_evidence.py)
+
+- **FEAT-276（MD02 第三批，离线 Python 函数）**　[plan_flange_probes 和 check_flange_holes](../src/creo_mechdog/flange_evidence.py) 共用独立孔位清单与完整重载面边证据。指定 `extra_witness_offsets_mm` 启用缺孔和多孔材料复核。先按实测的未匹配孔心补点，计划为 `READY` 时再按原修订调用一次 `creo_probe_points`，最后核对完整回执。缺孔要求该孔位所有测线证实整段板厚。即使总数相同，也分别报告缺孔与多孔。
+
+  `expected_steps` 按从 0 开始的设计孔序列出同轴平底沉孔或阶梯孔的入口直径和自顶面向下的累计深度，也可指定一个锥形沉头的入口直径和夹角。每级需双侧材料测线，锥面另需两个不同半径。仅覆盖毫米制单实体平板、顶侧扩孔、分半孔壁和轴向贯通底孔。单批最多 64 线，超限、歧义或回执冲突返回 `UNKNOWN`。不自动拆批，不写模型，无新增 MCP 工具。[合成回执与边界用例](../tests/unit/test_hole_profiles.py)
 
 - **FEAT-272（MD02，离线 Python 函数）**　`creo_mechdog.hole_pattern_check.compare_hole_pattern` 将已核实的完整孔口清单与同一坐标系内、同一直径的圆孔设计逐孔比对。输入圆孔直径或方孔边长及 XY 孔心（mm），分别检查孔型、直径、中心距离与方位角（度）。搜索半径只用于匹配。报告保留每孔偏差和未匹配孔口，整组平移不抵消超差。缺孔、多孔或超差为 `FAIL`，观测无效或候选不唯一为 `UNKNOWN`。调用方负责证据完整性，缺页时不能传空清单。`PASS` 仅表示孔口对照通过，不证明贯通。无新增 MCP 工具。
 

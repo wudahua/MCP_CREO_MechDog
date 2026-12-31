@@ -531,10 +531,18 @@ class LoftTemplate(StrictModel):
 class SurfaceLoftOp(StrictModel):
     """Boundary blend with one or two directions (FEAT-009/H02, FEAT-065 M1/M2/M3).
 
-    Two to 32 sections. Each section is an MCP-owned sketch that owns one
+    Two to 32 sections (hard schema and native cap: 32 sections including any
+    convergence point; resident_panel caps at 8). For high-density fluted
+    patterns above 32 slots, reduce stations and link twist so per-station phase
+    step stays <= 0.30 lobe periods rather than splitting into unconditioned
+    seam segments. Each section is an MCP-owned sketch that owns one
     non-composite curve (two for one closed profile), or - FEAT-065/M3, Creo
     12.4.0.0 live-verified on 2026-11-11 - one existing curve
-    ``{kind:'curve',id:N}`` or edge ``{kind:'edge',id:N}``; the first or the
+    ``{kind:'curve',id:N}`` (PRO_CURVE geometry ID, type 62, NOT a feature ID;
+    BUG-415 auto-resolves an id that hits a PRO_FEATURE owning exactly one
+    non-composite PRO_CURVE and reports ``resolved_from_feature_id``, and rejects
+    non-curve or multi-curve features before create with candidate curve ids) or
+    edge ``{kind:'edge',id:N}``; the first or the
     last section may instead be one convergence point ``{kind:'point',id:N}`` /
     ``{kind:'datum_point_feature',label:...}``. The sections feed the same
     PRO_E_BNBLN_1DIR tree the two-section release used, so a third (or more)
@@ -1793,10 +1801,43 @@ class SeamPlane(StrictModel):
         return self
 
 
+class SurfaceQuery(StrictModel):
+    @field_validator("origin", "direction", "target_point", mode="before")
+    @classmethod
+    def vector(cls, value):
+        if value is not None and (
+            not isinstance(value, (list, tuple)) or any(type(v) not in (int, float) for v in value)
+        ):
+            raise ValueError("expected a numeric vector")
+        return value
+
+    origin: tuple[float, float, float] | None = None
+    direction: tuple[float, float, float] | None = None
+    target_point: tuple[float, float, float] | None = None
+    quilt_id: Annotated[int, Field(strict=True, ge=0)] | None = None
+
+    @model_validator(mode="after")
+    def check_query(self):
+        ray = self.target_point is None
+        if ray != (self.origin is not None) or ray != (self.direction is not None):
+            raise ValueError("provide either origin and direction or target_point")
+        if any(
+            not math.isfinite(x)
+            for v in (self.origin, self.direction, self.target_point)
+            if v
+            for x in v
+        ):
+            raise ValueError("nonfinite vector")
+        if ray and math.hypot(*self.direction) < 1e-12:
+            raise ValueError("zero direction")
+        return self
+
+
 class SurfaceQualityInspectOp(StrictModel):
     """Read-only two-edge seam inspection and face smoothness check (FEAT-099)."""
 
     op: Literal["surface_quality_inspect"]
+    queries: list[SurfaceQuery] | None = Field(None, min_length=1, max_length=128)
     shared_edge: dict[str, Any] | None = None
     seam_plane: SeamPlane | None = None
     seam_faces: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=2)] | None = None
@@ -1868,7 +1909,7 @@ class SurfaceQualityInspectOp(StrictModel):
         if self.seam_quilt is not None:
             if problem := quilt_reference_problem(self.seam_quilt, allow_datum_plane=False):
                 raise ValueError(problem)
-        if not modes and self.faces is None:
+        if not modes and self.faces is None and not self.queries:
             raise ValueError("surface_quality_inspect requires edges and/or faces")
         if self.edges is not None:
             if len(self.edges) != 2:
@@ -1945,6 +1986,15 @@ class CurveFromPointsOp(StrictModel):
     label: Label
     points: Annotated[list[Point3], Field(min_length=2, max_length=2048)]
     closed: bool = False
+    # None keeps dumped plans of earlier requests byte-identical.
+    include_continuity: bool | None = Field(
+        default=None,
+        description=(
+            "Set true to attach continuity_report with multi-resolution (180/360/720/1440 "
+            "intervals) chord tangent-jump convergence ratios, g0_degenerated (ratio-based, "
+            "not a fixed angle cut), peak curvature and min_curvature_radius_mm."
+        ),
+    )
 
     @model_validator(mode="after")
     def validate_closed_point_count(self):

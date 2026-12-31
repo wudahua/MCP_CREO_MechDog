@@ -351,6 +351,7 @@ def inspect_surface_quality(
     seam_plane: dict[str, Any] | None = None,
     seam_faces: list[dict[str, Any]] | None = None,
     seam_quilt: dict[str, Any] | None = None,
+    queries: list[dict] | None = None,
 ) -> dict:
     """FEAT-099/270: read-only two-edge seam G1/G2 and face smoothness check."""
     operation: dict = {
@@ -369,7 +370,11 @@ def inspect_surface_quality(
         "curvature_epsilon_per_mm": float(curvature_epsilon_per_mm),
     }
     for key, value in dict(
-        shared_edge=shared_edge, seam_plane=seam_plane, seam_faces=seam_faces, seam_quilt=seam_quilt
+        shared_edge=shared_edge,
+        seam_plane=seam_plane,
+        seam_faces=seam_faces,
+        seam_quilt=seam_quilt,
+        queries=queries,
     ).items():
         if value is not None:
             operation[key] = value
@@ -405,6 +410,8 @@ def inspect_surface_quality(
                 "unit_name": entry.get("unit_name"),
                 "length_scale_to_mm": entry.get("length_scale_to_mm"),
             }
+            if "evaluations" in entry:
+                payload["evaluations"] = entry["evaluations"]
             if "seam" in entry:
                 payload["seam"] = entry["seam"]
             if "smoothness" in entry:
@@ -527,6 +534,7 @@ def probe_points(
 def check_interference(
     model_id: str,
     include_subassemblies: bool = False,
+    pairs: list[dict] | None = None,
 ) -> dict:
     """BUG-276: read-only native assembly solid interference check.
 
@@ -540,6 +548,7 @@ def check_interference(
     operation: dict = {
         "op": "check_interference",
         "include_subassemblies": bool(include_subassemblies),
+        **({"pairs": pairs} if pairs is not None else {}),
     }
     accepted = _gb().submit([operation], model_id=model_id, readonly=True)
     job_id = accepted["job_id"]
@@ -567,6 +576,7 @@ def check_interference(
             }
             for key in (
                 "method",
+                "clearances",
                 "exact_check_available",
                 "pro_fit_code",
                 "has_interference",
@@ -597,6 +607,7 @@ def inspect_model(
     include_extent: bool = False,
     fields: list[str] | None = None,
     include_summary: bool = True,
+    include_geometry_ids: bool = False,
 ) -> dict:
     return _gb().inspect_page(
         _gb().model_info(model_id),
@@ -611,6 +622,7 @@ def inspect_model(
         include_extent=include_extent,
         fields=fields,
         include_summary=include_summary,
+        include_geometry_ids=include_geometry_ids,
     )
 
 

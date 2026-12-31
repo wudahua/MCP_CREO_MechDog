@@ -136,6 +136,7 @@ from creo_mechdog.results.limits import (  # noqa: F401
     _text_or_none,
     bounded_entries,
     bounded_summary,
+    compact_craft_precheck,
     compact_edge_filter_matches,
     compact_loft_precheck,
     compact_precheck,

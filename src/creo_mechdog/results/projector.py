@@ -30,6 +30,7 @@ from creo_mechdog.results.field_tiers import (
 )
 from creo_mechdog.results.limits import (
     SAMPLE_LIMIT,
+    compact_craft_precheck,
     compact_edge_filter_matches,
     compact_precheck,
 )
@@ -148,6 +149,10 @@ def _compact_precheck_block(value: Any, op: str | None) -> Any:
     return compact_precheck(value, op=op)
 
 
+def _compact_craft_precheck_block(value: Any, _op: str | None) -> Any:
+    return compact_craft_precheck(value) if isinstance(value, dict) else value
+
+
 def _compact_edge_filter_block(value: Any, _op: str | None) -> Any:
     return compact_edge_filter_matches(value)
 
@@ -203,6 +208,7 @@ def build_nested_rules(rules: Sequence[FieldRule] = FIELD_RULES) -> tuple[Nested
     surface_group_keys = keys_for_groups(rules, "surface_group", strip_prefix="group.")
     return (
         NestedBlockRule("precheck", _compact_precheck_block),
+        NestedBlockRule("craft_precheck", _compact_craft_precheck_block),
         NestedBlockRule("edge_filter_matches", _compact_edge_filter_block),
         NestedBlockRule("constraint_placement", _compact_constraint_placement_block),
         NestedBlockRule(

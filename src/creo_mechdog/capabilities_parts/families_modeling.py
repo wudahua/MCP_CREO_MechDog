@@ -177,6 +177,11 @@ def modeling_families() -> dict:
                 "need further native validation"
             ),
         },
+        "jpeg_focus": {
+            "enabled": True,
+            "tool": "creo_export_model",
+            "scope": "jpeg_options.focus_box_mm=[[xmin,ymin,zmin],[xmax,ymax,zmax]], padding_ratio 0..1 (default 0.08). Restores view and pan/zoom.",
+        },
         "geometry_import": {
             "enabled": True,
             "tools": ["creo_execute_plan"],

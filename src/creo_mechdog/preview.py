@@ -60,12 +60,17 @@ DATUM_DISPLAY_KEYS = (
     "config_file_written",
     "hidden_curve_feature_count",
     "hidden_curve_geomitem_count",
+    "hidden_curve_import_feature_count",
 )
 # BUG-411: framing diagnostics produced by native/preview.h::preview_outcome_json
 # were silently dropped by the result-level whitelist, leaving result.preview
 # without effective_zoom / viewport_model_bbox_mm while operations[0].preview
 # had them.
 PREVIEW_FRAMING_KEYS = (
+    "focus_applied",
+    "focus_box_mm",
+    "padding_ratio",
+    "view_restored",
     "effective_zoom",
     "aspect_crop_applied",
     "requested_fit",
@@ -78,6 +83,10 @@ PREVIEW_FRAMING_KEYS = (
     "requested_view_matrix",
 )
 COMPACT_PREVIEW_KEYS = (
+    "focus_applied",
+    "focus_box_mm",
+    "padding_ratio",
+    "view_restored",
     "status",
     "path",
     "bytes",
@@ -104,6 +113,7 @@ COMPACT_DATUM_DISPLAY_KEYS = (
     "restore_status",
     "hidden_curve_feature_count",
     "hidden_curve_geomitem_count",
+    "hidden_curve_import_feature_count",
     # DEV-149/DEV-153: keep the per-option counts when the verbose options table
     # is stripped so compact receipts still prove how many display options were
     # hidden/restored.

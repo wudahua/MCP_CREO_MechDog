@@ -18,7 +18,7 @@
 #include <set>
 #include <vector>
 
-static ProError collect_active_solid_surface_ids(ProSolid target, std::set<int> &out_ids) {
+ProError collect_active_solid_surface_ids(ProSolid target, std::set<int> &out_ids) {
     ProSolidBody *bodies = nullptr;
     const ProError collect_code = ProSolidBodiesCollect(target, &bodies);
     if (collect_code != PRO_TK_NO_ERROR)

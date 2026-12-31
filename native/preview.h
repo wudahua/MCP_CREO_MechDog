@@ -74,6 +74,10 @@ struct PreviewStepOutcome {
     int view_matrix_get_code = 0;
     int refit_code = 0;
     int pan_zoom_code = 0;
+    nlohmann::json focus_box = nullptr;
+    double padding = 0.08;
+    bool focus_applied = false;
+    bool view_restored = false;
     double effective_zoom = 1.0;
     bool has_tight_used_span = false;
     double tight_used_virtual_w = 0.0;
@@ -87,6 +91,7 @@ struct PreviewStepOutcome {
     std::string fit_scope = "solids";
     int hidden_curve_feature_count = 0;
     int hidden_curve_geomitem_count = 0;
+    int hidden_curve_import_feature_count = 0;
     int refresh_code = 0;
     int repaint_code = 0;
     int raster_code = 0;
@@ -118,6 +123,12 @@ struct PreviewStepOutcome {
     std::string datum_hide_status = "not_attempted";
     std::string datum_restore_status = "not_attempted";
     std::vector<PreviewDatumOptionOutcome> datum_options;
+    std::string display_style_requested = "default";
+    int display_style_get_code = 0;
+    int display_style_set_code = 0;
+    int display_style_restore_code = 0;
+    bool display_style_applied = false;
+    bool display_style_restored = false;
 };
 
 // A zero solid volume is not an empty preview: sketches and surfaces are
@@ -242,6 +253,7 @@ struct PreviewDatumDisplayGuard {
     std::vector<ProModelitem> hidden_axes;
     std::vector<ProModelitem> hidden_curve_features;
     std::vector<ProModelitem> hidden_curve_items;
+    int hidden_import_curve_features = 0;
 
     explicit PreviewDatumDisplayGuard(PreviewStepOutcome &target) : outcome(target) {
     }
@@ -277,6 +289,12 @@ struct PreviewDatumDisplayGuard {
         return PRO_TK_NO_ERROR;
     }
 
+    static ProError count_geomitem_cb(ProGeomitem *item, ProError status, ProAppData appdata) {
+        if (status == PRO_TK_NO_ERROR && item && appdata)
+            ++(*static_cast<int *>(appdata));
+        return PRO_TK_NO_ERROR;
+    }
+
     static ProError hide_axis_feature_cb(ProFeature *feat, ProError status, ProAppData appdata) {
         if (status || !feat)
             return PRO_TK_NO_ERROR;
@@ -298,7 +316,19 @@ struct PreviewDatumDisplayGuard {
         // modelitems (section curves inside a sketch reject per-geomitem Hide with
         // PRO_TK_INVALID_TYPE), plus hide any directly hideable PRO_CURVE items. Restore
         // unhides exactly the items and features this guard hid.
-        if (ftype == PRO_FEAT_CURVE) {
+        bool is_import_curve = false;
+        if (ftype == PRO_FEAT_IMPORT) {
+            // BUG-416: generic_curve_from_points uses ProImportfeatCreate so its
+            // ftype is PRO_FEAT_IMPORT, which slipped past ftype==PRO_FEAT_CURVE
+            // and occluded every loft/thread preview. Hide curve-only import
+            // features (0 PRO_SURFACE and >=1 PRO_CURVE) during capture and
+            // restore them afterwards; never hide imported solid/surface bodies.
+            int surface_count = 0, curve_count = 0;
+            ProFeatureGeomitemVisit(feat, PRO_SURFACE, count_geomitem_cb, nullptr, &surface_count);
+            ProFeatureGeomitemVisit(feat, PRO_CURVE, count_geomitem_cb, nullptr, &curve_count);
+            is_import_curve = (surface_count == 0 && curve_count > 0);
+        }
+        if (ftype == PRO_FEAT_CURVE || is_import_curve) {
             ProFeatureGeomitemVisit(feat, PRO_CURVE, hide_curve_geomitem_cb, nullptr, appdata);
             ProModelitem fmi{};
             if (ProModelitemInit((ProMdl)feat->owner, feat->id, PRO_FEATURE, &fmi) ==
@@ -307,6 +337,8 @@ struct PreviewDatumDisplayGuard {
                 if (ProModelitemIsHidden(&fmi, &already_hidden) == PRO_TK_NO_ERROR &&
                     already_hidden == PRO_B_FALSE && ProModelitemHide(&fmi) == PRO_TK_NO_ERROR) {
                     self->hidden_curve_features.push_back(fmi);
+                    if (is_import_curve)
+                        ++self->hidden_import_curve_features;
                 }
             }
         }
@@ -368,6 +400,7 @@ struct PreviewDatumDisplayGuard {
         ProSolidFeatVisit((ProSolid)model, hide_axis_feature_cb, nullptr, this);
         outcome.hidden_curve_feature_count = static_cast<int>(hidden_curve_features.size());
         outcome.hidden_curve_geomitem_count = static_cast<int>(hidden_curve_items.size());
+        outcome.hidden_curve_import_feature_count = hidden_import_curve_features;
         if (!hidden_axes.empty() || !hidden_curve_features.empty() || !hidden_curve_items.empty())
             armed = true;
         outcome.datum_hide_status = hidden_count == 0             ? "failed"
@@ -519,6 +552,12 @@ static bool bind_model_window(ProMdl model, PreviewStepOutcome &outcome) {
 
 // FEAT-052 / FEAT-160 / FEAT-162 / BUG-292: the refit/refresh/repaint tail shared by the
 // raster capture and the display-only repaint after appearance changes.
+static ProError preview_set_rotation(ProMdl model, ProMatrix rotation) {
+    return ProViewMatrixSet(model, nullptr, rotation);
+}
+static ProError preview_repaint(int window) {
+    return ProWindowRepaint(window);
+}
 static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double zoom = 1.0,
                                  ProMdl model = nullptr, bool has_target = false,
                                  const double target_mm[3] = nullptr,
@@ -562,7 +601,15 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
         // in root coordinates; ProSolidOutlineGet alone returns ~5x inflated boxes on assemblies
         // with internal datum/curve geometry. Falls back to ProSolidOutlineCompute excluding
         // datums and curves, then ProSolidOutlineGet for pure-surface models.
-        if (tight_fit && solids_only_tight) {
+        if (!outcome.focus_box.is_null()) {
+            if (!length_scale.known || length_scale.scale <= 0)
+                throw std::runtime_error("unit_scale_unknown");
+            have_outline = true;
+            outcome.viewport_bbox_basis = "focus_box_mm";
+            for (int i = 0; i < 2; ++i)
+                for (int k = 0; k < 3; ++k)
+                    outline[i][k] = outcome.focus_box.at(i).at(k).get<double>() / mm_per_unit;
+        } else if (tight_fit && solids_only_tight) {
             ProMdlType mtype = PRO_MDL_UNUSED;
             if (ProMdlTypeGet(model, &mtype) == PRO_TK_NO_ERROR &&
                 (mtype == PRO_PART || mtype == PRO_ASSEMBLY)) {
@@ -656,8 +703,10 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
                     // capture_preview_steps via native-aspect overscan + WIC center-crop.
                     (void)raster_width;
                     (void)raster_height;
-                    const double avail_x = 1000.0 * 0.90;
-                    const double avail_y = 843.75 * 0.90;
+                    const double fraction =
+                        outcome.focus_box.is_null() ? 0.90 : 1.0 / (1 + 2 * outcome.padding);
+                    const double avail_x = 1000.0 * fraction;
+                    const double avail_y = 843.75 * fraction;
                     const double fit_scale = std::min(avail_x / span_x, avail_y / span_y);
                     if (std::isfinite(fit_scale) && fit_scale > 0.0 && cur_pz[0][0] > 0.0) {
                         // BUG-410: allow large/small ratio corrections when refit's base scale
@@ -706,6 +755,9 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
                     }
                     zoom_matrix[3][3] = 1.0;
                     outcome.pan_zoom_code = ProWindowPanZoomMatrixSet(window, zoom_matrix);
+                    outcome.focus_applied = !outcome.focus_box.is_null() &&
+                                            outcome.has_tight_used_span &&
+                                            outcome.pan_zoom_code == 0;
                 }
             }
         }
@@ -715,7 +767,7 @@ static bool repaint_bound_window(int window, PreviewStepOutcome &outcome, double
     // the full redraw. Both are recorded because a display-list capture that
     // runs before them is exactly the stale/blank image BUG-066 reports.
     outcome.refresh_code = ProWindowRefresh(window);
-    code = ProWindowRepaint(window);
+    code = preview_repaint(window);
     outcome.repaint_code = code;
     preview_record(outcome, "repaint", code);
     return code == PRO_TK_NO_ERROR;
@@ -822,6 +874,57 @@ static bool preview_center_crop_jpeg(const std::wstring &src_path, const std::ws
     return ok;
 }
 
+struct PreviewDisplayStyleGuard {
+    PreviewStepOutcome &outcome;
+    bool active = false;
+    bool has_previous = false;
+    ProLine previous_value = {};
+
+    explicit PreviewDisplayStyleGuard(PreviewStepOutcome &target) : outcome(target) {
+    }
+    ~PreviewDisplayStyleGuard() {
+        restore();
+    }
+
+    void apply(const std::string &style) {
+        outcome.display_style_requested = style;
+        if (style.empty() || style == "default")
+            return;
+        const wchar_t *creo_val = nullptr;
+        if (style == "shaded")
+            creo_val = L"shade";
+        else if (style == "shaded_with_edges")
+            creo_val = L"shadewithedges";
+        else if (style == "shaded_with_reflection")
+            creo_val = L"shadewithreflection";
+        else
+            return;
+        ProName key = {};
+        wcscpy_s(key, PRO_NAME_SIZE, L"display");
+        outcome.display_style_get_code = ProConfigoptionGet(key, previous_value);
+        has_previous = (outcome.display_style_get_code == PRO_TK_NO_ERROR);
+        ProLine target_val = {};
+        wcscpy_s(target_val, PRO_LINE_SIZE, creo_val);
+        outcome.display_style_set_code = ProConfigoptSet(key, target_val);
+        if (outcome.display_style_set_code == PRO_TK_NO_ERROR) {
+            active = true;
+            outcome.display_style_applied = true;
+        }
+    }
+
+    void restore() {
+        if (!active)
+            return;
+        active = false;
+        if (!has_previous)
+            return;
+        ProName key = {};
+        wcscpy_s(key, PRO_NAME_SIZE, L"display");
+        outcome.display_style_restore_code = ProConfigoptSet(key, previous_value);
+        outcome.display_style_restored = (outcome.display_style_restore_code == PRO_TK_NO_ERROR);
+    }
+};
+
 // One capture attempt. Shared step body: the datum-display guard writes its
 // restore evidence into `outcome` by reference, so every exit path - failed
 // steps included - leaves the original display state restored.
@@ -830,7 +933,8 @@ static void capture_preview_steps(ProMdl model, const std::wstring &file, bool a
                                   PreviewStepOutcome &outcome, ProMatrix view_matrix,
                                   double zoom = 1.0, bool has_target = false,
                                   const double target_mm[3] = nullptr, bool tight_fit = false,
-                                  bool solids_only_tight = true) {
+                                  bool solids_only_tight = true,
+                                  const std::string &display_style = "default") {
     outcome.path = file;
     if (preview_has_no_geometry(model, outcome.empty_geometry_basis)) {
         outcome.skipped_no_geometry = true;
@@ -840,11 +944,51 @@ static void capture_preview_steps(ProMdl model, const std::wstring &file, bool a
     if (!bind_model_window(model, outcome))
         return;
 
+    struct RestoreView {
+        ProMdl model;
+        PreviewStepOutcome &out;
+        ProMatrix view = {}, pan = {};
+        bool active = false;
+        ~RestoreView() {
+            if (active) {
+                auto v = preview_set_rotation(model, view);
+                auto p = ProWindowPanZoomMatrixSet(out.window, pan);
+                ProMatrix after = {}, zoom = {};
+                out.view_restored = !v && !p && !preview_repaint(out.window) &&
+                                    !ProViewMatrixGet(model, nullptr, after) &&
+                                    preview_rotation_matches(after, view) &&
+                                    !ProWindowCurrentMatrixGet(zoom);
+                for (int i = 0; i < 4; ++i)
+                    for (int j = 0; j < 4; ++j)
+                        if (std::abs(zoom[i][j] - pan[i][j]) > 1e-5)
+                            out.view_restored = false;
+            }
+        }
+    } restore{model, outcome};
+    if (!outcome.focus_box.is_null()) {
+        if (ProViewMatrixGet(model, nullptr, restore.view) ||
+            ProWindowCurrentMatrixGet(restore.pan))
+            throw std::runtime_error("cannot snapshot view");
+        // ProViewMatrixGet includes Creo's auto-fit scale and shift. Set accepts rotation only.
+        for (int i = 0; i < 3; ++i) {
+            auto &row = restore.view[i];
+            double length = std::hypot(row[0], row[1], row[2]);
+            if (!(length > 0) || !std::isfinite(length))
+                throw std::runtime_error("invalid saved rotation");
+            for (int j = 0; j < 3; ++j)
+                row[j] /= length;
+            row[3] = restore.view[3][i] = 0;
+        }
+        restore.view[3][3] = 1;
+        restore.active = true;
+    }
     PreviewDatumDisplayGuard datums(outcome);
     datums.hide(model);
+    PreviewDisplayStyleGuard style_guard(outcome);
+    style_guard.apply(display_style);
 
     if (apply_view_matrix) {
-        int code = ProViewMatrixSet(model, nullptr, view_matrix);
+        int code = preview_set_rotation(model, view_matrix);
         outcome.view_matrix_set_code = code;
         preview_record(outcome, "view_matrix_set", code);
         if (code != PRO_TK_NO_ERROR)
@@ -942,17 +1086,21 @@ static void capture_preview_steps(ProMdl model, const std::wstring &file, bool a
 
 // One capture attempt. apply_view_matrix is false for drawings, whose view is
 // owned by the drawing view rather than by the model orientation.
-static PreviewStepOutcome capture_preview(ProMdl model, const std::wstring &file,
-                                          bool apply_view_matrix, double width_inches,
-                                          double height_inches, ProRasterType type,
-                                          ProMatrix view_matrix = preview_isometric_view,
-                                          double zoom = 1.0, bool has_target = false,
-                                          const double target_mm[3] = nullptr,
-                                          bool tight_fit = false, bool solids_only_tight = true) {
+static PreviewStepOutcome capture_preview(
+    ProMdl model, const std::wstring &file, bool apply_view_matrix, double width_inches,
+    double height_inches, ProRasterType type, ProMatrix view_matrix = preview_isometric_view,
+    double zoom = 1.0, bool has_target = false, const double target_mm[3] = nullptr,
+    bool tight_fit = false, bool solids_only_tight = true,
+    const std::string &display_style = "default", const nlohmann::json &options = nullptr) {
     PreviewStepOutcome outcome;
+    if (options.contains("focus_box_mm") && !options.at("focus_box_mm").is_null()) {
+        outcome.focus_box = options.at("focus_box_mm");
+        outcome.padding = options.value("padding_ratio", 0.08);
+        tight_fit = true;
+    }
     capture_preview_steps(model, file, apply_view_matrix, width_inches, height_inches, type,
                           outcome, view_matrix, zoom, has_target, target_mm, tight_fit,
-                          solids_only_tight);
+                          solids_only_tight, display_style);
     return outcome;
 }
 
@@ -1047,7 +1195,8 @@ static nlohmann::json preview_outcome_json(const PreviewStepOutcome &outcome) {
           // is never written by a capture.
           {"config_file_written", false},
           {"hidden_curve_feature_count", outcome.hidden_curve_feature_count},
-          {"hidden_curve_geomitem_count", outcome.hidden_curve_geomitem_count}}}};
+          {"hidden_curve_geomitem_count", outcome.hidden_curve_geomitem_count},
+          {"hidden_curve_import_feature_count", outcome.hidden_curve_import_feature_count}}}};
     if (outcome.has_viewport_model_bbox) {
         result["viewport_model_bbox_basis"] =
             outcome.viewport_bbox_basis.empty() ? "solid_outline" : outcome.viewport_bbox_basis;
