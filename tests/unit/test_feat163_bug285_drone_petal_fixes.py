@@ -77,7 +77,7 @@ class Feat163Bug285Tests(unittest.TestCase):
     def test_p0_compact_whitelist_includes_callback_and_seed_loft_tools(self):
         for tool_name in ("creo_callback_status", "creo_new_loft_part", "creo_list_seeds"):
             self.assertIn(tool_name, config.COMPACT_TOOL_SET)
-        self.assertEqual(len(config.COMPACT_TOOL_WHITELIST), 21)
+        self.assertEqual(len(config.COMPACT_TOOL_WHITELIST), 24)
 
     def test_b2_inspect_label_filter_is_case_insensitive(self):
         model = {

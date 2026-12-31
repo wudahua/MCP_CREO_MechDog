@@ -181,7 +181,18 @@
 
 ## 9. MCP 协议、IR 与工程治理
 
-- **核心能力与代表工具**：`compact`（20 工具轻量暴露，`tools/list` ~23 KiB）与 `full` 双配置、130 个公开工具、`creo_capabilities`（`keyword=` 按需搜索、`cursor` 兼容 `offset:limit` 与不透明游标）、`creo_get_recipe` 15 篇工程配方 + `.agents/skills/creo-modeling/` 多视角视觉自检闭环、Python 端静态预检、`creo_execute_ir`、统一声明式 `ResultProjector`、`list_jobs`/`list_models` 增量索引缓存（`FEAT-113`）、异常自动落盘飞行记录器（200 条环形缓冲）、C++ `generic_dispatch.cpp` 静态 op 分派表与四道发版硬门禁。
+**MD02 会话发现、接管与原始 STL 检查（待审）**
+
+以下入口均不依赖放样回调。会话操作需要 Toolkit 连接，读取本地 STL 无需连接。
+
+1. 在 Creo 打开过模型时，调用 `creo_list_session_models()`，按 `next_cursor` 翻完同一快照，检查 `complete`、`truncated` 和 `is_current`。切换窗口后不带游标重新列举。不要用擦除工具查找模型。名称与 `session_model_id` 不能用于接管或充当 `model_id`。
+2. 如有已确认的 `model_id`，用 `creo_inspect_model` 读取托管快照。`managed_revision` 只表示已核验文件关联的就绪修订，未知时为 null。未保存的窗口编辑不在快照中。`adopted_copy_model_id` 指向另一份副本。
+3. 未托管时，先在 Creo 激活目标，调用 `creo_adopt_current_model(mode="inspect")` 再核对来源。仅支持健康、无外部依赖的毫米制独立零件或钣金。已保存来源可在核对证据后 apply。仅当返回 `snapshot_required` 才用 prepare 冻结未保存来源，轮询 `creo_get_job` 并核对 `result.adoption`。apply 需要核实的 `model_id` 和 `evidence_token`，两阶段各用新幂等键。接受任务后只轮询，成功后再检查副本。其他拒绝或未知状态不得自动重试。
+4. 需要网格时，调用 `creo_inspect_stl(file_path="D:/samples/part.stl", limit=16)`。原始坐标无单位，使用前另行确认比例。默认只返回包围盒、三角形总数、字节数及 SHA-256。取顶点时每页 1–64 个三角形，下一页传入 `offset=next_offset`、相同 limit，并将 `expected_sha256` 设为首份回执的 `sha256`。每次重读并比对文件，变化后从头复核。仅支持本地绝对路径、二进制或单实体块 ASCII、最多 128 MiB 和 200 万个三角形。
+
+Creo 打开的分面模型、导入特征和普通零件均按当前会话对象接受检查。接管不会把分面转换成可编辑特征，也无法根据窗口推断原始 STL 路径。网格读取不执行导入、实体判定或特征重建。打开磁盘上的原生零件或装配仍使用 full 中的 `creo_open_file`。
+
+- **核心能力与代表工具**：`compact`（本分支 24 个工具）与 `full` 双配置、本分支 131 个公开工具、`creo_capabilities`（`keyword=` 按需搜索、`cursor` 兼容 `offset:limit` 与不透明游标）、`creo_get_recipe` 15 篇工程配方 + `.agents/skills/creo-modeling/` 多视角视觉自检闭环、Python 端静态预检、`creo_execute_ir`、统一声明式 `ResultProjector`、`list_jobs`/`list_models` 增量索引缓存（`FEAT-113`）、异常自动落盘飞行记录器（200 条环形缓冲）、C++ `generic_dispatch.cpp` 静态 op 分派表与四道发版硬门禁。
 - **FEAT-239 复杂草图选区（随 0.105.0 交付）** 支持按锚点选择连通线弧草图的区域。旧区域序号须由 SW 实机重导出补足几何信息。联调脚本可只读核验重载件的对称拉伸深度。[适用范围与限制](interop/MECHDOG_EXCHANGE_PROFILE.md)。
 - **FEAT-238 真实件复测硬化（随 0.105.0 交付）**：增加可唯一匹配的独立圆选区、末端整排直线阵列镜像，以及矩形底面原点的几何核验。无几何依据的区域序号仍拒收。详见[互转边界](interop/MECHDOG_EXCHANGE_PROFILE.md)。
 - **FEAT-231 + FEAT-232 + FEAT-233（随 `0.107.0` 交付，`0.109.0` 扩展收口）**：Profile 1.1.0 扩至 36 项词表（兼容 1.0.0 的 32 项），叠加钣金 3 项（`sheet_metal`/`sketched_bend`/`edge_flange`）、32 词表内补位 3 项（`sketch_3d`/`surface_loft`/基准面 `trim_surface`）与自由曲面扩词 4 项（`surface_revolve`/`surface_sweep`/`surface_offset`/`surface_fill`，另扩充直线草图 `trim_surface`，见[曲面评审](interop/FEAT-233_SURFACE_REVIEW.md)），`0.107.0` C1 自动编译达 30/36，`0.109.0` 进一步扩至 **32/36** 并补齐 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出。

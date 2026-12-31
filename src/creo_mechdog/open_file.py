@@ -86,6 +86,11 @@ def select_file(raw: str, *, kinds: dict[str, str] | None = None) -> tuple[Path,
     if not path.is_absolute():
         raise ValueError("file_path must be a Windows absolute path")
     name = path.name
+    if kinds is None and path.suffix.lower() == ".stl":
+        raise ValueError(
+            "Use creo_inspect_stl(file_path=...) for raw STL triangles or "
+            "creo_list_session_models for an already displayed part. No import was performed."
+        )
     directory = path.parent
     if not directory.exists() or not directory.is_dir():
         raise ValueError(f"Directory does not exist: {directory}; no job was created")

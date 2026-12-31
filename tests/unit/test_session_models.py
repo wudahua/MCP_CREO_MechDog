@@ -75,6 +75,11 @@ class SessionInventoryRules(unittest.TestCase):
     def test_frozen_pages_use_one_probe_and_preserve_unknowns(self):
         first = inventory.list_session_models(1)
         self.assertTrue(first["models"][0]["is_current"])
+        self.assertEqual(
+            first["model_access"]["current_part_preflight"], "creo_adopt_current_model"
+        )
+        self.assertEqual(first["model_access"]["stl_file"], "creo_inspect_stl")
+        self.assertIsNone(first["models"][0]["managed_revision"])
         self.assertFalse(first["models"][0]["has_saved_origin"])
         second = inventory.list_session_models(1, first["next_cursor"])
         self.assertEqual(
@@ -127,6 +132,7 @@ class SessionInventoryRules(unittest.TestCase):
                 "model_name": "saved",
                 "model_type": "part",
                 "status": "ready",
+                "revision": 3,
                 "output_directory": str(output),
                 "part_file": str(file),
                 "part_sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
@@ -138,10 +144,13 @@ class SessionInventoryRules(unittest.TestCase):
         ]
         inventory._associations(records)
         self.assertEqual(records[0]["model_id"], mid)
+        self.assertEqual(records[0]["managed_revision"], 3)
+        self.assertIsNone(records[1]["managed_revision"])
         self.assertIsNone(records[1]["model_id"])
         file.write_bytes(b"changed native file")
         inventory._associations(records)
         self.assertIsNone(records[0]["model_id"])
+        self.assertIsNone(records[0]["managed_revision"])
 
     def test_utf8_page_budget_reports_continuation(self):
         def many(directory, manifest):

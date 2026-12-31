@@ -41,6 +41,23 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
         "response_detail='summary'|'poll'|'compact'|'full'. Query section fields via "
         "creo_capabilities(category='sketch') or creo_get_recipe('solid_blend_and_seeds')."
     ),
+    "creo_list_session_models": (
+        "Read a frozen Creo inventory (limit 1..50, next_cursor). Find is_current, type, "
+        "origin and proven model_id. Never use session_model_id or a display name as "
+        "model_id. No activation, adoption, erase or Blend callback required."
+    ),
+    "creo_adopt_current_model": (
+        "Adopt a managed copy of the active independent mm part/sheetmetal. Start with "
+        "mode='inspect' and verify the source. For snapshot_required use prepare, poll "
+        "creo_get_job and review result.adoption. Apply only with confirmed model_id and "
+        "evidence_token and a fresh idempotency_key per prepare/apply. Poll to success "
+        "before inspecting the copy. Never save the original."
+    ),
+    "creo_inspect_stl": (
+        "Read an absolute local .stl (binary or single ASCII solid, <=128 MiB, <=2M facets). "
+        "Raw unitless bounds, count and sha256. Set limit=1..64 for vertices, then offset="
+        "next_offset with expected_sha256. No Creo connection, import or managed model."
+    ),
     "creo_inspect_model": (
         "Read a saved verified model snapshot (compact by default: identity, revision, volume, "
         "area, bounding_box_mm, counts, merged_counts). For full arrays set detail='full' with "
@@ -93,7 +110,8 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
         "creo_process_snapshot (pid/name/created_at/matches). Use creo_startup_status(retry=true) "
         "for a bounded recheck. session_health reuses this completed probe plus already recorded "
         "job results; it never adds a connection, save or session probe. Pass detail='compact' "
-        "for a bounded status summary keeping blockers, panel guard and next steps."
+        "for a bounded status summary keeping blockers, panel guard and next steps. "
+        "Use creo_list_session_models for open models and creo_inspect_stl for disk meshes."
     ),
     "creo_callback_status": (
         "Read resident Blend readiness without building, loading a DLL, launching Creo or "

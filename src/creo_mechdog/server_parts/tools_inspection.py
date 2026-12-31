@@ -17,6 +17,7 @@ from creo_mechdog import generic_bridge as general
 from creo_mechdog import model_archive
 from creo_mechdog.server_parts.base import CREATE, READ
 from creo_mechdog.sheetmetal import project_wall_contour
+from creo_mechdog.stl_inspection import inspect_stl
 
 
 async def creo_get_mass_properties(
@@ -409,6 +410,24 @@ async def creo_inspect_surface_quality(
     )
 
 
+async def creo_inspect_stl(
+    file_path: str,
+    offset: Annotated[int, Field(ge=0, strict=True)] = 0,
+    limit: Annotated[int, Field(ge=0, le=64, strict=True)] = 0,
+    expected_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Read one absolute local ASCII or binary .stl without Creo, import or adoption.
+
+    Return SHA-256, triangle count and bounds in raw file coordinates (units unknown).
+    Limit 0 returns summary only. To page through vertices, start with limit=1..64,
+    then send next_offset as offset and the initial sha256 as expected_sha256. Each
+    call rescans the file. Maximum 128 MiB, 2 million facets, single ASCII solid.
+    A displayed faceted part does not establish its source STL. For the active window
+    use creo_list_session_models and inspect eligibility via creo_adopt_current_model.
+    """
+    return await _facade.invoke(inspect_stl, file_path, offset, limit, expected_sha256)
+
+
 async def creo_inspect_model(
     model_id: str,
     detail: Literal["compact", "full"] = "compact",
@@ -708,6 +727,7 @@ TOOLS = (
     (creo_probe_points, READ),
     (creo_inspect_surface_quality, READ),
     (creo_inspect_model, READ),
+    (creo_inspect_stl, READ),
     (creo_refresh_model, READ),
     (creo_list_models, READ),
     (creo_set_model_archived, CREATE),

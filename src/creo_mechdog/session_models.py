@@ -115,6 +115,7 @@ def _associations(items: list[dict]) -> None:
     # Origin plus verified file identity proves a relationship. Display names
     # and transient integer model IDs never establish managed ownership.
     records: dict[str, list[tuple[str, str, str]]] = {}
+    revisions: dict[tuple[str, str], int] = {}
     deadline = time.monotonic() + 5
     for path in general.MODELS.glob("*/model.json"):
         if time.monotonic() > deadline:
@@ -131,6 +132,9 @@ def _associations(items: list[dict]) -> None:
                 records.setdefault(str(owned.resolve()), []).append(
                     ("model_id", model["model_id"], sha)
                 )
+                revision = model.get("revision")
+                if model.get("status") == "ready" and type(revision) is int and revision > 0:
+                    revisions[model["model_id"], sha] = revision
             source = model.get("adopted_from", {})
             if (
                 model.get("status") == "ready"
@@ -143,7 +147,7 @@ def _associations(items: list[dict]) -> None:
         except (OSError, ValueError, KeyError):
             continue
     for item in items:
-        item.update(model_id=None, adopted_copy_model_id=None)
+        item.update(model_id=None, managed_revision=None, adopted_copy_model_id=None)
         if not item.get("origin") or time.monotonic() > deadline:
             continue
         try:
@@ -155,6 +159,8 @@ def _associations(items: list[dict]) -> None:
                     proven = {mid for name, mid, sha in matches if name == field and sha == actual}
                     if len(proven) == 1:
                         item[field] = proven.pop()
+                if item["model_id"]:
+                    item["managed_revision"] = revisions.get((item["model_id"], actual))
         except (OSError, ValueError):
             continue
 
@@ -248,6 +254,18 @@ def list_session_models(limit: int = 20, cursor: str | None = None) -> dict:
     response = {
         "models": [],
         "total": len(models),
+        "model_access": {
+            "managed_snapshot": "creo_inspect_model",
+            "current_part_preflight": "creo_adopt_current_model",
+            "stl_file": "creo_inspect_stl",
+            "guidance": (
+                "managed_revision refers to the saved snapshot, not unsaved window edits. "
+                "Use a confirmed managed model_id for saved snapshots. Session IDs and names "
+                "are not managed IDs. Verify the active part or sheetmetal with mode=inspect "
+                "before explicit copy adoption. For raw triangles supply the original STL "
+                "path separately. No Blend callback is required for these checks."
+            ),
+        },
         "checked_at": snapshot["checked_at"],
         "session_fingerprint": snapshot["session_fingerprint"],
         "snapshot_id": job_id,
