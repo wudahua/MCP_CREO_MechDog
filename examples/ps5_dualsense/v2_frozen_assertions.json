@@ -1,0 +1,1170 @@
+{
+  "schema": "ps5-v2-freeze/1",
+  "min_total_write_ops": 30,
+  "hardcoded_topology_ids": 0,
+  "cross_reload_continuations": 3,
+  "touchpad": {
+    "angle_deg": [
+      12,
+      0.1
+    ],
+    "front_mm": [
+      62,
+      0.5
+    ],
+    "rear_mm": [
+      52,
+      0.5
+    ],
+    "length_mm": [
+      36,
+      0.5
+    ]
+  },
+  "assembly": {
+    "parts": 3,
+    "single_material_solid": true,
+    "saved_file_reloaded_and_verified": true,
+    "unexpected_interferences": 0,
+    "gaps_mm": {
+      "white_black": [
+        0.3,
+        0.65
+      ],
+      "pad_black": [
+        0.38,
+        0.42
+      ],
+      "pad_white": [
+        2.7,
+        3.05
+      ]
+    }
+  },
+  "views": [
+    "isometric",
+    "front",
+    "right",
+    "top"
+  ],
+  "min_selector_types": 2,
+  "part_plans": {
+    "ps5_v2_white_shell": [
+      [
+        {
+          "op": "sketch",
+          "label": "top_s0",
+          "plane": "YZ",
+          "offset": 0.0,
+          "entities": [
+            {
+              "name": "top_s0_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -26.0,
+                  2.0
+                ],
+                [
+                  -26.0,
+                  26.666666666666664
+                ],
+                [
+                  46.0,
+                  26.666666666666664
+                ],
+                [
+                  46.0,
+                  2.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "bot_s0",
+          "plane": "YZ",
+          "offset": 0.0,
+          "entities": [
+            {
+              "name": "bot_s0_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -26.0,
+                  2.0
+                ],
+                [
+                  -26.0,
+                  -22.666666666666664
+                ],
+                [
+                  46.0,
+                  -22.666666666666664
+                ],
+                [
+                  46.0,
+                  2.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "top_s1",
+          "plane": "YZ",
+          "offset": 8.0,
+          "entities": [
+            {
+              "name": "top_s1_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -26.0,
+                  2.0
+                ],
+                [
+                  -26.0,
+                  26.666666666666664
+                ],
+                [
+                  46.0,
+                  26.666666666666664
+                ],
+                [
+                  46.0,
+                  2.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "bot_s1",
+          "plane": "YZ",
+          "offset": 8.0,
+          "entities": [
+            {
+              "name": "bot_s1_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -26.0,
+                  2.0
+                ],
+                [
+                  -26.0,
+                  -22.666666666666664
+                ],
+                [
+                  46.0,
+                  -22.666666666666664
+                ],
+                [
+                  46.0,
+                  2.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "top_s2",
+          "plane": "YZ",
+          "offset": 24.0,
+          "entities": [
+            {
+              "name": "top_s2_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -28.0,
+                  1.5
+                ],
+                [
+                  -28.0,
+                  26.166666666666664
+                ],
+                [
+                  45.0,
+                  26.166666666666664
+                ],
+                [
+                  45.0,
+                  1.5
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "bot_s2",
+          "plane": "YZ",
+          "offset": 24.0,
+          "entities": [
+            {
+              "name": "bot_s2_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -28.0,
+                  1.5
+                ],
+                [
+                  -28.0,
+                  -23.166666666666664
+                ],
+                [
+                  45.0,
+                  -23.166666666666664
+                ],
+                [
+                  45.0,
+                  1.5
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "top_s3",
+          "plane": "YZ",
+          "offset": 44.0,
+          "entities": [
+            {
+              "name": "top_s3_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -36.0,
+                  -4.0
+                ],
+                [
+                  -36.0,
+                  21.333333333333332
+                ],
+                [
+                  32.0,
+                  21.333333333333332
+                ],
+                [
+                  32.0,
+                  -4.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "bot_s3",
+          "plane": "YZ",
+          "offset": 44.0,
+          "entities": [
+            {
+              "name": "bot_s3_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -36.0,
+                  -4.0
+                ],
+                [
+                  -36.0,
+                  -29.333333333333332
+                ],
+                [
+                  32.0,
+                  -29.333333333333332
+                ],
+                [
+                  32.0,
+                  -4.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "top_s4",
+          "plane": "YZ",
+          "offset": 60.0,
+          "entities": [
+            {
+              "name": "top_s4_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -50.0,
+                  -18.0
+                ],
+                [
+                  -50.0,
+                  3.333333333333332
+                ],
+                [
+                  4.0,
+                  3.333333333333332
+                ],
+                [
+                  4.0,
+                  -18.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "bot_s4",
+          "plane": "YZ",
+          "offset": 60.0,
+          "entities": [
+            {
+              "name": "bot_s4_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -50.0,
+                  -18.0
+                ],
+                [
+                  -50.0,
+                  -40.666666666666664
+                ],
+                [
+                  4.0,
+                  -40.666666666666664
+                ],
+                [
+                  4.0,
+                  -18.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "top_s5",
+          "plane": "YZ",
+          "offset": 72.0,
+          "entities": [
+            {
+              "name": "top_s5_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -60.0,
+                  -32.0
+                ],
+                [
+                  -60.0,
+                  -16.0
+                ],
+                [
+                  -30.0,
+                  -16.0
+                ],
+                [
+                  -30.0,
+                  -32.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "bot_s5",
+          "plane": "YZ",
+          "offset": 72.0,
+          "entities": [
+            {
+              "name": "bot_s5_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -60.0,
+                  -32.0
+                ],
+                [
+                  -60.0,
+                  -48.0
+                ],
+                [
+                  -30.0,
+                  -48.0
+                ],
+                [
+                  -30.0,
+                  -32.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "top_s6",
+          "plane": "YZ",
+          "offset": 80.0,
+          "entities": [
+            {
+              "name": "top_s6_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -58.0,
+                  -36.0
+                ],
+                [
+                  -58.0,
+                  -25.333333333333336
+                ],
+                [
+                  -42.0,
+                  -25.333333333333336
+                ],
+                [
+                  -42.0,
+                  -36.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "bot_s6",
+          "plane": "YZ",
+          "offset": 80.0,
+          "entities": [
+            {
+              "name": "bot_s6_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -58.0,
+                  -36.0
+                ],
+                [
+                  -58.0,
+                  -46.666666666666664
+                ],
+                [
+                  -42.0,
+                  -46.666666666666664
+                ],
+                [
+                  -42.0,
+                  -36.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "sketch",
+          "label": "tip_cap_sk",
+          "plane": "YZ",
+          "offset": 80.0,
+          "entities": [
+            {
+              "name": "cap_top_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -58.0,
+                  -36.0
+                ],
+                [
+                  -58.0,
+                  -25.333333333333336
+                ],
+                [
+                  -42.0,
+                  -25.333333333333336
+                ],
+                [
+                  -42.0,
+                  -36.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            {
+              "name": "cap_bot_c",
+              "type": "b_spline",
+              "degree": 3,
+              "control_points": [
+                [
+                  -42.0,
+                  -36.0
+                ],
+                [
+                  -42.0,
+                  -46.666666666666664
+                ],
+                [
+                  -58.0,
+                  -46.666666666666664
+                ],
+                [
+                  -58.0,
+                  -36.0
+                ]
+              ],
+              "knots": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "surface_loft",
+          "label": "loft_ctr_top",
+          "creation_route": "resident_panel",
+          "sections": [
+            {
+              "label": "top_s0",
+              "open_confirmed": true
+            },
+            {
+              "label": "top_s1",
+              "open_confirmed": true
+            }
+          ],
+          "as_quilt": "ctr_top_q"
+        },
+        {
+          "op": "surface_loft",
+          "label": "loft_ctr_bot",
+          "creation_route": "resident_panel",
+          "sections": [
+            {
+              "label": "bot_s0",
+              "open_confirmed": true
+            },
+            {
+              "label": "bot_s1",
+              "open_confirmed": true
+            }
+          ],
+          "as_quilt": "ctr_bot_q"
+        },
+        {
+          "op": "surface_loft",
+          "label": "loft_wing_top",
+          "creation_route": "resident_panel",
+          "interpolation": "smooth",
+          "sections": [
+            {
+              "label": "top_s1",
+              "open_confirmed": true
+            },
+            {
+              "label": "top_s2",
+              "open_confirmed": true
+            },
+            {
+              "label": "top_s3",
+              "open_confirmed": true
+            },
+            {
+              "label": "top_s4",
+              "open_confirmed": true
+            },
+            {
+              "label": "top_s5",
+              "open_confirmed": true
+            },
+            {
+              "label": "top_s6",
+              "open_confirmed": true
+            }
+          ],
+          "as_quilt": "wing_top_q"
+        },
+        {
+          "op": "surface_loft",
+          "label": "loft_wing_bot",
+          "creation_route": "resident_panel",
+          "interpolation": "smooth",
+          "sections": [
+            {
+              "label": "bot_s1",
+              "open_confirmed": true
+            },
+            {
+              "label": "bot_s2",
+              "open_confirmed": true
+            },
+            {
+              "label": "bot_s3",
+              "open_confirmed": true
+            },
+            {
+              "label": "bot_s4",
+              "open_confirmed": true
+            },
+            {
+              "label": "bot_s5",
+              "open_confirmed": true
+            },
+            {
+              "label": "bot_s6",
+              "open_confirmed": true
+            }
+          ],
+          "as_quilt": "wing_bot_q"
+        },
+        {
+          "op": "surface_fill",
+          "label": "tip_cap",
+          "sketch": "tip_cap_sk",
+          "as_quilt": "tip_cap_q"
+        },
+        {
+          "op": "quilt_merge",
+          "label": "m1",
+          "target": {
+            "kind": "quilt_alias",
+            "alias": "ctr_top_q"
+          },
+          "tool": {
+            "kind": "quilt_alias",
+            "alias": "ctr_bot_q"
+          },
+          "as_quilt": "m1_q"
+        },
+        {
+          "op": "quilt_merge",
+          "label": "m2",
+          "target": {
+            "kind": "quilt_alias",
+            "alias": "m1_q"
+          },
+          "tool": {
+            "kind": "quilt_alias",
+            "alias": "wing_top_q"
+          },
+          "as_quilt": "m2_q"
+        },
+        {
+          "op": "quilt_merge",
+          "label": "m3",
+          "target": {
+            "kind": "quilt_alias",
+            "alias": "m2_q"
+          },
+          "tool": {
+            "kind": "quilt_alias",
+            "alias": "wing_bot_q"
+          },
+          "as_quilt": "m3_q"
+        },
+        {
+          "op": "quilt_merge",
+          "label": "m4",
+          "target": {
+            "kind": "quilt_alias",
+            "alias": "m3_q"
+          },
+          "tool": {
+            "kind": "quilt_alias",
+            "alias": "tip_cap_q"
+          },
+          "as_quilt": "right_q"
+        }
+      ],
+      [
+        {
+          "op": "mirror",
+          "label": "mirror_left",
+          "plane": {
+            "kind": "datum_plane",
+            "axis": "x"
+          },
+          "references": [
+            {
+              "kind": "quilt_alias",
+              "alias": "right_q"
+            }
+          ],
+          "as_quilt": "left_q"
+        }
+      ],
+      [
+        {
+          "op": "quilt_merge",
+          "label": "outer",
+          "target": {
+            "kind": "quilt_alias",
+            "alias": "right_q"
+          },
+          "tool": {
+            "kind": "quilt_alias",
+            "alias": "left_q"
+          },
+          "as_quilt": "outer_q"
+        }
+      ],
+      [
+        {
+          "op": "solidify",
+          "label": "body",
+          "reference": {
+            "kind": "quilt_alias",
+            "alias": "outer_q"
+          },
+          "mode": "add"
+        },
+        {
+          "op": "shell",
+          "label": "wall",
+          "thickness": 2
+        }
+      ]
+    ],
+    "ps5_v2_black_core": [
+      [
+        {
+          "op": "sketch",
+          "label": "outline",
+          "plane": "XY",
+          "dimensioning": "coordinates",
+          "entities": [
+            {
+              "type": "line",
+              "name": "l0",
+              "start": [
+                -37,
+                22
+              ],
+              "end": [
+                -31,
+                -22
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l1",
+              "start": [
+                -31,
+                -22
+              ],
+              "end": [
+                31,
+                -22
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l2",
+              "start": [
+                31,
+                -22
+              ],
+              "end": [
+                37,
+                22
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l3",
+              "start": [
+                37,
+                22
+              ],
+              "end": [
+                -37,
+                22
+              ]
+            }
+          ]
+        },
+        {
+          "op": "surface_fill",
+          "label": "deck",
+          "sketch": "outline",
+          "as_quilt": "deck_q"
+        }
+      ],
+      [
+        {
+          "op": "thicken",
+          "label": "skin",
+          "reference": {
+            "kind": "quilt_alias",
+            "alias": "deck_q"
+          },
+          "thickness": 2,
+          "side": "symmetric",
+          "new_body": true
+        }
+      ],
+      [
+        {
+          "op": "round",
+          "label": "rim",
+          "radius": 0.7,
+          "references": [
+            {
+              "edge": {
+                "kind": "bbox_slice_edges",
+                "z_range_mm": [
+                  0.99,
+                  1.01
+                ],
+                "tolerance_mm": 0.01,
+                "order_axis": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            }
+          ],
+          "conic_rho": 0.4
+        }
+      ]
+    ],
+    "ps5_v2_touchpad": [
+      [
+        {
+          "op": "datum_axis",
+          "label": "hinge",
+          "references": [
+            {
+              "kind": "datum_plane",
+              "axis": "y"
+            },
+            {
+              "kind": "datum_plane",
+              "axis": "z"
+            }
+          ]
+        },
+        {
+          "op": "datum_plane",
+          "label": "tilt",
+          "reference": {
+            "kind": "datum_plane",
+            "axis": "z"
+          },
+          "axis": {
+            "kind": "datum_axis_feature",
+            "label": "hinge"
+          },
+          "angle": -12
+        },
+        {
+          "op": "sketch",
+          "label": "outline",
+          "plane": {
+            "reference": {
+              "kind": "datum_feature",
+              "label": "tilt"
+            },
+            "u_axis": [
+              1,
+              0,
+              0
+            ]
+          },
+          "dimensioning": "coordinates",
+          "entities": [
+            {
+              "type": "line",
+              "name": "l0",
+              "start": [
+                -31,
+                18
+              ],
+              "end": [
+                -26,
+                -18
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l1",
+              "start": [
+                -26,
+                -18
+              ],
+              "end": [
+                26,
+                -18
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l2",
+              "start": [
+                26,
+                -18
+              ],
+              "end": [
+                31,
+                18
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l3",
+              "start": [
+                31,
+                18
+              ],
+              "end": [
+                -31,
+                18
+              ]
+            }
+          ]
+        },
+        {
+          "op": "surface_fill",
+          "label": "deck",
+          "sketch": "outline",
+          "as_quilt": "deck_q"
+        }
+      ],
+      [
+        {
+          "op": "thicken",
+          "label": "skin",
+          "reference": {
+            "kind": "quilt_alias",
+            "alias": "deck_q"
+          },
+          "thickness": 2,
+          "side": "symmetric",
+          "new_body": true
+        }
+      ],
+      [
+        {
+          "op": "round",
+          "label": "rim",
+          "radius": 0.35,
+          "references": [
+            {
+              "edge": {
+                "kind": "facing_direction_edges",
+                "direction": [
+                  0,
+                  -0.20791169,
+                  -0.9781476
+                ],
+                "angle_tolerance_deg": 1,
+                "tolerance_mm": 0.01,
+                "order_axis": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    ]
+  }
+}

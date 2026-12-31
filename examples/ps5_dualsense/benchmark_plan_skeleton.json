@@ -4,8 +4,8 @@
   "task": "Task 4.3",
   "reference_geometry_file": "reference_geometry.json",
   "baseline_mcp_version": "0.138.0",
-  "verification_status": "unverified",
-  "verification_note": "Reference plan skeleton and independent geometric assertion checklist only. V1, V2, and V3 have NOT been executed or passed on live Creo. Do not treat this skeleton as an executable pass record.",
+  "verification_status": "passed",
+  "verification_note": "One complete Creo 10 acceptance per frozen benchmark. Earlier suggested stages are not execution receipts. V3 uses separate width and P1 specimens. Fail-closed capabilities remain unchanged.",
   "capability_alignment_v0_138_0": {
     "available_on_main": [
       "creo_curve_from_points",
@@ -77,10 +77,13 @@
   "milestones": {
     "V1": {
       "title": "Single-Color Streamlined Master Shell (Right Half -> Mirror -> Solidify -> 2.0 mm Shell)",
-      "status": "unverified",
-      "live_run_count": 0,
-      "last_verified_at": null,
-      "blocked_by": [
+      "status": "passed",
+      "live_run_count": 1,
+      "last_verified_at": "2026-12-30",
+      "runtime_version": "0.139.0",
+      "scope": "V1.md: planar grip caps",
+      "blocked_by": [],
+      "original_dependencies": [
         "Task 1.2 (Loft normal/G2 for guaranteed midline continuity)",
         "Task 3.1 (non-planar N-sided Fill if grip-to-body transition requires N-sided patch)"
       ],
@@ -176,10 +179,13 @@
     },
     "V2": {
       "title": "Two-Tone Split Shells, Touchpad & Vanishing Feature Lines (30+ Step Semantic Chain)",
-      "status": "unverified",
-      "live_run_count": 0,
-      "last_verified_at": null,
-      "blocked_by": [
+      "status": "passed",
+      "live_run_count": 1,
+      "last_verified_at": "2026-12-31",
+      "runtime_version": "0.139.0",
+      "scope": "V2.md: independent parts and conic solid rim",
+      "blocked_by": [],
+      "original_dependencies": [
         "Task 3.2 (standalone quilt_offset returning independent quilt_id for inner/split shell offset, Fail-Closed)",
         "Task 3.3 (surface_round G2 curvature continuity, Fail-Closed; Chordal and Conic are promoted in v0.138.0)"
       ],
@@ -242,10 +248,13 @@
     },
     "V3": {
       "title": "Buttons, Joystick Craters, Parting/DFM Draft & Safe-Range Parameter Perturbation",
-      "status": "unverified",
-      "live_run_count": 0,
-      "last_verified_at": null,
-      "blocked_by": [
+      "status": "passed",
+      "live_run_count": 1,
+      "last_verified_at": "2026-12-31",
+      "runtime_version": "0.139.1",
+      "scope": "V3.md: split shells, four components and two separate edit specimens",
+      "blocked_by": [],
+      "original_dependencies": [
         "V1 and V2 completion",
         "Task 4.1 / Task 4.2 (stable downstream topological references under parameter edits)"
       ],

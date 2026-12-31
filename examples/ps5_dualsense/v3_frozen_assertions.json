@@ -1,0 +1,1139 @@
+{
+  "schema": "ps5-v3-freeze/1",
+  "hardcoded_topology_ids": 0,
+  "part_plans": {
+    "ps5_v3_upper_shell": [
+      [
+        {
+          "op": "sketch",
+          "label": "outline",
+          "plane": "XY",
+          "offset": 0.4,
+          "entities": [
+            {
+              "type": "line",
+              "start": [
+                -55,
+                46
+              ],
+              "end": [
+                55,
+                46
+              ],
+              "name": "e0"
+            },
+            {
+              "type": "arc",
+              "center": [
+                55,
+                21
+              ],
+              "radius": 25,
+              "start_angle": 0,
+              "end_angle": 90,
+              "name": "e1"
+            },
+            {
+              "type": "line",
+              "start": [
+                80,
+                21
+              ],
+              "end": [
+                80,
+                -42
+              ],
+              "name": "e2"
+            },
+            {
+              "type": "arc",
+              "center": [
+                62,
+                -42
+              ],
+              "radius": 18,
+              "start_angle": 180,
+              "end_angle": 360,
+              "name": "e3"
+            },
+            {
+              "type": "line",
+              "start": [
+                44,
+                -42
+              ],
+              "end": [
+                44,
+                -40
+              ],
+              "name": "e4"
+            },
+            {
+              "type": "arc",
+              "center": [
+                26,
+                -40
+              ],
+              "radius": 18,
+              "start_angle": 0,
+              "end_angle": 90,
+              "name": "e5"
+            },
+            {
+              "type": "line",
+              "start": [
+                26,
+                -22
+              ],
+              "end": [
+                -26,
+                -22
+              ],
+              "name": "e6"
+            },
+            {
+              "type": "arc",
+              "center": [
+                -26,
+                -40
+              ],
+              "radius": 18,
+              "start_angle": 90,
+              "end_angle": 180,
+              "name": "e7"
+            },
+            {
+              "type": "line",
+              "start": [
+                -44,
+                -40
+              ],
+              "end": [
+                -44,
+                -42
+              ],
+              "name": "e8"
+            },
+            {
+              "type": "arc",
+              "center": [
+                -62,
+                -42
+              ],
+              "radius": 18,
+              "start_angle": 180,
+              "end_angle": 360,
+              "name": "e9"
+            },
+            {
+              "type": "line",
+              "start": [
+                -80,
+                -42
+              ],
+              "end": [
+                -80,
+                21
+              ],
+              "name": "e10"
+            },
+            {
+              "type": "arc",
+              "center": [
+                -55,
+                21
+              ],
+              "radius": 25,
+              "start_angle": 90,
+              "end_angle": 180,
+              "name": "e11"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "blank",
+          "sketch": "outline",
+          "direction": "positive",
+          "mode": "add",
+          "depth": 12.6
+        }
+      ],
+      [
+        {
+          "op": "round",
+          "label": "shoulder",
+          "radius": 3,
+          "propagate": "chain",
+          "references": [
+            {
+              "edge": {
+                "kind": "bbox_slice_edges",
+                "z_range_mm": [
+                  12.99,
+                  13.01
+                ],
+                "y_range_mm": [
+                  45.99,
+                  46.01
+                ],
+                "tolerance_mm": 0.005,
+                "expected_count": 1
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "op": "shell",
+          "label": "wall",
+          "thickness": 2,
+          "remove_surfaces": [
+            {
+              "kind": "plane",
+              "axis": "z",
+              "offset": 0.4
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "op": "sketch",
+          "label": "rings",
+          "plane": "XY",
+          "offset": 13,
+          "entities": [
+            {
+              "type": "circle",
+              "center": [
+                -21,
+                -4
+              ],
+              "radius": 13.5,
+              "name": "e0"
+            },
+            {
+              "type": "circle",
+              "center": [
+                21,
+                -4
+              ],
+              "radius": 13.5,
+              "name": "e1"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "craters",
+          "sketch": "rings",
+          "direction": "positive",
+          "mode": "add",
+          "depth": 1
+        },
+        {
+          "op": "sketch",
+          "label": "bores",
+          "plane": "XY",
+          "offset": 14,
+          "entities": [
+            {
+              "type": "circle",
+              "center": [
+                -21,
+                -4
+              ],
+              "radius": 9.5,
+              "name": "e0"
+            },
+            {
+              "type": "circle",
+              "center": [
+                21,
+                -4
+              ],
+              "radius": 9.5,
+              "name": "e1"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "openings",
+          "sketch": "bores",
+          "direction": "negative",
+          "mode": "cut",
+          "depth": 6
+        },
+        {
+          "op": "sketch",
+          "label": "buttons",
+          "plane": "XY",
+          "offset": 13,
+          "entities": [
+            {
+              "type": "circle",
+              "center": [
+                48,
+                24
+              ],
+              "radius": 3.5,
+              "name": "e0"
+            },
+            {
+              "type": "circle",
+              "center": [
+                58,
+                14
+              ],
+              "radius": 3.5,
+              "name": "e1"
+            },
+            {
+              "type": "circle",
+              "center": [
+                48,
+                4
+              ],
+              "radius": 3.5,
+              "name": "e2"
+            },
+            {
+              "type": "circle",
+              "center": [
+                38,
+                14
+              ],
+              "radius": 3.5,
+              "name": "e3"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "actions",
+          "sketch": "buttons",
+          "direction": "negative",
+          "mode": "cut",
+          "depth": 5
+        },
+        {
+          "op": "sketch",
+          "label": "dpad",
+          "plane": "XY",
+          "offset": 13,
+          "entities": [
+            {
+              "type": "line",
+              "start": [
+                -52,
+                10
+              ],
+              "end": [
+                -52,
+                1
+              ],
+              "name": "e0"
+            },
+            {
+              "type": "line",
+              "start": [
+                -52,
+                1
+              ],
+              "end": [
+                -44,
+                1
+              ],
+              "name": "e1"
+            },
+            {
+              "type": "line",
+              "start": [
+                -44,
+                1
+              ],
+              "end": [
+                -44,
+                10
+              ],
+              "name": "e2"
+            },
+            {
+              "type": "line",
+              "start": [
+                -44,
+                10
+              ],
+              "end": [
+                -35,
+                10
+              ],
+              "name": "e3"
+            },
+            {
+              "type": "line",
+              "start": [
+                -35,
+                10
+              ],
+              "end": [
+                -35,
+                18
+              ],
+              "name": "e4"
+            },
+            {
+              "type": "line",
+              "start": [
+                -35,
+                18
+              ],
+              "end": [
+                -44,
+                18
+              ],
+              "name": "e5"
+            },
+            {
+              "type": "line",
+              "start": [
+                -44,
+                18
+              ],
+              "end": [
+                -44,
+                27
+              ],
+              "name": "e6"
+            },
+            {
+              "type": "line",
+              "start": [
+                -44,
+                27
+              ],
+              "end": [
+                -52,
+                27
+              ],
+              "name": "e7"
+            },
+            {
+              "type": "line",
+              "start": [
+                -52,
+                27
+              ],
+              "end": [
+                -52,
+                18
+              ],
+              "name": "e8"
+            },
+            {
+              "type": "line",
+              "start": [
+                -52,
+                18
+              ],
+              "end": [
+                -61,
+                18
+              ],
+              "name": "e9"
+            },
+            {
+              "type": "line",
+              "start": [
+                -61,
+                18
+              ],
+              "end": [
+                -61,
+                10
+              ],
+              "name": "e10"
+            },
+            {
+              "type": "line",
+              "start": [
+                -61,
+                10
+              ],
+              "end": [
+                -52,
+                10
+              ],
+              "name": "e11"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "cross_cut",
+          "sketch": "dpad",
+          "direction": "negative",
+          "mode": "cut",
+          "depth": 5
+        }
+      ]
+    ],
+    "ps5_v3_lower_shell": [
+      [
+        {
+          "op": "sketch",
+          "label": "outline",
+          "plane": "XY",
+          "offset": 0,
+          "entities": [
+            {
+              "type": "line",
+              "start": [
+                -55,
+                46
+              ],
+              "end": [
+                55,
+                46
+              ],
+              "name": "e0"
+            },
+            {
+              "type": "arc",
+              "center": [
+                55,
+                21
+              ],
+              "radius": 25,
+              "start_angle": 0,
+              "end_angle": 90,
+              "name": "e1"
+            },
+            {
+              "type": "line",
+              "start": [
+                80,
+                21
+              ],
+              "end": [
+                80,
+                -42
+              ],
+              "name": "e2"
+            },
+            {
+              "type": "arc",
+              "center": [
+                62,
+                -42
+              ],
+              "radius": 18,
+              "start_angle": 180,
+              "end_angle": 360,
+              "name": "e3"
+            },
+            {
+              "type": "line",
+              "start": [
+                44,
+                -42
+              ],
+              "end": [
+                44,
+                -40
+              ],
+              "name": "e4"
+            },
+            {
+              "type": "arc",
+              "center": [
+                26,
+                -40
+              ],
+              "radius": 18,
+              "start_angle": 0,
+              "end_angle": 90,
+              "name": "e5"
+            },
+            {
+              "type": "line",
+              "start": [
+                26,
+                -22
+              ],
+              "end": [
+                -26,
+                -22
+              ],
+              "name": "e6"
+            },
+            {
+              "type": "arc",
+              "center": [
+                -26,
+                -40
+              ],
+              "radius": 18,
+              "start_angle": 90,
+              "end_angle": 180,
+              "name": "e7"
+            },
+            {
+              "type": "line",
+              "start": [
+                -44,
+                -40
+              ],
+              "end": [
+                -44,
+                -42
+              ],
+              "name": "e8"
+            },
+            {
+              "type": "arc",
+              "center": [
+                -62,
+                -42
+              ],
+              "radius": 18,
+              "start_angle": 180,
+              "end_angle": 360,
+              "name": "e9"
+            },
+            {
+              "type": "line",
+              "start": [
+                -80,
+                -42
+              ],
+              "end": [
+                -80,
+                21
+              ],
+              "name": "e10"
+            },
+            {
+              "type": "arc",
+              "center": [
+                -55,
+                21
+              ],
+              "radius": 25,
+              "start_angle": 90,
+              "end_angle": 180,
+              "name": "e11"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "blank",
+          "sketch": "outline",
+          "direction": "negative",
+          "mode": "add",
+          "depth": 38
+        }
+      ],
+      [
+        {
+          "op": "round",
+          "label": "shoulder",
+          "radius": 12,
+          "propagate": "chain",
+          "references": [
+            {
+              "edge": {
+                "kind": "bbox_slice_edges",
+                "z_range_mm": [
+                  -38.01,
+                  -37.99
+                ],
+                "y_range_mm": [
+                  45.99,
+                  46.01
+                ],
+                "tolerance_mm": 0.005,
+                "expected_count": 1
+              }
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "op": "shell",
+          "label": "wall",
+          "thickness": 2,
+          "remove_surfaces": [
+            {
+              "kind": "plane",
+              "axis": "z",
+              "offset": 0
+            }
+          ]
+        }
+      ]
+    ],
+    "ps5_v3_black_core": [
+      [
+        {
+          "op": "sketch",
+          "label": "wedge",
+          "plane": "YZ",
+          "offset": 0,
+          "entities": [
+            {
+              "type": "line",
+              "start": [
+                10,
+                23.03857467173042
+              ],
+              "end": [
+                10,
+                13.3
+              ],
+              "name": "e0"
+            },
+            {
+              "type": "line",
+              "start": [
+                10,
+                13.3
+              ],
+              "end": [
+                48,
+                13.3
+              ],
+              "name": "e1"
+            },
+            {
+              "type": "line",
+              "start": [
+                48,
+                13.3
+              ],
+              "end": [
+                48,
+                14.96142532826958
+              ],
+              "name": "e2"
+            },
+            {
+              "type": "line",
+              "start": [
+                48,
+                14.96142532826958
+              ],
+              "end": [
+                10,
+                23.03857467173042
+              ],
+              "name": "e3"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "frame",
+          "sketch": "wedge",
+          "direction": "symmetric",
+          "mode": "add",
+          "depth": 66
+        }
+      ]
+    ],
+    "ps5_v3_touchpad": [
+      [
+        {
+          "op": "datum_axis",
+          "label": "hinge",
+          "references": [
+            {
+              "kind": "datum_plane",
+              "axis": "y"
+            },
+            {
+              "kind": "datum_plane",
+              "axis": "z"
+            }
+          ]
+        },
+        {
+          "op": "datum_plane",
+          "label": "tilt",
+          "reference": {
+            "kind": "datum_plane",
+            "axis": "z"
+          },
+          "axis": {
+            "kind": "datum_axis_feature",
+            "label": "hinge"
+          },
+          "angle": -12
+        },
+        {
+          "op": "sketch",
+          "label": "outline",
+          "plane": {
+            "reference": {
+              "kind": "datum_feature",
+              "label": "tilt"
+            },
+            "u_axis": [
+              1,
+              0,
+              0
+            ]
+          },
+          "dimensioning": "coordinates",
+          "entities": [
+            {
+              "type": "line",
+              "name": "l0",
+              "start": [
+                -31,
+                18
+              ],
+              "end": [
+                -26,
+                -18
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l1",
+              "start": [
+                -26,
+                -18
+              ],
+              "end": [
+                26,
+                -18
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l2",
+              "start": [
+                26,
+                -18
+              ],
+              "end": [
+                31,
+                18
+              ]
+            },
+            {
+              "type": "line",
+              "name": "l3",
+              "start": [
+                31,
+                18
+              ],
+              "end": [
+                -31,
+                18
+              ]
+            }
+          ]
+        },
+        {
+          "op": "surface_fill",
+          "label": "deck",
+          "sketch": "outline",
+          "as_quilt": "deck_q"
+        }
+      ],
+      [
+        {
+          "op": "thicken",
+          "label": "skin",
+          "reference": {
+            "kind": "quilt_alias",
+            "alias": "deck_q"
+          },
+          "thickness": 2,
+          "side": "symmetric",
+          "new_body": true
+        }
+      ]
+    ],
+    "ps5_v3_width": [
+      [
+        {
+          "op": "sketch",
+          "label": "station",
+          "plane": "YZ",
+          "offset": 0,
+          "entities": [
+            {
+              "type": "ellipse",
+              "center": [
+                8,
+                2
+              ],
+              "x_radius": 19,
+              "y_radius": 15,
+              "name": "e0"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "span",
+          "sketch": "station",
+          "direction": "symmetric",
+          "mode": "add",
+          "depth": 160
+        },
+        {
+          "op": "shell",
+          "label": "span_wall",
+          "thickness": 2
+        }
+      ]
+    ],
+    "ps5_v3_p1": [
+      [
+        {
+          "op": "sketch",
+          "label": "p1",
+          "plane": "XY",
+          "offset": -14,
+          "entities": [
+            {
+              "type": "ellipse",
+              "center": [
+                64,
+                -22
+              ],
+              "x_radius": 17,
+              "y_radius": 14,
+              "name": "e0"
+            }
+          ],
+          "dimensioning": "coordinates"
+        },
+        {
+          "op": "extrude",
+          "label": "section",
+          "sketch": "p1",
+          "direction": "positive",
+          "mode": "add",
+          "depth": 6
+        },
+        {
+          "op": "shell",
+          "label": "section_wall",
+          "thickness": 2
+        }
+      ]
+    ]
+  },
+  "drivers": {
+    "overall_width_mm": {
+      "sequence": [
+        155.0,
+        165.0,
+        160.0
+      ],
+      "nominal": 160.0,
+      "tolerance": 0.2,
+      "model": "ps5_v3_width"
+    },
+    "grip_tip_drop_mm": {
+      "sequence": [
+        34.0,
+        42.0,
+        38.0
+      ],
+      "nominal": 38.0,
+      "tolerance": 0.2,
+      "model": "ps5_v3_lower_shell"
+    },
+    "joystick_center_distance_mm": {
+      "sequence": [
+        40.0,
+        44.0,
+        42.0
+      ],
+      "nominal": 42.0,
+      "tolerance": 0.2,
+      "model": "ps5_v3_upper_shell"
+    },
+    "wall_thickness_mm": {
+      "sequence": [
+        2.2,
+        2.0
+      ],
+      "nominal": 2.0,
+      "tolerance": 0.1,
+      "model": "ps5_v3_lower_shell"
+    },
+    "touchpad_tilt_deg": {
+      "sequence": [
+        15.0,
+        12.0
+      ],
+      "nominal": 12.0,
+      "tolerance": 0.2,
+      "model": "ps5_v3_touchpad"
+    },
+    "joystick_opening_diameter_mm": {
+      "sequence": [
+        20.0,
+        19.0
+      ],
+      "nominal": 19.0,
+      "tolerance": 0.2,
+      "model": "ps5_v3_upper_shell"
+    },
+    "grip_mid_major_mm": {
+      "sequence": [
+        35.0,
+        34.0
+      ],
+      "nominal": 34.0,
+      "tolerance": 0.2,
+      "model": "ps5_v3_p1"
+    }
+  },
+  "joysticks": [
+    [
+      -21,
+      -4,
+      14
+    ],
+    [
+      21,
+      -4,
+      14
+    ]
+  ],
+  "spacing_mm": 42,
+  "bore_mm": 19,
+  "outer_mm": 27,
+  "outer_tol_mm": 0.5,
+  "position_tol_mm": 0.2,
+  "buttons": [
+    [
+      48,
+      24,
+      13
+    ],
+    [
+      58,
+      14,
+      13
+    ],
+    [
+      48,
+      4,
+      13
+    ],
+    [
+      38,
+      14,
+      13
+    ]
+  ],
+  "button_diameter_mm": 7,
+  "cross": [
+    [
+      -52,
+      1,
+      13
+    ],
+    [
+      -44,
+      1,
+      13
+    ],
+    [
+      -44,
+      10,
+      13
+    ],
+    [
+      -35,
+      10,
+      13
+    ],
+    [
+      -35,
+      18,
+      13
+    ],
+    [
+      -44,
+      18,
+      13
+    ],
+    [
+      -44,
+      27,
+      13
+    ],
+    [
+      -52,
+      27,
+      13
+    ],
+    [
+      -52,
+      18,
+      13
+    ],
+    [
+      -61,
+      18,
+      13
+    ],
+    [
+      -61,
+      10,
+      13
+    ],
+    [
+      -52,
+      10,
+      13
+    ]
+  ],
+  "parting_gap_mm": 0.4,
+  "dfm": {
+    "upper_shell": [
+      0,
+      0,
+      1
+    ],
+    "lower_shell": [
+      0,
+      0,
+      -1
+    ]
+  },
+  "all_faces_complete": true,
+  "unexpected_interference_pairs": 0,
+  "saved_file_reloaded_and_verified": true,
+  "step_solids": 4,
+  "volume_relative_tol": 0.005,
+  "views": [
+    "isometric",
+    "front",
+    "right",
+    "top"
+  ]
+}

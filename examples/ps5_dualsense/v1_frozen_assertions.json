@@ -1,0 +1,758 @@
+{
+  "schema": "ps5-v1-freeze/1",
+  "reference": "reference_geometry.json",
+  "verify_mode": "final_reload",
+  "linkage": {
+    "strategy": "A",
+    "x_right_nominal_max": 81.94904435580307,
+    "delta_x": "overall_width_mm/2 - x_right_nominal_max",
+    "translate": [
+      "P0",
+      "P1",
+      "P2",
+      "P3"
+    ],
+    "tip_z": "P0.z - grip_tip_drop_mm",
+    "fixed_frames": true
+  },
+  "envelope_target_tolerance_mm": {
+    "width": [
+      160,
+      0.1
+    ],
+    "depth": [
+      106,
+      2
+    ],
+    "height": [
+      66,
+      3
+    ],
+    "min_z": [
+      -44,
+      2
+    ]
+  },
+  "seam": {
+    "edge_samples": 33,
+    "coverage_each_direction": 1,
+    "max_g1_exclusive_deg": 0.1,
+    "sampled_g2_required": true
+  },
+  "quality": {
+    "wall_thickness_mm": 2.5,
+    "hard_fail_at_or_below_mm": 2,
+    "pass_at_or_above_mm": 2.5,
+    "pull_directions": [
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        -1
+      ]
+    ],
+    "smoothness_density": 15
+  },
+  "wall": {
+    "thickness_mm": 2,
+    "tolerance_mm": 0.1,
+    "points": [
+      [
+        -4,
+        0,
+        30
+      ],
+      [
+        -4,
+        12,
+        30
+      ],
+      [
+        4,
+        0,
+        30
+      ],
+      [
+        4,
+        12,
+        30
+      ]
+    ],
+    "direction": [
+      0,
+      0,
+      -1
+    ],
+    "sample3_points": [
+      [
+        0,
+        0,
+        -8
+      ],
+      [
+        0,
+        0,
+        -16
+      ],
+      [
+        0,
+        0,
+        -24
+      ]
+    ],
+    "sample3_direction": [
+      1,
+      0,
+      0
+    ]
+  },
+  "required": {
+    "open_edges": 0,
+    "boundary_closed": true,
+    "single_material_solid": true,
+    "saved_file_reloaded_and_verified": true,
+    "unexpected_self_intersections": 0
+  },
+  "stages": [
+    "parametric_sections",
+    "four_sided_patches",
+    "independent_tip",
+    "reload_right_q",
+    "mirror",
+    "join",
+    "closure",
+    "seam_and_faces",
+    "solidify",
+    "shell",
+    "probe",
+    "reload",
+    "jpeg"
+  ],
+  "operations": {
+    "drop": [
+      {
+        "op": "sketch",
+        "label": "grip_root",
+        "plane": "XY",
+        "offset": 0,
+        "entities": [
+          {
+            "name": "grip_root_e",
+            "type": "circle",
+            "center": [
+              50.05095564419693,
+              8
+            ],
+            "radius": 15
+          }
+        ]
+      },
+      {
+        "op": "extrude",
+        "label": "grip_drop",
+        "sketch": "grip_root",
+        "mode": "surface",
+        "direction": "negative",
+        "depth": 38,
+        "as_quilt": "grip_q"
+      }
+    ],
+    "seam": [
+      {
+        "op": "sketch",
+        "label": "root",
+        "plane": "XY",
+        "offset": 0,
+        "entities": [
+          {
+            "name": "root_e",
+            "type": "line",
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              40,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "op": "sketch",
+        "label": "end_sec",
+        "plane": "XY",
+        "offset": 20,
+        "entities": [
+          {
+            "name": "end_sec_e",
+            "type": "line",
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              40,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "op": "surface_loft",
+        "label": "right",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "root",
+            "open_confirmed": true
+          },
+          {
+            "label": "end_sec",
+            "open_confirmed": true
+          }
+        ],
+        "as_quilt": "right_q"
+      }
+    ],
+    "mirror": [
+      {
+        "op": "mirror",
+        "label": "mirror_left",
+        "plane": {
+          "kind": "datum_plane",
+          "axis": "x"
+        },
+        "references": [
+          {
+            "kind": "quilt_alias",
+            "alias": "right_q"
+          }
+        ],
+        "as_quilt": "left_q"
+      }
+    ],
+    "join": [
+      {
+        "op": "quilt_merge",
+        "label": "outer",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "right_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "left_q"
+        },
+        "as_quilt": "outer_q"
+      }
+    ],
+    "tip": [
+      {
+        "op": "datum_points",
+        "label": "tip",
+        "points": [
+          {
+            "name": "p3",
+            "position": [
+              0,
+              0,
+              -38
+            ]
+          }
+        ]
+      },
+      {
+        "op": "sketch",
+        "label": "top0",
+        "plane": "XY",
+        "offset": 0,
+        "entities": [
+          {
+            "name": "top0_e",
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "start": [
+              12,
+              0
+            ],
+            "end": [
+              0,
+              12
+            ],
+            "dir": 1
+          }
+        ]
+      },
+      {
+        "op": "sketch",
+        "label": "tail0",
+        "plane": "XY",
+        "offset": -32,
+        "entities": [
+          {
+            "name": "tail0_e",
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "start": [
+              12,
+              0
+            ],
+            "end": [
+              0,
+              12
+            ],
+            "dir": 1
+          }
+        ]
+      },
+      {
+        "op": "surface_loft",
+        "label": "side0",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "top0",
+            "open_confirmed": true
+          },
+          {
+            "label": "tail0",
+            "open_confirmed": true
+          }
+        ],
+        "as_quilt": "side0_q"
+      },
+      {
+        "op": "surface_loft",
+        "label": "cap0",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "tail0",
+            "open_confirmed": true
+          },
+          {
+            "kind": "datum_point_feature",
+            "label": "tip"
+          }
+        ],
+        "as_quilt": "cap0_q"
+      },
+      {
+        "op": "sketch",
+        "label": "top1",
+        "plane": "XY",
+        "offset": 0,
+        "entities": [
+          {
+            "name": "top1_e",
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "start": [
+              0,
+              12
+            ],
+            "end": [
+              -12,
+              0
+            ],
+            "dir": 1
+          }
+        ]
+      },
+      {
+        "op": "sketch",
+        "label": "tail1",
+        "plane": "XY",
+        "offset": -32,
+        "entities": [
+          {
+            "name": "tail1_e",
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "start": [
+              0,
+              12
+            ],
+            "end": [
+              -12,
+              0
+            ],
+            "dir": 1
+          }
+        ]
+      },
+      {
+        "op": "surface_loft",
+        "label": "side1",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "top1",
+            "open_confirmed": true
+          },
+          {
+            "label": "tail1",
+            "open_confirmed": true
+          }
+        ],
+        "as_quilt": "side1_q"
+      },
+      {
+        "op": "surface_loft",
+        "label": "cap1",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "tail1",
+            "open_confirmed": true
+          },
+          {
+            "kind": "datum_point_feature",
+            "label": "tip"
+          }
+        ],
+        "as_quilt": "cap1_q"
+      },
+      {
+        "op": "sketch",
+        "label": "top2",
+        "plane": "XY",
+        "offset": 0,
+        "entities": [
+          {
+            "name": "top2_e",
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "start": [
+              -12,
+              0
+            ],
+            "end": [
+              0,
+              -12
+            ],
+            "dir": 1
+          }
+        ]
+      },
+      {
+        "op": "sketch",
+        "label": "tail2",
+        "plane": "XY",
+        "offset": -32,
+        "entities": [
+          {
+            "name": "tail2_e",
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "start": [
+              -12,
+              0
+            ],
+            "end": [
+              0,
+              -12
+            ],
+            "dir": 1
+          }
+        ]
+      },
+      {
+        "op": "surface_loft",
+        "label": "side2",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "top2",
+            "open_confirmed": true
+          },
+          {
+            "label": "tail2",
+            "open_confirmed": true
+          }
+        ],
+        "as_quilt": "side2_q"
+      },
+      {
+        "op": "surface_loft",
+        "label": "cap2",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "tail2",
+            "open_confirmed": true
+          },
+          {
+            "kind": "datum_point_feature",
+            "label": "tip"
+          }
+        ],
+        "as_quilt": "cap2_q"
+      },
+      {
+        "op": "sketch",
+        "label": "top3",
+        "plane": "XY",
+        "offset": 0,
+        "entities": [
+          {
+            "name": "top3_e",
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "start": [
+              0,
+              -12
+            ],
+            "end": [
+              12,
+              0
+            ],
+            "dir": 1
+          }
+        ]
+      },
+      {
+        "op": "sketch",
+        "label": "tail3",
+        "plane": "XY",
+        "offset": -32,
+        "entities": [
+          {
+            "name": "tail3_e",
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "start": [
+              0,
+              -12
+            ],
+            "end": [
+              12,
+              0
+            ],
+            "dir": 1
+          }
+        ]
+      },
+      {
+        "op": "surface_loft",
+        "label": "side3",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "top3",
+            "open_confirmed": true
+          },
+          {
+            "label": "tail3",
+            "open_confirmed": true
+          }
+        ],
+        "as_quilt": "side3_q"
+      },
+      {
+        "op": "surface_loft",
+        "label": "cap3",
+        "creation_route": "resident_panel",
+        "sections": [
+          {
+            "label": "tail3",
+            "open_confirmed": true
+          },
+          {
+            "kind": "datum_point_feature",
+            "label": "tip"
+          }
+        ],
+        "as_quilt": "cap3_q"
+      },
+      {
+        "op": "sketch",
+        "label": "lid",
+        "plane": "XY",
+        "offset": 0,
+        "entities": [
+          {
+            "name": "lid_e",
+            "type": "circle",
+            "center": [
+              0,
+              0
+            ],
+            "radius": 12
+          }
+        ]
+      },
+      {
+        "op": "surface_fill",
+        "label": "lid_fill",
+        "sketch": "lid",
+        "as_quilt": "lid_q"
+      },
+      {
+        "op": "quilt_merge",
+        "label": "join0",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "lid_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "side0_q"
+        },
+        "as_quilt": "join0_q"
+      },
+      {
+        "op": "quilt_merge",
+        "label": "join1",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "join0_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "side1_q"
+        },
+        "as_quilt": "join1_q"
+      },
+      {
+        "op": "quilt_merge",
+        "label": "join2",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "join1_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "side2_q"
+        },
+        "as_quilt": "join2_q"
+      },
+      {
+        "op": "quilt_merge",
+        "label": "join3",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "join2_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "side3_q"
+        },
+        "as_quilt": "join3_q"
+      },
+      {
+        "op": "quilt_merge",
+        "label": "join4",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "join3_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "cap0_q"
+        },
+        "as_quilt": "join4_q"
+      },
+      {
+        "op": "quilt_merge",
+        "label": "join5",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "join4_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "cap1_q"
+        },
+        "as_quilt": "join5_q"
+      },
+      {
+        "op": "quilt_merge",
+        "label": "join6",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "join5_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "cap2_q"
+        },
+        "as_quilt": "join6_q"
+      },
+      {
+        "op": "quilt_merge",
+        "label": "join7",
+        "target": {
+          "kind": "quilt_alias",
+          "alias": "join6_q"
+        },
+        "tool": {
+          "kind": "quilt_alias",
+          "alias": "cap3_q"
+        },
+        "as_quilt": "join7_q"
+      }
+    ],
+    "tip_shell": [
+      {
+        "op": "solidify",
+        "label": "body",
+        "reference": {
+          "kind": "quilt_alias",
+          "alias": "join7_q"
+        },
+        "mode": "add"
+      },
+      {
+        "op": "shell",
+        "label": "wall",
+        "thickness": 2
+      }
+    ],
+    "v1_shell": [
+      {
+        "op": "solidify",
+        "label": "body",
+        "reference": {
+          "kind": "quilt_alias",
+          "alias": "outer_q"
+        },
+        "mode": "add"
+      },
+      {
+        "op": "shell",
+        "label": "wall",
+        "thickness": 2
+      }
+    ]
+  }
+}
