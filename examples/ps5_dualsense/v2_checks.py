@@ -9,7 +9,7 @@ def validate_v2_chain(part_plans):
     """Check per-part alias scope across reloads. Return the part operation count."""
     total = 0
     for stages in part_plans.values():
-        active, declared = set(), set()
+        active, declared = set(), {}
 
         def walk(node):
             if isinstance(node, list):
@@ -47,12 +47,17 @@ def validate_v2_chain(part_plans):
                     ):
                         ref = op.get(key, {})
                         if ref.get("kind") == "quilt_alias":
+                            if ref["alias"] not in active:
+                                raise ValueError("alias consumed twice")
                             active.remove(ref["alias"])
+                if op["op"] == "feature_state" and op["action"] in ("delete", "suppress"):
+                    targets = op["targets"]
+                    active = {a for a in active if declared[a] not in targets}
                 if "as_quilt" in op:
                     alias = op["as_quilt"]
                     if alias in declared:
                         raise ValueError("alias reused")
-                    declared.add(alias)
+                    declared[alias] = op["label"]
                     active.add(alias)
     if total < 30:
         raise ValueError("short chain")
@@ -124,3 +129,21 @@ def complete_v2(plan, evidence):
         )
     except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
         return False
+
+
+def creo10_part_plans(plan):
+    """Bind the lower rim from adjacent face normals and its front midpoint."""
+    from copy import deepcopy
+
+    parts = deepcopy(plan["part_plans"])
+    selector = parts["ps5_v2_touchpad"][-1][0]["references"][0]["edge"]
+    # Creo 10 exposes parallel plane normals with the same sign on both skins.
+    # Measured in the part frame, not assembly coordinates.
+    selector.update(
+        normal_source="any_adjacent_face",
+        direction_mode="undirected",
+        near_point_mm=[0, 17.4, -4.72],
+        expected_count=4,
+    )
+    validate_v2_chain(parts)
+    return parts
