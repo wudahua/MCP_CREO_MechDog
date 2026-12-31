@@ -118,6 +118,12 @@ struct PreviewStepOutcome {
     std::string datum_hide_status = "not_attempted";
     std::string datum_restore_status = "not_attempted";
     std::vector<PreviewDatumOptionOutcome> datum_options;
+    std::string display_style_requested = "default";
+    int display_style_get_code = 0;
+    int display_style_set_code = 0;
+    int display_style_restore_code = 0;
+    bool display_style_applied = false;
+    bool display_style_restored = false;
 };
 
 // A zero solid volume is not an empty preview: sketches and surfaces are
@@ -822,6 +828,57 @@ static bool preview_center_crop_jpeg(const std::wstring &src_path, const std::ws
     return ok;
 }
 
+struct PreviewDisplayStyleGuard {
+    PreviewStepOutcome &outcome;
+    bool active = false;
+    bool has_previous = false;
+    ProLine previous_value = {};
+
+    explicit PreviewDisplayStyleGuard(PreviewStepOutcome &target) : outcome(target) {
+    }
+    ~PreviewDisplayStyleGuard() {
+        restore();
+    }
+
+    void apply(const std::string &style) {
+        outcome.display_style_requested = style;
+        if (style.empty() || style == "default")
+            return;
+        const wchar_t *creo_val = nullptr;
+        if (style == "shaded")
+            creo_val = L"shade";
+        else if (style == "shaded_with_edges")
+            creo_val = L"shadewithedges";
+        else if (style == "shaded_with_reflection")
+            creo_val = L"shadewithreflection";
+        else
+            return;
+        ProName key = {};
+        wcscpy_s(key, PRO_NAME_SIZE, L"display");
+        outcome.display_style_get_code = ProConfigoptionGet(key, previous_value);
+        has_previous = (outcome.display_style_get_code == PRO_TK_NO_ERROR);
+        ProLine target_val = {};
+        wcscpy_s(target_val, PRO_LINE_SIZE, creo_val);
+        outcome.display_style_set_code = ProConfigoptSet(key, target_val);
+        if (outcome.display_style_set_code == PRO_TK_NO_ERROR) {
+            active = true;
+            outcome.display_style_applied = true;
+        }
+    }
+
+    void restore() {
+        if (!active)
+            return;
+        active = false;
+        if (!has_previous)
+            return;
+        ProName key = {};
+        wcscpy_s(key, PRO_NAME_SIZE, L"display");
+        outcome.display_style_restore_code = ProConfigoptSet(key, previous_value);
+        outcome.display_style_restored = (outcome.display_style_restore_code == PRO_TK_NO_ERROR);
+    }
+};
+
 // One capture attempt. Shared step body: the datum-display guard writes its
 // restore evidence into `outcome` by reference, so every exit path - failed
 // steps included - leaves the original display state restored.
@@ -830,7 +887,8 @@ static void capture_preview_steps(ProMdl model, const std::wstring &file, bool a
                                   PreviewStepOutcome &outcome, ProMatrix view_matrix,
                                   double zoom = 1.0, bool has_target = false,
                                   const double target_mm[3] = nullptr, bool tight_fit = false,
-                                  bool solids_only_tight = true) {
+                                  bool solids_only_tight = true,
+                                  const std::string &display_style = "default") {
     outcome.path = file;
     if (preview_has_no_geometry(model, outcome.empty_geometry_basis)) {
         outcome.skipped_no_geometry = true;
@@ -842,6 +900,8 @@ static void capture_preview_steps(ProMdl model, const std::wstring &file, bool a
 
     PreviewDatumDisplayGuard datums(outcome);
     datums.hide(model);
+    PreviewDisplayStyleGuard style_guard(outcome);
+    style_guard.apply(display_style);
 
     if (apply_view_matrix) {
         int code = ProViewMatrixSet(model, nullptr, view_matrix);
@@ -948,11 +1008,12 @@ static PreviewStepOutcome capture_preview(ProMdl model, const std::wstring &file
                                           ProMatrix view_matrix = preview_isometric_view,
                                           double zoom = 1.0, bool has_target = false,
                                           const double target_mm[3] = nullptr,
-                                          bool tight_fit = false, bool solids_only_tight = true) {
+                                          bool tight_fit = false, bool solids_only_tight = true,
+                                          const std::string &display_style = "default") {
     PreviewStepOutcome outcome;
     capture_preview_steps(model, file, apply_view_matrix, width_inches, height_inches, type,
                           outcome, view_matrix, zoom, has_target, target_mm, tight_fit,
-                          solids_only_tight);
+                          solids_only_tight, display_style);
     return outcome;
 }
 

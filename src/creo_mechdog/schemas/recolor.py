@@ -161,6 +161,158 @@ def validate_recolor_shape(
     return checked_families, checked_palette
 
 
+MATERIAL_FINISH_PRESETS: dict[str, dict[str, Any]] = {
+    "default": {
+        "ambient": 0.4,
+        "diffuse": 0.7,
+        "highlite": 0.5,
+        "shininess": 0.4,
+        "transparency": 0.0,
+        "reflection": 0.0,
+    },
+    "matte": {
+        "ambient": 0.45,
+        "diffuse": 0.82,
+        "highlite": 0.18,
+        "shininess": 0.15,
+        "transparency": 0.0,
+        "reflection": 0.02,
+        "highlight_color": [0.95, 0.95, 0.95],
+    },
+    "satin": {
+        "ambient": 0.40,
+        "diffuse": 0.75,
+        "highlite": 0.42,
+        "shininess": 0.45,
+        "transparency": 0.0,
+        "reflection": 0.08,
+        "highlight_color": [0.95, 0.96, 0.98],
+    },
+    "gloss": {
+        "ambient": 0.22,
+        "diffuse": 0.48,
+        "highlite": 0.92,
+        "shininess": 0.90,
+        "transparency": 0.0,
+        "reflection": 0.35,
+        "highlight_color": [0.96, 0.97, 1.0],
+    },
+    "piano_black": {
+        "ambient": 0.20,
+        "diffuse": 0.42,
+        "highlite": 0.95,
+        "shininess": 0.92,
+        "transparency": 0.0,
+        "reflection": 0.38,
+        "highlight_color": [0.96, 0.97, 1.0],
+    },
+    "translucent": {
+        "ambient": 0.35,
+        "diffuse": 0.65,
+        "highlite": 0.85,
+        "shininess": 0.85,
+        "transparency": 0.38,
+        "reflection": 0.22,
+        "highlight_color": [0.98, 0.99, 1.0],
+    },
+    "emissive": {
+        "ambient": 0.95,
+        "diffuse": 0.95,
+        "highlite": 0.60,
+        "shininess": 0.50,
+        "transparency": 0.0,
+        "reflection": 0.10,
+    },
+    "metallic": {
+        "ambient": 0.30,
+        "diffuse": 0.55,
+        "highlite": 0.90,
+        "shininess": 0.80,
+        "transparency": 0.0,
+        "reflection": 0.45,
+    },
+}
+
+_MATERIAL_SCALAR_KEYS = (
+    "ambient",
+    "diffuse",
+    "highlite",
+    "shininess",
+    "transparency",
+    "reflection",
+)
+
+
+def resolve_material_spec(spec: Any, *, field: str = "material") -> dict[str, Any]:
+    """Resolve a preset name or dict into explicit ProSurfaceAppearanceProps values."""
+    if isinstance(spec, str):
+        preset = spec.strip().lower()
+        if preset not in MATERIAL_FINISH_PRESETS:
+            raise ValueError(
+                f"{field} finish preset must be one of {sorted(MATERIAL_FINISH_PRESETS)}; got {spec!r}"
+            )
+        return dict(MATERIAL_FINISH_PRESETS[preset])
+    if not isinstance(spec, dict):
+        raise ValueError(f"{field} must be a finish preset name or mapping of optical properties")
+    allowed = {"finish", "highlight_color", *_MATERIAL_SCALAR_KEYS}
+    unknown = set(spec) - allowed
+    if unknown:
+        raise ValueError(f"{field} contains unknown keys: {sorted(unknown)}")
+    base: dict[str, Any] = {}
+    if "finish" in spec and spec["finish"] is not None:
+        base.update(resolve_material_spec(spec["finish"], field=f"{field}.finish"))
+    for key in _MATERIAL_SCALAR_KEYS:
+        if key in spec and spec[key] is not None:
+            val = spec[key]
+            if isinstance(val, bool) or not isinstance(val, (int, float)):
+                raise ValueError(f"{field}.{key} must be a finite number in [0.0, 1.0]")
+            fval = float(val)
+            if not math.isfinite(fval) or not (0.0 <= fval <= 1.0):
+                raise ValueError(f"{field}.{key} must be a finite number in [0.0, 1.0]")
+            base[key] = fval
+    if "highlight_color" in spec and spec["highlight_color"] is not None:
+        hc = spec["highlight_color"]
+        if not isinstance(hc, (list, tuple)) or len(hc) != 3:
+            raise ValueError(f"{field}.highlight_color must be a 3-element [r, g, b] list")
+        out_hc: list[float] = []
+        for ch in hc:
+            if isinstance(ch, bool) or not isinstance(ch, (int, float)):
+                raise ValueError(
+                    f"{field}.highlight_color channels must be finite numbers in [0, 1]"
+                )
+            fch = float(ch)
+            if not math.isfinite(fch) or not (0.0 <= fch <= 1.0):
+                raise ValueError(
+                    f"{field}.highlight_color channels must be finite numbers in [0, 1]"
+                )
+            out_hc.append(fch)
+        base["highlight_color"] = out_hc
+    if not base:
+        raise ValueError(f"{field} must specify finish or at least one optical property")
+    return base
+
+
+def validate_materials_map(
+    materials: Any, families: dict[str, list[Any]] | None
+) -> dict[str, dict[str, Any]] | None:
+    if materials is None:
+        return None
+    if not isinstance(materials, dict):
+        raise ValueError(
+            "materials must be a mapping of family_name -> finish preset or optical dict"
+        )
+    resolved: dict[str, dict[str, Any]] = {}
+    for key, spec in materials.items():
+        if not isinstance(key, str) or not key:
+            raise ValueError("materials keys must be non-empty strings")
+        if families is not None and key not in families:
+            raise ValueError(
+                f"materials key {key!r} does not name a family; known families: {sorted(families)}"
+            )
+        resolved[key] = resolve_material_spec(spec, field=f"materials[{key!r}]")
+    return resolved
+
+
 class RecolorAssemblyOp(StrictModel):
     # FEAT-052 plan operation: paint existing components of a managed
     # single-level assembly by part family. It reuses the exact validation of
@@ -172,6 +324,7 @@ class RecolorAssemblyOp(StrictModel):
     op: Literal["recolor_assembly"]
     palette: dict[str, Any]
     families: dict[str, Any] | None = None
+    materials: dict[str, Any] | None = None
     # BUG-104: explicit escape hatch for checkpoints saved before FEAT-052
     # (no component ``appearance`` snapshot). It only relaxes that one gate;
     # ``random`` is a tool-level convenience and stays refused in a plan.
@@ -180,6 +333,7 @@ class RecolorAssemblyOp(StrictModel):
     @model_validator(mode="after")
     def recolor_request_valid(self):
         self.families, self.palette = validate_recolor_shape(self.families, self.palette)
+        self.materials = validate_materials_map(self.materials, self.families)
         return self
 
 
@@ -218,6 +372,7 @@ class RecolorPartTarget(StrictModel):
 class RecolorPartAssignment(StrictModel):
     target: RecolorPartTarget
     rgb: Annotated[list[float], Field(min_length=3, max_length=3)]
+    material: str | dict[str, Any] | None = None
 
     @field_validator("rgb", mode="after")
     @classmethod
@@ -226,6 +381,13 @@ class RecolorPartAssignment(StrictModel):
             if isinstance(ch, bool) or not math.isfinite(ch) or not (0.0 <= ch <= 1.0):
                 raise ValueError("rgb channels must be finite numbers in [0.0, 1.0]")
         return value
+
+    @field_validator("material", mode="after")
+    @classmethod
+    def valid_material(cls, value: str | dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return resolve_material_spec(value, field="assignment.material")
 
 
 class RecolorPartOp(StrictModel):

@@ -65,6 +65,7 @@ from creo_mechdog.model_queries import (
     serialized_size,
 )
 from creo_mechdog.schema import SOURCE_MODEL_PATTERN, validate_recolor_shape
+from creo_mechdog.schemas.recolor import validate_materials_map
 
 RECOLOR_OP = "recolor_assembly"
 PREVIEW_LIMIT_MAX = 50
@@ -636,6 +637,7 @@ def submit_recolor(
     cursor: str | None = None,
     refresh_baseline: bool = False,
     random: bool = False,
+    materials: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Submit one recolor job through the existing job channel.
 
@@ -655,6 +657,7 @@ def submit_recolor(
     refresh_baseline = checked_refresh_baseline(refresh_baseline)
     random = checked_random(random)
     families, palette = validate_recolor_shape(families, palette)
+    materials = validate_materials_map(materials, families)
     if random and palette is not None:
         raise ValueError("random and palette are mutually exclusive; pass exactly one")
     if palette is None and not random:
@@ -685,6 +688,8 @@ def submit_recolor(
     from creo_mechdog import generic_bridge as general
 
     operation: dict[str, Any] = {"op": RECOLOR_OP, "palette": palette, "families": families}
+    if materials is not None:
+        operation["materials"] = materials
     if refresh_baseline:
         operation["refresh_baseline"] = True
     manifest = general.submit(
@@ -727,6 +732,7 @@ def prepare_recolor_operations(
         families, palette = validate_recolor_shape(
             operation.get("families"), operation.get("palette")
         )
+        materials = validate_materials_map(operation.get("materials"), families)
         if palette is None:
             raise ValueError(
                 f"operations[{index}]: recolor_assembly requires a palette covering every "
@@ -735,9 +741,15 @@ def prepare_recolor_operations(
         grouping = resolve_grouping(
             records, families=families, palette=palette, writing=True, plan_created=plan_created
         )
+        assignments = grouping["assignments"]
+        if materials is not None:
+            for item in assignments:
+                mat = materials.get(item["family"])
+                if mat is not None:
+                    item["material"] = mat
         payload: dict[str, Any] = {
             "op": RECOLOR_OP,
-            "assignments": grouping["assignments"],
+            "assignments": assignments,
             "families": grouping["family_keys"],
         }
         if refresh:

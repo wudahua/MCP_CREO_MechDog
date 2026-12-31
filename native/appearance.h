@@ -99,6 +99,13 @@ static J component_appearance_record(ProAsmcomp *comp, ProMdl child) {
     if (code == PRO_TK_NO_ERROR)
         return {{"state", "present"},
                 {"rgb", J::array({props.color_rgb[0], props.color_rgb[1], props.color_rgb[2]})},
+                {"optical",
+                 {{"ambient", props.ambient},
+                  {"diffuse", props.diffuse},
+                  {"highlite", props.highlite},
+                  {"shininess", props.shininess},
+                  {"transparency", props.transparency},
+                  {"reflection", props.reflection}}},
                 {"query_code", 0}};
     return {{"state", code == PRO_TK_NOT_EXIST ? "absent" : "query_failed"},
             {"rgb", nullptr},
@@ -134,7 +141,30 @@ struct RecolorTarget {
     std::string family;
     int feature_id = -1;
     double rgb[3] = {0.0, 0.0, 0.0};
+    J material = J::object();
 };
+
+static void apply_material_props(const J &mat, ProSurfaceAppearanceProps &props) {
+    if (!mat.is_object() || mat.empty())
+        return;
+    if (mat.contains("ambient") && mat["ambient"].is_number())
+        props.ambient = mat["ambient"].get<double>();
+    if (mat.contains("diffuse") && mat["diffuse"].is_number())
+        props.diffuse = mat["diffuse"].get<double>();
+    if (mat.contains("highlite") && mat["highlite"].is_number())
+        props.highlite = mat["highlite"].get<double>();
+    if (mat.contains("shininess") && mat["shininess"].is_number())
+        props.shininess = mat["shininess"].get<double>();
+    if (mat.contains("transparency") && mat["transparency"].is_number())
+        props.transparency = mat["transparency"].get<double>();
+    if (mat.contains("reflection") && mat["reflection"].is_number())
+        props.reflection = mat["reflection"].get<double>();
+    if (mat.contains("highlight_color") && mat["highlight_color"].is_array() &&
+        mat["highlight_color"].size() == 3) {
+        for (int i = 0; i < 3; i++)
+            props.highlight_color[i] = mat["highlight_color"][i].get<double>();
+    }
+}
 
 // Job-scoped recolor evidence. The executor runs one request per process, but
 // the state is still reset per job so recovery paths never see stale targets.
@@ -290,6 +320,7 @@ static void recolor_paint_one(const RecolorTarget &target) {
         props.color_rgb[i] = target.rgb[i];
         props.highlight_color[i] = target.rgb[i];
     }
+    apply_material_props(target.material, props);
     // The family name identifies the appearance on the component; description
     // and keywords follow the proposal's paint_one filler values.
     std::wstring family = wide(target.family);
@@ -368,6 +399,8 @@ static void recolor_assembly(const J &op) {
             target.family = family;
             for (int i = 0; i < 3; i++)
                 target.rgb[i] = item["rgb"][i].get<double>();
+            if (item.contains("material") && item["material"].is_object())
+                target.material = item["material"];
             try {
                 if (item.contains("feature_id") && item["feature_id"].is_number_integer()) {
                     target.feature_id = item["feature_id"].get<int>();
@@ -753,6 +786,8 @@ static void recolor_part(const J &op) {
             props.color_rgb[c] = rgb[c].get<double>();
             props.highlight_color[c] = rgb[c].get<double>();
         }
+        if (entry.contains("material") && entry["material"].is_object())
+            apply_material_props(entry["material"], props);
         std::wstring app_name = wide("mechdog_part_" + std::to_string(idx) + "_" + kind);
         wcsncpy_s(props.name, PRO_PATH_SIZE, app_name.c_str(), _TRUNCATE);
         wcsncpy_s(props.label, PRO_PATH_SIZE, app_name.c_str(), _TRUNCATE);

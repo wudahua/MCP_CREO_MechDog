@@ -116,6 +116,9 @@ class JpegOptions(StrictModel):
     height_px: Annotated[int, Field(strict=True, ge=200, le=2400)] = 600
     fit: Literal["default", "tight", "bbox"] = "default"
     fit_scope: Literal["solids", "all_geometry"] = "solids"
+    display_style: Literal["default", "shaded", "shaded_with_edges", "shaded_with_reflection"] = (
+        "default"
+    )
     zoom: Annotated[float, Field(ge=0.1, le=20.0)] = 1.0
     target_mm: Annotated[list[float] | None, BeforeValidator(_validate_target_mm)] = None
 
@@ -139,6 +142,8 @@ class JpegOptions(StrictModel):
             data.pop("fit", None)
         if data.get("fit_scope") == "solids":
             data.pop("fit_scope", None)
+        if data.get("display_style") == "default":
+            data.pop("display_style", None)
         if data.get("zoom") == 1.0:
             data.pop("zoom", None)
         if data.get("target_mm") is None:
