@@ -73,6 +73,7 @@
 
 ## 近期动态
 
+- [MD02 第二批](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8182406758)（待维护者编号，未计入正式 ID）。在 FEAT-265 和 FEAT-272 基础上，联查重载后的孔壁、孔口与探针回执，见[能力地图第 8 节](CAPABILITY_MATRIX.md#8-工程图检测与视觉预览)。
 
 - 2026-12-30（v0.137.0）部分交付 `FEAT-271` 阶段 2（Task 2.1 + Task 2.2，未归档；阶段 3–5 与 `normal`/`curvature` G2 仍开放）：合入 `codex/feat-271-task21-3d-wireframe`（公开 `intersect_curve` Quilt–Quilt/Quilt–基准面求交与受限公开 `surface_curve_offset` 显式 `kernel_normal_to_surface` 法向偏移，Creo 10 实机 15/15 探针与 7/7 公开 E2E 通过；`project_curve_chain`、测地偏移与 `wireframe_chain_loft` 保持 Fail-Closed）与 `codex/feat-271-task22-vss`（原生 VSS 离线契约/探针与 Creo 10 实机 4/6 建树通过、2/6 截面 `trajpar` 关系式 API 硬缺口 GAP 留痕，保持 Fail-Closed 并保留多截面 Loft 配方回退）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。开放台账维持 **4** 项。
 

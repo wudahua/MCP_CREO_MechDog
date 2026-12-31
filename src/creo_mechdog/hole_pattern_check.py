@@ -42,6 +42,31 @@ def _difference(actual: float, nominal: float) -> float:
     return float(Decimal(str(actual)) - Decimal(str(nominal)))
 
 
+def _validate_design(
+    expected_xy_mm,
+    origin_mm,
+    diameter_mm,
+    search_radius_mm,
+    position_tol_mm,
+    diameter_tol_mm,
+    angle_tol_deg,
+):
+    limits = (diameter_mm, search_radius_mm, position_tol_mm, diameter_tol_mm, angle_tol_deg)
+    if (
+        not all(map(_finite, limits))
+        or not 0 <= position_tol_mm < search_radius_mm
+        or not 0 <= diameter_tol_mm < diameter_mm
+        or not 0 <= angle_tol_deg <= 180
+        or not _point(origin_mm)
+        or not isinstance(expected_xy_mm, (list, tuple))
+        or not expected_xy_mm
+        or not all(map(_point, expected_xy_mm))
+        or len(set(map(tuple, expected_xy_mm))) != len(expected_xy_mm)
+        or any(not 0 < math.dist(p, origin_mm) < math.inf for p in expected_xy_mm)
+    ):
+        raise ValueError("Expected distinct off-axis design points and valid dimensions")
+
+
 def compare_hole_pattern(
     openings: list[dict[str, Any]],
     *,
@@ -65,20 +90,15 @@ def compare_hole_pattern(
     found (FAIL). Row candidates and extra_indices index the input, from zero.
     Azimuth errors use the signed shortest turn in degrees, in [-180, 180).
     """
-    limits = (diameter_mm, search_radius_mm, position_tol_mm, diameter_tol_mm, angle_tol_deg)
-    if (
-        not all(map(_finite, limits))
-        or not 0 <= position_tol_mm < search_radius_mm
-        or not 0 <= diameter_tol_mm < diameter_mm
-        or not 0 <= angle_tol_deg <= 180
-        or not _point(origin_mm)
-        or not isinstance(expected_xy_mm, (list, tuple))
-        or not expected_xy_mm
-        or not all(map(_point, expected_xy_mm))
-        or len(set(map(tuple, expected_xy_mm))) != len(expected_xy_mm)
-        or any(not 0 < math.dist(p, origin_mm) < math.inf for p in expected_xy_mm)
-    ):
-        raise ValueError("Expected distinct off-axis design points and valid dimensions")
+    _validate_design(
+        expected_xy_mm,
+        origin_mm,
+        diameter_mm,
+        search_radius_mm,
+        position_tol_mm,
+        diameter_tol_mm,
+        angle_tol_deg,
+    )
     if not isinstance(openings, list) or any(
         not _valid_opening(item) or not math.isfinite(math.dist(item["xy_mm"], origin_mm))
         for item in openings
