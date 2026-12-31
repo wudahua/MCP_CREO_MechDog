@@ -105,6 +105,13 @@
       "title": "Ribs, Arc Slots, Offset Extrudes & Curve Arrays",
       "summary": "Curved arc_slot cutouts, extrude start_offset along plane normal, rib stiffeners, curve_array_extrude with skip_instances, same-plan revolve mirroring, and surface_type_summary verification.",
       "applies_to_tools": ["creo_execute_plan", "creo_extrude", "creo_revolve", "creo_mirror", "creo_inspect_model"]
+    },
+    {
+      "topic": "consumer_electronics_product_assembly",
+      "file": "consumer_electronics_product_assembly.md",
+      "title": "Consumer Electronics Multi-Block Shell & Multi-Part Control Assembly",
+      "summary": "Product-level appearance workflow: multi-block white wing shell with revolved ellipsoidal grip domes (no flat caps), recessed inner core with shadow gap, 16-25+ independent tactile control parts, fresh recolor family names, ProFit zero-interference check, and multi-view JPEG/STEP verification.",
+      "applies_to_tools": ["creo_execute_plan", "creo_new_assembly", "creo_assemble_component", "creo_recolor_assembly", "creo_check_interference", "creo_export_model"]
     }
   ]
 }
