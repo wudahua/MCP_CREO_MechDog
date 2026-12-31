@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.141.1
+# MCP_CREO_MechDog 0.142.0
 
-![version](https://img.shields.io/badge/version-0.141.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.142.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.141.1**（2026-12-31 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 16 篇）。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-276`、`BUG-414`：合入 PR #35（FEAT-276 / MD02 第三批：新增离线只读入口 plan_flange_probes 并扩展 check_flange_holes，按重载几何规划测线并核验缺孔、多孔、平底沉孔、锥形沉头与同轴阶梯孔，补齐 22 项回归单测）与 PR #36（BUG-414 / BUG-405 后续：非周期闭合 clamped B 样条在校验权重后将完全一致的正权重归一化为省略权重，避免 Creo 10 surface_fill 端盖失败，补齐 4 项回归单测）。 [版本说明](docs/release-notes/RELEASE_NOTES_0.141.1.md) · [发布记录](docs/validation/RELEASE-0.141.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.141.1) · [上一版 0.141.0](docs/release-notes/RELEASE_NOTES_0.141.0.md)
+当前正式版 **0.142.0**（2026-12-31 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 16 篇）。含 C++ 原生变更（surface_loft 曲线引用核验与工艺预检、曲线连续性采样报告、预览曲线导入特征临时隐藏、quilt_merge 闭合回执），已重编 creo_worker.exe（无需重编常驻回调 DLL）。交付 `BUG-415`、`FEAT-277`、`FEAT-278`、`FEAT-279`、`BUG-416`：修复 surface_loft 特征 ID 被当作曲线几何 ID 导致特征不完整；新增放样工艺预检与相邻重合拒绝、曲线连续性多分辨率报告、features 曲线几何 ID 直出、预览纯曲线导入特征临时隐藏、未开放曲面能力 Fail-Closed 显式目录与 fluted_l_handle 配方及 creo-modeling Skill 护栏。 [版本说明](docs/release-notes/RELEASE_NOTES_0.142.0.md) · [发布记录](docs/validation/RELEASE-0.142.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.142.0) · [上一版 0.141.1](docs/release-notes/RELEASE_NOTES_0.141.1.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

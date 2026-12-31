@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **8**（BUG **2**、FEAT **6**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -21,11 +21,11 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 3 |
+| 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
-| 工程图、检测与视觉预览 | 1 |
-| MCP 协议、IR 与工程治理 | 2 |
+| 工程图、检测与视觉预览 | 0 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -49,11 +49,7 @@
 
 ## 曲面、放样与种子库
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| BUG-415 | P0 | 已实机验证（Creo 12.4.0.0）待发版 | 未发版 | `surface_loft` `{kind:'curve',id:特征ID}` 误当 `PRO_CURVE` 几何 ID（根因：`ProModelitemInit` 只填请求类型不核验对象），导致 `CompleteFeature=-1` 且 `section_errors.available=false`；改为核验曲线真实类型与端点求值、唯一非复合曲线特征自动解析并披露 `resolved_from_feature_id`、非曲线/多曲线特征提前拒绝并给 `candidate_curve_ids`、补相邻截面重合硬拒绝与 `CompleteFeature` 失败段 ID 对照诊断，并公开 32 截面上限说明（2026-12-31 门把手反馈问题 1/6/7）。 |
-| FEAT-277 | P0 | 已实机验证（Creo 12.4.0.0）待发版 | 未发版 | `surface_loft` 新增 `craft_precheck` 工艺预检（对应点位移、截面面积骤降 >20%/增长 >25% 告警、中心线最小曲率半径/截面半径 <1 告警、主导瓣谐波相位步进 >0.30 周期混叠启发式告警、周长积分估算侧面积比核对；仅告警不改几何，仅相邻非点截面重合硬拒绝）及 `quilt_merge` 回执补 `quilt_closed_native`/`open_boundary_edges`；新增 `fluted_l_handle` 花纹把手配方（反馈问题 2/7）。 |
-| FEAT-278 | P1 | 已实机验证（Creo 12.4.0.0）待发版 | 未发版 | `curve_from_points(include_continuity=true)` 输出多分辨率（180/360/720/1440 区间）切向跳变收敛比、`g0_degenerated`（按收敛比 <1.5 且最细跳变 >1°，不按固定 5° 阈值）与 `min_curvature_radius_mm`/`g2_consistent` 采样证据报告（反馈问题 5）。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 钣金
 
@@ -65,19 +61,18 @@
 
 ## 工程图、检测与视觉预览
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| BUG-416 | P1 | 已实机验证（Creo 12.4.0.0）待发版 | 未发版 | `preview.h` 基准显示守卫原先只隐藏 `PRO_FEAT_CURVE`，漏掉 `curve_from_points` 经 `ProImportfeatCreate` 生成的 `PRO_FEAT_IMPORT` 曲线特征，导致每张预览/导出的 JPEG 被辅助曲线遮挡、`hidden_curve_feature_count=0`；改为预览期间隐藏并随后恢复无 `PRO_SURFACE` 且含 `PRO_CURVE` 的纯曲线导入特征，回执新增 `hidden_curve_import_feature_count`（反馈问题 4）。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## MCP 协议、IR 与工程治理
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
-| FEAT-279 | P1 | 已实机验证（Creo 12.4.0.0）待发版 | 未发版 | Fail-Closed 显式清单与能力消歧：`creo_capabilities` 新增 `fail_closed_capabilities`（Conic 截面、原生 Style 曲面、VSS `trajpar`、curve 端切向/G2 边界），修复 `conic` 只命中圆角 `conic_rho`、`style` 只命中工程图线型的误导并附替代路径；`surface_loft` 契约披露 32 上限与 ID 命名空间；`creo_inspect_model(section='features', include_geometry_ids=true)` 直出 `geometry_ids`/`curve_geometry_ids`；`creo_callback_status(enable_autostart=true)` 保留到 compact 并说明当前已运行会话仍需重启/手动启动；`view_matrix` 正交报错说明行向量约定；skill 固化 Fail-Closed 声明模板与花纹把手护栏（反馈问题 2/3/6/8 及 skill 建议）。 |
 
 ## 近期动态
 
+
+- 2026-12-31（v0.142.0）交付并归档 `BUG-415`、`FEAT-277`、`FEAT-278`、`FEAT-279`、`BUG-416`：修复 surface_loft 特征 ID 被当作曲线几何 ID 导致特征不完整；新增放样工艺预检与相邻重合拒绝、曲线连续性多分辨率报告、features 曲线几何 ID 直出、预览纯曲线导入特征临时隐藏、未开放曲面能力 Fail-Closed 显式目录与 fluted_l_handle 配方及 creo-modeling Skill 护栏。。含 C++ 原生变更（surface_loft 曲线引用核验与工艺预检、曲线连续性采样报告、预览曲线导入特征临时隐藏、quilt_merge 闭合回执），已重编 creo_worker.exe（无需重编常驻回调 DLL）。开放台账维持 **3** 项。
 
 - 2026-12-31（v0.141.1）交付并归档 `FEAT-276`、`BUG-414`：合入 PR #35（FEAT-276 / MD02 第三批：新增离线只读入口 plan_flange_probes 并扩展 check_flange_holes，按重载几何规划测线并核验缺孔、多孔、平底沉孔、锥形沉头与同轴阶梯孔，补齐 22 项回归单测）与 PR #36（BUG-414 / BUG-405 后续：非周期闭合 clamped B 样条在校验权重后将完全一致的正权重归一化为省略权重，避免 Creo 10 surface_fill 端盖失败，补齐 4 项回归单测）。。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
 
