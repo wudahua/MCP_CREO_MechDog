@@ -465,6 +465,17 @@ async def creo_inspect_model(
             ),
         ),
     ] = False,
+    include_geometry_ids: Annotated[
+        bool,
+        Field(
+            default=False,
+            description=(
+                "FEAT-279: when detail='full' and section='features', attach geometry_ids and "
+                "curve_geometry_ids (type=62 PRO_CURVE ids directly usable as surface_loft "
+                "{kind:'curve',id}) to each feature record from the same inspection snapshot."
+            ),
+        ),
+    ] = False,
     fields: Annotated[
         list[str] | None,
         Field(
@@ -567,6 +578,7 @@ async def creo_inspect_model(
         include_extent,
         fields,
         include_summary,
+        include_geometry_ids,
     )
     if detail != "full" or not isinstance(response, dict):
         return response

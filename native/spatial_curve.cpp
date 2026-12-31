@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "generic_api.h"
 #include "surface_measure.h"
+#include "curve_continuity_sdk.h"
 #include <ProCurve.h>
 #include <ProEdge.h>
 #include <ProFeature.h>
@@ -444,6 +445,13 @@ void generic_curve_from_points(const J &op) {
                  {"max_point_error_mm", errors_ok ? J(max_err_mm) : J(nullptr)},
                  {"point_errors_mm", errors_mm},
                  {"parametric_point_edit_supported", false}};
+    // FEAT-278: opt-in internal continuity evidence (multi-resolution chord
+    // tangent jump ratios, peak curvature and minimum curvature radius). Kept
+    // opt-in so bulk cross-section generation pays no extra sampling cost.
+    if (op.value("include_continuity", false)) {
+        details["continuity_report"] =
+            curve_continuity_report_json(chosen->curve, scale.known ? scale.scale : 0.0, closed);
+    }
     remember(op, feat, {{"curve_points_spec", {{"points", op["points"]}, {"closed", closed}}}});
     stage_operation_result(details);
 }

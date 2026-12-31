@@ -85,6 +85,7 @@ class ProjectorWiringTests(unittest.TestCase):
             [rule.field for rule in build_nested_rules()],
             [
                 "precheck",
+                "craft_precheck",
                 "edge_filter_matches",
                 "constraint_placement",
                 "group",

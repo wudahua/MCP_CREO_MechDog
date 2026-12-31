@@ -60,6 +60,7 @@ DATUM_DISPLAY_KEYS = (
     "config_file_written",
     "hidden_curve_feature_count",
     "hidden_curve_geomitem_count",
+    "hidden_curve_import_feature_count",
 )
 # BUG-411: framing diagnostics produced by native/preview.h::preview_outcome_json
 # were silently dropped by the result-level whitelist, leaving result.preview
@@ -104,6 +105,7 @@ COMPACT_DATUM_DISPLAY_KEYS = (
     "restore_status",
     "hidden_curve_feature_count",
     "hidden_curve_geomitem_count",
+    "hidden_curve_import_feature_count",
     # DEV-149/DEV-153: keep the per-option counts when the verbose options table
     # is stripped so compact receipts still prove how many display options were
     # hidden/restored.

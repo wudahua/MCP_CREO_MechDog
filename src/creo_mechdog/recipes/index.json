@@ -112,6 +112,13 @@
       "title": "Consumer Electronics Multi-Block Shell & Multi-Part Control Assembly",
       "summary": "Product-level appearance workflow: multi-block white wing shell with revolved ellipsoidal grip domes (no flat caps), recessed inner core with shadow gap, 16-25+ independent tactile control parts, fresh recolor family names, ProFit zero-interference check, and multi-view JPEG/STEP verification.",
       "applies_to_tools": ["creo_execute_plan", "creo_new_assembly", "creo_assemble_component", "creo_recolor_assembly", "creo_check_interference", "creo_export_model"]
+    },
+    {
+      "topic": "fluted_l_handle",
+      "file": "fluted_l_handle.md",
+      "title": "花纹 L 形门把手与多站放样工艺护栏配方",
+      "summary": "免 Callback 用多截面 surface_loft 造波纹弯管/L 把手：32 截面上限与相位步进 ≤0.30 混叠规避、端帽切向外推禁 clamp、PRO_CURVE ID 获取与自动解析、连续性收敛比判 G0、craft_precheck 与体积/闭合验收，以及 Conic/Style/VSS-trajpar Fail-Closed 标准声明模板。",
+      "applies_to_tools": ["creo_execute_plan", "creo_surface_loft", "creo_curve_from_points", "creo_quilt_merge", "creo_inspect_model", "creo_inspect_surface_quality", "creo_export_model"]
     }
   ]
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 _COMMON_KEYS = (
+    "autostart_configuration",
     "server_version",
     "state",
     "phase",

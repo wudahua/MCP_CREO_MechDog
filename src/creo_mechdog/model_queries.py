@@ -816,6 +816,7 @@ def inspect_page(
     include_extent: bool = False,
     fields: list[str] | None = None,
     include_summary: bool = True,
+    include_geometry_ids: bool = False,
 ) -> dict[str, Any]:
     if detail not in ("compact", "full"):
         raise ValueError("detail must be compact or full")
@@ -827,11 +828,12 @@ def inspect_page(
             or label is not None
             or surface_filter is not None
             or include_extent
+            or include_geometry_ids
             or fields is not None
         ):
             raise ValueError(
                 "section='status' does not accept cursor, near, max_distance_mm, label, "
-                "surface_filter, include_extent or fields"
+                "surface_filter, include_extent, include_geometry_ids or fields"
             )
         return {
             **_status_view(model),
@@ -850,16 +852,20 @@ def inspect_page(
         or max_distance_mm is not None
         or surface_filter is not None
         or include_extent
+        or include_geometry_ids
         or fields is not None
     ):
         raise ValueError(
-            "section/cursor/near/surface_filter/include_extent/fields require detail=full"
+            "section/cursor/near/surface_filter/include_extent/include_geometry_ids/fields "
+            "require detail=full"
         )
     if fields is not None and section is None:
         raise ValueError("fields requires detail=full and a specific section")
     normalized_fields = _normalize_inspect_fields(fields)
     if include_extent and section != "features":
         raise ValueError("include_extent requires section=features")
+    if include_geometry_ids and section != "features":
+        raise ValueError("include_geometry_ids requires detail=full and section=features")
     if max_distance_mm is not None and near is None:
         raise ValueError("max_distance_mm requires near=[x, y, z]")
     if label is not None:
@@ -933,6 +939,8 @@ def inspect_page(
         identity["label"] = label
     if include_extent:
         identity["include_extent"] = True
+    if include_geometry_ids:
+        identity["include_geometry_ids"] = True
     if parsed_surface_filter is not None:
         identity["surface_filter"] = parsed_surface_filter
     if near_point is not None:
@@ -1126,6 +1134,30 @@ def inspect_page(
                 "scanned_total": scanned,
                 "matched_total": len(records),
             }
+    if include_geometry_ids and section == "features":
+        # FEAT-279: expose owned geometry ids (and ready-to-use PRO_CURVE type=62
+        # curve ids) straight on each feature row so callers do not have to
+        # cross-join section='feature_geometry' by hand before surface_loft.
+        by_owner: dict[int, list[dict[str, Any]]] = {}
+        for item in section_records(model, "feature_geometry") or []:
+            if isinstance(item, dict) and type(item.get("feature_id")) is int:
+                by_owner.setdefault(item["feature_id"], []).append(item)
+        decorated: list[tuple[str, Any]] = []
+        for name, record in records:
+            if isinstance(record, dict) and type(record.get("id")) is int:
+                owned = by_owner.get(record["id"], [])
+                geom_ids = sorted({it["id"] for it in owned if type(it.get("id")) is int})
+                curve_ids = sorted(
+                    {it["id"] for it in owned if type(it.get("id")) is int and it.get("type") == 62}
+                )
+                record = {
+                    **record,
+                    "geometry_ids": geom_ids,
+                    "curve_geometry_ids": curve_ids,
+                }
+            decorated.append((name, record))
+        records = decorated
+        response["include_geometry_ids"] = True
     if section == "edges":
         unit_info = full_inspection_of_model(model).get("length_unit")
         raw_scale = unit_info.get("scale_to_mm") if isinstance(unit_info, dict) else None

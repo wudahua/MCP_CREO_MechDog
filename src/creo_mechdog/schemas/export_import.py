@@ -72,7 +72,12 @@ def _validate_view_matrix(value: Any) -> list[list[float]] | None:
             target = 1.0 if i == j else 0.0
             if abs(dot_val - target) > 1e-4:
                 raise ValueError(
-                    "jpeg_options.view_matrix must be orthonormal (M * M^T = I within 1e-4)"
+                    "jpeg_options.view_matrix must be orthonormal (M * M^T = I within 1e-4). "
+                    "Rows are orthonormal view axes (row0=right, row1=up, row2=view direction; "
+                    "ProMatrix row-vector convention: v' = v * M, i.e. dot products of rows). "
+                    "If you computed a Gram-Schmidt basis from cross products, re-check row vs "
+                    "column layout: a non-transposed [u, v, w] basis fails M*M^T=I while "
+                    "[u, v, w] row placement passes. Verify with max(abs(M*M^T-I)) <= 1e-4."
                 )
     det = (
         rows[0][0] * (rows[1][1] * rows[2][2] - rows[1][2] * rows[2][1])

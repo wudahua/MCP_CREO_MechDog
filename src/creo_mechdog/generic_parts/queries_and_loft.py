@@ -597,6 +597,7 @@ def inspect_model(
     include_extent: bool = False,
     fields: list[str] | None = None,
     include_summary: bool = True,
+    include_geometry_ids: bool = False,
 ) -> dict:
     return _gb().inspect_page(
         _gb().model_info(model_id),
@@ -611,6 +612,7 @@ def inspect_model(
         include_extent=include_extent,
         fields=fields,
         include_summary=include_summary,
+        include_geometry_ids=include_geometry_ids,
     )
 
 

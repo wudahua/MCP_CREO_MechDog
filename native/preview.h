@@ -87,6 +87,7 @@ struct PreviewStepOutcome {
     std::string fit_scope = "solids";
     int hidden_curve_feature_count = 0;
     int hidden_curve_geomitem_count = 0;
+    int hidden_curve_import_feature_count = 0;
     int refresh_code = 0;
     int repaint_code = 0;
     int raster_code = 0;
@@ -242,6 +243,7 @@ struct PreviewDatumDisplayGuard {
     std::vector<ProModelitem> hidden_axes;
     std::vector<ProModelitem> hidden_curve_features;
     std::vector<ProModelitem> hidden_curve_items;
+    int hidden_import_curve_features = 0;
 
     explicit PreviewDatumDisplayGuard(PreviewStepOutcome &target) : outcome(target) {
     }
@@ -277,6 +279,12 @@ struct PreviewDatumDisplayGuard {
         return PRO_TK_NO_ERROR;
     }
 
+    static ProError count_geomitem_cb(ProGeomitem *item, ProError status, ProAppData appdata) {
+        if (status == PRO_TK_NO_ERROR && item && appdata)
+            ++(*static_cast<int *>(appdata));
+        return PRO_TK_NO_ERROR;
+    }
+
     static ProError hide_axis_feature_cb(ProFeature *feat, ProError status, ProAppData appdata) {
         if (status || !feat)
             return PRO_TK_NO_ERROR;
@@ -298,7 +306,19 @@ struct PreviewDatumDisplayGuard {
         // modelitems (section curves inside a sketch reject per-geomitem Hide with
         // PRO_TK_INVALID_TYPE), plus hide any directly hideable PRO_CURVE items. Restore
         // unhides exactly the items and features this guard hid.
-        if (ftype == PRO_FEAT_CURVE) {
+        bool is_import_curve = false;
+        if (ftype == PRO_FEAT_IMPORT) {
+            // BUG-416: generic_curve_from_points uses ProImportfeatCreate so its
+            // ftype is PRO_FEAT_IMPORT, which slipped past ftype==PRO_FEAT_CURVE
+            // and occluded every loft/thread preview. Hide curve-only import
+            // features (0 PRO_SURFACE and >=1 PRO_CURVE) during capture and
+            // restore them afterwards; never hide imported solid/surface bodies.
+            int surface_count = 0, curve_count = 0;
+            ProFeatureGeomitemVisit(feat, PRO_SURFACE, count_geomitem_cb, nullptr, &surface_count);
+            ProFeatureGeomitemVisit(feat, PRO_CURVE, count_geomitem_cb, nullptr, &curve_count);
+            is_import_curve = (surface_count == 0 && curve_count > 0);
+        }
+        if (ftype == PRO_FEAT_CURVE || is_import_curve) {
             ProFeatureGeomitemVisit(feat, PRO_CURVE, hide_curve_geomitem_cb, nullptr, appdata);
             ProModelitem fmi{};
             if (ProModelitemInit((ProMdl)feat->owner, feat->id, PRO_FEATURE, &fmi) ==
@@ -307,6 +327,8 @@ struct PreviewDatumDisplayGuard {
                 if (ProModelitemIsHidden(&fmi, &already_hidden) == PRO_TK_NO_ERROR &&
                     already_hidden == PRO_B_FALSE && ProModelitemHide(&fmi) == PRO_TK_NO_ERROR) {
                     self->hidden_curve_features.push_back(fmi);
+                    if (is_import_curve)
+                        ++self->hidden_import_curve_features;
                 }
             }
         }
@@ -368,6 +390,7 @@ struct PreviewDatumDisplayGuard {
         ProSolidFeatVisit((ProSolid)model, hide_axis_feature_cb, nullptr, this);
         outcome.hidden_curve_feature_count = static_cast<int>(hidden_curve_features.size());
         outcome.hidden_curve_geomitem_count = static_cast<int>(hidden_curve_items.size());
+        outcome.hidden_curve_import_feature_count = hidden_import_curve_features;
         if (!hidden_axes.empty() || !hidden_curve_features.empty() || !hidden_curve_items.empty())
             armed = true;
         outcome.datum_hide_status = hidden_count == 0             ? "failed"
@@ -1047,7 +1070,8 @@ static nlohmann::json preview_outcome_json(const PreviewStepOutcome &outcome) {
           // is never written by a capture.
           {"config_file_written", false},
           {"hidden_curve_feature_count", outcome.hidden_curve_feature_count},
-          {"hidden_curve_geomitem_count", outcome.hidden_curve_geomitem_count}}}};
+          {"hidden_curve_geomitem_count", outcome.hidden_curve_geomitem_count},
+          {"hidden_curve_import_feature_count", outcome.hidden_curve_import_feature_count}}}};
     if (outcome.has_viewport_model_bbox) {
         result["viewport_model_bbox_basis"] =
             outcome.viewport_bbox_basis.empty() ? "solid_outline" : outcome.viewport_bbox_basis;
