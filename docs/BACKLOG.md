@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **5**（BUG **0**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -24,7 +24,7 @@
 | 曲面、放样与种子库 | 1 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
-| 工程图、检测与视觉预览 | 0 |
+| 工程图、检测与视觉预览 | 1 |
 | MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
@@ -63,7 +63,9 @@
 
 ## 工程图、检测与视觉预览
 
-当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| FEAT-274 | P1 | 已合入待发布（PR #33） | 0.139.1 | MD02 第二批：新增离线只读函数 `check_flange_holes` 与 `_hole_geometry.py`，联查重载法兰孔壁、上下孔口、五线净空与四向材料探针，附 16 项单测与 Creo 10 两轮实机验证。 |
 
 ## MCP 协议、IR 与工程治理
 
@@ -72,8 +74,6 @@
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
 
 ## 近期动态
-
-- [MD02 第二批](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8182406758)（待维护者编号，未计入正式 ID）。在 FEAT-265 和 FEAT-272 基础上，联查重载后的孔壁、孔口与探针回执，见[能力地图第 8 节](CAPABILITY_MATRIX.md#8-工程图检测与视觉预览)。
 
 - 2026-12-30（v0.137.0）部分交付 `FEAT-271` 阶段 2（Task 2.1 + Task 2.2，未归档；阶段 3–5 与 `normal`/`curvature` G2 仍开放）：合入 `codex/feat-271-task21-3d-wireframe`（公开 `intersect_curve` Quilt–Quilt/Quilt–基准面求交与受限公开 `surface_curve_offset` 显式 `kernel_normal_to_surface` 法向偏移，Creo 10 实机 15/15 探针与 7/7 公开 E2E 通过；`project_curve_chain`、测地偏移与 `wireframe_chain_loft` 保持 Fail-Closed）与 `codex/feat-271-task22-vss`（原生 VSS 离线契约/探针与 Creo 10 实机 4/6 建树通过、2/6 截面 `trajpar` 关系式 API 硬缺口 GAP 留痕，保持 Fail-Closed 并保留多截面 Loft 配方回退）。含 C++ 原生变更，须重编 `creo_worker.exe`（无需重编常驻回调 DLL）。开放台账维持 **4** 项。
 
