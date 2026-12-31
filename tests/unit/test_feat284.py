@@ -134,3 +134,51 @@ class SurfaceTargetTests(unittest.TestCase):
         self.assertEqual(len(v61_focused_views()), 5)
         for opts in v61_focused_views().values():
             validate_operations([{"op": "export", "format": "jpeg", "jpeg_options": opts}])
+
+    def test_v62_refinements_preserve_v61_and_validate(self):
+        from examples.ps5_dualsense.v62_parts import (
+            V62_CIRCLE_SEGMENTS,
+            all_v62_part_plans,
+            v62_focused_views,
+            v62_white_shell_post_a1_stages,
+            v62_white_shell_pre_carve_stages,
+        )
+
+        v61_plans = all_v61_part_plans()
+        v62_plans = all_v62_part_plans()
+        self.assertEqual(len(v62_plans), 23)
+        for stages in v62_plans.values():
+            for stage in stages:
+                validate_operations(stage)
+
+        # V6.1 btn_cir remains intact (2 circle entities); V6.2 uses 2 * 48-gon line loops.
+        self.assertEqual(len(v61_plans["btn_cir"][0][-2]["entities"]), 2)
+        v62_cir_ents = v62_plans["btn_cir"][0][-2]["entities"]
+        self.assertEqual(len(v62_cir_ents), 2 * V62_CIRCLE_SEGMENTS)
+        self.assertTrue(all(e["type"] == "line" for e in v62_cir_ents))
+
+        # Pre-carve stages apply reverse-order R=8.0 shoulder_blend then R=8.0 grip_blend.
+        pre = v62_white_shell_pre_carve_stages()
+        self.assertEqual(len(pre), 3)
+        for stage in pre:
+            validate_operations(stage)
+        self.assertEqual(pre[0][0]["label"], "shoulder_blend")
+        self.assertEqual(pre[0][0]["size"], 8.0)
+        self.assertTrue(pre[0][0]["references"][0]["edge"]["propagate_tangent_chain"])
+        self.assertEqual(pre[1][0]["label"], "grip_blend")
+        self.assertEqual(pre[1][0]["size"], 8.0)
+        self.assertTrue(pre[1][0]["references"][0]["edge"]["propagate_tangent_chain"])
+
+        frames = [
+            {
+                "hit": True,
+                "tangent_u": [1, 0, 0],
+                "tangent_v": [0, 1, 0],
+                "normal": [0, 0, 1],
+                "point_mm": [0, 0, 0],
+            }
+        ] * 10
+        post = v62_white_shell_post_a1_stages(frames)
+        self.assertEqual(len(post), 1)
+        self.assertEqual(len(validate_operations(post[0])), 20)
+        self.assertEqual(len(v62_focused_views()), 5)
