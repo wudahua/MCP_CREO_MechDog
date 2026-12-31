@@ -858,6 +858,15 @@ class BSpline(StrictModel):
                 )
             if any(not math.isfinite(value) or value <= 0 for value in self.weights):
                 raise ValueError("b_spline weights must be finite and greater than zero")
+            # BUG-405: a repeated endpoint can close a clamped curve without
+            # periodic conversion. Creo 10 may reject its fill on the rational
+            # path. Exactly equal positive weights cancel in the NURBS quotient.
+            if (
+                not want_periodic
+                and self.control_points[0] == self.control_points[-1]
+                and min(self.weights) == max(self.weights)
+            ):
+                self.weights = None
         return self
 
 
