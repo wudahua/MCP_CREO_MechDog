@@ -28,8 +28,25 @@ When a product requires crisp dual-tone shadow gaps, recessed control bays, and 
 - **Fresh material family names on recolor**: When iterating on `creo_recolor_assembly` within the same Creo session, use unique family names (e.g., `v40_white`, `v40_black`, `v40_iceblue`) so Creo does not reuse cached RGB appearances from earlier assemblies.
 - **Zero-hardcoded-ID discipline**: Never hardcode integer `edge_id` or `quilt_id` in plan generators; use `as_quilt` + `{"kind": "quilt_alias", "alias": "..."}` or semantic edge selectors (`bbox_slice_edges`, `facing_direction_edges`, `shared_interface_edges`, `open_loop_nearest`).
 
-## 3. Product-Level Verification Checklist
+## 3. Industrial Surfacing & Tooling-Split Rules (v0.144.0+ / FEAT-283)
+
+Four live-verified rules for eliminating "pointy small-ball grips, boxy shoulder keys, and floating flat touchpads":
+
+1. **Split surfaces instead of forcing one parallel loft (拆面不硬挤)**:
+   - Model the central body (`X = 0` symmetry zone) and oblique ergonomic grips as **separate surface domains** that meet and merge cleanly, rather than forcing a single stack of parallel `YZ` sections to bend sharply down into an angled handle.
+   - Keep `s0` and `s1` tangent-orthogonal to `X = 0` on the central body, mirror across `X = 0`, and verify midline `G1/G2` continuity with `creo_inspect_surface_quality(mode="seam_plane")` before solidifying.
+   - Loft each oblique grip along its true 3D spine (`P0 → P1 → P2 → P2b → P3`) on non-parallel right-handed oblique datum planes (`plane={"origin": ..., "u_axis": ..., "v_axis": ...}`), finishing with a smooth tapered intermediate ring + convergent tip cap instead of a flat end cap or tacked-on small sphere.
+2. **Uniform 16–20 point isoparametric resampling to prevent loft twist (等参 16–20 点统一采样防放样扭转)**:
+   - Before submitting oblique multi-section `surface_loft`, preprocess every closed cross-section with `creo_mechdog.section_rebuild` (`align_oblique_sections_3d(..., count=20)` + `split_section_for_panel_loft(...)`): uniform arc-length resampling (16 or 20 points), consistent CCW winding, Fail-Closed self-intersection/normal-flip checks, and minimum-twist 3D start-point alignment.
+   - On Creo 10 `resident_panel`, split each rebuilt even-count section into matching `(top_half, bottom_half)` open B-spline arcs sharing exact `+u` / `-u` endpoints, **and pass two shared 3D `curve_from_points` side rail `guides` through the aligned `+u` and `-u` endpoints** so upper and lower non-parallel oblique quilts share mathematically identical side boundaries and `quilt_merge` joins cleanly with zero gap.
+3. **Datum knife surface + full-penetration trim for shoulder keys & ports (基准刀面 + 完全穿透切齐肩键/接口)**:
+   - For curved shoulder bumpers/triggers (`L1/R1/L2/R2`), first build an extruded curved knife quilt (`extrude(mode="surface")`) following the outer shell's shoulder/back arc, extrude the key blank **completely through** the knife surface, and slice it flush using `solidify(mode="cut")` (`surface_cut`) so the key top hugs the shell contour instead of looking like a flat rectangular block.
+   - Cut top USB-C slots, bottom charging/headset jacks, and speaker micro-holes with **completely through-penetrating** cutting bodies so no thin residual membranes remain.
+4. **Oversized solid cutter for `0.5–1.0 mm` embedded lightbar recess (放大实体刀具切出 `0.5–1.0 mm` 嵌入式灯带沉槽)**:
+   - Cut the outer shell touchpad bay using a uniformly enlarged touchpad contour (`+0.5–1.0 mm` perimeter channel around the touchpad) tilted to the exact touchpad plane (`12°`), then seat the sloped touchpad flush inside the bay and embed the dual `emissive` ice-blue lightbar strips directly inside the recessed channel — eliminating the "floating flat plate" look.
+
+## 4. Product-Level Verification Checklist
 
 1. **Single-material solids**: Every part finishes with `saved_file_reloaded_and_verified=true` and `inspection_summary.single_material_solid=true`.
-2. **Exact interference**: Run `creo_check_interference(model_id=asm_id)` and require `interference_count == 0` (`ProFit`).
-3. **STEP & multi-view visual audit**: Export `creo_export_model(format="step")` (verify non-empty STEP) and serial `creo_export_model(format="jpeg", response_detail="summary")` across `isometric`, `top`, `front`, `right`, `left`, `back`, `bottom` (`fit="tight"`), inspecting every image visually before declaring completion.
+2. **Surface normal seating (A1) & zero-floating clearance matrix (A2)**: Query real shell contact frames via `creo_inspect_surface_quality(queries=...)` to orient tilted button pockets and caps, then run `creo_check_interference(model_id=asm_id, pairs=...)` requiring `interference_count == 0` (`ProFit`) and `clearance_status == "ok"` for every paired control/housing interface.
+3. **STEP & focused multi-view optical audit (A3)**: Apply optical materials (`satin` / `piano_black` / `matte` / `emissive` / `translucent`), export `creo_export_model(format="step")` (verify non-empty STEP), and export serial focused `creo_export_model(format="jpeg", response_detail="summary")` views under `display_style="shaded_with_reflection"` (`focus_applied=true`, `view_restored=true`), inspecting every image visually before declaring completion.
