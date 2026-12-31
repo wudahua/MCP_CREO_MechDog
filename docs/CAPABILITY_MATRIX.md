@@ -1,10 +1,12 @@
 # MCP_CREO_MechDog 功能能力地图（Capability Matrix）
 
-### [FEAT-282 曲面求值、间隙与取景](work-items/FEAT-282_SURFACE_EVAL_CLEARANCE_AND_FOCUS.md)（开发分支）
+### [FEAT-282 曲面求值、间隙与取景](work-items/FEAT-282_SURFACE_EVAL_CLEARANCE_AND_FOCUS.md)（已交付 0.144.0）
 
 - 曲面检测沿用 `creo_inspect_surface_quality`。传 `queries=[{"origin":[0,0,50],"direction":[0,0,-1]},{"target_point":[0,0,20]}]`，每项可加 `quilt_id`。默认查活动实体面。先判 `evaluations[].hit`，再用毫米坐标、外法向和右手正交切向建草图。面组方向随面定义。投影落在修剪边界或等距多面时拒绝给出唯一标架。
 - 装配检测沿用 `creo_check_interference`。传 `pairs=[{"a":"key","b":[40],"min_ok_mm":0.1,"max_ok_mm":0.6}]`，可用标签、唯一顶层零件名或实例特征 ID 路径。输出 `clearances`，按总装坐标系给最近点和最小间隙。干涉距离按零计。指定配对后禁止用包围盒代替 ProFit。
 - 预览沿用 `creo_export_model(format="jpeg")`。传 `jpeg_options.focus_box_mm=[[0,0,0],[20,20,10]]`，每侧留量 `padding_ratio` 默认 0.08，不能与目标平移或额外变焦叠加。回执报告取景框、`focus_applied`、`view_restored`。默认 compact 工具数不变。
+
+> FEAT-285（随 0.146.0 交付，CrossCAD-IR #114）升锁 v1.4.2。导出要求显式方向，省略加厚侧别、未标定连续性和无法证明的缝合容差均拒绝。显式容差限两张 XY 矩形片共整边 JOIN，原生执行前复测间距，不改内核精度。平面偏移沿用 FEAT-270 关联填充。需重编 worker。
 
 ### Creo 10 闭合轮廓和交付检查
 

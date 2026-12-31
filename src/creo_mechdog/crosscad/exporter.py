@@ -89,6 +89,47 @@ def _finalize_exported_extensions(graph: dict[str, Any]) -> None:
         graph["extensions_required"] = sorted(required)
 
 
+def _surface_feature(kind: str, data: dict[str, Any], source: str) -> dict[str, Any]:
+    """Convert explicit Creo directions and total thickness from feature readback."""
+    result = {"type": kind, "surface": source}
+    if kind == "thicken":
+        side = {"positive": "side1", "negative": "side2", "symmetric": "both"}.get(data.get("side"))
+        total = data.get("thickness_mm")
+        if (
+            not side
+            or not is_finite_number(total)
+            or total <= 0
+            or data.get("mode", "add") != "add"
+        ):
+            raise ValueError("Missing or unsupported thicken side, thickness or mode")
+        result.update(side=side, thickness=_mm_to_m(total) / (2 if side == "both" else 1))
+        if data.get("new_body") is True:
+            result["merge_result"] = False
+    elif kind == "surface_offset":
+        distance = data.get("distance_mm")
+        if (
+            data.get("open_sheet") is not True
+            or data.get("closed", False) is not False
+            or "reverse" in data
+            or not isinstance(data.get("reversed"), bool)
+            or not is_finite_number(distance)
+            or distance <= 0
+        ):
+            raise ValueError(
+                "Expected an open sheet with explicit boolean reversed and positive distance"
+            )
+        result.update(distance=_mm_to_m(distance), reversed=data["reversed"], closed=False)
+    else:
+        if (
+            data.get("side") not in ("positive", "negative")
+            or "flip" in data
+            or "flip_side" in data
+        ):
+            raise ValueError("Expected an explicit surface_cut side")
+        result["side"] = data["side"]
+    return result
+
+
 def _self_check_exported_graph(graph: dict[str, Any], gaps: list[dict[str, Any]]) -> None:
     """AG-01 Rule 3 / CR-04: validate exported Layer 1 IR via ``crosscad_ir.validate()`` before write."""
     if gaps:
@@ -1985,6 +2026,41 @@ def normalize_creo_ir_source(
         emitted_for_feat: list[str] = []
 
         # --- Draft (D10: never silently dropped!) ---
+        surface_kinds = [k for k in ("thicken", "surface_offset", "surface_cut") if k in feat]
+        if surface_kinds:
+            kind = surface_kinds[0]
+            data = feat[kind]
+            try:
+                if len(surface_kinds) != 1 or not isinstance(data, dict):
+                    raise ValueError("Ambiguous surface feature")
+                source_ids = feat_to_nodes.get(data.get("surface_feat_id"))
+                if not source_ids or (
+                    kind == "surface_offset"
+                    and (
+                        ftype_name == "PRO_THIN"
+                        or feat.get("elemtree_feature_form") == "PRO_THIN"
+                        or data.get("feature_form") == "PRO_THIN"
+                    )
+                ):
+                    raise ValueError("Missing source sheet or solid-wall offset")
+                surface_node = _surface_feature(kind, data, source_ids[-1])
+            except (ValueError, TypeError) as exc:
+                _add_gap(
+                    gaps,
+                    feat_id=fid,
+                    node_id=None,
+                    code="GAP_EXT_PRECONDITION_FAILED",
+                    message=str(exc),
+                    hint="Supply verified sheet and direction readback.",
+                )
+            else:
+                sid = next_id()
+                nodes.append({"id": sid, **surface_node})
+                emitted_for_feat.append(sid)
+                feat_to_nodes[fid] = emitted_for_feat
+            _record_feature(feat, "mapped" if emitted_for_feat else "gap", emitted_for_feat)
+            continue
+
         if ftype_name == "PRO_FEAT_DRAFT":
             creo_ext.setdefault("unmapped_drafts", []).append(
                 {

@@ -1131,6 +1131,7 @@ class QuiltMergeOp(StrictModel):
     """
 
     op: Literal["quilt_merge"]
+    knit_tolerance_mm: Positive | None = None
     label: Label
     target: dict[str, Any]
     tool: dict[str, Any]
@@ -1141,6 +1142,8 @@ class QuiltMergeOp(StrictModel):
 
     @model_validator(mode="after")
     def two_distinct_quilts(self):
+        if self.knit_tolerance_mm is not None and self.mode != "join":
+            raise ValueError("knit_tolerance_mm requires JOIN")
         for field, reference in (("target", self.target), ("tool", self.tool)):
             problem = quilt_reference_problem(reference, allow_datum_plane=False)
             if problem:

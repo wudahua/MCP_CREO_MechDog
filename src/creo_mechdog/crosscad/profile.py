@@ -272,6 +272,17 @@ def _merge_crosscad_ir_contract_checks(
         item.get("node_id"): item for item in compatibility if isinstance(item.get("node_id"), str)
     }
 
+    # The contract validator reports uncalibrated continuity as a GAP, not a syntax error.
+    for gap in cx_report.gaps:
+        if (
+            gap.get("code") == "GAP_EXT_PRECONDITION_FAILED"
+            and gap.get("path") not in covered_paths
+        ):
+            gaps.append(dict(gap))
+            entry = compat_by_id.get(gap.get("node_id"))
+            if entry is not None:
+                entry.update(status="gap", reason_code=gap["code"], message=gap["message"])
+
     for err in cx_report.errors:
         code = str(err.get("code") or "")
         path = str(err.get("path") or "$")

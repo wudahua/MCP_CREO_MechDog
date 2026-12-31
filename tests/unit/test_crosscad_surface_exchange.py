@@ -203,7 +203,9 @@ class SurfaceExchangeTests(unittest.TestCase):
         g["nodes"].insert(2, dict(type="surface_planar", id="second", sketch="outline"))
         self.reject(g)
         g = graph("trim_surface")
-        g["nodes"].append(dict(id="wall", type="thicken", surface="patch", thickness=0.001))
+        g["nodes"].append(
+            dict(id="wall", type="thicken", surface="patch", thickness=0.001, side="both")
+        )
         compiled = compile_sw_graph(g)
         self.assertEqual(compiled.operations[-1]["op"], "thicken")
         g = graph("surface_fill")

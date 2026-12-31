@@ -21,9 +21,8 @@
 //    └ PRO_E_STD_FEATURE_NAME
 //
 // The first release joins exactly two quilts. ProMerge.h Note-3 documents
-// INTERSECT as the default, so JOIN is written explicitly. No tolerance and no
-// gap measurement are offered: an unproved tolerance would be silently
-// ignored, and closure is reported only from the real volume probe.
+// INTERSECT as the default, so JOIN is written explicitly. An explicit knit limit is a
+// precondition on measured rectangular sheets. Never change kernel accuracy.
 //
 // FEAT-102 step 3b (live 2026-11-30): the intersect mode keeps its schema and
 // receipt shape, but this Creo cannot give it a result that can be measured and
@@ -62,6 +61,29 @@ static ProElement quilt_merge_member(ProSelection quilt) {
 
 // The documented two-quilt JOIN (FEAT-039/S03). Returns the receipt instead of
 // staging it, so the intersect mode can amend it and stage one final receipt.
+// FEAT-282: only congruent spans on bounded XY rectangles are calibrated.
+static double rectangular_join_separation(ProQuilt first, ProQuilt second,
+                                          const MillimeterScale &scale) {
+    auto a = quilt_region_geometry(first);
+    auto b = quilt_region_geometry(second);
+    for (auto *r : {&a, &b}) {
+        double box = (r->bb_max[0] - r->bb_min[0]) * (r->bb_max[1] - r->bb_min[1]);
+        if (!scale.known || !r->available || !r->planar || r->incomplete_tessellation ||
+            r->face_count != 1 || r->bb_max[2] != r->bb_min[2] || !(box > 0) ||
+            std::abs(box - r->area) > 1e-10 * box)
+            throw std::runtime_error("GAP_EXT_PRECONDITION_FAILED: unverified rectangular sheet");
+    }
+    for (int i : {0, 1}) {
+        int j = 1 - i;
+        if (a.bb_min[j] != b.bb_min[j] || a.bb_max[j] != b.bb_max[j])
+            continue;
+        double separation = std::max(a.bb_min[i] - b.bb_max[i], b.bb_min[i] - a.bb_max[i]);
+        if (separation >= 0)
+            return std::hypot(separation, a.bb_min[2] - b.bb_min[2]) * scale.scale;
+    }
+    throw std::runtime_error("GAP_EXT_PRECONDITION_FAILED: no unique full joining edge");
+}
+
 static J quilt_merge_join_details(const J &op) {
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
@@ -78,6 +100,7 @@ static J quilt_merge_join_details(const J &op) {
     // Input areas are measured before the merge consumes them. The target area
     // is kept on its own: a join may modify the target quilt in place instead
     // of creating a new quilt item (live 2026-11-08).
+    double separation = 0;
     MeasurementOutcome input_area;
     MeasurementOutcome target_before;
     {
@@ -93,6 +116,16 @@ static J quilt_merge_join_details(const J &op) {
             b = quilt_area_native(other);
         else
             b.reason = "tool_quilt_init_failed";
+        if (op.contains("knit_tolerance_mm") && !op.at("knit_tolerance_mm").is_null()) {
+            const double limit = op.at("knit_tolerance_mm").get<double>();
+            if (!a.available || !b.available || !std::isfinite(limit) || limit <= 0)
+                throw std::runtime_error("GAP_EXT_PRECONDITION_FAILED: invalid JOIN inputs");
+            separation = rectangular_join_separation(quilt, other, scale);
+            if (!std::isfinite(separation) || separation > limit)
+                throw std::runtime_error("GAP_EXT_PRECONDITION_FAILED: measured separation " +
+                                         std::to_string(separation) + " mm exceeds " +
+                                         std::to_string(limit) + " mm");
+        }
         if (a.available && b.available) {
             input_area.available = true;
             input_area.value = a.value + b.value;
@@ -213,6 +246,10 @@ static J quilt_merge_join_details(const J &op) {
     }
 
     J details = area_fields_json(input_area, units, scale, "input_area_mm2", "input_area_status");
+    if (op.contains("knit_tolerance_mm") && !op.at("knit_tolerance_mm").is_null()) {
+        details["knit_tolerance_mm"] = op.at("knit_tolerance_mm");
+        details["measured_separation_mm"] = separation;
+    }
     J merged = area_fields_json(area, units, scale, "area_mm2", "area_status");
     for (auto it = merged.begin(); it != merged.end(); ++it)
         details[it.key()] = it.value();

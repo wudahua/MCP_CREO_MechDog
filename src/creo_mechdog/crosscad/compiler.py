@@ -44,6 +44,7 @@ from creo_mechdog.crosscad.surface_exchange import (
     SURFACE_NODES,
     SurfaceGap,
     _coplanar_sketch_3d,
+    checked_knit_tolerance_mm,
     lower_surface,
     resolve_trim_target_sheet_id,
 )
@@ -2293,7 +2294,7 @@ def _lower_mirror_thicken_replay(
             "Set merge_result=false on the source thicken so it is an independent body, or "
             "rebuild the mirrored side via a native creo_execute_plan stage.",
         )
-    side = target_node.get("side", "both")
+    side = target_node.get("side")
     if side != "both":
         raise SurfaceGap(
             f"Source thicken side={side!r} is one-sided; mirrored sheet side thickness direction is "
@@ -2590,6 +2591,26 @@ def _compile_node(
     ops: list[dict[str, Any]] = []
     op_nodes: list[str] = []
     produced: list[str] = []
+
+    if ntype in ("loft", "surface_loft", "surface_fill") and any(
+        node.get(key)
+        for key in (
+            "support",
+            "supports",
+            "support_surface",
+            "support_surfaces",
+            "boundary_conditions",
+        )
+    ):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type=ntype,
+            code="GAP_EXT_PRECONDITION_FAILED",
+            message="Cannot certify support contact and boundary conditions offline.",
+            hint="Verify support contact and continuity before rebuilding natively.",
+        )
+        return ops, op_nodes, produced
 
     if ntype not in _CORE_COMPILED_NODES:
         meta = by_type.get(ntype, {})
@@ -4770,6 +4791,18 @@ def _compile_node(
                 hint="Provide at least two surface-producing node ids.",
             )
             return ops, op_nodes, produced
+        try:
+            tolerance = checked_knit_tolerance_mm(node, graph_nodes[:pos], sketch_nodes)
+        except SurfaceGap as exc:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message=str(exc),
+                hint=exc.hint,
+            )
+            return ops, op_nodes, produced
         try_solid = bool(node.get("try_to_form_solid", False))
         current = surfaces[0]
         merge_count = len(surfaces) - 1
@@ -4785,6 +4818,7 @@ def _compile_node(
             ops.append(
                 {
                     "op": "quilt_merge",
+                    **({"knit_tolerance_mm": tolerance} if tolerance is not None else {}),
                     "label": label,
                     "mode": "join",
                     "target": {"kind": "quilt_feature", "label": current},
@@ -4809,7 +4843,17 @@ def _compile_node(
             used_labels.add(node_id)
 
     elif ntype == "thicken":
-        side_key = node.get("side", "both")
+        side_key = node.get("side")
+        if side_key is None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type=ntype,
+                code="GAP_EXT_PRECONDITION_FAILED",
+                message="Missing thicken.side: both would double total thickness.",
+                hint="Specify side1, side2 or both explicitly.",
+            )
+            return ops, op_nodes, produced
         side_map = {"side1": "positive", "side2": "negative", "both": "symmetric"}
         side = side_map[side_key]
         # D6: SW thicken(side="both") thickens T on EACH side (total 2T), whereas Creo

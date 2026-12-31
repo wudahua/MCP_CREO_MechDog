@@ -577,6 +577,37 @@ def _planar_sheet_bounds_m(src: Node, sketches: dict[str, Node]) -> tuple[Any, A
     return _rectangle(sketches, str(key))
 
 
+def checked_knit_tolerance_mm(
+    node: Node, prior: list[Node], sketches: dict[str, Node]
+) -> float | None:
+    """Prove a shared full edge for two XY rectangles before requesting native JOIN."""
+    if "knit_tolerance" not in node:
+        return None
+    tol = node["knit_tolerance"]
+    refs = node["surfaces"]
+    sheets = {n["id"]: n for n in prior if n.get("type") in ("surface_planar", "surface_fill")}
+    if (
+        not is_finite_number(tol)
+        or tol <= 0
+        or len(refs) != 2
+        or len(set(refs)) != 2
+        or not all(r in sheets for r in refs)
+    ):
+        raise SurfaceGap(
+            "Cannot prove knit_tolerance.", "Use two distinct planar sheets and positive metres."
+        )
+    (a, b), (c, d) = [_planar_sheet_bounds_m(sheets[r], sketches) for r in refs]
+    for i, j in ((0, 1), (1, 0)):
+        if a[j] == c[j] and b[j] == d[j]:
+            gap = max(c[i] - b[i], a[i] - d[i])
+            if 0 <= gap <= tol:
+                return m_to_mm(tol)
+    raise SurfaceGap(
+        "No full shared edge within knit_tolerance.",
+        "Check sheet limits without widening tolerance.",
+    )
+
+
 def _resolve_trim_sheet(prior: list[Node], node: Node, *, purpose: str = "trim") -> Node:
     subject = "Trim target" if purpose == "trim" else "Offset source"
     sb = node.get("surface_bodies")
@@ -1455,6 +1486,10 @@ def _trim_sketch(
             lo = hi = None
             x = a = b = None
             px = py = pz = None
+    if x is not None and px is not None and abs(px - x) <= 1e-5:
+        raise SurfaceGap(
+            "Trim pick does not identify a unique side.", "Pick a point inside one region."
+        )
     if (
         lo is not None
         and hi is not None

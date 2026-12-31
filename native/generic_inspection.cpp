@@ -1776,6 +1776,33 @@ J inspection(bool require_healthy) {
     if (!isasm) {
         J collected = collect_model_quilts((ProSolid)board, length_units, length_scale);
         quilts = collected["records"];
+        // FEAT-282: bound the additional tessellation and edge sampling to small sheet parts.
+        if (!solid && quilts.size() <= 4) {
+            for (auto &record : quilts) {
+                const int id = record.at("quilt_id").get<int>();
+                ProQuilt quilt = nullptr;
+                const auto code = ProQuiltInit((ProSolid)board, id, &quilt);
+                record["region_init_code"] = (int)code;
+                if (code != PRO_TK_NO_ERROR)
+                    continue;
+                auto geometry = quilt_region_geometry(quilt);
+                record["region_status"] = region_status_json(geometry, length_units, length_scale);
+                if (!geometry.available || geometry.incomplete_tessellation || !geometry.planar)
+                    continue;
+                record["area_centroid_mm"] = region_centroid_json(geometry, length_scale);
+                record["tight_bbox_mm"] = region_bbox_json(geometry, length_scale);
+                record["tessellation_normal"] = region_direction_json(geometry);
+                record["normal_deviation_deg"] = geometry.max_normal_deviation_deg;
+                try {
+                    auto group = surface_group_receipt({id}, 0.01, 1.0, true).at("group");
+                    record["open_edge_records"] = group.at("open_edge_records");
+                    record["open_edge_records_status"] = group.at("open_edge_records_status");
+                    record["open_edge_records_total"] = group.at("open_edge_records_total");
+                } catch (const std::exception &error) {
+                    record["boundary_error"] = error.what();
+                }
+            }
+        }
         collected.erase("records");
         quilts_visit = collected;
     }

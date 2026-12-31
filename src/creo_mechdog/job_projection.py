@@ -458,6 +458,8 @@ SHEETMETAL_PLANAR_WALL_KEYS = (
 )
 
 QUILT_MERGE_KEYS = (
+    "knit_tolerance_mm",
+    "measured_separation_mm",
     "feature_id",
     "result_quilt_id",
     "closed",
