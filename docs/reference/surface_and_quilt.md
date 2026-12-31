@@ -38,7 +38,29 @@
  "side": "positive"}
 ```
 
-`direction_ref` 接受 `datum_feature`/`datum_axis_feature` 标签，或直的 `{"kind":"curve","id":N}`。`side` 只翻转该方向，只有 `positive`/`negative`。投影按“源草图沿方向扫掠 + 官方相交曲线”构造，模型会多一个辅助曲面特征，其 ID 由 `helper_feature_id` 返回；方向须平行于源草图平面法向，目标须在请求一侧，源曲线须属于曲线特征。`source` 只接受 `curve` 几何 ID，**不接受** `edge` 或 `axis`；`direction_ref` **不接受** `{"kind":"datum_plane","label":...}`（该解析器会丢掉标签并取默认平面）或裸向量。
+`direction_ref` 接受 `datum_feature`/`datum_axis_feature` 标签，或直的 `{"kind":"curve","id":N}`。`side` 只翻转该方向，只有 `positive`/`negative`。投影按“源草图沿方向扫掠 + 官方相交曲线”构造，模型会多一个辅助曲面特征，其 ID 由 `helper_feature_id` 返回；方向须平行于源草图平面法向，目标须在请求一侧，源曲线须属于曲线特征。`source` 接受 `curve` 几何 ID 或单曲线草图 `{"kind":"sketch","label":"stripe"}`，**不接受** `edge` 或 `axis`；`direction_ref` **不接受** `{"kind":"datum_plane","label":...}`（该解析器会丢掉标签并取默认平面）或裸向量。
+
+### FEAT-284 单张实体面与局部光学着色
+
+先保存并验证基体，再用当前修订号另提计划。以下是两个独立的操作示例。
+
+```json
+{"op":"project_curve","label":"mark",
+ "target":{"kind":"surface","surface_selector":{"feature":"b_surf_cut","surface_filter":{"type":44}}},
+ "source":{"kind":"sketch","label":"stripe"},
+ "direction_ref":{"kind":"datum_feature","label":"dir_plane"},"side":"negative"}
+```
+
+```json
+{"op":"recolor_part","assignments":[
+ {"target":{"kind":"part"},"rgb":[0.11,0.15,0.22],"material":"satin"},
+ {"target":{"kind":"surface","surface_selector":{"feature":"sym_cut","surface_filter":{"type":"plane","normal":[0,0,1],"normal_directed":false}}},
+  "rgb":[0.92,0.98,1.0],"material":"emissive"}]}
+```
+
+`feature` 是可选的已登记特征标签。`surface_filter` 沿用实体面查询条件，如平面法向、圆柱轴线和半径、Creo 面类型（示例中的 44 是面类型）。必须恰好命中一面。多面链、无快照、同一计划内先改几何再选面都会被拒绝。投影不接受裸面 ID，原有 Quilt 引用继续可用。投影返回 `target_surface_id`、正长度和两端点。
+
+`surface_selector_resolutions` 记录模型、修订、操作与槽位、原条件和 `surface_ids`。零件着色按顺序覆盖，后写的局部颜色生效。默认保存重载后在完整结果的 `part_appearance_after_reload` 中检查逐面 RGB、六项 optical 和最大误差，容差为 1e-6。装配着色时将双色零件排除在整件覆盖之外。
 
 ```json
 // creo_surface_offset：源 quilt，沿曲面法向偏移

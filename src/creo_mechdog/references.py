@@ -644,6 +644,11 @@ def reference_capabilities() -> dict[str, Any]:
             "creo_project_curve": {
                 "target": {"kind": "quilt", "id": 21},
                 "target_by_label": {"kind": "quilt_feature", "label": "blade_quilt"},
+                "solid_face": {
+                    "kind": "surface",
+                    "surface_selector": {"feature": "cap", "surface_filter": {"type": 44}},
+                },
+                "sketch_source": {"kind": "sketch", "label": "stripe"},
                 "source": {"kind": "curve", "id": 7},
                 "direction_plane_label": {"kind": "datum_feature", "label": "TOP"},
                 "direction_axis_label": {"kind": "datum_axis_feature", "label": "axis_label"},
@@ -664,18 +669,17 @@ def reference_capabilities() -> dict[str, Any]:
                     "belong to a curve feature"
                 ),
                 "requires": (
-                    "one quilt target ({kind:'quilt',id:N} or "
-                    "{kind:'quilt_feature',label:...}), one source curve geometry id, and "
+                    "one quilt or uniquely selected solid face, one curve id or single-curve sketch, and "
                     "one direction reference that yields a real vector"
                 ),
                 "rejected": {
                     "source_label": (
                         "{kind:'curve',label:...} is refused: a sketch feature may own "
-                        "several curves, so the source must be one curve geometry id"
+                        "several curves. Use kind:'sketch' for an unambiguous single curve"
                     ),
                     "edge_or_axis_source": (
                         "{kind:'edge',id:N} and {kind:'axis',id:N} are not projection "
-                        "sources; source accepts only {kind:'curve',id:N}"
+                        "sources; use a curve id or single-curve sketch"
                     ),
                     "direction_datum_plane": (
                         "{kind:'datum_plane',label:...} is refused for direction_ref: that "
@@ -687,8 +691,7 @@ def reference_capabilities() -> dict[str, Any]:
                         "direction must come from a datum plane/axis label or a curve id"
                     ),
                     "target_surface_kind": (
-                        "{kind:'surface'}, {kind:'plane'} and {kind:'body'} are not quilts "
-                        "and are refused as target"
+                        "Raw surface ids, planes, bodies and multiple faces are refused"
                     ),
                 },
             },

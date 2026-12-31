@@ -1251,10 +1251,15 @@ class SurfaceGroupMeasureOp(StrictModel):
         return self
 
 
-class ProjectCurveOp(StrictModel):
-    """Project one curve onto one quilt along an explicit direction (FEAT-039/S04).
+class ProjectionSketch(StrictModel):
+    kind: Literal["sketch"]
+    label: Label
 
-    Exactly one quilt target, exactly one curve source and one direction
+
+class ProjectCurveOp(StrictModel):
+    """Project one curve onto one solid face or quilt along an explicit direction (FEAT-039/S04).
+
+    Exactly one target, exactly one curve source and one direction
     reference. ``side`` only flips the direction read from ``direction_ref``;
     which side is "positive" is measured on hardware, never named after a GUI
     view. A multi-branch projection is refused at run time by the native side
@@ -1270,10 +1275,23 @@ class ProjectCurveOp(StrictModel):
 
     @model_validator(mode="after")
     def valid_references(self):
-        problem = quilt_reference_problem(self.target, allow_datum_plane=False)
-        if problem:
-            raise ValueError(f"project_curve target {problem}")
-        problem = _curve_reference_problem(self.source)
+        from creo_mechdog.surface_targets import SurfaceSelector
+
+        if self.target.get("kind") == "surface":
+            if set(self.target) != {"kind", "surface_selector"}:
+                raise ValueError("project_curve target requires one surface_selector")
+            SurfaceSelector.model_validate(self.target["surface_selector"])
+        elif "surface_selector" in self.target:
+            raise ValueError("project_curve target surface_selector requires kind=surface")
+        else:
+            problem = quilt_reference_problem(self.target, allow_datum_plane=False)
+            if problem:
+                raise ValueError(f"project_curve target {problem}")
+        if self.source.get("kind") == "sketch":
+            ProjectionSketch.model_validate(self.source)
+            problem = None
+        else:
+            problem = _curve_reference_problem(self.source)
         if problem:
             raise ValueError(f"project_curve source {problem}")
         problem = _direction_reference_problem(self.direction_ref)

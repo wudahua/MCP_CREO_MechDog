@@ -83,10 +83,12 @@ async def creo_recolor_part(
     - ``{"kind": "part"}``: all active solid surfaces of the part;
     - ``{"kind": "body", "id": N}``: all surfaces of body ``N`` (positive or ``-5778``);
     - ``{"kind": "feature", "label": "..."}`` or ``{"kind": "feature", "id": N}``: all surfaces owned by that feature;
-    - ``{"kind": "surface", "id": N}``: one specific surface ID.
+    - ``{"kind": "surface", "id": N}`` or a unique snapshot match using
+      ``{"kind":"surface","surface_selector":{"feature":"sym_cut","surface_filter":{"normal":[0,0,1]}}}``.
 
-    Colors are written via ``ProSurfaceSideAppearancepropsSet`` and verified by
-    readback via ``ProSurfaceSideAppearancepropsGet`` both before save and after
+    Optional material uses the same finish presets as assembly coloring. Final RGB
+    and optical properties use ProMdlVisibleSideAppearancepropsGet after reload.
+    RGB is checked both before save and after
     save/reload within ``1e-6`` tolerance.
     """
     return await _facade.invoke(

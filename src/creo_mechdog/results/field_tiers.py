@@ -643,6 +643,7 @@ FIELD_RULES: tuple[FieldRule, ...] = (
             # surface_curvature / solidify / assembly pose / pattern / curve /
             # regenerate / sheetmetal_planar_wall scalars:
             "target_quilt_id",
+            "target_surface_id",
             "area_before_status",
             "area_after_status",
             "keep_side",

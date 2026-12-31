@@ -1,5 +1,14 @@
 # PS5 DualSense 风格外壳参数化 Benchmark 参考
 
+## V6.1 实体细节与双色键帽
+
+[生成器](v61_parts.py) 复用 V6 的 23 件结构，保留 [V6 原版](v6_parts.py)。[FEAT-284 工作卡](../../docs/work-items/FEAT-284_SURFACE_DETAIL_AND_PS5_V61.md) 记录实机作业和验收数据。
+
+1. 按 `all_v61_part_plans()` 的阶段顺序执行，每阶段使用上次保存后的模型和修订。已有 V6 未雕刻白壳及黑芯实体副本可跳过各自前三阶段。白壳在开孔前对两侧根部做 R4.5 过渡。四枚肩键做 R1.35，十字键和胶囊键顶缘分别做 R0.45、R0.30。
+2. 白壳雕刻后，用 `v6_front_key_surface_queries()` 查询 10 个局部标架，再依次执行 `shell_finish_stages(frames)` 的两个阶段，先切孔，再沿两侧的 6 条相切边做 R1.2 圆角。动作键使用相切圆顶，三角、圆和方框采用内外双轮廓，叉号采用单个封闭轮廓。独立着色阶段用 `sym_cut` 和局部 Z 方向挑选刻槽底面。
+3. 用 `assembly_stages(parts, frames)` 分三次提交，`parts` 是组件标签到终态模型 ID 的映射。先装 19 件，按完整族表着色，再装入 4 枚双色键，避免整件着色覆盖图标。用 V6 的 `v6_clearance_pairs()` 检查装配，用 `v61_focused_views()` 导出五视图。相机中的 `top` 对应手柄正面。
+
+
 > 关联工作卡：[FEAT-271](../../docs/work-items/FEAT-271_INDUSTRIAL_SURFACE.md) · 结构化输入：[reference_geometry.json](reference_geometry.json) · 参考计划骨架与断言清单：[benchmark_plan_skeleton.json](benchmark_plan_skeleton.json)
 
 ## 1. 数据身份与统一约定

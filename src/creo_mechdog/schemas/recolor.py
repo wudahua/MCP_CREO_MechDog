@@ -14,6 +14,7 @@ from pydantic import Field, field_validator, model_validator
 
 from creo_mechdog.schema_base import Label, StrictModel
 from creo_mechdog.schemas.entities import _LABEL_PATTERN
+from creo_mechdog.surface_targets import SurfaceSelector
 
 # FEAT-052 recolor shape validation. It lives here (not in appearance.py)
 # because RecolorAssemblyOp validates at import time of this module and the
@@ -344,8 +345,14 @@ class RecolorPartTarget(StrictModel):
     id: int | None = None
     label: Label | None = None
 
+    surface_selector: SurfaceSelector | None = None
+
     @model_validator(mode="after")
     def target_fields(self):
+        if self.surface_selector is not None:
+            if self.kind != "surface" or self.id is not None or self.label is not None:
+                raise ValueError("surface_selector requires kind=surface and no id or label")
+            return self
         if self.kind == "part":
             if self.id is not None or self.label is not None:
                 raise ValueError("kind='part' must omit id and label")
