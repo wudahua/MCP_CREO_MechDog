@@ -2,8 +2,8 @@
 
 类型：功能
 优先级：P1
-状态：待合入发版（独立分支实机验收通过）
-目标版本：0.145.0（未改 `version.py`，留待合入发版统一推进）
+状态：已交付 0.145.0
+目标版本：0.145.0
 来源与关联：承接 [FEAT-282](FEAT-282_SURFACE_EVAL_CLEARANCE_AND_FOCUS.md)（`v0.144.0` A1 曲面法向求值 / A2 配对间隙防浮空 / A3 局部聚焦特写）与 [FEAT-281](FEAT-281_MATERIAL_FINISH_AND_PS5_V5.md)（光学材质与 `shaded_with_reflection`）；属于 PS5 V6 双轨演进方案 2 · 阶段 B。
 
 ## 问题与目标
