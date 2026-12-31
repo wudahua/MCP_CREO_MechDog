@@ -79,19 +79,19 @@ def _stadium_entities(
 
 
 def v5_white_shell_front_features_ops() -> list[dict[str, Any]]:
-    """V5 faceplate: sleek low-profile revolved flared volcano craters + action/D-pad wells."""
-    act_centers = [(44.5, 19.7), (52.7, 11.5), (44.5, 3.3), (36.3, 11.5)]
+    """V5.1 faceplate: flared volcano craters + exact-fit pockets on proven solid crown (|X|=39.0, Y=8.0)."""
+    act_centers = [(39.0, 14.2), (45.2, 8.0), (39.0, 1.8), (32.8, 8.0)]
     act_entities = [
-        {"name": f"act_h{i}", "type": "circle", "center": [cx, cy], "radius": 3.85}
+        {"name": f"act_h{i}", "type": "circle", "center": [cx, cy], "radius": 3.45}
         for i, (cx, cy) in enumerate(act_centers)
     ]
 
-    # 4 disjoint pockets for the 4 split arrow D-pad keys (0.5 mm separation -> no shared vertex!)
+    # 4 disjoint pockets centered around (-39.0, 8.0) matching the 4 arrow D-pad keys (+0.3 mm bezel gap)
     dpad_rects = [
-        ("du", -47.6, 15.0, -41.4, 21.8),
-        ("dd", -47.6, 1.2, -41.4, 8.0),
-        ("dl", -54.8, 8.4, -48.0, 14.6),
-        ("dr", -41.0, 8.4, -34.2, 14.6),
+        ("du", -41.5, 10.6, -36.5, 15.8),
+        ("dd", -41.5, 0.2, -36.5, 5.4),
+        ("dl", -46.8, 5.5, -41.6, 10.5),
+        ("dr", -36.4, 5.5, -31.2, 10.5),
     ]
     dpad_entities: list[dict[str, Any]] = []
     for tag, x0, y0, x1, y1 in dpad_rects:
@@ -103,6 +103,11 @@ def v5_white_shell_front_features_ops() -> list[dict[str, Any]]:
                 {"name": f"{tag}_4", "type": "line", "start": [x0, y1], "end": [x0, y0]},
             ]
         )
+
+    pill_pocket_entities = [
+        *_stadium_entities("pk_cr", -32.0, 24.0, 5.8, 2.8, vertical=True),
+        *_stadium_entities("pk_op", 32.0, 24.0, 5.8, 2.8, vertical=True),
+    ]
 
     ops: list[dict[str, Any]] = [
         # 1. Right & Left sleek revolved flared volcano craters (low Z=17.4, smooth rounded lip!)
@@ -202,7 +207,7 @@ def v5_white_shell_front_features_ops() -> list[dict[str, Any]]:
             "direction": "negative",
             "depth": 22.0,
         },
-        # 3. Action button pockets
+        # 3. Action button pockets (deep to Z=10.0 so buttons seat deeply with zero floating!)
         {
             "op": "sketch",
             "label": "act_holes_sk",
@@ -216,9 +221,9 @@ def v5_white_shell_front_features_ops() -> list[dict[str, Any]]:
             "sketch": "act_holes_sk",
             "mode": "cut",
             "direction": "negative",
-            "depth": 12.0,
+            "depth": 14.0,
         },
-        # 4. Split D-pad pockets
+        # 4. Split D-pad pockets (deep to Z=10.0 so keys never float!)
         {
             "op": "sketch",
             "label": "dpad_holes_sk",
@@ -232,7 +237,23 @@ def v5_white_shell_front_features_ops() -> list[dict[str, Any]]:
             "sketch": "dpad_holes_sk",
             "mode": "cut",
             "direction": "negative",
-            "depth": 11.5,
+            "depth": 14.0,
+        },
+        # 5. Create & Options pill pockets (deep to Z=11.0 -> zero floating & zero interference!)
+        {
+            "op": "sketch",
+            "label": "pill_holes_sk",
+            "plane": "XY",
+            "offset": 24.0,
+            "entities": pill_pocket_entities,
+        },
+        {
+            "op": "extrude",
+            "label": "pill_holes",
+            "sketch": "pill_holes_sk",
+            "mode": "cut",
+            "direction": "negative",
+            "depth": 13.0,
         },
     ]
     return ops
@@ -832,32 +853,32 @@ def v5_action_button_ops(cx: float, cy: float, z_top: float, symbol: str) -> lis
                 {
                     "name": "b1",
                     "type": "line",
-                    "start": [cx, z_top - 4.8],
-                    "end": [cx + 3.55, z_top - 4.8],
+                    "start": [cx, z_top - 5.2],
+                    "end": [cx + 3.15, z_top - 5.2],
                 },
                 {
                     "name": "b2",
                     "type": "line",
-                    "start": [cx + 3.55, z_top - 4.8],
-                    "end": [cx + 3.55, z_top - 0.8],
+                    "start": [cx + 3.15, z_top - 5.2],
+                    "end": [cx + 3.15, z_top - 0.7],
                 },
                 {
                     "name": "b3",
                     "type": "b_spline",
                     "degree": 3,
                     "control_points": [
-                        [cx + 3.55, z_top - 0.8],
-                        [cx + 3.55, z_top + 0.25],
-                        [cx + 1.8, z_top + 0.55],
-                        [cx, z_top + 0.55],
+                        [cx + 3.15, z_top - 0.7],
+                        [cx + 3.15, z_top + 0.2],
+                        [cx + 1.6, z_top + 0.45],
+                        [cx, z_top + 0.45],
                     ],
                     "knots": KNOTS_4,
                 },
                 {
                     "name": "b4",
                     "type": "line",
-                    "start": [cx, z_top + 0.55],
-                    "end": [cx, z_top - 4.8],
+                    "start": [cx, z_top + 0.45],
+                    "end": [cx, z_top - 5.2],
                 },
             ],
         },
@@ -925,30 +946,29 @@ def v5_action_button_ops(cx: float, cy: float, z_top: float, symbol: str) -> lis
 
 
 def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
-    """V5 low-profile rounded arrow-pentagon split D-pad key with inward concave ergonomic slope."""
-    # Center of D-pad is (-44.5, 11.5); each key has rounded outer end + tapered arrow tip toward center!
-    cx, cy = -44.5, 11.5
-    z_base = 12.6
-    # Follow the curved wing Z height so outer left/up D-pad keys sit sleekly flush!
-    z_hi = 17.2 if direction in ("left", "up") else 17.8
-    z_lo = 16.6 if direction in ("left", "up") else 17.1
+    """V5.1 surface-fitted split arrow D-pad key deeply seated inside white_shell pockets at (-39.0, 8.0)."""
+    cx, cy = -39.0, 8.0
+    z_base = (
+        10.6  # Deeply seated inside pocket (pocket floor Z=10.0) -> physically impossible to float!
+    )
 
     if direction == "up":
-        # Outer rounded top at y=21.2 (R=2.7), arrow point at (cx, 15.2)
+        z_out, z_in = 16.6, 16.8
         entities = [
-            {"name": "d1", "type": "line", "start": [cx, 15.2], "end": [cx + 2.7, 17.3]},
-            {"name": "d2", "type": "line", "start": [cx + 2.7, 17.3], "end": [cx + 2.7, 18.7]},
+            {"name": "d1", "type": "line", "start": [cx, 10.9], "end": [cx + 2.2, 12.6]},
+            {"name": "d2", "type": "line", "start": [cx + 2.2, 12.6], "end": [cx + 2.2, 13.3]},
             {
                 "name": "d3",
                 "type": "arc",
-                "center": [cx, 18.7],
-                "start": [cx + 2.7, 18.7],
-                "end": [cx - 2.7, 18.7],
+                "center": [cx, 13.3],
+                "start": [cx + 2.2, 13.3],
+                "end": [cx - 2.2, 13.3],
                 "dir": 1,
             },
-            {"name": "d4", "type": "line", "start": [cx - 2.7, 18.7], "end": [cx - 2.7, 17.3]},
-            {"name": "d5", "type": "line", "start": [cx - 2.7, 17.3], "end": [cx, 15.2]},
+            {"name": "d4", "type": "line", "start": [cx - 2.2, 13.3], "end": [cx - 2.2, 12.6]},
+            {"name": "d5", "type": "line", "start": [cx - 2.2, 12.6], "end": [cx, 10.9]},
         ]
+        z_max = max(z_out, z_in)
         slp_ops = [
             {
                 "op": "sketch",
@@ -956,24 +976,24 @@ def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
                 "plane": "YZ",
                 "offset": cx - 4.0,
                 "entities": [
-                    {"name": "s1", "type": "line", "start": [14.8, z_lo], "end": [22.0, z_hi]},
+                    {"name": "s1", "type": "line", "start": [10.5, z_in], "end": [16.0, z_out]},
                     {
                         "name": "s2",
                         "type": "line",
-                        "start": [22.0, z_hi],
-                        "end": [22.0, z_hi + 3.0],
+                        "start": [16.0, z_out],
+                        "end": [16.0, z_max + 3.0],
                     },
                     {
                         "name": "s3",
                         "type": "line",
-                        "start": [22.0, z_hi + 3.0],
-                        "end": [14.8, z_hi + 3.0],
+                        "start": [16.0, z_max + 3.0],
+                        "end": [10.5, z_max + 3.0],
                     },
                     {
                         "name": "s4",
                         "type": "line",
-                        "start": [14.8, z_hi + 3.0],
-                        "end": [14.8, z_lo],
+                        "start": [10.5, z_max + 3.0],
+                        "end": [10.5, z_in],
                     },
                 ],
             },
@@ -987,20 +1007,22 @@ def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
             },
         ]
     elif direction == "down":
+        z_out, z_in = 17.9, 17.2
         entities = [
-            {"name": "d1", "type": "line", "start": [cx, 7.8], "end": [cx - 2.7, 5.7]},
-            {"name": "d2", "type": "line", "start": [cx - 2.7, 5.7], "end": [cx - 2.7, 4.3]},
+            {"name": "d1", "type": "line", "start": [cx, 5.1], "end": [cx - 2.2, 3.4]},
+            {"name": "d2", "type": "line", "start": [cx - 2.2, 3.4], "end": [cx - 2.2, 2.7]},
             {
                 "name": "d3",
                 "type": "arc",
-                "center": [cx, 4.3],
-                "start": [cx - 2.7, 4.3],
-                "end": [cx + 2.7, 4.3],
+                "center": [cx, 2.7],
+                "start": [cx - 2.2, 2.7],
+                "end": [cx + 2.2, 2.7],
                 "dir": 1,
             },
-            {"name": "d4", "type": "line", "start": [cx + 2.7, 4.3], "end": [cx + 2.7, 5.7]},
-            {"name": "d5", "type": "line", "start": [cx + 2.7, 5.7], "end": [cx, 7.8]},
+            {"name": "d4", "type": "line", "start": [cx + 2.2, 2.7], "end": [cx + 2.2, 3.4]},
+            {"name": "d5", "type": "line", "start": [cx + 2.2, 3.4], "end": [cx, 5.1]},
         ]
+        z_max = max(z_out, z_in)
         slp_ops = [
             {
                 "op": "sketch",
@@ -1008,15 +1030,20 @@ def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
                 "plane": "YZ",
                 "offset": cx - 4.0,
                 "entities": [
-                    {"name": "s1", "type": "line", "start": [1.0, z_hi], "end": [8.2, z_lo]},
-                    {"name": "s2", "type": "line", "start": [8.2, z_lo], "end": [8.2, z_hi + 3.0]},
+                    {"name": "s1", "type": "line", "start": [0.0, z_out], "end": [5.5, z_in]},
+                    {"name": "s2", "type": "line", "start": [5.5, z_in], "end": [5.5, z_max + 3.0]},
                     {
                         "name": "s3",
                         "type": "line",
-                        "start": [8.2, z_hi + 3.0],
-                        "end": [1.0, z_hi + 3.0],
+                        "start": [5.5, z_max + 3.0],
+                        "end": [0.0, z_max + 3.0],
                     },
-                    {"name": "s4", "type": "line", "start": [1.0, z_hi + 3.0], "end": [1.0, z_hi]},
+                    {
+                        "name": "s4",
+                        "type": "line",
+                        "start": [0.0, z_max + 3.0],
+                        "end": [0.0, z_out],
+                    },
                 ],
             },
             {
@@ -1029,20 +1056,22 @@ def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
             },
         ]
     elif direction == "left":
+        z_out, z_in = 15.3, 16.4
         entities = [
-            {"name": "d1", "type": "line", "start": [-48.2, cy], "end": [-50.3, cy + 2.7]},
-            {"name": "d2", "type": "line", "start": [-50.3, cy + 2.7], "end": [-51.7, cy + 2.7]},
+            {"name": "d1", "type": "line", "start": [-41.9, cy], "end": [-43.6, cy + 2.2]},
+            {"name": "d2", "type": "line", "start": [-43.6, cy + 2.2], "end": [-44.3, cy + 2.2]},
             {
                 "name": "d3",
                 "type": "arc",
-                "center": [-51.7, cy],
-                "start": [-51.7, cy + 2.7],
-                "end": [-51.7, cy - 2.7],
+                "center": [-44.3, cy],
+                "start": [-44.3, cy + 2.2],
+                "end": [-44.3, cy - 2.2],
                 "dir": 1,
             },
-            {"name": "d4", "type": "line", "start": [-51.7, cy - 2.7], "end": [-50.3, cy - 2.7]},
-            {"name": "d5", "type": "line", "start": [-50.3, cy - 2.7], "end": [-48.2, cy]},
+            {"name": "d4", "type": "line", "start": [-44.3, cy - 2.2], "end": [-43.6, cy - 2.2]},
+            {"name": "d5", "type": "line", "start": [-43.6, cy - 2.2], "end": [-41.9, cy]},
         ]
+        z_max = max(z_out, z_in)
         slp_ops = [
             {
                 "op": "sketch",
@@ -1050,24 +1079,24 @@ def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
                 "plane": "XZ",
                 "offset": cy + 4.0,
                 "entities": [
-                    {"name": "s1", "type": "line", "start": [-55.0, z_hi], "end": [-47.8, z_lo]},
+                    {"name": "s1", "type": "line", "start": [-47.0, z_out], "end": [-41.5, z_in]},
                     {
                         "name": "s2",
                         "type": "line",
-                        "start": [-47.8, z_lo],
-                        "end": [-47.8, z_hi + 3.0],
+                        "start": [-41.5, z_in],
+                        "end": [-41.5, z_max + 3.0],
                     },
                     {
                         "name": "s3",
                         "type": "line",
-                        "start": [-47.8, z_hi + 3.0],
-                        "end": [-55.0, z_hi + 3.0],
+                        "start": [-41.5, z_max + 3.0],
+                        "end": [-47.0, z_max + 3.0],
                     },
                     {
                         "name": "s4",
                         "type": "line",
-                        "start": [-55.0, z_hi + 3.0],
-                        "end": [-55.0, z_hi],
+                        "start": [-47.0, z_max + 3.0],
+                        "end": [-47.0, z_out],
                     },
                 ],
             },
@@ -1081,20 +1110,22 @@ def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
             },
         ]
     else:  # right
+        z_out, z_in = 19.2, 17.6
         entities = [
-            {"name": "d1", "type": "line", "start": [-40.8, cy], "end": [-38.7, cy - 2.7]},
-            {"name": "d2", "type": "line", "start": [-38.7, cy - 2.7], "end": [-37.3, cy - 2.7]},
+            {"name": "d1", "type": "line", "start": [-36.1, cy], "end": [-34.4, cy - 2.2]},
+            {"name": "d2", "type": "line", "start": [-34.4, cy - 2.2], "end": [-33.7, cy - 2.2]},
             {
                 "name": "d3",
                 "type": "arc",
-                "center": [-37.3, cy],
-                "start": [-37.3, cy - 2.7],
-                "end": [-37.3, cy + 2.7],
+                "center": [-33.7, cy],
+                "start": [-33.7, cy - 2.2],
+                "end": [-33.7, cy + 2.2],
                 "dir": 1,
             },
-            {"name": "d4", "type": "line", "start": [-37.3, cy + 2.7], "end": [-38.7, cy + 2.7]},
-            {"name": "d5", "type": "line", "start": [-38.7, cy + 2.7], "end": [-40.8, cy]},
+            {"name": "d4", "type": "line", "start": [-33.7, cy + 2.2], "end": [-34.4, cy + 2.2]},
+            {"name": "d5", "type": "line", "start": [-34.4, cy + 2.2], "end": [-36.1, cy]},
         ]
+        z_max = max(z_out, z_in)
         slp_ops = [
             {
                 "op": "sketch",
@@ -1102,24 +1133,24 @@ def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
                 "plane": "XZ",
                 "offset": cy + 4.0,
                 "entities": [
-                    {"name": "s1", "type": "line", "start": [-41.2, z_lo], "end": [-34.0, z_hi]},
+                    {"name": "s1", "type": "line", "start": [-36.5, z_in], "end": [-31.0, z_out]},
                     {
                         "name": "s2",
                         "type": "line",
-                        "start": [-34.0, z_hi],
-                        "end": [-34.0, z_hi + 3.0],
+                        "start": [-31.0, z_out],
+                        "end": [-31.0, z_max + 3.0],
                     },
                     {
                         "name": "s3",
                         "type": "line",
-                        "start": [-34.0, z_hi + 3.0],
-                        "end": [-41.2, z_hi + 3.0],
+                        "start": [-31.0, z_max + 3.0],
+                        "end": [-36.5, z_max + 3.0],
                     },
                     {
                         "name": "s4",
                         "type": "line",
-                        "start": [-41.2, z_hi + 3.0],
-                        "end": [-41.2, z_lo],
+                        "start": [-36.5, z_max + 3.0],
+                        "end": [-36.5, z_in],
                     },
                 ],
             },
@@ -1141,7 +1172,7 @@ def v5_dpad_key_ops(direction: str) -> list[dict[str, Any]]:
             "sketch": "dpk_sk",
             "mode": "add",
             "direction": "positive",
-            "depth": z_hi - z_base + 0.5,
+            "depth": z_max - z_base + 0.6,
         },
         *slp_ops,
     ]
@@ -1192,16 +1223,16 @@ def all_v5_part_plans() -> dict[str, list[list[dict[str, Any]]]]:
         "lightbar_r": [v5_lightbar_ops(1)],
         "stick_l": [v5_thumbstick_ops(-21.0, -7.5)],
         "stick_r": [v5_thumbstick_ops(21.0, -7.5)],
-        "btn_tri": [v5_action_button_ops(44.5, 19.7, 18.8, "tri")],
-        "btn_cir": [v5_action_button_ops(52.7, 11.5, 18.4, "cir")],
-        "btn_crs": [v5_action_button_ops(44.5, 3.3, 18.8, "crs")],
-        "btn_sqr": [v5_action_button_ops(36.3, 11.5, 19.0, "sqr")],
+        "btn_tri": [v5_action_button_ops(39.0, 14.2, 17.0, "tri")],
+        "btn_cir": [v5_action_button_ops(45.2, 8.0, 16.0, "cir")],
+        "btn_crs": [v5_action_button_ops(39.0, 1.8, 17.9, "crs")],
+        "btn_sqr": [v5_action_button_ops(32.8, 8.0, 19.1, "sqr")],
         "dpad_up": [v5_dpad_key_ops("up")],
         "dpad_down": [v5_dpad_key_ops("down")],
         "dpad_left": [v5_dpad_key_ops("left")],
         "dpad_right": [v5_dpad_key_ops("right")],
-        "btn_create": [v5_pill_key_ops(-32.0, 26.5, 5.2, 2.2, 17.6, 19.0, vertical=True)],
-        "btn_options": [v5_pill_key_ops(32.0, 26.5, 5.2, 2.2, 17.6, 19.0, vertical=True)],
+        "btn_create": [v5_pill_key_ops(-32.0, 24.0, 5.2, 2.2, 11.5, 16.6, vertical=True)],
+        "btn_options": [v5_pill_key_ops(32.0, 24.0, 5.2, 2.2, 11.5, 16.6, vertical=True)],
         "btn_ps": [v5_pill_key_ops(0.0, -8.5, 7.0, 4.6, 12.0, 16.4, vertical=False)],
         "btn_mute": [v5_pill_key_ops(0.0, -14.0, 5.2, 1.6, 12.0, 15.8, vertical=False)],
     }
