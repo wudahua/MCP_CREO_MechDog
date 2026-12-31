@@ -131,6 +131,88 @@ def compact_precheck(block: dict[str, Any], *, op: str | None = None) -> dict[st
     return out
 
 
+def compact_craft_precheck(block: dict[str, Any]) -> dict[str, Any]:
+    """FEAT-277 compact surface_loft craft_precheck: keep verdicts and anomalies.
+
+    Full per-section and per-pair tables stay available via ``detail='full'``.
+    Never fabricates flags: ratios or curvature fields absent in the native
+    block stay absent (or keep their explicit ``None``).
+    """
+    if not isinstance(block, dict):
+        return block
+    out = {
+        key: block[key]
+        for key in (
+            "contract",
+            "checked",
+            "status",
+            "blocking",
+            "warning_count",
+            "min_centroid_spacing_mm",
+            "max_area_drop_fraction",
+            "max_section_radius_mm",
+            "coincident_sections",
+            "surface_area_mm2",
+            "surface_area_to_lateral_estimate_ratio",
+            "collapse_ratio_warn_below",
+            "method",
+        )
+        if key in block
+    }
+    warnings = block.get("warnings")
+    if isinstance(warnings, list):
+        out["warnings"] = bounded_entries(warnings) if len(warnings) > 8 else list(warnings)
+    for sub_key in ("centerline_curvature", "guide_curvature", "lateral_area_estimate"):
+        sub = block.get(sub_key)
+        if isinstance(sub, dict):
+            keep = {
+                k: sub[k]
+                for k in (
+                    "available",
+                    "min_curvature_radius_mm",
+                    "radius_to_section_radius_ratio",
+                    "expected_lateral_area_mm2",
+                )
+                if k in sub
+            }
+            out[sub_key] = keep
+    phase = block.get("phase_aliasing")
+    if isinstance(phase, dict):
+        out["phase_aliasing"] = {
+            k: phase[k]
+            for k in (
+                "checked",
+                "dominant_harmonic_order",
+                "max_phase_step_cycles_per_station",
+                "limit_cycles_per_station",
+            )
+            if k in phase
+        }
+    pairs = block.get("adjacent_pairs")
+    if isinstance(pairs, list):
+        flagged = [
+            {
+                k: p[k]
+                for k in ("number_a", "number_b", "area_ratio", "centroid_distance_mm")
+                if k in p
+            }
+            for p in pairs
+            if isinstance(p, dict)
+            and (
+                (isinstance(p.get("area_ratio"), (int, float)) and p["area_ratio"] < 0.80)
+                or (isinstance(p.get("area_ratio"), (int, float)) and p["area_ratio"] > 1.25)
+                or (
+                    isinstance(p.get("centroid_distance_mm"), (int, float))
+                    and p["centroid_distance_mm"] < 0.2
+                )
+            )
+        ]
+        out["flagged_adjacent_pair_count"] = len(flagged)
+        if flagged:
+            out["flagged_adjacent_pairs"] = flagged[:SAMPLE_LIMIT]
+    return out
+
+
 def compact_edge_filter_matches(matches: Any) -> Any:
     """Keep per-filter match counts and bounded edge IDs in compact responses (BUG-293/BUG-299)."""
     if not isinstance(matches, list):

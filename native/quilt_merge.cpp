@@ -232,6 +232,22 @@ static J quilt_merge_join_details(const J &op) {
         closed_json = false;
     details["closed"] = closed_json;
     details["closed_status"] = measurement_status_json(closed, units, scale);
+    // FEAT-277 / feedback 7.6: expose ProQuiltVolumeEval closure and boundary
+    // open-edge count on the merge receipt before any solidify attempt.
+    details["quilt_closed_native"] = is_open ? "open" : (closed.available ? "closed" : "unknown");
+    details["open_boundary_edges"] = nullptr;
+    if (result_id >= 0) {
+        try {
+            const J group_block = surface_group_receipt(std::vector<int>{result_id}, 0.01, 1.0,
+                                                        /*with_open_edge_records=*/false);
+            if (group_block.contains("group") && group_block["group"].is_object() &&
+                group_block["group"].contains("open_edges") &&
+                group_block["group"]["open_edges"].is_number())
+                details["open_boundary_edges"] = group_block["group"]["open_edges"].get<int>();
+        } catch (...) {
+            // Supplementary boundary count: never fail a completed merge on it.
+        }
+    }
     details["merge_type"] = "join";
     details["merge_tree"] = "array";
     details["feature_status"] = (int)status;

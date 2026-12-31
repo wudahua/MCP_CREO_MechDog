@@ -19,6 +19,7 @@
 #include "generic_api.h"
 #include "surface_measure.h"
 #include "loft_precheck_sdk.h"
+#include "loft_craft_sdk.h"
 #endif
 #include <optional>
 
@@ -244,7 +245,8 @@ static const char *SURFACE_LOFT_INPUT_FORMS =
 // client never has to parse prose to learn which reference was wrong.
 [[noreturn]] static void surface_loft_reject(J details, const char *role, size_t index,
                                              const J &request, const char *reason, ProError code,
-                                             const std::string &why, const std::string &instead) {
+                                             const std::string &why, const std::string &instead,
+                                             const J &extra = J::object()) {
     const std::string slot = std::string(role) + "s[" + std::to_string(index) + "]";
     details["failed_loft_input"] = {
         {"role", role},
@@ -254,30 +256,70 @@ static const char *SURFACE_LOFT_INPUT_FORMS =
         {"reason", reason},
         {"query_code", code == PRO_TK_NO_ERROR ? J(nullptr) : J((int)code)},
         {"use_instead", instead}};
+    for (auto it = extra.begin(); it != extra.end(); ++it)
+        details["failed_loft_input"][it.key()] = it.value();
     stage_operation_result(details);
     throw std::runtime_error("SURFACE_LOFT_INPUT_REJECTED: surface_loft " + slot + " " +
                              request.dump() + ": " + why + "; " + instead);
 }
 
-// Typed existence check: ProModelitemInit documents "item not found" for a
-// wrong id or type, and the type-specific query proves the handle is real.
+static bool surface_loft_valid_curve_type(ProEnttype kind) {
+    switch (kind) {
+    case PRO_ENT_LINE:
+    case PRO_ENT_ARC:
+    case PRO_ENT_CIRCLE:
+    case PRO_ENT_SPLINE:
+    case PRO_ENT_B_SPLINE:
+    case PRO_ENT_ELLIPSE:
+    case PRO_ENT_CMP_CRV:
+    case PRO_ENT_SRF_CRV:
+    case PRO_ENT_PARAM_CRV:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// BUG-415: ProModelitemInit fills the handle with the REQUESTED type without
+// checking that an item of that type exists (official ProModelitem.h note: use
+// Pro*Init for better performance/type correctness). On Creo 12.4 passing a
+// PRO_FEATURE id (42) with PRO_CURVE returned code=0, left ProCurveTypeGet at
+// -1 and then failed later at CompleteFeature=-1 with an empty error list.
+// Prove a PRO_CURVE id with a known curve type, endpoint evaluation, and the
+// absence of a PRO_FEATURE sharing that id.
 static ProError surface_loft_probe(int id, ProType type) {
     ProModelitem item;
     ProError code = ProModelitemInit(board, id, type, &item);
     if (code != PRO_TK_NO_ERROR)
         return code;
+    ProFeature feature_owner = {};
+    if ((type == PRO_CURVE || type == PRO_EDGE || type == PRO_POINT) &&
+        ProFeatureInit((ProSolid)board, id, &feature_owner) == PRO_TK_NO_ERROR)
+        return PRO_TK_E_NOT_FOUND;
     if (type == PRO_CURVE) {
         ProCurve curve = nullptr;
         ProEnttype kind = PRO_ENT_NONE;
+        ProVector p0 = {0.0, 0.0, 0.0}, p1 = {0.0, 0.0, 0.0};
         code = ProCurveInit((ProSolid)board, id, &curve);
         if (code == PRO_TK_NO_ERROR)
             code = ProCurveTypeGet(curve, &kind);
+        if (code == PRO_TK_NO_ERROR && !surface_loft_valid_curve_type(kind))
+            code = PRO_TK_INVALID_TYPE;
+        if (code == PRO_TK_NO_ERROR)
+            code = ProCurveXyzdataEval(curve, 0.0, p0, nullptr, nullptr);
+        if (code == PRO_TK_NO_ERROR)
+            code = ProCurveXyzdataEval(curve, 1.0, p1, nullptr, nullptr);
     } else if (type == PRO_EDGE) {
         ProEdge edge = nullptr;
         ProEnttype kind = PRO_ENT_NONE;
+        ProVector p0 = {0.0, 0.0, 0.0}, p1 = {0.0, 0.0, 0.0};
         code = ProEdgeInit((ProSolid)board, id, &edge);
         if (code == PRO_TK_NO_ERROR)
             code = ProEdgeTypeGet(edge, &kind);
+        if (code == PRO_TK_NO_ERROR)
+            code = ProEdgeXyzdataEval(edge, 0.0, p0, nullptr, nullptr, nullptr);
+        if (code == PRO_TK_NO_ERROR)
+            code = ProEdgeXyzdataEval(edge, 1.0, p1, nullptr, nullptr, nullptr);
     } else if (type == PRO_POINT) {
         ProPoint point = nullptr;
         ProVector xyz = {0.0, 0.0, 0.0};
@@ -358,6 +400,71 @@ static SurfaceLoftInput surface_loft_input(const J &reference, const char *role,
 
     if (kind == "curve" || kind == "edge") {
         const ProType type = kind == "curve" ? PRO_CURVE : PRO_EDGE;
+        // BUG-415: an explicit {kind:'curve',id:feature_id} that hits a PRO_FEATURE
+        // auto-resolves to its unique non-composite PRO_CURVE child and records
+        // resolved_from_feature_id; a non-curve or multi-curve feature refuses
+        // here with candidate geometry ids instead of failing CompleteFeature.
+        int resolved_feature_id = -1;
+        ProFeature owner_feature = {};
+        if (ProFeatureInit((ProSolid)board, id, &owner_feature) == PRO_TK_NO_ERROR) {
+            ProFeattype owner_type = PRO_FEAT_FIRST_FEAT;
+            ProError type_code = ProFeatureTypeGet(&owner_feature, &owner_type);
+            const std::string guidance =
+                "feature IDs (PRO_FEATURE, type 3) and geometry IDs (PRO_CURVE, type 62) are "
+                "different namespaces even though both are integers; query "
+                "creo_inspect_model(detail='full', section='features', include_geometry_ids=true) "
+                "or section='feature_geometry' (filter type=62) for current PRO_CURVE ids";
+            if (kind == "edge")
+                surface_loft_reject(
+                    details, role, index, reference, "id_is_feature_not_edge", PRO_TK_NO_ERROR,
+                    "id " + std::to_string(id) + " is a PRO_FEATURE (type " +
+                        std::to_string(type_code == PRO_TK_NO_ERROR ? (int)owner_type : -1) +
+                        "), not an edge geometry id",
+                    "pass an edge id from creo_inspect_model (section='edges'), " + guidance,
+                    {{"feature_id", id},
+                     {"feature_type",
+                      type_code == PRO_TK_NO_ERROR ? J((int)owner_type) : J(nullptr)}});
+            J raw_curves = J::array();
+            ProFeatureGeomitemVisit(&owner_feature, PRO_CURVE, collect_geom_ids, nullptr,
+                                    &raw_curves);
+            std::vector<int> simple_curves;
+            J candidate_ids = J::array();
+            for (const auto &entry : raw_curves) {
+                const int cid = entry.value("id", -1);
+                if (cid < 0)
+                    continue;
+                ProCurve c = nullptr;
+                ProEnttype ctype = PRO_ENT_NONE;
+                if (ProCurveInit((ProSolid)board, cid, &c) == PRO_TK_NO_ERROR && c != nullptr &&
+                    ProCurveTypeGet(c, &ctype) == PRO_TK_NO_ERROR &&
+                    surface_loft_valid_curve_type(ctype) && ctype != PRO_ENT_CMP_CRV) {
+                    simple_curves.push_back(cid);
+                    candidate_ids.push_back(cid);
+                }
+            }
+            if (simple_curves.size() != 1) {
+                surface_loft_reject(
+                    details, role, index, reference,
+                    simple_curves.empty() ? "id_is_feature_not_curve"
+                                          : "feature_owns_multiple_curves",
+                    PRO_TK_NO_ERROR,
+                    "id " + std::to_string(id) + " is a PRO_FEATURE (type " +
+                        std::to_string(type_code == PRO_TK_NO_ERROR ? (int)owner_type : -1) +
+                        ") owning " + std::to_string((int)simple_curves.size()) +
+                        " non-composite PRO_CURVE items, not a single curve geometry id",
+                    "for a single non-composite curve id pass one of candidate_curve_ids (or "
+                    "curve_geometry_ids from creo_inspect_model section='features', "
+                    "include_geometry_ids=true); for a closed two-curve sketch pass its label "
+                    "or integer feature id without kind='curve'; " +
+                        guidance,
+                    {{"feature_id", id},
+                     {"feature_type",
+                      type_code == PRO_TK_NO_ERROR ? J((int)owner_type) : J(nullptr)},
+                     {"candidate_curve_ids", candidate_ids}});
+            }
+            resolved_feature_id = id;
+            id = simple_curves.front();
+        }
         ProError code = surface_loft_probe(id, type);
         if (code != PRO_TK_NO_ERROR)
             surface_loft_reject(
@@ -375,6 +482,12 @@ static SurfaceLoftInput surface_loft_input(const J &reference, const char *role,
         input.ids = {id};
         input.record = {
             {"source", kind}, {"geometry_type", kind}, {"ids", input.ids}, {"live_verified", true}};
+        if (resolved_feature_id >= 0) {
+            input.record["resolved_from_feature_id"] = resolved_feature_id;
+            input.record["resolution_note"] =
+                "id matched a PRO_FEATURE owning one non-composite PRO_CURVE; resolved to "
+                "that curve's PRO_CURVE geometry id (BUG-415)";
+        }
         if (type == PRO_CURVE) {
             ProCurve curve = nullptr;
             ProEnttype curve_type = PRO_ENT_NONE;
@@ -1267,6 +1380,44 @@ void generic_surface_loft(const J &op) {
         }
     }
 
+    // BUG-415 / FEAT-277: section-level craft diagnostics (warnings only, except
+    // hard coincidence of adjacent non-point sections) computed from resolved
+    // geometry before any feature or element tree exists.
+    J craft_report = J::object();
+    {
+        int resolved_feature_refs = 0;
+        for (const auto *group : {&section_inputs, &guide_inputs})
+            for (const auto &item : *group)
+                if (item.record.contains("resolved_from_feature_id"))
+                    ++resolved_feature_refs;
+        details["resolved_feature_ref_count"] = resolved_feature_refs;
+
+        const InspectionLengthUnits craft_units = inspect_length_units((ProMdl)board);
+        const MillimeterScale craft_scale = length_scale_to_mm((ProMdl)board, craft_units);
+        craft_report = mechdog_loft_craft_sdk::run_craft_precheck(
+            section_inputs, guide_inputs, craft_scale.known ? craft_scale.scale : 0.0,
+            craft_scale.known && craft_scale.scale > 0.0);
+        details["craft_precheck"] = craft_report;
+        if (craft_report.value("blocking", false)) {
+            std::string pair_text;
+            for (const auto &entry : craft_report.value("coincident_sections", J::array())) {
+                if (!pair_text.empty())
+                    pair_text += ", ";
+                pair_text += "sections[" + std::to_string(entry.value("section_index_a", 0)) +
+                             "] & sections[" + std::to_string(entry.value("section_index_b", 0)) +
+                             "]";
+            }
+            stage_operation_result(details);
+            throw std::runtime_error(
+                "SURFACE_LOFT_PRECHECK_REJECTED: adjacent sections coincide geometrically (" +
+                pair_text +
+                "); smooth blends over coincident end sections overshoot and collapse. "
+                "Extrapolate end-cap stations along the end tangent "
+                "(C_end + n_end*(s-S_TOTAL)) instead of clamping s, and use at most one "
+                "convergence point at one end. No feature was created");
+        }
+    }
+
     const J template_block = op.value("template", J(nullptr));
     const bool template_tree = template_block.is_object();
     const SurfaceLoftMaterialState material_before = surface_loft_material_state();
@@ -1509,8 +1660,50 @@ void generic_surface_loft(const J &op) {
         try {
             redefine(&feature, extracted);
         } catch (...) {
+            // BUG-415: boundary-blend redefines external section curves; no
+            // ProSectionSolve ran, so explain that truthfully and carry the
+            // resolved geometry ids (and any feature->curve mapping) in the
+            // normalized section_errors.unavailable_reason that survives
+            // Python feature_errors projection.
+            if (last_feature_error_report.is_object() &&
+                last_feature_error_report.contains("section_errors") &&
+                last_feature_error_report["section_errors"].is_object() &&
+                !last_feature_error_report["section_errors"].value("available", false)) {
+                std::string pairs_text;
+                const J src_list = details.value("section_sources", J::array());
+                for (const auto &rec : src_list) {
+                    if (!rec.is_object() || !rec.contains("resolved_from_feature_id"))
+                        continue;
+                    if (!pairs_text.empty())
+                        pairs_text += ",";
+                    pairs_text += std::to_string(rec.value("resolved_from_feature_id", -1)) + "->";
+                    const J ids = rec.value("ids", J::array());
+                    if (ids.is_array() && !ids.empty())
+                        pairs_text += std::to_string(ids[0].get<int>());
+                }
+                std::string ids_text;
+                for (size_t si = 0; si < section_inputs.size(); ++si) {
+                    if (si)
+                        ids_text += ",";
+                    ids_text += "slot" + std::to_string(si) + ":";
+                    for (size_t gi = 0; gi < section_inputs[si].ids.size(); ++gi) {
+                        if (gi)
+                            ids_text += "/";
+                        ids_text += std::to_string(section_inputs[si].ids[gi]);
+                    }
+                }
+                std::string reason =
+                    "surface_loft redefines external curves (no ProSectionSolve runs); "
+                    "resolved PRO_CURVE ids=[" +
+                    ids_text + "]";
+                if (!pairs_text.empty())
+                    reason += ", resolved_from_feature_id(feature->curve)=[" + pairs_text + "]";
+                reason += "; see section_sources and craft_precheck in this operation record";
+                last_feature_error_report["section_errors"]["unavailable_reason"] = reason;
+            }
             details["extracted_tree"] = tree_json;
             details["tan_cond_tree"] = tan_cond_tree;
+            details["craft_precheck"] = craft_report;
             stage_operation_result(details);
             CK(ProFeatureElemtreeFree(&feature, extracted));
             throw;
@@ -1556,6 +1749,32 @@ void generic_surface_loft(const J &op) {
         closed.reason = "quilt_geometry_missing";
     }
     details.update(area_fields_json(area, units, scale, "surface_area_mm2", "surface_area_status"));
+    // FEAT-277: compare measured lateral surface area against the section
+    // perimeter integral estimate (both in mm2). A strong deficit flags a
+    // flattened/collapsed blend for caller self-check before solidify.
+    if (craft_report.is_object() && area.available &&
+        craft_report.contains("lateral_area_estimate")) {
+        const J &lat_est = craft_report["lateral_area_estimate"];
+        if (lat_est.value("available", false)) {
+            const double expected_mm2 = lat_est.value("expected_lateral_area_mm2", 0.0);
+            if (expected_mm2 > 1e-6) {
+                const double ratio = (area.value * scale.scale * scale.scale) / expected_mm2;
+                craft_report["surface_area_mm2"] = area.value * scale.scale * scale.scale;
+                craft_report["surface_area_to_lateral_estimate_ratio"] = ratio;
+                craft_report["collapse_ratio_warn_below"] = 0.80;
+                if (ratio < 0.80) {
+                    J warns = craft_report.value("warnings", J::array());
+                    warns.push_back(
+                        "measured surface area is only " + std::to_string(100.0 * ratio) +
+                        "% of the section-perimeter integral estimate (< 80%); possible "
+                        "loft flattening or section correspondence collapse");
+                    craft_report["warnings"] = warns;
+                    craft_report["warning_count"] = (int)warns.size();
+                }
+                details["craft_precheck"] = craft_report;
+            }
+        }
+    }
     const char *closure = quilt_closed_is_open(closed) ? "open"
                           : closed.available           ? "closed"
                                                        : "unknown";

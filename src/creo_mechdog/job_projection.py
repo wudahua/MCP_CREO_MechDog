@@ -32,6 +32,7 @@ from creo_mechdog.compact_sections import OPERATION_KEYS
 from creo_mechdog.operation_results import (
     FAILED_EVIDENCE_KEYS,
     PROTECTED_OPERATION_KEYS,
+    compact_craft_precheck,
     compact_edge_filter_matches,
     compact_precheck,
 )
@@ -156,6 +157,8 @@ SURFACE_LOFT_KEYS = (
     "failed_loft_input",
     # FEAT-101 3A: the section/guide mesh precheck (per-pair table trimmed).
     "precheck",
+    "craft_precheck",
+    "resolved_feature_ref_count",
     "boundary_conditions",
     "failed_boundary_condition",
     "tan_cond_tree",
@@ -367,6 +370,7 @@ CURVE_FROM_POINTS_KEYS = (
     "endpoints_mm",
     "max_point_error_mm",
     "parametric_point_edit_supported",
+    "continuity_report",
 )
 
 CURVE_TWO_PROJECTIONS_KEYS = (
@@ -451,6 +455,18 @@ SHEETMETAL_PLANAR_WALL_KEYS = (
     "thickness_verified",
 )
 
+QUILT_MERGE_KEYS = (
+    "feature_id",
+    "result_quilt_id",
+    "closed",
+    "closed_status",
+    "quilt_closed_native",
+    "open_boundary_edges",
+    "area_mm2",
+    "area_status",
+    "merge_type",
+)
+
 _OPERATION_CRITERIA: dict[str, tuple[str, ...]] = {
     "regenerate": REGENERATE_KEYS,
     "assemble_component": ASSEMBLY_POSE_KEYS,
@@ -458,6 +474,7 @@ _OPERATION_CRITERIA: dict[str, tuple[str, ...]] = {
     "check_interference": CHECK_INTERFERENCE_KEYS,
     "surface_trim": SURFACE_TRIM_KEYS,
     "surface_loft": SURFACE_LOFT_KEYS,
+    "quilt_merge": QUILT_MERGE_KEYS,
     "surface_boundary_fill": SURFACE_BOUNDARY_FILL_KEYS,
     "surface_round": SURFACE_ROUND_KEYS,
     "surface_group_measure": SURFACE_GROUP_KEYS,
@@ -683,6 +700,9 @@ def compact_operation(operation: dict[str, Any]) -> dict[str, Any]:
     precheck = projected.get("precheck")
     if isinstance(precheck, dict):
         projected["precheck"] = compact_precheck(precheck, op=projected.get("op"))
+    craft_precheck = projected.get("craft_precheck")
+    if isinstance(craft_precheck, dict):
+        projected["craft_precheck"] = compact_craft_precheck(craft_precheck)
     if "edge_filter_matches" in projected:
         projected["edge_filter_matches"] = compact_edge_filter_matches(
             projected["edge_filter_matches"]

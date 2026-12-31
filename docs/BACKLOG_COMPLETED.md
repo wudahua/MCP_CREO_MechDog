@@ -6,6 +6,12 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-280 | P3 | 已完成（0.142.1 交付） | 0.142.1 | 新增曲面建模避坑参考卡片 surface_pitfalls.md 并同步收录至 creo-modeling 与 creo-mechdog-dev 的 references 目录。见[发布记录](validation/RELEASE-0.142.1.md)。 |
+| BUG-415 | P0 | 已完成（0.142.0 交付） | 0.142.0 | surface_loft 核验真实 PRO_CURVE 曲线类型，唯一单曲线特征自动解引用并披露 resolved_from_feature_id。见[发布记录](validation/RELEASE-0.142.0.md)。 |
+| FEAT-277 | P0 | 已完成（0.142.0 交付） | 0.142.0 | surface_loft 新增 craft_precheck 非阻断工艺告警、相邻重合截面硬拒绝与 32 截面上限契约披露。见[发布记录](validation/RELEASE-0.142.0.md)。 |
+| FEAT-278 | P1 | 已完成（0.142.0 交付） | 0.142.0 | curve_from_points(include_continuity=True) 多分辨率切向跳变收敛比、G0 判据与最小曲率半径报告。见[发布记录](validation/RELEASE-0.142.0.md)。 |
+| FEAT-279 | P1 | 已完成（0.142.0 交付） | 0.142.0 | creo_inspect_model features 支持 include_geometry_ids 直出曲线几何 ID，view_matrix 报错写明约定，creo_capabilities 补 Fail-Closed 目录与回调 enable_autostart 生效边界说明。见[发布记录](validation/RELEASE-0.142.0.md)。 |
+| BUG-416 | P1 | 已完成（0.142.0 交付） | 0.142.0 | 预览临时隐藏并恢复纯曲线导入特征（curve_from_points 辅助曲线不再遮挡截图），回执披露 hidden_curve_import_feature_count。见[发布记录](validation/RELEASE-0.142.0.md)。 |
 | FEAT-276 | P1 | 已完成（0.141.1 交付） | 0.141.1 | MD02 第三批（PR #35）：新增离线只读函数 plan_flange_probes 并扩展 check_flange_holes（extra_witness_offsets_mm / expected_steps）与 _hole_profile.py，按重载几何规划测线并核验缺孔、多孔、平底沉孔、锥形沉头与同轴阶梯孔，附 22 项合成回归单测与 Creo 10 实机 10 件/538 测线/894 异常副本验证。见[发布记录](validation/RELEASE-0.141.1.md)。 |
 | BUG-414 | P1 | 已完成（0.141.1 交付） | 0.141.1 | BUG-405 后续（PR #36）：在 schemas/entities.py BSpline 校验末尾对首尾控制点完全重合且全部权重严格相等的非周期 clamped B 样条归一化省略权重，避免 Creo 10 surface_fill 触发 SURFACE_FILL_NO_GEOMETRY，开放/非等权曲线保持原值，附 4 项回归单测与 Creo 10 实机 4 计划 6 端盖验证。见[发布记录](validation/RELEASE-0.141.1.md)。 |
 | FEAT-275 | P2 | 已完成（0.141.0 交付） | 0.141.0 | PS5 DualSense 产品级 23 件外观装配（V4）与消费电子多件装配工程配方回流，Creo 10 ProFit 精确干涉 0 对。见[发布记录](validation/RELEASE-0.141.0.md)。 |

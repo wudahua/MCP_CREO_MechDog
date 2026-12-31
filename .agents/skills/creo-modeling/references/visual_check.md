@@ -144,3 +144,8 @@
 - 长作业先 `creo_get_job(detail="poll", wait_seconds=60)`；看逐 op 用 `detail="compact"` + `sections=[...]`；compact 出现 `detail_truncated=true` 时看 `truncated_tiers` 并 `drill_down` 或 `detail="full"` 分页，不要把截断回执当完整证据。
 - `creo_capabilities(detail="full", section=..., limit=..., cursor=...)` 的 `cursor` 除 `next_cursor` 外还接受 `"offset:limit"` 简写（如 `"10:50"`，limit 1–200，非法格式会明确报错）；`compact` 只返回单页摘要，不接受 `section`/`cursor`。
 - 同名重建用 `replace_if_exists=true`；会话残留可用 `creo_erase_session_models`（compact 已暴露）。
+
+## 5. 预览辅助曲线遮挡与自定义视角矩阵（BUG-416 / FEAT-279 补充）
+
+- **细青曲线满屏但 `datum_display` 显示已隐藏基准面/轴**：`curve_from_points` 创建的是导入型曲线特征（`PRO_FEAT_IMPORT`），旧版预览守卫只隐藏 `PRO_FEAT_CURVE` 独立草图曲线，因此 `hidden_curve_feature_count` 可能不含它们。**含 BUG-416 起**：纯曲线导入特征（0 `PRO_SURFACE`、≥1 `PRO_CURVE`）会在光栅化期间临时隐藏并在截图后恢复；查 `preview.datum_display.hidden_curve_import_feature_count`、`hidden_curve_feature_count` 与 `restore_status`。若 `hidden_curve_import_feature_count=0` 且画面仍有细线，先用 `creo_inspect_model(detail='full', section='features')` 核对特征类型——带 `PRO_SURFACE` 面的导入实体/曲面特征绝不能被隐藏。
+- **`jpeg_options.view_matrix` 报 `must be orthonormal` / `must be right-handed`**：校验是 `M·Mᵀ = I`（1e-4）与 `det = +1`（行向量约定 `v' = v·M`）。行 0 = 右、行 1 = 上、行 2 = 视线方向；用叉积做正交化得到的基向量 `u, v, w` 要逐行作为 `[u, v, w]` 写入，不要把它们当列向量堆成 3×3。提交前自检 `max_{i,j} |(M·Mᵀ)_{ij} - δ_{ij}| ≤ 1e-4`。

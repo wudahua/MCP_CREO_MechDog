@@ -72,6 +72,10 @@
 ## 近期动态
 
 
+- 2026-12-31（v0.142.1）交付并归档 `FEAT-280`：在 creo-modeling 与 creo-mechdog-dev 两个 Skill 中新增曲面建模避坑参考卡片 surface_pitfalls.md（引导路径连续性选型、Conic 截面 Fail-Closed 与替代、端部草绘约束冲突、Style 曲面边界与替代路线），不含任何 Python/C++ 代码变更。。纯 Skill 参考文档变更，无 Python/C++ 源码改动，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
+
+- 2026-12-31（v0.142.0）交付并归档 `BUG-415`、`FEAT-277`、`FEAT-278`、`FEAT-279`、`BUG-416`：修复 surface_loft 特征 ID 被当作曲线几何 ID 导致特征不完整；新增放样工艺预检与相邻重合拒绝、曲线连续性多分辨率报告、features 曲线几何 ID 直出、预览纯曲线导入特征临时隐藏、未开放曲面能力 Fail-Closed 显式目录与 fluted_l_handle 配方及 creo-modeling Skill 护栏。。含 C++ 原生变更（surface_loft 曲线引用核验与工艺预检、曲线连续性采样报告、预览曲线导入特征临时隐藏、quilt_merge 闭合回执），已重编 creo_worker.exe（无需重编常驻回调 DLL）。开放台账维持 **3** 项。
+
 - 2026-12-31（v0.141.1）交付并归档 `FEAT-276`、`BUG-414`：合入 PR #35（FEAT-276 / MD02 第三批：新增离线只读入口 plan_flange_probes 并扩展 check_flange_holes，按重载几何规划测线并核验缺孔、多孔、平底沉孔、锥形沉头与同轴阶梯孔，补齐 22 项回归单测）与 PR #36（BUG-414 / BUG-405 后续：非周期闭合 clamped B 样条在校验权重后将完全一致的正权重归一化为省略权重，避免 Creo 10 surface_fill 端盖失败，补齐 4 项回归单测）。。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
 
 - 2026-12-31（v0.141.0）交付并归档 `FEAT-275`：交付并归档 FEAT-275（PS5 DualSense 产品级外观建模与工业细节装配 V4）：基于 v0.140.0 公开能力完成 23 个独立单实体零件零硬编码 ID 建模与 8 组材质分色总装（白翼包黑芯 + 椭球回转握把端盖 + L1/R1/L2/R2 + USB-C + 12° 触摸板与双冰蓝光条 + 双凹顶蘑菇摇杆 + 动作键与分体十字键 + 功能小键与扬声器微孔阵），Creo 10 ProFit 精确干涉 0 对（0.0 mm³）、STEP 685,000 B，并回流第 16 篇消费电子多件装配工程配方与离线单测。。纯 Python / 示例 / 配方 / 单测变更，无需重编 creo_worker.exe 或常驻回调 DLL开放台账维持 **3** 项。

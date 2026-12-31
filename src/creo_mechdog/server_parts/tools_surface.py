@@ -477,6 +477,7 @@ async def creo_curve_from_points(
     label: str,
     points: Annotated[list[list[float]], Field(min_length=2, max_length=512)],
     closed: bool = False,
+    include_continuity: bool = False,
 ) -> dict[str, Any]:
     """Create a 3D datum curve from ordered [x, y, z] mm coordinates (FEAT-100, BUG-399).
 
@@ -484,20 +485,24 @@ async def creo_curve_from_points(
     open points) and creates the curve in memory via
     ProImportfeatCreate(PRO_INTF_NEUTRAL) with zero temporary .ibl file or ATB
     link, then measures every input point against the resulting curve
-    (max_point_error_mm and point_errors_mm). Returns curve_id usable by
-    downstream surface_loft or sweep. This creates an imported datum curve
-    without per-point parametric dimension editing.
+    (max_point_error_mm and point_errors_mm). Returns curve_id (the PRO_CURVE
+    geometry ID, type 62, directly usable as surface_loft {kind:'curve',id}) and
+    feature_id. Pass include_continuity=True for continuity_report (multi-resolution
+    tangent-jump ratios, ratio-based g0_degenerated, peak curvature and minimum
+    curvature radius mm) to verify a spine has not degenerated to G0. This creates
+    an imported datum curve without per-point parametric dimension editing.
     """
+    op: dict[str, Any] = dict(
+        op="curve_from_points",
+        label=label,
+        points=points,
+        closed=closed,
+    )
+    if include_continuity:
+        op["include_continuity"] = True
     return await _facade.invoke(
         general.submit,
-        [
-            dict(
-                op="curve_from_points",
-                label=label,
-                points=points,
-                closed=closed,
-            )
-        ],
+        [op],
         model_id,
         None,
         expected_revision,
