@@ -71,6 +71,7 @@
 
 ## 近期动态
 
+- MD02 第三批（承接 FEAT-274 / [#33](https://github.com/wudahua/MCP_CREO_MechDog/pull/33)，待维护者编号，未计入正式 ID）。从实测孔位规划额外测线，核验缺孔、多孔、平底沉孔、锥形沉头及同轴阶梯孔。见[能力地图第 8 节](CAPABILITY_MATRIX.md#8-工程图检测与视觉预览)。
 
 - 2026-12-31（v0.139.1）交付并归档 `FEAT-274`：合入 PR #33（FEAT-274 / MD02 第二批）：新增离线只读入口 creo_mechdog.flange_evidence.check_flange_holes，联查重载后的法兰双半圆柱孔壁、上下孔口、轴对齐方孔反例及 +Z 五线净空与四周材料探针回执，抽离 hole_pattern_check._validate_design 并补齐 16 项回归单测。。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **4** 项。
 
