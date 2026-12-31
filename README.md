@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.142.0
+# MCP_CREO_MechDog 0.142.1
 
-![version](https://img.shields.io/badge/version-0.142.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.142.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.142.0**（2026-12-31 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 16 篇）。含 C++ 原生变更（surface_loft 曲线引用核验与工艺预检、曲线连续性采样报告、预览曲线导入特征临时隐藏、quilt_merge 闭合回执），已重编 creo_worker.exe（无需重编常驻回调 DLL）。交付 `BUG-415`、`FEAT-277`、`FEAT-278`、`FEAT-279`、`BUG-416`：修复 surface_loft 特征 ID 被当作曲线几何 ID 导致特征不完整；新增放样工艺预检与相邻重合拒绝、曲线连续性多分辨率报告、features 曲线几何 ID 直出、预览纯曲线导入特征临时隐藏、未开放曲面能力 Fail-Closed 显式目录与 fluted_l_handle 配方及 creo-modeling Skill 护栏。 [版本说明](docs/release-notes/RELEASE_NOTES_0.142.0.md) · [发布记录](docs/validation/RELEASE-0.142.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.142.0) · [上一版 0.141.1](docs/release-notes/RELEASE_NOTES_0.141.1.md)
+当前正式版 **0.142.1**（2026-12-31 PATCH，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 16 篇）。纯 Skill 参考文档变更，无 Python/C++ 源码改动，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-280`：在 creo-modeling 与 creo-mechdog-dev 两个 Skill 中新增曲面建模避坑参考卡片 surface_pitfalls.md（引导路径连续性选型、Conic 截面 Fail-Closed 与替代、端部草绘约束冲突、Style 曲面边界与替代路线），不含任何 Python/C++ 代码变更。 [版本说明](docs/release-notes/RELEASE_NOTES_0.142.1.md) · [发布记录](docs/validation/RELEASE-0.142.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.142.1) · [上一版 0.142.0](docs/release-notes/RELEASE_NOTES_0.142.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -25,7 +25,7 @@
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 2 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -68,10 +68,11 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
-| FEAT-280 | P3 | 已实现待发版 | 0.142.1 | 新增曲面建模避坑参考卡片 `surface_pitfalls.md`（路径连续性、Conic 截面选型、端部草绘约束冲突与 Style Fail-Closed 边界），同步收录于 creo-modeling 与 creo-mechdog-dev references |
 
 ## 近期动态
 
+
+- 2026-12-31（v0.142.1）交付并归档 `FEAT-280`：在 creo-modeling 与 creo-mechdog-dev 两个 Skill 中新增曲面建模避坑参考卡片 surface_pitfalls.md（引导路径连续性选型、Conic 截面 Fail-Closed 与替代、端部草绘约束冲突、Style 曲面边界与替代路线），不含任何 Python/C++ 代码变更。。纯 Skill 参考文档变更，无 Python/C++ 源码改动，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
 
 - 2026-12-31（v0.142.0）交付并归档 `BUG-415`、`FEAT-277`、`FEAT-278`、`FEAT-279`、`BUG-416`：修复 surface_loft 特征 ID 被当作曲线几何 ID 导致特征不完整；新增放样工艺预检与相邻重合拒绝、曲线连续性多分辨率报告、features 曲线几何 ID 直出、预览纯曲线导入特征临时隐藏、未开放曲面能力 Fail-Closed 显式目录与 fluted_l_handle 配方及 creo-modeling Skill 护栏。。含 C++ 原生变更（surface_loft 曲线引用核验与工艺预检、曲线连续性采样报告、预览曲线导入特征临时隐藏、quilt_merge 闭合回执），已重编 creo_worker.exe（无需重编常驻回调 DLL）。开放台账维持 **3** 项。
 

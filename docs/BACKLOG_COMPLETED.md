@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-280 | P3 | 已完成（0.142.1 交付） | 0.142.1 | 新增曲面建模避坑参考卡片 surface_pitfalls.md 并同步收录至 creo-modeling 与 creo-mechdog-dev 的 references 目录。见[发布记录](validation/RELEASE-0.142.1.md)。 |
 | BUG-415 | P0 | 已完成（0.142.0 交付） | 0.142.0 | surface_loft 核验真实 PRO_CURVE 曲线类型，唯一单曲线特征自动解引用并披露 resolved_from_feature_id。见[发布记录](validation/RELEASE-0.142.0.md)。 |
 | FEAT-277 | P0 | 已完成（0.142.0 交付） | 0.142.0 | surface_loft 新增 craft_precheck 非阻断工艺告警、相邻重合截面硬拒绝与 32 截面上限契约披露。见[发布记录](validation/RELEASE-0.142.0.md)。 |
 | FEAT-278 | P1 | 已完成（0.142.0 交付） | 0.142.0 | curve_from_points(include_continuity=True) 多分辨率切向跳变收敛比、G0 判据与最小曲率半径报告。见[发布记录](validation/RELEASE-0.142.0.md)。 |
