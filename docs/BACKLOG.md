@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -24,7 +24,7 @@
 | 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
-| 工程图、检测与视觉预览 | 1 |
+| 工程图、检测与视觉预览 | 0 |
 | MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
@@ -61,9 +61,7 @@
 
 ## 工程图、检测与视觉预览
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-281 | P2 | 待合入发版 | 0.143.0 | 装配/零件光学材质预设（`materials` / `material`）、JPEG `display_style` 渲染模式与 PS5 DualSense V5.1 贴面精修（23 件，Creo 10 ProFit 干涉 0 对）。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## MCP 协议、IR 与工程治理
 
@@ -73,6 +71,8 @@
 
 ## 近期动态
 
+
+- 2026-12-31（v0.143.0）交付并归档 `FEAT-281`：交付并归档 FEAT-281：装配/零件光学材质预设（recolor_assembly materials、recolor_part material：matte/satin/gloss/piano_black/translucent/emissive/metallic 与显式光学参数，回读新增 optical）、JPEG jpeg_options.display_style（shaded/shaded_with_edges/shaded_with_reflection，会话 display 选项临时切换并恢复），并按壳体曲面解析高度重做 PS5 DualSense V5.1 正面 10 枚贴面按键（23 件总装 Creo 10 ProFit 精确干涉 0 对）。。含 C++ 原生变更（appearance.h、preview.h、generic_dispatch.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL开放台账维持 **3** 项。
 
 - 2026-12-31（v0.142.1）交付并归档 `FEAT-280`：在 creo-modeling 与 creo-mechdog-dev 两个 Skill 中新增曲面建模避坑参考卡片 surface_pitfalls.md（引导路径连续性选型、Conic 截面 Fail-Closed 与替代、端部草绘约束冲突、Style 曲面边界与替代路线），不含任何 Python/C++ 代码变更。。纯 Skill 参考文档变更，无 Python/C++ 源码改动，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
 

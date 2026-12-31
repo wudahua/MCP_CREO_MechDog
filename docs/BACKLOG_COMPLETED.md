@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-281 | P2 | 已完成（0.143.0 交付） | 0.143.0 | 光学材质预设、JPEG display_style 渲染模式与 PS5 DualSense V5.1 贴面精修，Creo 10 实机 23 件干涉 0 对。见[发布记录](validation/RELEASE-0.143.0.md)。 |
 | FEAT-280 | P3 | 已完成（0.142.1 交付） | 0.142.1 | 新增曲面建模避坑参考卡片 surface_pitfalls.md 并同步收录至 creo-modeling 与 creo-mechdog-dev 的 references 目录。见[发布记录](validation/RELEASE-0.142.1.md)。 |
 | BUG-415 | P0 | 已完成（0.142.0 交付） | 0.142.0 | surface_loft 核验真实 PRO_CURVE 曲线类型，唯一单曲线特征自动解引用并披露 resolved_from_feature_id。见[发布记录](validation/RELEASE-0.142.0.md)。 |
 | FEAT-277 | P0 | 已完成（0.142.0 交付） | 0.142.0 | surface_loft 新增 craft_precheck 非阻断工艺告警、相邻重合截面硬拒绝与 32 截面上限契约披露。见[发布记录](validation/RELEASE-0.142.0.md)。 |
