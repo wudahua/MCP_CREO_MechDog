@@ -7,6 +7,7 @@ maps to Pro2dBSplinedef (degree + clamped knots + control points + weights).
 
 from __future__ import annotations
 
+import math
 import unittest
 from pathlib import Path
 
@@ -58,6 +59,43 @@ class BSplineSchemaTests(unittest.TestCase):
             curve(weights=[1, 1, 1])
         with self.assertRaisesRegex(ValidationError, "greater than zero"):
             curve(weights=[1, 1, 0, 1, 1])
+
+    def test_closed_clamped_uniform_weights_serialize_like_omitted_weights(self):
+        points = [
+            [30 * math.cos(math.tau * i / 82), 30 * math.sin(math.tau * i / 82)] for i in range(82)
+        ]
+        points.append(points[0])
+        knots = [0] * 4 + list(range(1, 80)) + [80] * 4
+        args = dict(control_points=points, knots=knots)
+        expected = curve(**args).model_dump(mode="json", exclude_none=True)
+        for weight in (1.0, 2.5):
+            with self.subTest(weight=weight):
+                weights = [weight] * len(points)
+                actual = curve(**args, weights=weights)
+                self.assertIsNone(actual.weights)
+                self.assertEqual(actual.model_dump(mode="json", exclude_none=True), expected)
+                self.assertEqual(actual.knots, knots)
+                self.assertEqual(len(actual.control_points), 83)
+                self.assertFalse(actual.periodic)
+                self.assertEqual(weights, [weight] * 83)
+
+    def test_closed_clamped_preserves_nonuniform_weights(self):
+        points = [[0, 0], [6, 0], [6, 6], [0, 6], [0, 0]]
+        for middle in (math.nextafter(1.0, 2.0), 0.75):
+            weights = [1, 1, middle, 1, 1]
+            self.assertEqual(curve(control_points=points, weights=weights).weights, weights)
+        self.assertIsNone(curve(control_points=points, weights=[1] * 5).weights)
+
+    def test_open_curves_keep_explicit_weights(self):
+        points = [[0, 0], [6, 0], [6, 6], [0, 6], [1e-10, 0]]
+        self.assertEqual(curve(control_points=points, weights=[1] * 5).weights, [1] * 5)
+        self.assertEqual(curve(weights=[2] * 5).weights, [2] * 5)
+
+    def test_closed_clamped_checks_weights_before_normalization(self):
+        points = [[0, 0], [6, 0], [6, 6], [0, 6], [0, 0]]
+        for weights in ([1] * 4, [0] * 5, [-1] * 5, [math.inf] * 5, [math.nan] * 5):
+            with self.subTest(weights=weights), self.assertRaises(ValidationError):
+                curve(control_points=points, weights=weights)
 
     def test_degree_must_be_below_the_control_point_count(self):
         with self.assertRaisesRegex(ValidationError, "needs at least"):
