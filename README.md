@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.147.0
+# MCP_CREO_MechDog 0.148.0
 
-![version](https://img.shields.io/badge/version-0.147.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.148.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.147.0**（2027-01-01 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。含 C++ 原生变更（native/geometry_selectors.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。交付 `BUG-418`、`BUG-419`、`FEAT-287`：修复官方源码 ZIP 漏打包 examples/ps5_dualsense/*.py 与 tests/unit/fixtures/ 夹具并新增解压树全量单元测试导入闭包门禁（BUG-418）；修复 CrossCAD 装配 mate_map 缺失 circle 锚点分支导致 coincident(circle, circle) 被静默降级为平面配合的问题（BUG-419）；为 creo_execute_plan 新增顶层 dry_run 离线校验与缓存面片 bbox 预检，在原生 geometry_selectors.cpp 补充 bbox_rejected_surfaces 越界诊断并同步 geometry_selectors.py 文档，同时完善 session_assembly 分页语义字段、质量属性单位说明、creo_new_assembly 新建 model_id 说明、model.json last_write_job/last_read_job 追溯与 endpoint_welding 退化线段邻接弧漂移告警（FEAT-287）。 [版本说明](docs/release-notes/RELEASE_NOTES_0.147.0.md) · [发布记录](docs/validation/RELEASE-0.147.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.147.0) · [上一版 0.146.0](docs/release-notes/RELEASE_NOTES_0.146.0.md)
+当前正式版 **0.148.0**（2027-01-01 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。含 C++ 原生变更（native/generic_api.h、native/generic_sketch.cpp、native/sketch_solver.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。交付 `FEAT-288`：合入 PR #39（CrossCAD-IR Phase 8 Step 8.3）：升锁 crosscad-ir@v1.4.3，落地草图设计意图规范导出（sketch_map.py、exporter.py）与消费端单条约束回滚沙箱（native/generic_sketch.cpp、native/sketch_solver.cpp），并补齐跨端草图设计意图单测回归。 [版本说明](docs/release-notes/RELEASE_NOTES_0.148.0.md) · [发布记录](docs/validation/RELEASE-0.148.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.148.0) · [上一版 0.147.0](docs/release-notes/RELEASE_NOTES_0.147.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
