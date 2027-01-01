@@ -4,7 +4,7 @@
   "previous_version": "0.148.1",
   "previous_release_tag": "v0.148.1",
   "previous_release_commit": "272d52db322eb927aeacc14f2ea08c6f91083afb",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "BUG-420"
   ],
