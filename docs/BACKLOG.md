@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -24,7 +24,7 @@
 | 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
-| 工程图、检测与视觉预览 | 0 |
+| 工程图、检测与视觉预览 | 1 |
 | MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
@@ -61,7 +61,9 @@
 
 ## 工程图、检测与视觉预览
 
-当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| FEAT-289 | P1 | 待发布 | 0.148.1 | 合入 PR #40（MD02 第四批）：新增离线只读入口 `creo_mechdog.hole_edit_check.check_native_hole_edit` 与 20 项单测，比对原生孔或单组轴阵列改参前后的相邻 `final_reload` 修订，核验带保护 `set_dimensions`、特征父项/成员继承尺寸、基体未指定尺寸及重载后几何响应。 |
 
 ## MCP 协议、IR 与工程治理
 
@@ -71,7 +73,6 @@
 
 ## 近期动态
 
-- [MD02 第四批](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8182406758)（待维护者编号，未计入正式 ID）。比对原生孔或单组轴阵列改参前后的相邻重载修订，核验特征、尺寸和几何。见[能力地图第 8 节](CAPABILITY_MATRIX.md#8-工程图检测与视觉预览)。
 
 - 2027-01-01（v0.148.0）交付并归档 `FEAT-288`：合入 PR #39（CrossCAD-IR Phase 8 Step 8.3）：升锁 crosscad-ir@v1.4.3，落地草图设计意图规范导出（sketch_map.py、exporter.py）与消费端单条约束回滚沙箱（native/generic_sketch.cpp、native/sketch_solver.cpp），并补齐跨端草图设计意图单测回归。。含 C++ 原生变更（native/generic_api.h、native/generic_sketch.cpp、native/sketch_solver.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 
