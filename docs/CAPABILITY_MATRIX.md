@@ -128,9 +128,9 @@
 
 ## 8. 工程图、检测与视觉预览
 
-**MD02 会话发现、接管与原始 STL 检查（待审）**
+**FEAT-286（MD02 会话发现、接管与原始 STL 检查，随 0.146.0 交付）**
 
-送审分支以 `tools/list` 为准，compact 新列出会话清单、当前模型接管和 STL 检查，共 24 个工具。full 新增 STL 检查，共 131 个工具。以下入口均不依赖放样回调。会话操作需要 Toolkit 连接，读取本地 STL 无需连接。
+当前版本以 `tools/list` 为准，compact 新列出会话清单、当前模型接管和 STL 检查，共 24 个工具。full 新增 STL 检查，共 131 个工具。以下入口均不依赖放样回调。会话操作需要 Toolkit 连接，读取本地 STL 无需连接。
 
 1. 在 Creo 打开过模型时，调用 `creo_list_session_models()`，按 `next_cursor` 翻完同一快照，检查 `complete`、`truncated` 和 `is_current`。切换窗口后不带游标重新列举。不要用擦除工具查找模型。名称与 `session_model_id` 不能用于接管或充当 `model_id`。
 2. 如有已确认的 `model_id`，用 `creo_inspect_model` 读取托管快照。`managed_revision` 只表示已核验文件关联的就绪修订，未知时为 null。未保存的窗口编辑不在快照中。`adopted_copy_model_id` 指向另一份副本。
@@ -196,8 +196,8 @@ Creo 打开的分面模型、导入特征和普通零件均按当前会话对象
 
 ## 9. MCP 协议、IR 与工程治理
 
-- **FEAT-201 后续（待审）**　`creo_callback_status(enable_autostart=true)` 与工具模式选择均支持带或不带 BOM 的 UTF-8 配置。完整和紧凑回执均保留 `autostart_configuration.configuration_stage`。仅保存偏好时为 `preference_saved`，发布注册文件后为 `registry_published`。仅改变自动启动偏好或所选会话不会触发原生重编译。旧版构建首次切换可能更新加载器，需复核注册路径。请核对 Creo 实际使用的 `config.pro` 中的 `protkdat` 项。工具不会改写 Creo 启动文件或启动 DLL。重启后用独立探针确认 `readiness=ready`。Toolkit 已连接不能证明回调就绪。
-- **核心能力与代表工具**：`compact`（20 工具轻量暴露，`tools/list` ~23 KiB）与 `full` 双配置、130 个公开工具、`creo_capabilities`（`keyword=` 按需搜索、`cursor` 兼容 `offset:limit` 与不透明游标）、`creo_get_recipe` 15 篇工程配方 + `.agents/skills/creo-modeling/` 多视角视觉自检闭环、Python 端静态预检、`creo_execute_ir`、统一声明式 `ResultProjector`、`list_jobs`/`list_models` 增量索引缓存（`FEAT-113`）、异常自动落盘飞行记录器（200 条环形缓冲）、C++ `generic_dispatch.cpp` 静态 op 分派表与四道发版硬门禁。
+- **BUG-417（FEAT-201 后续，随 0.146.0 交付）**　`creo_callback_status(enable_autostart=true)` 与工具模式选择均支持带或不带 BOM 的 UTF-8 配置。完整和紧凑回执均保留 `autostart_configuration.configuration_stage`。仅保存偏好时为 `preference_saved`，发布注册文件后为 `registry_published`。仅改变自动启动偏好或所选会话不会触发原生重编译。旧版构建首次切换可能更新加载器，需复核注册路径。请核对 Creo 实际使用的 `config.pro` 中的 `protkdat` 项。工具不会改写 Creo 启动文件或启动 DLL。重启后用独立探针确认 `readiness=ready`。Toolkit 已连接不能证明回调就绪。
+- **核心能力与代表工具**：`compact`（24 工具轻量暴露）与 `full` 双配置、131 个公开工具、`creo_capabilities`（`keyword=` 按需搜索、`cursor` 兼容 `offset:limit` 与不透明游标）、`creo_get_recipe` 16 篇工程配方 + `.agents/skills/creo-modeling/` 多视角视觉自检闭环、Python 端静态预检、`creo_execute_ir`、统一声明式 `ResultProjector`、`list_jobs`/`list_models` 增量索引缓存（`FEAT-113`）、异常自动落盘飞行记录器（200 条环形缓冲）、C++ `generic_dispatch.cpp` 静态 op 分派表与四道发版硬门禁。
 - **FEAT-239 复杂草图选区（随 0.105.0 交付）** 支持按锚点选择连通线弧草图的区域。旧区域序号须由 SW 实机重导出补足几何信息。联调脚本可只读核验重载件的对称拉伸深度。[适用范围与限制](interop/MECHDOG_EXCHANGE_PROFILE.md)。
 - **FEAT-238 真实件复测硬化（随 0.105.0 交付）**：增加可唯一匹配的独立圆选区、末端整排直线阵列镜像，以及矩形底面原点的几何核验。无几何依据的区域序号仍拒收。详见[互转边界](interop/MECHDOG_EXCHANGE_PROFILE.md)。
 - **FEAT-231 + FEAT-232 + FEAT-233（随 `0.107.0` 交付，`0.109.0` 扩展收口）**：Profile 1.1.0 扩至 36 项词表（兼容 1.0.0 的 32 项），叠加钣金 3 项（`sheet_metal`/`sketched_bend`/`edge_flange`）、32 词表内补位 3 项（`sketch_3d`/`surface_loft`/基准面 `trim_surface`）与自由曲面扩词 4 项（`surface_revolve`/`surface_sweep`/`surface_offset`/`surface_fill`，另扩充直线草图 `trim_surface`，见[曲面评审](interop/FEAT-233_SURFACE_REVIEW.md)），`0.107.0` C1 自动编译达 30/36，`0.109.0` 进一步扩至 **32/36** 并补齐 `surface_revolve`/`sheet_metal`/`surface_fill` 反向导出。

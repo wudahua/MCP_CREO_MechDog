@@ -15,11 +15,11 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.145.0**（2026-12-31 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 16 篇）。纯 Python / 配方 / 示例 / 单测 / 文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-283`：交付并归档 FEAT-283：新增斜截面非平行放样离线等参重采样与防扭转对齐辅助（section_rebuild.py），沉淀 4 条消费电子分壳/刀具切齐工程配方（拆面不硬挤、16–20 点等参采样+双 3D 侧导轨、基准刀面完全穿透切齐肩键/接口、放大实体刀具切出 0.5–1.0 mm 嵌入式灯带沉槽），并完成 PS5 DualSense V6 23 件实体总装实机闭环（Creo 10 中缝 G1 1.207e-6°、ProFit 精确干涉 0 对、24/24 配对间隙全 ok、STEP 1,393,054 B、全套光学材质 5 视角聚焦图目视通过）。 [版本说明](docs/release-notes/RELEASE_NOTES_0.145.0.md) · [发布记录](docs/validation/RELEASE-0.145.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.145.0) · [上一版 0.144.0](docs/release-notes/RELEASE_NOTES_0.144.0.md)
+当前正式版 **0.145.0**（2026-12-31 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。纯 Python / 配方 / 示例 / 单测 / 文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-283`：交付并归档 FEAT-283：新增斜截面非平行放样离线等参重采样与防扭转对齐辅助（section_rebuild.py），沉淀 4 条消费电子分壳/刀具切齐工程配方（拆面不硬挤、16–20 点等参采样+双 3D 侧导轨、基准刀面完全穿透切齐肩键/接口、放大实体刀具切出 0.5–1.0 mm 嵌入式灯带沉槽），并完成 PS5 DualSense V6 23 件实体总装实机闭环（Creo 10 中缝 G1 1.207e-6°、ProFit 精确干涉 0 对、24/24 配对间隙全 ok、STEP 1,393,054 B、全套光学材质 5 视角聚焦图目视通过）。 [版本说明](docs/release-notes/RELEASE_NOTES_0.145.0.md) · [发布记录](docs/validation/RELEASE-0.145.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.145.0) · [上一版 0.144.0](docs/release-notes/RELEASE_NOTES_0.144.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
-**MCP_CREO_MechDog** 是由 **[机械狗社区](https://mechdog.cn/about.html)** 发起并开源的本地 MCP 服务（stdio）。它把 PTC Creo 官方 C/C++ Pro/TOOLKIT 封装成标准工具（当前 130 个公开工具，完整清单以运行时 `creo_capabilities` 为准），让 **WorkBuddy、Claude Desktop、Cursor** 等 AI 客户端可以直接听懂你的自然语言，在本机 Creo 中生成带草图、尺寸、约束与特征树的 `.prt` / `.asm` 并保存校验。
+**MCP_CREO_MechDog** 是由 **[机械狗社区](https://mechdog.cn/about.html)** 发起并开源的本地 MCP 服务（stdio）。它把 PTC Creo 官方 C/C++ Pro/TOOLKIT 封装成标准工具（当前 131 个公开工具，完整清单以运行时 `creo_capabilities` 为准），让 **WorkBuddy、Claude Desktop、Cursor** 等 AI 客户端可以直接听懂你的自然语言，在本机 Creo 中生成带草图、尺寸、约束与特征树的 `.prt` / `.asm` 并保存校验。
 
 - **适合**：参数化零件快速建模、批量改尺寸/出变体、AI 驱动的「草图 → 实体/钣金 → 孔/圆角 → 装配 → 工程图」工作流、接管已有模型继续修改。
 - **不适合**：高度依赖手工交互的复杂自由曲面造型、没有真实 Creo 与许可的「纯云端建模」。
