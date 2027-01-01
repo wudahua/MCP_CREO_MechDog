@@ -501,6 +501,18 @@ def _read_job(
                 )
         except (OSError, ValueError):
             pass
+    intent_file = directory / "sketch_intent.json"
+    intent = {}
+    if intent_file.is_file() and manifest["status"] in ("succeeded", "failed"):
+        from creo_mechdog.crosscad.sketch_map import job_intent_metrics
+
+        try:
+            intent["design_intent_metrics"] = job_intent_metrics(
+                runtime.module.read_json(intent_file), manifest
+            )
+        except (OSError, ValueError, KeyError, TypeError):
+            intent["design_intent_metrics_error"] = "INTENT_CONTEXT_UNAVAILABLE"
+    manifest.update(intent)
     if detail == "compact":
         manifest = runtime.module.compact_job(manifest, sections)
         return manifest

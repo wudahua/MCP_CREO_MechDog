@@ -587,7 +587,7 @@ def select_profile_check_entities(source: dict[str, Any]) -> tuple[list[dict], A
         else:
             degen_tol = endpoint_welding.AUTO_DEGENERATE_SEGMENT_MM
         entities_to_check, _ = endpoint_welding._repair_degenerate_segments(
-            entities_to_check, degen_tol
+            entities_to_check, degen_tol, protected=endpoint_welding._referenced_entities(source)
         )
     # BUG-303: "report" without snap is exactly endpoint_welding.prepare_operations'
     # micro default, including a caller-supplied max_endpoint_move_mm bound.

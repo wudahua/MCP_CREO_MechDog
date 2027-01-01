@@ -1,0 +1,125 @@
+{
+  "id": "s62_tangent_micro_edges_radius_edit",
+  "title": "Preserve 2 um tangent edges through extrusion, blind cut and in-place radius edit",
+  "category": "sketch",
+  "tool_profile": "compact",
+  "covers": ["BUG-420"],
+  "requires_creo": true,
+  "requires_callback": false,
+  "steps": [
+    {
+      "id": "build",
+      "tool": "creo_execute_plan",
+      "args": {
+        "operations": [
+          {
+            "op": "sketch",
+            "label": "outline",
+            "plane": "XY",
+            "intent_sandbox": true,
+            "disable_autodim": true,
+            "endpoint_policy": "weld",
+            "max_endpoint_move_mm": 0.01,
+            "entities": [
+              {
+                "type": "arc",
+                "name": "e1",
+                "center": [-11.998, -7],
+                "radius": 4,
+                "start_angle": -90,
+                "end_angle": 0,
+                "dir": 1
+              },
+              {
+                "type": "arc",
+                "name": "e2",
+                "center": [-12, -7],
+                "radius": 4,
+                "start_angle": 180,
+                "end_angle": 270,
+                "dir": 1
+              },
+              {"type": "arc", "name": "e3", "center": [-12, 31], "radius": 4, "start_angle": 90, "end_angle": 180, "dir": 1},
+              {
+                "type": "arc",
+                "name": "e4",
+                "center": [-11.998, 31],
+                "radius": 4,
+                "start_angle": 90,
+                "end_angle": 0,
+                "dir": -1
+              },
+              {"type": "line", "name": "e7", "start": [-12, 35], "end": [-11.998, 35]},
+              {"type": "line", "name": "e8", "start": [-16, 31], "end": [-16, -7]},
+              {"type": "line", "name": "e9", "start": [-12, -11], "end": [-11.998, -11]},
+              {"type": "line", "name": "e10", "start": [-7.998, 31], "end": [-7.998, -7]}
+            ],
+            "constraints": [
+              {"type": "vertical", "refs": [{"entity": "e8", "point": "whole"}]},
+              {"type": "horizontal", "refs": [{"entity": "e7", "point": "whole"}]},
+              {"type": "vertical", "refs": [{"entity": "e10", "point": "whole"}]},
+              {"type": "horizontal", "refs": [{"entity": "e9", "point": "whole"}]},
+              {"type": "tangent", "refs": [{"entity": "e1", "point": "whole"}, {"entity": "e9", "point": "whole"}]},
+              {"type": "tangent", "refs": [{"entity": "e1", "point": "whole"}, {"entity": "e10", "point": "whole"}]},
+              {"type": "tangent", "refs": [{"entity": "e2", "point": "whole"}, {"entity": "e8", "point": "whole"}]},
+              {"type": "tangent", "refs": [{"entity": "e2", "point": "whole"}, {"entity": "e9", "point": "whole"}]},
+              {"type": "tangent", "refs": [{"entity": "e3", "point": "whole"}, {"entity": "e7", "point": "whole"}]},
+              {"type": "tangent", "refs": [{"entity": "e3", "point": "whole"}, {"entity": "e8", "point": "whole"}]},
+              {"type": "tangent", "refs": [{"entity": "e4", "point": "whole"}, {"entity": "e7", "point": "whole"}]},
+              {"type": "tangent", "refs": [{"entity": "e4", "point": "whole"}, {"entity": "e10", "point": "whole"}]},
+              {"type": "equal_radius", "refs": [{"entity": "e1", "point": "whole"}, {"entity": "e2", "point": "whole"}]},
+              {"type": "equal_radius", "refs": [{"entity": "e2", "point": "whole"}, {"entity": "e3", "point": "whole"}]},
+              {"type": "equal_radius", "refs": [{"entity": "e3", "point": "whole"}, {"entity": "e4", "point": "whole"}]}
+            ],
+            "dimensions": [
+              {
+                "type": "radius",
+                "refs": [{"entity": "e1", "point": "whole"}],
+                "name": "corner",
+                "value": 4,
+                "position": [-5, -12]
+              }
+            ]
+          },
+          {"op": "extrude", "label": "body", "sketch": "outline", "direction": "symmetric", "depth": 4},
+          {
+            "op": "sketch",
+            "label": "spot",
+            "plane": "XY",
+            "offset": 2,
+            "entities": [{"type": "circle", "name": "spot_edge", "center": [-12, 10], "radius": 2}]
+          },
+          {"op": "extrude", "label": "pocket", "mode": "cut", "sketch": "spot", "depth": 0.5, "direction": "negative"}
+        ],
+        "model_name": "bb_s62_${run_id}",
+        "response_detail": "summary",
+        "verify_mode": "final_reload",
+        "wait_seconds": 25
+      },
+      "wait_job": {"detail": "summary", "timeout_seconds": 180},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"},
+        {"path": "result.volume_mm3", "op": "range", "min": 1411.1457445, "max": 1411.1477445}
+      ]
+    },
+    {
+      "id": "edit",
+      "tool": "creo_execute_plan",
+      "args": {
+        "model_id": "${build.model_id}",
+        "expected_revision": "${build.revision}",
+        "operations": [{"op": "set_sketch_dimensions", "sketch": "outline", "values": {"corner": 4.5}}],
+        "response_detail": "summary",
+        "verify_mode": "final_reload",
+        "wait_seconds": 25
+      },
+      "wait_job": {"detail": "summary", "timeout_seconds": 180},
+      "require_reloaded": true,
+      "assertions": [
+        {"path": "status", "op": "equals", "value": "succeeded"},
+        {"path": "result.volume_mm3", "op": "range", "min": 1616.5608196, "max": 1616.5628196}
+      ]
+    }
+  ]
+}

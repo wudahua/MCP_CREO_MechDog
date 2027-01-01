@@ -365,6 +365,8 @@ def compact_job(runtime: BridgeRuntime, manifest: dict, sections: list[str] | No
         "warnings",
         # Stage 3B / FEAT-257: consistent baseline_verification across sync & async views.
         "baseline_verification",
+        "design_intent_metrics",
+        "design_intent_metrics_error",
     )
     summary = {key: manifest[key] for key in keys if key in manifest}
     summary["detail"] = "compact"
@@ -623,6 +625,8 @@ def summary_job(manifest: dict) -> dict:
         "flight_timeline",
         "budgets",
         "baseline_verification",
+        "design_intent_metrics",
+        "design_intent_metrics_error",
     )
     summary = {key: manifest[key] for key in keys if key in manifest}
     summary["detail"] = "summary"

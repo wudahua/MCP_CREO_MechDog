@@ -774,6 +774,15 @@ def map_sketch_intent(
     return creo_constraints, creo_dimensions, intent_meta
 
 
+def job_intent_metrics(context: dict, manifest: dict) -> dict[str, int]:
+    """Join compiler counts to the unpaged native receipts of the same job."""
+    if context["job_id"] != manifest.get("job_id"):
+        raise ValueError("Sketch intent context belongs to another job")
+    metrics = aggregate_design_intent_metrics(None, manifest, sketch_intent_metas=context["metas"])
+    metrics.update(context["source"])
+    return metrics
+
+
 def aggregate_design_intent_metrics(
     ir_doc: dict[str, Any] | None,
     job_result: dict[str, Any] | None = None,
@@ -823,6 +832,7 @@ def aggregate_design_intent_metrics(
     dimensions_rolled_back = 0
     auxiliary_added = 0
     has_native_receipt = False
+    measured_labels: set[str] = set()
 
     def _consume_ops(ops_list: Any) -> None:
         nonlocal fully_defined_sketches, constraints_retained, constraints_rolled_back
@@ -833,9 +843,10 @@ def aggregate_design_intent_metrics(
             if not isinstance(item, dict):
                 continue
             receipt = item.get("design_intent_receipt")
-            if not isinstance(receipt, dict):
+            if not isinstance(receipt, dict) or receipt.get("oversize"):
                 continue
             has_native_receipt = True
+            measured_labels.add(item.get("label", ""))
             if receipt.get("fully_defined") is True:
                 fully_defined_sketches += 1
             constraints_retained += int(receipt.get("constraints_retained", 0))
@@ -855,6 +866,8 @@ def aggregate_design_intent_metrics(
     # Add compile-time skipped items (not sent to native) into rolled_back accounting
     if sketch_intent_metas and has_native_receipt:
         for meta in sketch_intent_metas:
+            if meta.get("node_id") and meta["node_id"] not in measured_labels:
+                continue
             constraints_rolled_back += int(meta.get("constraints_skipped", 0))
             dimensions_rolled_back += int(meta.get("dimensions_skipped", 0))
 

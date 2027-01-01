@@ -56,9 +56,7 @@ CLUSTER_TOLERANCE_MM = 1e-4
 # never asked for snapping. Report mode now snaps joins up to this bound on its
 # own; anything larger keeps the old report-only behaviour.
 AUTO_MICRO_GAP_SNAP_MM = 1e-3
-#: FEAT-197 / BUG-327: Non-construction line segments shorter than 5 micrometres
-#: (0.005 mm) in CAD export sketches are degenerate rounding slivers; auto-repair
-#: collapses them and bridges neighboring endpoints unless endpoint_policy='reject'.
+# Candidate threshold only. Keep referenced and tangent connector lines.
 AUTO_DEGENERATE_SEGMENT_MM = 0.005
 # The weld plan handed to the native side is bounded like every other receipt field.
 WELD_PLAN_LIMIT = 200
@@ -253,11 +251,27 @@ def _plan(
     # the old 1e-9 exact union each 3.5e-8 mm joint split the contour into a
     # separate chain, so adjacent arcs looked like separate loops.
     chain_of = _chains(curves, ends, min_gap_mm)
+    # A wide weld search must not jump across an existing short edge.
+    # Keep separate-loop diagnostics even for two already closed contours.
+    joined = set()
+    for first, neighbours in _neighbours(ends, "point", min_gap_mm):
+        for second in neighbours:
+            if first["curve"] != second["curve"] and (
+                _distance(first["point"], second["point"]) <= min_gap_mm
+            ):
+                joined.add((first["curve"], first["end"]))
+                joined.add((second["curve"], second["end"]))
 
     candidates: list[dict] = []
     for first, neighbours in _neighbours(ends, "point", tolerance):
         for second in neighbours:
             if first["curve"] == second["curve"]:
+                continue
+            if (
+                chain_of[first["curve"]] == chain_of[second["curve"]]
+                and (first["curve"], first["end"]) in joined
+                and (second["curve"], second["end"]) in joined
+            ):
                 continue
             gap = _distance(first["point"], second["point"])
             # A candidate is a pair inside the closure diagnostic scale. The
@@ -1141,9 +1155,40 @@ def _cocircular_bound(max_move_mm: float | None, pair_tolerance_mm: float) -> fl
     return float(max_move_mm) if max_move_mm is not None else float(pair_tolerance_mm)
 
 
+def _referenced_entities(operation: dict) -> set[str]:
+    return {
+        ref["entity"]
+        for group in ("dimensions", "constraints")
+        for item in operation.get(group) or ()
+        for ref in item.get("refs") or ()
+        if isinstance(ref, dict) and isinstance(ref.get("entity"), str)
+    }
+
+
+def _tangent_bridge(arcs: list[dict], p0: tuple, p1: tuple, length: float) -> bool:
+    """A line tangent to separate arcs at its two ends is part of the profile."""
+    if length <= ARC_COINCIDENT_TOLERANCE_MM:
+        return False
+    dx, dy = (p1[0] - p0[0]) / length, (p1[1] - p0[1]) / length
+    matches: list[set[int]] = [set(), set()]
+    for index, arc in enumerate(arcs):
+        cx, cy = arc["center"]
+        for side, (x, y) in enumerate((p0, p1)):
+            if abs((x - cx) * dx + (y - cy) * dy) > ARC_COINCIDENT_TOLERANCE_MM:
+                continue
+            if (
+                min(_distance((x, y), arc[k]) for k in ("start", "end"))
+                <= ARC_COINCIDENT_TOLERANCE_MM
+            ):
+                matches[side].add(index)
+    return bool(matches[0] and matches[1] and len(matches[0] | matches[1]) >= 2)
+
+
 def _repair_degenerate_segments(
     entities: list[dict[str, Any]],
     tolerance_mm: float,
+    *,
+    protected: set[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """FEAT-197: Remove near-zero-length non-construction line segments and bridge neighbors.
 
@@ -1157,6 +1202,7 @@ def _repair_degenerate_segments(
     if not isinstance(entities, list) or len(entities) < 2 or tolerance_mm <= 0.0:
         return entities, []
 
+    arcs = None
     degenerate_indices: list[tuple[int, float, tuple[float, float], tuple[float, float]]] = []
     for idx, ent in enumerate(entities):
         if not isinstance(ent, dict) or ent.get("construction"):
@@ -1176,6 +1222,20 @@ def _repair_degenerate_segments(
         p1 = (float(end[0]), float(end[1]))
         seg_len = _distance(p0, p1)
         if seg_len <= tolerance_mm:
+            if protected and ent.get("name") in protected:
+                continue
+            if arcs is None:
+                arcs = [
+                    _arc_current_geom(e)
+                    for e in entities
+                    if isinstance(e, dict)
+                    and e.get("type") == "arc"
+                    and not e.get("construction")
+                    and "center" in e
+                    and "start_angle" in e
+                ]
+            if _tangent_bridge(arcs, p0, p1, seg_len):
+                continue
             degenerate_indices.append((idx, seg_len, p0, p1))
 
     if not degenerate_indices:
@@ -1566,7 +1626,9 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
                 degen_tol = max(float(max_move), AUTO_DEGENERATE_SEGMENT_MM)
             else:
                 degen_tol = AUTO_DEGENERATE_SEGMENT_MM
-            repaired_entities, removed_degen = _repair_degenerate_segments(entities, degen_tol)
+            repaired_entities, removed_degen = _repair_degenerate_segments(
+                entities, degen_tol, protected=_referenced_entities(operation)
+            )
             if removed_degen:
                 operation["entities"] = entities = repaired_entities
                 max_arc_residual = max(
