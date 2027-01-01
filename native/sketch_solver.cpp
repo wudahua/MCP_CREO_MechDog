@@ -296,6 +296,55 @@ bool resolve_sketch_constraint_type(const std::string &ctype_name, size_t n_refs
     return false;
 }
 
+// With four equal tangent corner radii, Creo infers overall width/height.
+// Holding those fixed makes a radius increase consume a microscopic straight
+// edge. Prefer its actual length and the perpendicular span as the two
+// auxiliary dimensions. Never count these as imported driving dimensions.
+static J tangent_spans(const J &op, const J &constraints) {
+    std::map<std::string, std::set<std::string>> contacts;
+    std::set<std::string> equal;
+    for (const auto &c : constraints) {
+        const auto &refs = c.at("refs");
+        if (refs.size() != 2)
+            continue;
+        const std::string a = refs[0].at("entity"), b = refs[1].at("entity");
+        if (c.at("type") == "tangent") {
+            contacts[a].insert(b);
+            contacts[b].insert(a);
+        } else if (c.at("type") == "equal_radius") {
+            equal.insert(a);
+            equal.insert(b);
+        }
+    }
+    J spans = J::array();
+    std::set<std::string> arcs;
+    for (const auto &e : op.at("entities")) {
+        if (e.value("construction", false) || e.at("type") == "circle")
+            continue;
+        const std::string name = e.at("name");
+        if (contacts[name].size() != 2)
+            return J::array();
+        if (e.at("type") == "arc") {
+            arcs.insert(name);
+        } else if (e.at("type") == "line") {
+            const auto &a = e.at("start"), &b = e.at("end");
+            double dx = std::fabs(a[0].get<double>() - b[0].get<double>());
+            double dy = std::fabs(a[1].get<double>() - b[1].get<double>());
+            if (std::min(dx, dy) > 1e-8)
+                return J::array();
+            spans.push_back({{"entity", name}, {"position", a}, {"length_mm", std::hypot(dx, dy)}});
+        } else
+            return J::array();
+    }
+    if (spans.size() != 4 || arcs.size() != 4 || arcs != equal)
+        return J::array();
+    std::stable_sort(spans.begin(), spans.end(),
+                     [](const J &a, const J &b) { return a.at("length_mm") < b.at("length_mm"); });
+    if (spans[1].at("length_mm") > 0.005 || spans[2].at("length_mm") <= 0.005)
+        return J::array();
+    return J::array({spans[0], spans[2]});
+}
+
 J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
                             const std::map<std::string, int> &entities,
                             const std::map<std::string, ProSecdimType> &dt,
@@ -391,6 +440,35 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
     int auxiliary_added = 0;
     J rollback_events = J::array();
 
+    // Intent Manager rounds newly inferred dimensions to default_dec_places
+    // on entry. At the usual two decimals this collapses real 0.002 mm edges.
+    // Keep the session change inside the single-channel sketch transaction.
+    struct Precision {
+        ProName option;
+        ProPath previous = {};
+        bool changed = false;
+        explicit Precision(const wchar_t *name) {
+            wcscpy_s(option, name);
+            CK(ProConfigoptionGet(option, previous));
+            if (_wtoi(previous) < 8) {
+                ProPath target = L"8";
+                CK(ProConfigoptSet(option, target));
+                changed = true;
+            }
+        }
+        void restore() {
+            if (changed) {
+                CK(ProConfigoptSet(option, previous));
+                changed = false;
+            }
+        }
+        ~Precision() {
+            if (changed)
+                log("RestoreIntentPrecision=%d\n", ProConfigoptSet(option, previous));
+        }
+    };
+    Precision linear(L"default_dec_places");
+    Precision angular(L"default_ang_dec_places");
     CK(ProSectionIntentManagerModeSet(section, PRO_B_TRUE));
     const J raw_cs = op.value("constraints", J::array());
     for (size_t ci = 0; ci < raw_cs.size(); ++ci) {
@@ -407,12 +485,10 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
             continue;
         }
         std::vector<ProSelection> refs;
-        std::vector<int> ref_eids;
         bool ref_ok = true;
         try {
             for (const auto &r : c["refs"]) {
                 int eid = resolve_entity_id(r["entity"].get<std::string>());
-                ref_eids.push_back(eid);
                 refs.push_back(selected(section, eid, point_type(r.value("point", "whole"))));
             }
         } catch (...) {
@@ -429,30 +505,31 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
                                            {"reason", "ref_selection_failed"}});
             continue;
         }
-        // Align H/V constraint enum to Creo's internal section axes (which may be rotated 90 deg
-        // relative to the authored sketch u/v frame).
-        if ((ctype_name == "horizontal" || ctype_name == "vertical") && ref_eids.size() == 1) {
-            Pro2dEntdef *ldef = nullptr;
-            if (ProSectionEntityGet(section, ref_eids[0], &ldef) == PRO_TK_NO_ERROR && ldef &&
-                (ldef->type == PRO_2D_LINE || ldef->type == PRO_2D_CENTER_LINE)) {
-                auto *ln = (Pro2dLinedef *)ldef;
-                if (std::fabs(ln->end2[1] - ln->end1[1]) <= 1e-4 &&
-                    std::fabs(ln->end2[0] - ln->end1[0]) > 1e-4)
-                    ctype_enum = PRO_CONSTRAINT_HORIZONTAL_ENT;
-                else if (std::fabs(ln->end2[0] - ln->end1[0]) <= 1e-4 &&
-                         std::fabs(ln->end2[1] - ln->end1[1]) > 1e-4)
-                    ctype_enum = PRO_CONSTRAINT_VERTICAL_ENT;
+        // BUG-420: two-point H/V refers to the selected endpoints, not to
+        // the line midpoint or the arc centre. Map the authored UV direction
+        // through the actual section transform for both constraint forms.
+        if (ctype_name == "horizontal" || ctype_name == "vertical") {
+            double origin[2], axis[2];
+            project(J::array({0., 0.}), origin);
+            project(ctype_name == "horizontal" ? J::array({1., 0.}) : J::array({0., 1.}), axis);
+            const bool horizontal = std::fabs(axis[1] - origin[1]) < 1e-9;
+            const bool vertical = std::fabs(axis[0] - origin[0]) < 1e-9;
+            if (!horizontal && !vertical) {
+                for (auto selection : refs)
+                    ProSelectionFree(&selection);
+                constraints_rolled_back++;
+                if (rollback_events.size() < 32)
+                    rollback_events.push_back({{"kind", "constraint"},
+                                               {"index", (int)ci},
+                                               {"type", ctype_name},
+                                               {"reason", "oblique_frame"}});
+                continue;
             }
-        } else if ((ctype_name == "horizontal" || ctype_name == "vertical") &&
-                   ref_eids.size() == 2) {
-            double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
-            if (read_entity_anchor(ref_eids[0], x0, y0) &&
-                read_entity_anchor(ref_eids[1], x1, y1)) {
-                if (std::fabs(y1 - y0) <= 1e-4 && std::fabs(x1 - x0) > 1e-4)
-                    ctype_enum = PRO_CONSTRAINT_SAME_Y_COORD;
-                else if (std::fabs(x1 - x0) <= 1e-4 && std::fabs(y1 - y0) > 1e-4)
-                    ctype_enum = PRO_CONSTRAINT_SAME_X_COORD;
-            }
+            if (refs.size() == 1)
+                ctype_enum =
+                    horizontal ? PRO_CONSTRAINT_HORIZONTAL_ENT : PRO_CONSTRAINT_VERTICAL_ENT;
+            else
+                ctype_enum = horizontal ? PRO_CONSTRAINT_SAME_Y_COORD : PRO_CONSTRAINT_SAME_X_COORD;
         }
         int cid = -1;
         ProError err =
@@ -583,8 +660,30 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
             dims[dname] = did;
         }
     }
+    J auxiliary = J::array();
+    if (raw_ds.size() == 1 && raw_ds[0].at("type") == "radius" && dimensions_retained == 1) {
+        for (const auto &span : tangent_spans(op, raw_cs)) {
+            int eid = resolve_entity_id(span.at("entity").get<std::string>());
+            ProSectionPointType whole = PRO_ENT_WHOLE;
+            double place[2];
+            project(span.at("position"), place);
+            int did = -1;
+            if (ProSecdimCreate(section, &eid, &whole, 1, PRO_TK_DIM_LINE, place, &did))
+                continue;
+            if (ProSecdimValueSet(section, did, span.at("length_mm").get<double>()) ||
+                measure_disp_mm() > rollback_tol_mm) {
+                CK(ProSecdimDelete(section, did));
+                restore_entities_to_baseline();
+                continue;
+            }
+            auxiliary.push_back(span);
+            auxiliary_added++;
+        }
+    }
     CK(ProSectionIntentManagerModeSet(section, PRO_B_FALSE));
 
+    angular.restore();
+    linear.restore();
     const bool fully_defined = probe_solve_ok();
     if (!fully_defined && disable_autodim) {
         ProWSecerror rerr = nullptr;
@@ -613,6 +712,7 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
         {"dimensions_retained", dimensions_retained},
         {"dimensions_rolled_back", dimensions_rolled_back},
         {"auxiliary_added", auxiliary_added},
+        {"auxiliary_spans", auxiliary},
         {"rollback_events", rollback_events},
     };
 }

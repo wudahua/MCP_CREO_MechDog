@@ -1100,6 +1100,35 @@ async def creo_execute_ir(
             result,
             sketch_intent_metas=getattr(compiled, "sketch_intent_metas", None),
         )
+        # BUG-420: inline full responses may already be paged, with native
+        # receipts replaced by drill-down markers. Preserve the compile counts
+        # for asynchronous polling and join before projecting native results.
+        metas = getattr(compiled, "sketch_intent_metas", None)
+        job_id = result.get("job_id")
+        if metas and isinstance(job_id, str):
+            from creo_mechdog import bridge
+            from creo_mechdog.crosscad.sketch_map import job_intent_metrics
+
+            if bridge.JOB_ID.fullmatch(job_id):
+                directory = bridge.job_path(job_id)
+                source = crosscad.aggregate_design_intent_metrics(ir_doc)
+                context = {
+                    "job_id": job_id,
+                    "metas": metas,
+                    "source": {
+                        key: value
+                        for key, value in source.items()
+                        if key.endswith(("_total", "_source", "_exported"))
+                        or key.startswith("dropped_")
+                    },
+                }
+                try:
+                    bridge.write_json(directory / "sketch_intent.json", context)
+                    if result.get("status") in ("succeeded", "failed"):
+                        manifest = bridge.read_json(directory / "job.json")
+                        result["design_intent_metrics"] = job_intent_metrics(context, manifest)
+                except (OSError, ValueError, KeyError, TypeError):
+                    result["design_intent_metrics_error"] = "INTENT_CONTEXT_UNAVAILABLE"
         if ir_file_record is not None:
             compilation["ir_file"] = ir_file_record
             result["ir_file"] = ir_file_record

@@ -14,6 +14,22 @@
 #include "planar_wall.h"
 #include "operation_guard.h"
 
+// Reserve at least 20 kernel tolerances across a 2 um connector. Do not
+// change existing parts or unrelated sketches with tangent boolean cuts.
+static bool has_micro_connector(const J &op) {
+    if (op.value("op", "") != "sketch" || !op.value("intent_sandbox", false))
+        return false;
+    for (const auto &entity : op.at("entities")) {
+        if (entity.value("type", "") != "line" || entity.value("construction", false))
+            continue;
+        const auto &a = entity.at("start"), &b = entity.at("end");
+        if (std::hypot(a.at(0).get<double>() - b.at(0).get<double>(),
+                       a.at(1).get<double>() - b.at(1).get<double>()) <= 0.005)
+            return true;
+    }
+    return false;
+}
+
 void reset_generic_job_state() {
     clear_created_labels();
     board = nullptr;
@@ -445,6 +461,20 @@ int run_generic_with_session(const std::wstring &job, ProProcessHandle *shared_p
             CK(ProUnitsystemUnitGet(&us, PRO_UNITTYPE_LENGTH, &unit));
             if (wcscmp(unit.name, L"mm"))
                 throw std::runtime_error("Expected millimeter model units");
+            if (request.at("new").get<bool>() && model.value("model_type", "") == "part") {
+                for (const auto &op : request.at("operations")) {
+                    if (has_micro_connector(op)) {
+                        ProAccuracyType type;
+                        double accuracy;
+                        CK(ProSolidAccuracyGet((ProSolid)board, &type, &accuracy));
+                        if (type == PRO_ACCURACY_RELATIVE || accuracy > 0.0001) {
+                            CK(ProSolidAccuracySet((ProSolid)board, PRO_ACCURACY_ABSOLUTE, 0.0001));
+                            CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+                        }
+                        break;
+                    }
+                }
+            }
             in_operation_guard = false;
             generic_stage("loaded_blend_validation");
             report["loft_checks"]["loaded"] = verify_loft_settings(L"loaded");

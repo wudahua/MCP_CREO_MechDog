@@ -681,6 +681,14 @@ struct SketchAutodimSolveFailed : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+struct SketchIntentDrift : std::runtime_error {
+    J receipt;
+    explicit SketchIntentDrift(J evidence)
+        : std::runtime_error("Sketch intent displaced geometry after regeneration"),
+          receipt(std::move(evidence)) {
+    }
+};
+
 static J sketch_attempt(const J &op, const J &approximations, const char *force_mode,
                         const std::string &fallback_from, const std::string &autodim_error) {
     Frame frame = sketch_frame(op);
@@ -1590,6 +1598,17 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
         }
         J deviation_regenerate =
             geometry_deviation_stage(section, deviation_targets, deviation_policy);
+        // Some constraints move geometry only when leaving Intent Manager.
+        // Reject the uncommitted section before any downstream feature sees it.
+        if (intent_sandbox && deviation_regenerate.is_object() &&
+            deviation_regenerate.contains("max_deviation_mm") &&
+            deviation_regenerate["max_deviation_mm"].is_number() &&
+            deviation_regenerate["max_deviation_mm"].get<double>() >
+                design_intent_receipt.at("rollback_tol_mm").get<double>()) {
+            design_intent_receipt["post_solve_deviation_mm"] =
+                deviation_regenerate["max_deviation_mm"];
+            throw SketchIntentDrift(design_intent_receipt);
+        }
         // FEAT-039/W01: the weld residual is read back while the solved section is
         // still the one the entities were written into.
         double weld_residual = -1.0;
@@ -1911,6 +1930,30 @@ J sketch(J op) {
     }
     try {
         return sketch_attempt(op, approximations, nullptr, "", "");
+    } catch (const SketchIntentDrift &drift) {
+        // The first attempt has released its tree and deleted its feature.
+        // Recreate from the original coordinates, never the distorted section.
+        J evidence = drift.receipt;
+        double tolerance = evidence.at("rollback_tol_mm");
+        if (op.contains("geometry_tolerance_mm") && op["geometry_tolerance_mm"].is_number())
+            tolerance = std::min(tolerance, op["geometry_tolerance_mm"].get<double>());
+        op["geometry_tolerance_mm"] = tolerance;
+        op["intent_sandbox"] = false;
+        op["dimensions"] = J::array();
+        op["constraints"] = J::array();
+        op["dimensioning"] = "coordinates";
+        J result = sketch_attempt(op, approximations, "coordinates", "", "");
+        evidence["constraints_retained"] = 0;
+        evidence["auxiliary_added"] = 0;
+        evidence["auxiliary_spans"] = J::array();
+        evidence["dimensions_retained"] = 0;
+        evidence["constraints_rolled_back"] = evidence.at("constraints_exported");
+        evidence["dimensions_rolled_back"] = evidence.at("dimensions_exported");
+        evidence["fully_defined"] = false;
+        evidence["rollback_events"].push_back(
+            {{"kind", "section"}, {"reason", "post_solve_displacement_exceeded"}});
+        result["design_intent_receipt"] = std::move(evidence);
+        return result;
     } catch (const SketchAutodimSolveFailed &autodim_err) {
         log("SKETCH_AUTO_FALLBACK_TO_COORDINATES reason=%s\n", autodim_err.what());
         try {
