@@ -13,7 +13,7 @@
 | [SEED_LIBRARY.md](SEED_LIBRARY.md) | 种子库模板与使用说明 |
 | [development/RELEASING.md](development/RELEASING.md) | 分支、版本与 GitHub Release 发布流程 |
 | [development/GOVERNANCE_HISTORY.md](development/GOVERNANCE_HISTORY.md) | 治理规则演进与历史例外记录 |
-| [development/SURFACE_INTEROP_PLAYBOOK.md](development/SURFACE_INTEROP_PLAYBOOK.md) | 曲面开发与跨端互操作备忘（四端比对、Creo 侧风险、验收门槛与样件库） |
+| [development/SURFACE_INTEROP_PLAYBOOK.md](development/SURFACE_INTEROP_PLAYBOOK.md) | 曲面开发与跨端互操作备忘（v2.0：四端比对、PR #110 协议护栏、Creo 替代与 P0/P1/P2 清单、A/B 两级验收、精选试点） |
 
 ## 2. 专题与门禁相关目录（受发布/单测门禁约束，勿随意改名或移动）
 
