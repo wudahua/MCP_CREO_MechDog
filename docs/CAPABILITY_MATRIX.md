@@ -73,6 +73,19 @@
 
 ## 2. 基础实体与特征编辑
 
+**MD06 第二批 · 原生圆盘计划（待审）**　离线 Python [build_stl_disc_plan](../src/creo_mechdog/stl_disc_plan.py) 将[首批识别](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)的完整回执转换为新零件的草绘、拉伸、原生孔及可选的基准轴与轴阵列。使用可信的本地识别回执和独立记录的 STL 摘要。摘要只核对源文件标识，无法证明回执内容未被修改。
+
+```python
+from creo_mechdog.stl_disc_plan import build_stl_disc_plan
+
+plan = build_stl_disc_plan(inspection, expected_sha256=source_sha256)
+args = plan["execute_args"]  # 传给 creo_execute_plan，默认 dry_run=True
+```
+
+- 仅接受已确认单位、完整归类且无拓扑异常的单圆盘，底面中心在原点，沿 +Z 拉伸。限单个直通孔、顶侧平底沉孔或锥形沉头通孔、以原点为中心的等径等距通孔阵列。拒绝盲孔、缺孔形成的不规则组、附加台阶和未配准坐标。几何一致性阈值 0.001 mm，壁高与直径须大于 0.01 mm 且不超过 100,000 mm。
+- 圆柱直径取两端平均值，锥形入口按高差和直径差反求夹角。阵列取实测首孔，逐孔核对生成位置，保持测量值，不猜公称尺寸。证据不足或冲突抛出 `ValueError`，不返回部分计划。详见[合成用例](../tests/unit/test_stl_disc_plan.py)。
+- 函数不读文件、不调用 Creo。先核对尺寸和预检结果，再显式指定新名称并将 `dry_run` 改为 `False`，保留禁止覆盖、实体断言及保存重载验证。成功后仍需复验实际孔位与尺寸。无新增 MCP 工具。
+
 - **核心能力与代表工具**：`creo_extrude`（盲深、`through_all`、`to_next`、`to_surface`、双侧 `depth2`、拔模 `draft_angle`、薄壁 `thin_side`、`cut_side`、`into_material`、`mirror_plane`）、`creo_revolve`、`creo_hole`、`helical_sweep`、`creo_feature_state`（同计划含依赖删除/抑制/恢复）、`creo_set_dimensions` / `creo_set_sketch_dimensions`。
 - **已知边界**：`helical_sweep` 采用空间螺旋线 + 原生扫描（精度稳定）；独立修饰螺纹特征尚未接入；多实体拉伸需配合 `new_body` / `body_labels`（见第 4 域）。
 - **黑盒回归（`s05`、`s08`、`s10`、`s11`、`s13`、`s21`、`s30`、`s38`、`s39`、`s42`）**：
