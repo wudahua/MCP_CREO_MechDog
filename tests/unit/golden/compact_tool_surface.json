@@ -304,15 +304,17 @@
       "schema_sha256": "b2300b0bc4e8312656f4079f24c8b845475717428bfbd8d736bf9f79546a681d"
     },
     {
-      "description_sha256": "ce1ceac2d1616e5aea821bdc700dc8d04a33e3aa2aef429e09e4b8ee2f659a7f",
+      "description_sha256": "0f2fc187488a506967507efc6ef9ff6f64c714a8ef3a4b95b8dce49e335cd105",
       "name": "creo_inspect_stl",
       "property_names": [
         "file_path",
         "offset",
         "limit",
-        "expected_sha256"
+        "expected_sha256",
+        "recognize_geometry",
+        "length_unit"
       ],
-      "schema_sha256": "3f433fc906d2132e01e1ef44911c63091d5a44b3a28018268cfd24b7602ea6d6"
+      "schema_sha256": "447702c45a747082217a3a273fb671cefa8b87a56bee3d36b6fa52559ba4f545"
     },
     {
       "description_sha256": "b1006d354f8a9343740f8c172c3d78bb66848402b510ccb2dc43062f96bb22b9",
