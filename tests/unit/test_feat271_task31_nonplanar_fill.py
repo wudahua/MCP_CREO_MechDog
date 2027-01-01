@@ -389,7 +389,7 @@ class BoundaryFillGateTests(unittest.TestCase):
 
         tools = {t.name for t in asyncio.run(server.mcp.list_tools())}
         self.assertNotIn("creo_surface_boundary_fill", tools)
-        self.assertEqual(len(tools), 130)
+        self.assertEqual(len(tools), 131)
 
 
 class BoundaryFillTopologyMirrorTests(unittest.TestCase):

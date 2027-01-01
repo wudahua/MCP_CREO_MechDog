@@ -126,6 +126,19 @@
 
 ## 8. 工程图、检测与视觉预览
 
+**MD02 会话发现、接管与原始 STL 检查（待审）**
+
+送审分支以 `tools/list` 为准，compact 新列出会话清单、当前模型接管和 STL 检查，共 24 个工具。full 新增 STL 检查，共 131 个工具。以下入口均不依赖放样回调。会话操作需要 Toolkit 连接，读取本地 STL 无需连接。
+
+1. 在 Creo 打开过模型时，调用 `creo_list_session_models()`，按 `next_cursor` 翻完同一快照，检查 `complete`、`truncated` 和 `is_current`。切换窗口后不带游标重新列举。不要用擦除工具查找模型。名称与 `session_model_id` 不能用于接管或充当 `model_id`。
+2. 如有已确认的 `model_id`，用 `creo_inspect_model` 读取托管快照。`managed_revision` 只表示已核验文件关联的就绪修订，未知时为 null。未保存的窗口编辑不在快照中。`adopted_copy_model_id` 指向另一份副本。
+3. 未托管时，先在 Creo 激活目标，调用 `creo_adopt_current_model(mode="inspect")` 再核对来源。仅支持健康、无外部依赖的毫米制独立零件或钣金。已保存来源可在核对证据后 apply。仅当返回 `snapshot_required` 才用 prepare 冻结未保存来源，轮询 `creo_get_job` 并核对 `result.adoption`。apply 需要核实的 `model_id` 和 `evidence_token`，两阶段各用新幂等键。接受任务后只轮询，成功后再检查副本。其他拒绝或未知状态不得自动重试。
+4. 需要网格时，调用 `creo_inspect_stl(file_path="D:/samples/part.stl", limit=16)`。原始坐标无单位，使用前另行确认比例。默认只返回包围盒、三角形总数、字节数及 SHA-256。取顶点时每页 1–64 个三角形，下一页传入 `offset=next_offset`、相同 limit，并将 `expected_sha256` 设为首份回执的 `sha256`。每次重读并比对文件，变化后从头复核。仅支持本地绝对路径、二进制或单实体块 ASCII、最多 128 MiB 和 200 万个三角形。
+
+Creo 打开的分面模型、导入特征和普通零件均按当前会话对象接受检查。接管不会把分面转换成可编辑特征，也无法根据窗口推断原始 STL 路径。网格读取不执行导入、实体判定或特征重建。打开磁盘上的原生零件或装配仍使用 full 中的 `creo_open_file`。
+
+实测 Creo 10 导入同一四面体，默认英寸时返回 `non_millimeter_units`，不得按名称猜测或自动换算。在已知毫米尺度的独立对照件上，未保存分面零件经 prepare 和 apply 后重载为修订 1。此例 `has_solid=false`，实体包围盒和体积为空，`native_outline_mm` 的 30 × 20 × 10 mm 再生外廓可与网格范围对照。仅凭外廓无法证明形状相同。
+
 - **FEAT-274（MD02 第二批，离线 Python 函数）**　离线调用 [check_flange_holes](../src/creo_mechdog/flange_evidence.py)，传入 `final_reload` 完整作业、同一修订的全部面和边分页、专用 +Z 探针批次及采集方的文件核验记录。按独立设计限定孔心半径范围，核对上下孔口、侧壁、五线净空和四周材料，输出每孔偏差及关联面边 ID。缺页、跨修订、证据冲突或不支持的拓扑返回 `UNKNOWN`。仅覆盖毫米制单实体平板上两半圆柱壁组成的直通孔及轴对齐方孔反例。通过只表示所验几何与采样相符，不能排除测线间的局部缺陷。无新增 MCP 工具。[合成回执示例](../tests/unit/test_flange_evidence.py)
 
 - **FEAT-276（MD02 第三批，离线 Python 函数）**　[plan_flange_probes 和 check_flange_holes](../src/creo_mechdog/flange_evidence.py) 共用独立孔位清单与完整重载面边证据。指定 `extra_witness_offsets_mm` 启用缺孔和多孔材料复核。先按实测的未匹配孔心补点，计划为 `READY` 时再按原修订调用一次 `creo_probe_points`，最后核对完整回执。缺孔要求该孔位所有测线证实整段板厚。即使总数相同，也分别报告缺孔与多孔。

@@ -1,11 +1,13 @@
 {
-  "tool_count": 21,
+  "tool_count": 24,
   "tool_order": [
     "creo_session_status",
     "creo_callback_status",
     "creo_startup_status",
     "creo_get_job",
     "creo_reconcile_model",
+    "creo_adopt_current_model",
+    "creo_list_session_models",
     "creo_erase_session_models",
     "creo_server_info",
     "creo_capabilities",
@@ -21,11 +23,12 @@
     "creo_set_sketch_dimensions",
     "creo_get_mass_properties",
     "creo_inspect_model",
+    "creo_inspect_stl",
     "creo_export_model"
   ],
   "tools": [
     {
-      "description_sha256": "4c406ef06e88970d22269cd66723134547619cdc398bcf5c797ccbd44c288187",
+      "description_sha256": "b183cda483bca609fbf3c6a37be683db89d08ef1aa34b45f4186073b03e51605",
       "name": "creo_session_status",
       "property_names": [
         "detail"
@@ -91,6 +94,28 @@
         "verify_mode"
       ],
       "schema_sha256": "d010656d036aedae98def722a56b725192924df51ef4340e10600c0281b35817"
+    },
+    {
+      "description_sha256": "2f213940e19dc426f181f39fc10b7164330e6b88cdd9de0ac31c055b18343780",
+      "name": "creo_adopt_current_model",
+      "property_names": [
+        "mode",
+        "model_id",
+        "evidence_token",
+        "model_name",
+        "idempotency_key",
+        "timeout_seconds"
+      ],
+      "schema_sha256": "d6a19b6d3bf5baa3d1205ca9f2626a61dc093d78b50417a1e28bbe1d3fbf6c3f"
+    },
+    {
+      "description_sha256": "38948f66ab2011c0c78a1b65561031ee65694ef7bd2cb344a315b609d7e8978f",
+      "name": "creo_list_session_models",
+      "property_names": [
+        "limit",
+        "cursor"
+      ],
+      "schema_sha256": "a6d929ebc0d85e1a0b51fa55ca6e07da9d35e164639d710de0d9393b96a64653"
     },
     {
       "description_sha256": "21b8cd43150811a237deaa4d48ae0310a5a7dbdcfa2494738131ecc13e2645d2",
@@ -275,6 +300,17 @@
         "include_summary"
       ],
       "schema_sha256": "b2300b0bc4e8312656f4079f24c8b845475717428bfbd8d736bf9f79546a681d"
+    },
+    {
+      "description_sha256": "ce1ceac2d1616e5aea821bdc700dc8d04a33e3aa2aef429e09e4b8ee2f659a7f",
+      "name": "creo_inspect_stl",
+      "property_names": [
+        "file_path",
+        "offset",
+        "limit",
+        "expected_sha256"
+      ],
+      "schema_sha256": "3f433fc906d2132e01e1ef44911c63091d5a44b3a28018268cfd24b7602ea6d6"
     },
     {
       "description_sha256": "b1006d354f8a9343740f8c172c3d78bb66848402b510ccb2dc43062f96bb22b9",

@@ -38,6 +38,11 @@ def support_status(capability_families: dict[str, dict[str, Any]]) -> dict[str, 
             "(explicit or highest numeric version); never saves, erases, renames "
             "or adopts, and creates no managed model",
         ),
+        "stl_inspection": family_entry(
+            "stl_inspection",
+            "supported_limited",
+            "read-only local STL bounds and triangles in file units, without importing into Creo",
+        ),
         "session_enumeration": family_entry(
             "session_models",
             "supported",

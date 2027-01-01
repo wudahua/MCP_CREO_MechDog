@@ -22,6 +22,8 @@ COMPACT_TOOL_WHITELIST: tuple[str, ...] = (
     "creo_callback_status",
     "creo_server_info",
     "creo_get_job",
+    "creo_list_session_models",
+    "creo_adopt_current_model",
     "creo_erase_session_models",
     "creo_reconcile_model",
     # Batch modeling primary entry points
@@ -37,6 +39,7 @@ COMPACT_TOOL_WHITELIST: tuple[str, ...] = (
     "creo_set_sketch_dimensions",
     # Inspection, mass properties, export, recipes & capability discovery
     "creo_inspect_model",
+    "creo_inspect_stl",
     "creo_get_mass_properties",
     "creo_export_model",
     "creo_capabilities",

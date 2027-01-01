@@ -659,11 +659,12 @@ class ExecuteIRDispatchAndCLITests(unittest.TestCase):
         for res in (r_none, r_both, r_ver, r_gap):
             self.assertTrue(getattr(res, "is_error", False))
 
-    def test_compact_tool_count_stays_unchanged(self) -> None:
+    def test_compact_tools_include_ir_and_match_profile(self) -> None:
         with patch.dict(os.environ, {"CREO_MCP_TOOL_PROFILE": "compact"}):
             tools = asyncio.run(server.mcp.list_tools())
         self.assertEqual({t.name for t in tools}, md_config.COMPACT_TOOL_SET)
-        self.assertEqual(len(tools), 21)
+        self.assertIn("creo_execute_ir", {t.name for t in tools})
+        self.assertEqual(len(tools), 24)
 
     def test_cli_compile_success_and_gap_rejection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

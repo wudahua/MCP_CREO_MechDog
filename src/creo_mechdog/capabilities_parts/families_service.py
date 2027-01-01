@@ -198,6 +198,12 @@ def service_families() -> dict:
             "evidence_seconds": 600,
             "native_acceptance": "Creo 12.4 developer validation in 0.6.0; WorkBuddy was canceled and was not run",
         },
+        "stl_inspection": {
+            "enabled": True,
+            "tool": "creo_inspect_stl",
+            "scope": "Local binary or single-solid ASCII STL, raw units, bounds and triangle pages",
+            "limits": "128 MiB, 2M facets, 64 triangles per page. No import or session association.",
+        },
         "session_models": {
             "enabled": True,
             "tool": "creo_list_session_models",
