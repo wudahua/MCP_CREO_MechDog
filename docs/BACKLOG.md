@@ -71,6 +71,8 @@
 
 ## 近期动态
 
+- [MD06 首批](https://github.com/wudahua/MCP_CREO_MechDog/issues/29)（待维护者编号）扩展只读 `creo_inspect_stl`，按需提取平行端面、圆柱壁、锥面及等距孔阵列候选，报告开放边与未分类面。见[能力地图](CAPABILITY_MATRIX.md)。
+
 
 - 2027-01-01（v0.149.0）交付并归档 `BUG-420`：合入 PR #41（BUG-420 / CrossCAD-IR Phase 8 Wave 2 修复）：将隐式退化短线清理阈值收紧至 1 um 保留 R12 真实 2 um 短边，草图求解期间临时提高 Creo 推断尺寸小数位数并修复两点水平约束坐标映射与超阈值回滚保护，修复顶层 design_intent_metrics 聚合回执，补齐回归单测与黑盒场景。。含 C++ 原生变更（native/generic_run.cpp、native/generic_sketch.cpp、native/sketch_solver.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 

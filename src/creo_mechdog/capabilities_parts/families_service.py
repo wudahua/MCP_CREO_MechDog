@@ -201,7 +201,11 @@ def service_families() -> dict:
         "stl_inspection": {
             "enabled": True,
             "tool": "creo_inspect_stl",
-            "scope": "Local binary or single-solid ASCII STL, raw units, bounds and triangle pages",
+            "scope": (
+                "Local binary or single-solid ASCII STL, raw bounds and triangle pages. "
+                "Optional recognize_geometry for <=50000 facets: planes, round walls, "
+                "bores and circular pattern candidates. Confirm length_unit for mm."
+            ),
             "limits": "128 MiB, 2M facets, 64 triangles per page. No import or session association.",
         },
         "session_models": {

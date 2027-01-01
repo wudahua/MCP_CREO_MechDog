@@ -420,6 +420,8 @@ async def creo_inspect_stl(
     offset: Annotated[int, Field(ge=0, strict=True)] = 0,
     limit: Annotated[int, Field(ge=0, le=64, strict=True)] = 0,
     expected_sha256: str | None = None,
+    recognize_geometry: Annotated[bool, Field(strict=True)] = False,
+    length_unit: Literal["mm", "cm", "m", "in"] | None = None,
 ) -> dict[str, Any]:
     """Read one absolute local ASCII or binary .stl without Creo, import or adoption.
 
@@ -427,10 +429,17 @@ async def creo_inspect_stl(
     Limit 0 returns summary only. To page through vertices, start with limit=1..64,
     then send next_offset as offset and the initial sha256 as expected_sha256. Each
     call rescans the file. Maximum 128 MiB, 2 million facets, single ASCII solid.
+    Set recognize_geometry=true with offset=limit=0 for up to 50000 facets. Returns
+    candidate end planes, round walls, straight through bores and regular circular
+    patterns on parallel-ended parts. Supply confirmed length_unit to get recognition
+    coordinates in mm. Otherwise units are unknown. Bounds and pages always stay raw.
+    Candidates do not certify a solid, design intent or suitability for machining.
     A displayed faceted part does not establish its source STL. For the active window
     use creo_list_session_models and inspect eligibility via creo_adopt_current_model.
     """
-    return await _facade.invoke(inspect_stl, file_path, offset, limit, expected_sha256)
+    return await _facade.invoke(
+        inspect_stl, file_path, offset, limit, expected_sha256, recognize_geometry, length_unit
+    )
 
 
 async def creo_inspect_model(
