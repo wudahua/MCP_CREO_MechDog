@@ -134,6 +134,29 @@ class MeshGeometry(unittest.TestCase):
         self.assertAlmostEqual(cone["diameters"][1], 12)
         self.assertEqual(bore["kind"], "cylinder")
 
+    def test_unequal_rim_sampling_at_countersink(self):
+        # Split the shared rim on both sides of the junction. The pilot now
+        # has 56 vertices at the cone and only 28 at the opposite opening.
+        mesh = []
+        for tri in part(((5, 10), (2.5, 7.5), (2.5, 0)), n=28):
+            for i, a in enumerate(tri):
+                b, c = tri[(i + 1) % 3], tri[(i + 2) % 3]
+                if a[2] == b[2] == 7.5:
+                    x, y = a[0] + b[0], a[1] + b[1]
+                    scale = 2.5 / math.hypot(x, y)
+                    mid = (x * scale, y * scale, 7.5)
+                    mesh.extend(((a, mid, c), (mid, b, c)))
+                    break
+            else:
+                mesh.append(tri)
+        result = recognize(mesh, "mm")
+        self.assertEqual(result["status"], "candidates")
+        self.assertEqual(result["unclassified_faces"], 0)
+        self.assertCountEqual(
+            [(w["kind"], w["face_count"]) for w in internal(result)],
+            [("cylinder", 84), ("frustum", 84)],
+        )
+
     def test_arbitrary_rigid_pose_and_reversed_winding(self):
         def pose(p):
             x, y, z = p

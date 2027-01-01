@@ -277,7 +277,18 @@ def recognize(triangles, unit):
         if max(heights) - min(heights) <= _EPS and slope > 0.999:
             labels.append("plane")
         else:
-            labels.append("side" if slope < 0.002 else "inclined")
+            labels.append("wall")
+    # A pilot and a cone can have different vertex counts at each rim.
+    # Individual pilot triangles then tilt despite the cylindrical fit.
+    # Follow edges spanning the strip, never cross a level rim into the
+    # next strip. _wall still requires two complete rings and valid winding.
+    neighbors = [[] for _ in faces]
+    for (a, b), ((i, _), (j, _)) in edges.items():
+        if labels[i] != labels[j]:
+            continue
+        if labels[i] == "plane" or abs(z[a] - z[b]) > _EPS:
+            neighbors[i].append(j)
+            neighbors[j].append(i)
     groups = list(_components(neighbors, labels))
     disks = set()
     for label, part in groups:
