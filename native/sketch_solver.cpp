@@ -306,9 +306,9 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
         (op.contains("intent_rollback_tol_mm") && op["intent_rollback_tol_mm"].is_number())
             ? op["intent_rollback_tol_mm"].get<double>()
             : 0.001;
-    const bool disable_autodim =
-        op.contains("disable_autodim") && op["disable_autodim"].is_boolean() &&
-        op["disable_autodim"].get<bool>();
+    const bool disable_autodim = op.contains("disable_autodim") &&
+                                 op["disable_autodim"].is_boolean() &&
+                                 op["disable_autodim"].get<bool>();
     auto resolve_entity_id = [&](const std::string &ename) -> int {
         return ename == "@origin" ? csid : entities.at(ename);
     };
@@ -532,8 +532,7 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
                 const double target_val = d["value"].get<double>();
                 const double dx_abs = std::fabs(x1 - x0);
                 const double dy_abs = std::fabs(y1 - y0);
-                if (std::fabs(dx_abs - target_val) <= 1e-3 &&
-                    std::fabs(dy_abs - target_val) > 1e-3)
+                if (std::fabs(dx_abs - target_val) <= 1e-3 && std::fabs(dy_abs - target_val) > 1e-3)
                     secdim_type = PRO_TK_DIM_PNT_PNT_HORIZ;
                 else if (std::fabs(dy_abs - target_val) <= 1e-3 &&
                          std::fabs(dx_abs - target_val) > 1e-3)

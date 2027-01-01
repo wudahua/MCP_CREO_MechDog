@@ -60,8 +60,22 @@ def _link_arm_ir_graph() -> dict:
                         "y2": 0.015,
                         "dir": 1,
                     },
-                    {"eid": "l_top", "kind": "line", "x1": 0.0, "y1": 0.015, "x2": 0.12, "y2": 0.015},
-                    {"eid": "l_bot", "kind": "line", "x1": 0.12, "y1": -0.015, "x2": 0.0, "y2": -0.015},
+                    {
+                        "eid": "l_top",
+                        "kind": "line",
+                        "x1": 0.0,
+                        "y1": 0.015,
+                        "x2": 0.12,
+                        "y2": 0.015,
+                    },
+                    {
+                        "eid": "l_bot",
+                        "kind": "line",
+                        "x1": 0.12,
+                        "y1": -0.015,
+                        "x2": 0.0,
+                        "y2": -0.015,
+                    },
                     {
                         "eid": "axis_mid",
                         "kind": "line",
@@ -265,10 +279,30 @@ def _raw_creo_sketch_source(
                     },
                     "entities": [
                         {"id": 1, "kind": "coord_sys"},
-                        {"id": 10, "kind": "line", "end1_2d_mm": [0.0, 0.0], "end2_2d_mm": [80.0, 0.0]},
-                        {"id": 11, "kind": "line", "end1_2d_mm": [80.0, 0.0], "end2_2d_mm": [80.0, 50.0]},
-                        {"id": 12, "kind": "line", "end1_2d_mm": [80.0, 50.0], "end2_2d_mm": [0.0, 50.0]},
-                        {"id": 13, "kind": "line", "end1_2d_mm": [0.0, 50.0], "end2_2d_mm": [0.0, 0.0]},
+                        {
+                            "id": 10,
+                            "kind": "line",
+                            "end1_2d_mm": [0.0, 0.0],
+                            "end2_2d_mm": [80.0, 0.0],
+                        },
+                        {
+                            "id": 11,
+                            "kind": "line",
+                            "end1_2d_mm": [80.0, 0.0],
+                            "end2_2d_mm": [80.0, 50.0],
+                        },
+                        {
+                            "id": 12,
+                            "kind": "line",
+                            "end1_2d_mm": [80.0, 50.0],
+                            "end2_2d_mm": [0.0, 50.0],
+                        },
+                        {
+                            "id": 13,
+                            "kind": "line",
+                            "end1_2d_mm": [0.0, 50.0],
+                            "end2_2d_mm": [0.0, 0.0],
+                        },
                     ],
                     "constraints": constraints,
                     "secdims": secdims,
@@ -310,7 +344,9 @@ class Phase8SketchIntentTests(unittest.TestCase):
         # Verify @origin exported without conflicting entity_index2
         c0 = sk["constraints"][0]
         self.assertEqual(c0["type"], "coincident")
-        self.assertEqual(c0["refs"], [{"eid": "e1", "point": "start"}, {"eid": "@origin", "point": "center"}])
+        self.assertEqual(
+            c0["refs"], [{"eid": "e1", "point": "start"}, {"eid": "@origin", "point": "center"}]
+        )
         self.assertEqual(c0["entity_index1"], 0)
         self.assertNotIn("entity_index2", c0)
         # Hard redline #2: no fabricated fix constraints
@@ -374,7 +410,11 @@ class Phase8SketchIntentTests(unittest.TestCase):
         vrep = crosscad_ir.verify_export(
             graph,
             profile="1.4",
-            source_summary={"source_roots": ["arm"], "exported_roots": ["arm"], "accounted_gap_roots": []},
+            source_summary={
+                "source_roots": ["arm"],
+                "exported_roots": ["arm"],
+                "accounted_gap_roots": [],
+            },
             strict_intent=True,
         )
         self.assertTrue(vrep["ok"], msg=vrep["errors"])

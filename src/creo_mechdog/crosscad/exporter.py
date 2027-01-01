@@ -944,9 +944,7 @@ def _extract_sketch_design_intent(
         refs: list[dict[str, str]] = []
         for idx, cid in enumerate(raw_eids):
             raw_pt = (
-                raw_ptypes[idx]
-                if isinstance(raw_ptypes, list) and idx < len(raw_ptypes)
-                else 0
+                raw_ptypes[idx] if isinstance(raw_ptypes, list) and idx < len(raw_ptypes) else 0
             )
             if isinstance(cid, str) and cid == "@origin":
                 role = _resolve_raw_point_role(raw_pt)
@@ -1022,30 +1020,54 @@ def _extract_sketch_design_intent(
                     drifted = True
         elif ctype == "coincident" and n_refs == 2:
             r1_o, r1_p, r1_pt = _ref_prim(refs[1])
-            r0_is_pt = r0_o or (isinstance(r0_p, dict) and r0_p.get("kind") == "point") or r0_pt != "whole"
-            r1_is_pt = r1_o or (isinstance(r1_p, dict) and r1_p.get("kind") == "point") or r1_pt != "whole"
+            r0_is_pt = (
+                r0_o or (isinstance(r0_p, dict) and r0_p.get("kind") == "point") or r0_pt != "whole"
+            )
+            r1_is_pt = (
+                r1_o or (isinstance(r1_p, dict) and r1_p.get("kind") == "point") or r1_pt != "whole"
+            )
             if r0_is_pt and r1_is_pt:
                 pt1 = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
                 pt2 = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
                 if pt1 is not None and pt2 is not None and math.dist(pt1, pt2) > _INTENT_GEOM_TOL_M:
                     drifted = True
             elif r0_is_pt != r1_is_pt:
-                pt = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o) if r0_is_pt else _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                pt = (
+                    _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+                    if r0_is_pt
+                    else _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                )
                 cv = r1_p if r0_is_pt else r0_p
                 lg = _prim_line_geom_m(cv)
                 cg = _prim_circle_geom_m(cv)
-                if pt is not None and lg is not None and _pt_to_inf_line_dist_m(pt, lg) > _INTENT_GEOM_TOL_M:
+                if (
+                    pt is not None
+                    and lg is not None
+                    and _pt_to_inf_line_dist_m(pt, lg) > _INTENT_GEOM_TOL_M
+                ):
                     drifted = True
-                elif pt is not None and cg is not None and abs(math.hypot(pt[0] - cg[0], pt[1] - cg[1]) - cg[2]) > _INTENT_GEOM_TOL_M:
+                elif (
+                    pt is not None
+                    and cg is not None
+                    and abs(math.hypot(pt[0] - cg[0], pt[1] - cg[1]) - cg[2]) > _INTENT_GEOM_TOL_M
+                ):
                     drifted = True
         elif ctype == "point_on" and n_refs == 2:
             r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
             pt = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
             lg = _prim_line_geom_m(r1_p)
             cg = _prim_circle_geom_m(r1_p)
-            if pt is not None and lg is not None and _pt_to_inf_line_dist_m(pt, lg) > _INTENT_GEOM_TOL_M:
+            if (
+                pt is not None
+                and lg is not None
+                and _pt_to_inf_line_dist_m(pt, lg) > _INTENT_GEOM_TOL_M
+            ):
                 drifted = True
-            elif pt is not None and cg is not None and abs(math.hypot(pt[0] - cg[0], pt[1] - cg[1]) - cg[2]) > _INTENT_GEOM_TOL_M:
+            elif (
+                pt is not None
+                and cg is not None
+                and abs(math.hypot(pt[0] - cg[0], pt[1] - cg[1]) - cg[2]) > _INTENT_GEOM_TOL_M
+            ):
                 drifted = True
         elif ctype == "midpoint" and n_refs == 2:
             r1_o, r1_p, r1_pt = _ref_prim(refs[1])
@@ -1062,7 +1084,11 @@ def _extract_sketch_design_intent(
             _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
             c1 = _prim_circle_geom_m(r0_p)
             c2 = _prim_circle_geom_m(r1_p)
-            if c1 is not None and c2 is not None and math.hypot(c1[0] - c2[0], c1[1] - c2[1]) > _INTENT_GEOM_TOL_M:
+            if (
+                c1 is not None
+                and c2 is not None
+                and math.hypot(c1[0] - c2[0], c1[1] - c2[1]) > _INTENT_GEOM_TOL_M
+            ):
                 drifted = True
         elif ctype == "equal_length" and n_refs == 2:
             _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
@@ -1088,9 +1114,15 @@ def _extract_sketch_design_intent(
             _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
             l1, l2 = _prim_line_geom_m(r0_p), _prim_line_geom_m(r1_p)
             if l1 is not None and l2 is not None:
-                if ctype == "parallel" and abs(l1[4] * l2[5] - l1[5] * l2[4]) > _INTENT_ANGLE_TOL_RAD:
+                if (
+                    ctype == "parallel"
+                    and abs(l1[4] * l2[5] - l1[5] * l2[4]) > _INTENT_ANGLE_TOL_RAD
+                ):
                     drifted = True
-                elif ctype == "perpendicular" and abs(l1[4] * l2[4] + l1[5] * l2[5]) > _INTENT_ANGLE_TOL_RAD:
+                elif (
+                    ctype == "perpendicular"
+                    and abs(l1[4] * l2[4] + l1[5] * l2[5]) > _INTENT_ANGLE_TOL_RAD
+                ):
                     drifted = True
                 elif ctype == "collinear":
                     cross = abs(l1[4] * l2[5] - l1[5] * l2[4])
@@ -1109,7 +1141,10 @@ def _extract_sketch_design_intent(
                     drifted = True
             elif c1 is not None and c2 is not None:
                 cd = math.hypot(c1[0] - c2[0], c1[1] - c2[1])
-                if min(abs(cd - (c1[2] + c2[2])), abs(cd - abs(c1[2] - c2[2]))) > _INTENT_GEOM_TOL_M:
+                if (
+                    min(abs(cd - (c1[2] + c2[2])), abs(cd - abs(c1[2] - c2[2])))
+                    > _INTENT_GEOM_TOL_M
+                ):
                     drifted = True
         elif ctype == "symmetric" and n_refs == 3:
             r1_o, r1_p, r1_pt = _ref_prim(refs[1])
@@ -1183,8 +1218,18 @@ def _extract_sketch_design_intent(
                 drifted = True
         elif dtype in ("distance", "horizontal_distance", "vertical_distance") and len(refs) == 2:
             r1_o, r1_p, r1_pt = _ref_prim(refs[1])
-            r0_whole_line = (not r0_o) and isinstance(r0_p, dict) and r0_p.get("kind") == "line" and r0_pt == "whole"
-            r1_whole_line = (not r1_o) and isinstance(r1_p, dict) and r1_p.get("kind") == "line" and r1_pt == "whole"
+            r0_whole_line = (
+                (not r0_o)
+                and isinstance(r0_p, dict)
+                and r0_p.get("kind") == "line"
+                and r0_pt == "whole"
+            )
+            r1_whole_line = (
+                (not r1_o)
+                and isinstance(r1_p, dict)
+                and r1_p.get("kind") == "line"
+                and r1_pt == "whole"
+            )
             if not (r0_whole_line or r1_whole_line):
                 p1 = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
                 p2 = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
@@ -1207,7 +1252,11 @@ def _extract_sketch_design_intent(
                         drifted = True
             else:
                 lg = l1 if l1 is not None else l2
-                pt = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o) if l1 is not None else _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+                pt = (
+                    _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                    if l1 is not None
+                    else _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+                )
                 if lg is not None and pt is not None:
                     if abs(_pt_to_inf_line_dist_m(pt, lg) - val_si) > _INTENT_GEOM_TOL_M:
                         drifted = True
@@ -1218,11 +1267,18 @@ def _extract_sketch_design_intent(
                 if l1 is not None and l2 is not None:
                     dot = max(-1.0, min(1.0, l1[4] * l2[4] + l1[5] * l2[5]))
                     ang = math.acos(dot)
-                    if min(abs(ang - val_si), abs((math.pi - ang) - val_si)) > _INTENT_ANGLE_TOL_RAD:
+                    if (
+                        min(abs(ang - val_si), abs((math.pi - ang) - val_si))
+                        > _INTENT_ANGLE_TOL_RAD
+                    ):
                         drifted = True
             elif len(refs) == 1:
                 cg = _prim_circle_geom_m(r0_p)
-                if cg is not None and cg[3] is not None and abs(cg[3] - val_si) > _INTENT_ANGLE_TOL_RAD:
+                if (
+                    cg is not None
+                    and cg[3] is not None
+                    and abs(cg[3] - val_si) > _INTENT_ANGLE_TOL_RAD
+                ):
                     drifted = True
 
         if drifted:
@@ -2277,17 +2333,13 @@ def normalize_creo_ir_source(
         if omitted_a:
             graph_a["extensions"] = {"creo": {"omitted_features": omitted_a}}
         _finalize_exported_extensions(graph_a)
-        asm_src_roots = [
-            f"comp_{i}" for i, _c in enumerate(raw.get("components") or [])
-        ]
+        asm_src_roots = [f"comp_{i}" for i, _c in enumerate(raw.get("components") or [])]
         asm_exp_roots = [
             f"comp_{i}"
             for i, c in enumerate(raw.get("components") or [])
             if isinstance(c, dict) and c.get("feat_id") in feat_map
         ]
-        asm_gap_roots = [
-            r for r in asm_src_roots if r not in set(asm_exp_roots)
-        ]
+        asm_gap_roots = [r for r in asm_src_roots if r not in set(asm_exp_roots)]
         asm_verify = _self_check_exported_graph(
             graph_a,
             gaps_a,

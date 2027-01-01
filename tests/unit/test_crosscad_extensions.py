@@ -360,7 +360,9 @@ class CrossCadM2Profile12AndExtensionsTests(unittest.TestCase):
                 },
                 "intent_audit": {"silent_drop_sketch_ids": []},
                 "root_coverage": {"ok": True, "unaccounted_roots": []},
-                "errors": ["[TOPOLOGY_INDEX_IN_EXCHANGE] $.nodes[1].edge_indices: forbidden selector"],
+                "errors": [
+                    "[TOPOLOGY_INDEX_IN_EXCHANGE] $.nodes[1].edge_indices: forbidden selector"
+                ],
                 "warnings": [],
             }
             with mock.patch("crosscad_ir.verify_export", return_value=fake_verify):

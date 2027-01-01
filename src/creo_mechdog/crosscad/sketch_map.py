@@ -489,7 +489,9 @@ _DIM_TYPE_TO_CREO: dict[str, str] = {
 def _sanitize_dim_label(raw_name: Any, idx: int, used: set[str]) -> str:
     """Normalize an IR dimension name to a valid Creo Label (^[a-z][a-z0-9_]{0,27}$)."""
     if isinstance(raw_name, str) and raw_name.strip():
-        cleaned = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in raw_name.strip().lower())
+        cleaned = "".join(
+            ch if ch.isalnum() or ch == "_" else "_" for ch in raw_name.strip().lower()
+        )
         while "__" in cleaned:
             cleaned = cleaned.replace("__", "_")
         cleaned = cleaned.strip("_")
@@ -590,7 +592,9 @@ def map_sketch_intent(
     raw_dimensions = node.get("dimensions") if isinstance(node.get("dimensions"), list) else []
 
     entities_by_name: dict[str, dict[str, Any]] = {
-        str(e["name"]): e for e in entities if isinstance(e, dict) and isinstance(e.get("name"), str)
+        str(e["name"]): e
+        for e in entities
+        if isinstance(e, dict) and isinstance(e.get("name"), str)
     }
     # Map profile index and profile[].eid to Creo entity name (e{idx+1})
     index_to_name: dict[int, str] = {}
@@ -634,7 +638,11 @@ def map_sketch_intent(
                     return None
             return out_refs
         # Fallback: legacy entity_index* compatibility
-        keys = ("entity_index", "entity_index1", "entity_index2") if is_constraint else ("entity_index", "entity_index2")
+        keys = (
+            ("entity_index", "entity_index1", "entity_index2")
+            if is_constraint
+            else ("entity_index", "entity_index2")
+        )
         out_refs = []
         for k in keys:
             iv = item.get(k)
@@ -688,9 +696,7 @@ def map_sketch_intent(
                 constraints_skipped += 1
                 continue
 
-        prioritized_constraints.append(
-            (prio, c_idx, {"type": mapped_type, "refs": mapped_refs})
-        )
+        prioritized_constraints.append((prio, c_idx, {"type": mapped_type, "refs": mapped_refs}))
 
     prioritized_constraints.sort(key=lambda item: (item[0], item[1]))
     creo_constraints = [item[2] for item in prioritized_constraints]
@@ -839,7 +845,9 @@ def aggregate_design_intent_metrics(
             auxiliary_added += int(receipt.get("auxiliary_added", 0))
 
     if isinstance(job_result, dict):
-        inner = job_result.get("result") if isinstance(job_result.get("result"), dict) else job_result
+        inner = (
+            job_result.get("result") if isinstance(job_result.get("result"), dict) else job_result
+        )
         _consume_ops(inner.get("operations"))
         if not has_native_receipt:
             _consume_ops(job_result.get("operations"))

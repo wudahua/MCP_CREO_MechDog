@@ -1148,9 +1148,9 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                                                construction ? PRO_B_TRUE : PRO_B_FALSE));
             entities[name] = id;
         }
-        const bool intent_sandbox =
-            op.contains("intent_sandbox") && op["intent_sandbox"].is_boolean() &&
-            op["intent_sandbox"].get<bool>();
+        const bool intent_sandbox = op.contains("intent_sandbox") &&
+                                    op["intent_sandbox"].is_boolean() &&
+                                    op["intent_sandbox"].get<bool>();
         J design_intent_receipt = nullptr;
         auto resolve_entity_id = [&](const std::string &ename) -> int {
             return ename == "@origin" ? csid : entities.at(ename);
@@ -1432,9 +1432,9 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
             }
         }
         if (intent_sandbox) {
-            design_intent_receipt = run_sketch_intent_sandbox(
-                section, csid, op, entities, dt, project, deviation_policy, dims,
-                deviation_targets);
+            design_intent_receipt =
+                run_sketch_intent_sandbox(section, csid, op, entities, dt, project,
+                                          deviation_policy, dims, deviation_targets);
         } else {
             for (auto d : op.value("dimensions", J::array())) {
                 std::vector<int> ids;
