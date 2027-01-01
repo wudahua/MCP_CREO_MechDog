@@ -33,6 +33,8 @@
 
 ## 基础实体与特征编辑
 
+送审记录（未编号，不计入开放台账）　MD06 第五批由 PYTHON 提交双面孔与多级阶梯孔原生规划，详见[能力矩阵](CAPABILITY_MATRIX.md)第 2 节。编号与归档由维护者确认。
+
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-123 | P2 | 受 SDK 边界阻塞（0.111.0 探针固化） | 未排期 | `0.111.0` 已按 `ProThread.h` 补齐 `PRO_E_FEATURE_FORM=PRO_EXTRUDE` 与 `PRO_E_THRD_TYPE_OPT_NEW=PRO_B_FALSE`，但 Creo 10 实机探针（`c18bd18e`/`5d01647f`，`flip=false/true`）创建 `PRO_FEAT_THREAD` 后再生仍报 `status=6`（`unregenerated`）；保持 Fail-Closed（螺纹孔请继续使用 `hole(standard=...)`）。 |
