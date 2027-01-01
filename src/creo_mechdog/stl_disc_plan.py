@@ -213,13 +213,7 @@ def _profile(r):
     return pilot, {"countersink": {"diameter": large, "angle": angle}}, []
 
 
-def build_stl_disc_plan(inspection: dict, *, expected_sha256: str) -> dict:
-    """Build new-part creo_execute_plan arguments without writing or executing.
-
-    Supply a complete recognition receipt and the independently recorded STL SHA-256.
-    Reject unsupported or inconsistent geometry with ValueError. Review dimensions
-    and the MCP dry run before explicitly enabling execution. No nominal snapping.
-    """
+def _read_disc(inspection, expected_sha256):
     report = _Inspection.model_validate(inspection)
     _require(
         isinstance(expected_sha256, str)
@@ -227,16 +221,11 @@ def build_stl_disc_plan(inspection: dict, *, expected_sha256: str) -> dict:
         and report.sha256 == expected_sha256.lower(),
         "STL digest mismatch",
     )
-    r = report.recognition
-    disc = _check_disc(report)
-    pilot, options, steps = _profile(r)
-    heights = sorted(p.point[2] for p in r.planes)
-    targets = [0, *steps, r.axial_span]
-    _require(
-        len(heights) == len(targets) and all(abs(a - b) <= _TOL for a, b in zip(heights, targets)),
-        "Unexpected or missing end/shoulder plane",
-    )
-    operations = [
+    return report
+
+
+def _base_operations(disc, height):
+    return [
         {
             "op": "sketch",
             "label": "disc_sk",
@@ -249,27 +238,69 @@ def build_stl_disc_plan(inspection: dict, *, expected_sha256: str) -> dict:
             "op": "extrude",
             "label": "disc",
             "sketch": "disc_sk",
-            "depth": r.axial_span,
+            "depth": height,
             "mode": "add",
             "direction": "positive",
         },
     ]
-    x, y = ({"kind": "datum_plane", "axis": axis} for axis in "xy")
-    if r.circular_pattern:
-        operations.append({"op": "datum_axis", "label": "z_axis", "references": [x, y]})
-    operations.append(
-        {
-            "op": "hole",
-            "label": "pilot",
-            "placement": {"kind": "feature_face", "feature": "disc", "face": "top"},
-            "reference1": x.copy(),
-            "reference2": y.copy(),
-            "offset1": pilot.xy[0],
-            "offset2": pilot.xy[1],
-            "diameter": pilot.diameter,
-            **options,
-        }
+
+
+def _hole_operation(label, xy, diameter, **options):
+    return {
+        "op": "hole",
+        "label": label,
+        "placement": {"kind": "feature_face", "feature": "disc", "face": "top"},
+        "reference1": {"kind": "datum_plane", "axis": "x"},
+        "reference2": {"kind": "datum_plane", "axis": "y"},
+        "offset1": xy[0],
+        "offset2": xy[1],
+        "diameter": diameter,
+        **options,
+    }
+
+
+def _new_part_plan(report, operations):
+    validate_operations(operations)
+    return {
+        "source_sha256": report.sha256,
+        "units": "mm",
+        "execute_args": {
+            "operations": operations,
+            "assertions": {"require_solid": True},
+            "dry_run": True,
+            "verify_mode": "final_reload",
+            "replace_if_exists": False,
+        },
+    }
+
+
+def build_stl_disc_plan(inspection: dict, *, expected_sha256: str) -> dict:
+    """Build new-part creo_execute_plan arguments without writing or executing.
+
+    Supply a complete recognition receipt and the independently recorded STL SHA-256.
+    Reject unsupported or inconsistent geometry with ValueError. Review dimensions
+    and the MCP dry run before explicitly enabling execution. No nominal snapping.
+    """
+    report = _read_disc(inspection, expected_sha256)
+    r = report.recognition
+    disc = _check_disc(report)
+    pilot, options, steps = _profile(r)
+    heights = sorted(p.point[2] for p in r.planes)
+    targets = [0, *steps, r.axial_span]
+    _require(
+        len(heights) == len(targets) and all(abs(a - b) <= _TOL for a, b in zip(heights, targets)),
+        "Unexpected or missing end/shoulder plane",
     )
+    operations = _base_operations(disc, r.axial_span)
+    if r.circular_pattern:
+        operations.append(
+            {
+                "op": "datum_axis",
+                "label": "z_axis",
+                "references": [{"kind": "datum_plane", "axis": v} for v in "xy"],
+            }
+        )
+    operations.append(_hole_operation("pilot", pilot.xy, pilot.diameter, **options))
     if r.circular_pattern:
         count = r.circular_pattern.count
         operations.append(
@@ -283,15 +314,4 @@ def build_stl_disc_plan(inspection: dict, *, expected_sha256: str) -> dict:
                 "regen_method": "general",
             }
         )
-    validate_operations(operations)
-    return {
-        "source_sha256": report.sha256,
-        "units": "mm",
-        "execute_args": {
-            "operations": operations,
-            "assertions": {"require_solid": True},
-            "dry_run": True,
-            "verify_mode": "final_reload",
-            "replace_if_exists": False,
-        },
-    }
+    return _new_part_plan(report, operations)
