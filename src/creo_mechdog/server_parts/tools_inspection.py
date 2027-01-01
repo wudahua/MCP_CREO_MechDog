@@ -422,6 +422,7 @@ async def creo_inspect_stl(
     expected_sha256: str | None = None,
     recognize_geometry: Annotated[bool, Field(strict=True)] = False,
     length_unit: Literal["mm", "cm", "m", "in"] | None = None,
+    diagnose_mesh: Annotated[bool, Field(strict=True)] = False,
 ) -> dict[str, Any]:
     """Read one absolute local ASCII or binary .stl without Creo, import or adoption.
 
@@ -429,6 +430,9 @@ async def creo_inspect_stl(
     Limit 0 returns summary only. To page through vertices, start with limit=1..64,
     then send next_offset as offset and the initial sha256 as expected_sha256. Each
     call rescans the file. Maximum 128 MiB, 2 million facets, single ASCII solid.
+    Set diagnose_mesh=true alone (no paging, recognition or units) to count exact
+    edge incidence, components and boundary loops. Maximum 1M faces, 750k vertices,
+    1.6M edges. Above 50k boundary edges only the loop graph is skipped. No repair.
     Set recognize_geometry=true with offset=limit=0 for up to 50000 facets. Returns
     candidate end planes, round walls, straight through bores and regular circular
     patterns on parallel-ended parts. Supply confirmed length_unit to get recognition
@@ -438,7 +442,14 @@ async def creo_inspect_stl(
     use creo_list_session_models and inspect eligibility via creo_adopt_current_model.
     """
     return await _facade.invoke(
-        inspect_stl, file_path, offset, limit, expected_sha256, recognize_geometry, length_unit
+        inspect_stl,
+        file_path,
+        offset,
+        limit,
+        expected_sha256,
+        recognize_geometry,
+        length_unit,
+        diagnose_mesh,
     )
 
 

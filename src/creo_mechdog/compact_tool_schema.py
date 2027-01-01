@@ -57,7 +57,8 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
     "creo_inspect_stl": (
         "Read an absolute local .stl (binary or single ASCII solid, <=128 MiB, <=2M facets). "
         "Raw unitless bounds, count and sha256. Set limit=1..64 for vertices, then offset="
-        "next_offset with expected_sha256. For <=50k facets set recognize_geometry=true "
+        "next_offset with expected_sha256. Use diagnose_mesh=true alone for topology "
+        "(<=1M faces, 750k vertices, 1.6M edges). For <=50k facets set recognize_geometry=true "
         "without paging for plane, round wall and hole candidates. Confirm length_unit "
         "for results in mm. No Creo connection, import or managed model."
     ),

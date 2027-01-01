@@ -170,6 +170,12 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 
 ## 8. 工程图、检测与视觉预览
 
+**MD07 第一阶段 · 大网格只读诊断（送审）**　用 `creo_inspect_stl(file_path="D:/samples/part.stl", diagnose_mesh=true)` 获取 `mesh_diagnostics`。可传 `expected_sha256` 绑定原件。单次顺序读取，不启动 Creo，不焊接、补洞或修改模型。默认关闭。单独使用，不能同时分页、指定长度单位或开启特征识别。原有 5 万面识别上限不变。
+
+- 按精确顶点和共边统计连通域。零面积面单列并排除。单次出现的边为边界边，恰有两个同向面共边计为绕向冲突，超过两面共边计为非流形边。边界图中所有顶点度数为 2 的连通分量计为环。环不代表平面孔口，零开放边也不能证明实体有效。
+- 面积和三个绝对投影面积累加值使用原坐标单位的平方。投影依次为 YZ、XZ、XY，重叠区域会重复累计。结果不包含自交、重复面或设计特征判定。
+- 文件仍限 128 MiB。诊断最多 100 万面、75 万个有效顶点、160 万条唯一边，任一超限即报错。索引占用随网格增大。边界边超过 5 万时保留精确计数，`boundary_graph.status=skipped_limit`，不报告环数。见[诊断实现](../src/creo_mechdog/stl_diagnostics.py)和[合成测试](../tests/unit/test_stl_diagnostics.py)。
+
 **MD06 第四批 · 混合孔型规划（FEAT-293，0.152.0）**　将确认单位、开启几何识别的完整可信 `creo_inspect_stl` 回执传给 Python 函数 [build_mixed_hole_plan](../src/creo_mechdog/stl_mixed_holes.py)`(inspection, expected_sha256=digest)`。摘要用于核对源文件，不能鉴别回执真伪。返回双向毫米变换 `registration`、相对识别轴的入口端 `entry_side`、各孔的面索引 `hole_sources` 和 `execute_args`。将后者交给 `creo_execute_plan` 先预检，确认后另设新模型名并显式关闭 `dry_run`。每个孔独立生成，默认要求实体与保存重载验证。未新增 MCP 工具。
 
 适用范围为单圆盘上的通孔、平底盲孔、带贯穿底孔的平底沉孔和锥形沉头孔，至少两种孔型，入口须能统一到同一端。识别器沿跨高度的网格边归组，允许底孔两端有不同的圆周分段数。按轴线及高度配对，结合孔心与半径区分同高的盲孔底面和环形台阶。含外壁最多 16 段壁面、最多 16 个平面，每孔至多两段壁面。双面入口、缺失或多余的底面、相切或相交的孔口均拒绝规划。见[合成网格测试](../tests/unit/test_stl_mixed_holes.py)。
