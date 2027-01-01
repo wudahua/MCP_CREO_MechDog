@@ -1216,6 +1216,10 @@ static GeometrySelectorOutcome match_geometry_surface_selector(const J &selector
     // "wrong type" is not confused with "nothing matched".
     std::vector<int> rejected;
     std::vector<int> rejected_types;
+    // Track planar/cylindrical faces that satisfied direction/radius/center and
+    // lay on the infinite surface (offset <= tolerance) but failed the trimmed
+    // face bbox check, so failure diagnostics point directly to the bbox overflow.
+    std::vector<J> bbox_rejected;
     int eligible = 0;
     for (const auto &surface : state.value("surfaces", J::array())) {
         int type = surface.value("type", -1);
@@ -1300,6 +1304,17 @@ static GeometrySelectorOutcome match_geometry_surface_selector(const J &selector
         }
         if (selector.contains("points_mm")) {
             bool all_on_surface = true;
+            bool all_in_bbox = true;
+            double max_surface_offset = 0.0;
+            double max_bbox_overflow = 0.0;
+            V box_low = {0, 0, 0};
+            V box_high = {0, 0, 0};
+            bool has_bbox = surface.contains("bbox") && surface["bbox"].is_array() &&
+                            surface["bbox"].size() == 2;
+            if (has_bbox) {
+                box_low = scale(vec(surface["bbox"][0]), mm_scale);
+                box_high = scale(vec(surface["bbox"][1]), mm_scale);
+            }
             for (const auto &item : selector["points_mm"]) {
                 V point = vec(item);
                 double offset = 0;
@@ -1317,26 +1332,40 @@ static GeometrySelectorOutcome match_geometry_surface_selector(const J &selector
                     all_on_surface = false;
                     break;
                 }
+                max_surface_offset = std::max(max_surface_offset, offset);
                 // A coaxial cylinder is often reported as several pieces (and a
                 // large plane can also be split); the infinite-surface offset is
                 // identical for all of them. Require the point to be inside the
                 // reported piece's own bounding box so one anchor names one piece.
-                if (surface.contains("bbox") && surface["bbox"].is_array() &&
-                    surface["bbox"].size() == 2) {
-                    V low = scale(vec(surface["bbox"][0]), mm_scale);
-                    V high = scale(vec(surface["bbox"][1]), mm_scale);
-                    for (int axis = 0; axis < 3; axis++)
-                        if (point[axis] < low[axis] - tolerance ||
-                            point[axis] > high[axis] + tolerance) {
-                            all_on_surface = false;
-                            break;
+                if (has_bbox) {
+                    for (int axis_idx = 0; axis_idx < 3; axis_idx++) {
+                        if (point[axis_idx] < box_low[axis_idx] - tolerance) {
+                            all_in_bbox = false;
+                            max_bbox_overflow =
+                                std::max(max_bbox_overflow, box_low[axis_idx] - point[axis_idx]);
+                        } else if (point[axis_idx] > box_high[axis_idx] + tolerance) {
+                            all_in_bbox = false;
+                            max_bbox_overflow =
+                                std::max(max_bbox_overflow, point[axis_idx] - box_high[axis_idx]);
                         }
+                    }
                 }
-                if (!all_on_surface)
-                    break;
             }
             if (!all_on_surface)
                 continue;
+            if (!all_in_bbox) {
+                J entry = {{"id", surface["id"].get<int>()},
+                           {"type", plane ? "plane" : "cylinder"},
+                           {"on_surface_error_mm", max_surface_offset},
+                           {"bbox_overflow_mm", max_bbox_overflow}};
+                if (has_bbox) {
+                    entry["bbox_mm"] =
+                        J::array({J::array({box_low[0], box_low[1], box_low[2]}),
+                                  J::array({box_high[0], box_high[1], box_high[2]})});
+                }
+                bbox_rejected.push_back(std::move(entry));
+                continue;
+            }
         }
         matches.push_back(surface["id"].get<int>());
         match_types.push_back(type);
@@ -1384,9 +1413,23 @@ static GeometrySelectorOutcome match_geometry_surface_selector(const J &selector
                           {"matched_types", J(match_types)},
                           {"type_rejected_ids", J(rejected)},
                           {"type_rejected_types", J(rejected_types)}};
-    if (matches.empty())
+    if (matches.empty()) {
         outcome.diagnostic["nearest_surfaces"] =
             selector_nearest_surfaces(selector, state, mm_scale);
+        if (!bbox_rejected.empty()) {
+            std::sort(bbox_rejected.begin(), bbox_rejected.end(), [](const J &a, const J &b) {
+                const double oa = a.value("bbox_overflow_mm", 0.0);
+                const double ob = b.value("bbox_overflow_mm", 0.0);
+                if (oa != ob)
+                    return oa < ob;
+                return a.value("id", 0) < b.value("id", 0);
+            });
+            J limited = J::array();
+            for (size_t i = 0; i < bbox_rejected.size() && i < 5; ++i)
+                limited.push_back(bbox_rejected[i]);
+            outcome.diagnostic["bbox_rejected_surfaces"] = limited;
+        }
+    }
     if (!matches.empty()) {
         outcome.error =
             "geometry_selector surface filters matched " + std::to_string(matches.size()) +
@@ -1421,9 +1464,20 @@ static GeometrySelectorOutcome match_geometry_surface_selector(const J &selector
         "filter. The closest nameable faces are listed in "
         "geometry_selector_diagnostic.nearest_surfaces (diagnostic only, never selected "
         "automatically).";
-    if (outcome.diagnostic.contains("nearest_surfaces") &&
-        outcome.diagnostic["nearest_surfaces"].is_array() &&
-        !outcome.diagnostic["nearest_surfaces"].empty()) {
+    if (outcome.diagnostic.contains("bbox_rejected_surfaces") &&
+        outcome.diagnostic["bbox_rejected_surfaces"].is_array() &&
+        !outcome.diagnostic["bbox_rejected_surfaces"].empty()) {
+        const J &top_bbox = outcome.diagnostic["bbox_rejected_surfaces"][0];
+        outcome.error +=
+            " Closest on-surface face rejected by face bbox: {kind:'surface',id:" +
+            std::to_string(top_bbox["id"].get<int>()) + "} (" + top_bbox.value("type", "surface") +
+            ", on_surface_error_mm=" + std::to_string(top_bbox.value("on_surface_error_mm", 0.0)) +
+            ", bbox_overflow_mm=" + std::to_string(top_bbox.value("bbox_overflow_mm", 0.0)) +
+            "); move points_mm inside the trimmed face bbox or pass {kind:'surface',id:" +
+            std::to_string(top_bbox["id"].get<int>()) + "}.";
+    } else if (outcome.diagnostic.contains("nearest_surfaces") &&
+               outcome.diagnostic["nearest_surfaces"].is_array() &&
+               !outcome.diagnostic["nearest_surfaces"].empty()) {
         const J &top = outcome.diagnostic["nearest_surfaces"][0];
         outcome.error +=
             " Closest candidate: {kind:'surface',id:" + std::to_string(top["id"].get<int>()) +

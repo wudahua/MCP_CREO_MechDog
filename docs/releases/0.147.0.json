@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "version": "0.147.0",
+  "previous_version": "0.146.0",
+  "previous_release_tag": "v0.146.0",
+  "previous_release_commit": "6ba1d7d93c69b5a7c08f841d9f137521ea31b678",
+  "remote_verification": "verified",
+  "delivery_ids": [
+    "BUG-418",
+    "BUG-419",
+    "FEAT-287"
+  ],
+  "frozen_on": "2027-01-01"
+}

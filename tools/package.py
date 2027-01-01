@@ -73,7 +73,7 @@ def source_files(root: Path | None = None, *, tracked_only: bool = False):
         "native": {".cpp", ".hpp", ".h"},
         "tools": {".py"},
         "tests": {".py"},
-        "examples": {".json"},
+        "examples": {".json", ".py", ".md"},
         "docs": {".md", ".json"},
     }.items():
         files.extend(
@@ -84,6 +84,11 @@ def source_files(root: Path | None = None, *, tracked_only: bool = False):
     golden_root = root / "tests/unit/golden"
     if golden_root.is_dir():
         files.extend(p for p in golden_root.rglob("*.json") if p.is_file())
+    fixtures_root = root / "tests/unit/fixtures"
+    if fixtures_root.is_dir():
+        files.extend(
+            p for p in fixtures_root.rglob("*") if p.is_file() and p.suffix in {".txt", ".json"}
+        )
     bb_scenarios_root = root / "tools/blackbox/scenarios"
     if bb_scenarios_root.is_dir():
         files.extend(p for p in bb_scenarios_root.glob("*.json") if p.is_file())
@@ -165,7 +170,49 @@ GOLDEN_SMOKE_MODULES = (
 CLEAN_TREE_SMOKE_MODULES = (
     *GOLDEN_SMOKE_MODULES,
     "tests.unit.test_feat113_query_index",
+    "tests.unit.test_feat271_panel_auto",
 )
+
+
+def _check_unit_import_closure(unpacked: Path, env: dict[str, str], archive_name: str) -> list[str]:
+    """Import every packaged tests/unit/test_*.py module inside the unpacked archive.
+
+    Catches missing helper modules (e.g. examples/ps5_dualsense/*.py) that unit tests
+    import at collection time before any release archive is uploaded.
+    """
+    script = (
+        "import importlib, pathlib, sys\n"
+        "mods = sorted(\n"
+        "    p.with_suffix('').as_posix().replace('/', '.')\n"
+        "    for p in pathlib.Path('tests/unit').glob('test_*.py')\n"
+        ")\n"
+        "failures = []\n"
+        "for mod in mods:\n"
+        "    try:\n"
+        "        importlib.import_module(mod)\n"
+        "    except Exception as exc:\n"
+        "        failures.append(f'{mod}: {type(exc).__name__}: {exc}')\n"
+        "if failures:\n"
+        "    for line in failures[:30]:\n"
+        "        print(line, file=sys.stderr)\n"
+        "    sys.exit(1)\n"
+        "print(f'imported {len(mods)} unit test modules')\n"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-B", "-c", script],
+        cwd=unpacked,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if completed.returncode != 0:
+        tail = (completed.stdout + completed.stderr).strip().splitlines()[-30:]
+        return [
+            f"{archive_name}: unit-test import closure failed in unpacked tree"
+            + (f": {' | '.join(tail)}" if tail else "")
+        ]
+    return []
 
 
 def smoke_test_unpacked_archive(archive: Path, *, expect_tests: bool = True) -> list[str]:
@@ -206,6 +253,7 @@ def smoke_test_unpacked_archive(archive: Path, *, expect_tests: bool = True) -> 
                 f"{archive.name}: clean-tree smoke tests failed from the unpacked tree"
                 + (f": {' | '.join(tail)}" if tail else "")
             )
+        problems.extend(_check_unit_import_closure(unpacked, env, archive.name))
         # The packaged tree must also carry its own source identity; a smoke run
         # against a mutated working tree can never substitute for the ZIP.
         if not (unpacked / "version.py").is_file():

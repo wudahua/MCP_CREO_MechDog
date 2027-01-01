@@ -32,7 +32,9 @@ CONSTRAINT_REPLAY_NOTE = (
 REPLAY_SUPPORTED_TYPES = ["mate", "align", "mate_offset", "align_offset", "insert", "csys"]
 REFRESH_GUIDANCE = (
     "Omit cursor to re-collect the assembly snapshot; a query carrying a cursor "
-    "keeps reading its frozen snapshot and never reflects later session changes"
+    "keeps reading its frozen snapshot and never reflects later session changes. "
+    "Paginate by following next_cursor until has_more is false (complete/snapshot_complete "
+    "reports whether the native tree traversal finished, not whether all pages were fetched)"
 )
 
 
@@ -175,10 +177,13 @@ def inspect_session_assembly(name: str, limit: int = 20, cursor: str | None = No
         "session_fingerprint": snapshot["session_fingerprint"],
         "snapshot_id": job_id,
         "complete": snapshot["complete"],
+        "snapshot_complete": snapshot["complete"],
         "truncated": snapshot["truncated"],
         "incomplete": snapshot["incomplete"],
         "depth_limited": snapshot["depth_limited"],
         "root_visit_code": snapshot["root_visit_code"],
+        "has_more": False,
+        "page_complete": True,
         "next_cursor": None,
         "snapshot_only": True,
         "snapshot_schema_version": snapshot.get("schema_version"),
@@ -218,6 +223,8 @@ def inspect_session_assembly(name: str, limit: int = 20, cursor: str | None = No
             break
     next_offset = offset + len(response["components"])
     if next_offset < len(components):
+        response["has_more"] = True
+        response["page_complete"] = False
         response["next_cursor"] = encode_cursor(
             {
                 "kind": "session_assembly",

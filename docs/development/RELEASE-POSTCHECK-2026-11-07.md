@@ -2,6 +2,30 @@
 
 本文件补记 DEV-075 指出的缺口：`RELEASING.md` 第 7 步要求「发布后用 `gh release view` 或 `tools/check_release_assets.py --tag <tag>` 核对远端恰有四个附件、两个 sidecar 与对应远端 ZIP 摘要一致」。本文件仅保留当前版本及上一版本的发布后核对段落，`v0.95.0` 及更早历史核对记录永久归档在 Git 标签 `archive/pre-docs-cleanup-v0.96.1`。
 
+## v0.147.0
+
+GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.147.0
+
+- `MCP_CREO_MechDog-0.147.0-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.147.0-source.zip.sha256`。
+- `MCP_CREO_MechDog-0.147.0-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.147.0-seed-library.zip.sha256`。种子包 SHA256 为 `49475114a63f67458fdaca0bb2dc9a333a41c69fa1c95242516452790161c2d5`。
+
+### v0.147.0 发布后核对
+
+Release 506012693 于 `2027-01-01T01:29:18Z` 发布（wudahua/MCP_CREO_MechDog）。远端标签 `v0.147.0` 指向冻结提交 `e0f51e9d422813646f817b1b19ceedf626970c25`（`git ls-remote` exit 0）。
+
+`git ls-remote`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.147.0`（exit 0）以及 `python tools/check_release_assets.py --tag v0.147.0 --version 0.147.0`（exit 0）核对通过：远端恰有四个附件，两份 sidecar 与本地实算一致，API digest 与本地 SHA256 一致。
+
+| 附件 | 字节 | 实算 SHA256（与远端一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.147.0-seed-library.zip` | 672555 | `49475114a63f67458fdaca0bb2dc9a333a41c69fa1c95242516452790161c2d5` |
+| `MCP_CREO_MechDog-0.147.0-seed-library.zip.sha256` | 108 | `5a812c7d1b425bc84920e0dfbf14a2b1f07c1f125832c1c5572ad4aa5ec9474f` |
+| `MCP_CREO_MechDog-0.147.0-source.zip` | 7847917 | `8421fc1ada2851646875d64ecd945116517e39718ed70785fe01823f3b071130` |
+| `MCP_CREO_MechDog-0.147.0-source.zip.sha256` | 102 | `1899a73ae37eb1d66ac7d3b8e009c0780922bd0b0e78044ec47c139b123dab26` |
+
+官方全量单测：`version=0.147.0`，`run_id=c526371c54b744f38d3ac513dea9c459`，`source_fingerprint=717dfe434e5ff618e592a857e43cb7afd6a327cd3a73c6217a9794200f46d19d`，共 6805 项，跳过 14 项，0 失败、0 错误，耗时 101.58 秒；测试在冻结提交 `e0f51e9d422813646f817b1b19ceedf626970c25` 上执行，报告与源码指纹绑定一致。
+
+种子包双构建一致（SHA256 `49475114a63f67458fdaca0bb2dc9a333a41c69fa1c95242516452790161c2d5`）；源码包解压冒烟在 `tools/package.py` 打包门禁内完成；未在解压独立虚拟环境重跑全量单测。本轮交付摘要与未测边界见[发布记录](../validation/RELEASE-0.147.0.md)。
+
 ## v0.146.0
 
 GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.146.0

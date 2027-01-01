@@ -26,7 +26,9 @@ async def creo_new_assembly(
     """Create a native metric assembly with default datum planes from the locally installed template.
 
     Pass replace_if_exists=true to overwrite an existing same-name assembly in the active Creo
-    session instead of failing with conflict_source='session_model' (FEAT-220).
+    session instead of failing with conflict_source='session_model' (FEAT-220). Note: this
+    always allocates a new model_id at revision 1 rather than incrementing the revision of any
+    previous model record.
     """
     return await _facade.invoke(
         general.submit,

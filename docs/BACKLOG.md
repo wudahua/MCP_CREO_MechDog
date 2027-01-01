@@ -57,7 +57,7 @@
 
 ## 装配与干涉
 
-当前无开放待办（`FEAT-124` 已于 `0.111.0` 交付并归档至[完成档案](BACKLOG_COMPLETED.md)）。
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 工程图、检测与视觉预览
 
@@ -71,6 +71,8 @@
 
 ## 近期动态
 
+
+- 2027-01-01（v0.147.0）交付并归档 `BUG-418`、`BUG-419`、`FEAT-287`：修复官方源码 ZIP 漏打包 examples/ps5_dualsense/*.py 与 tests/unit/fixtures/ 夹具并新增解压树全量单元测试导入闭包门禁（BUG-418）；修复 CrossCAD 装配 mate_map 缺失 circle 锚点分支导致 coincident(circle, circle) 被静默降级为平面配合的问题（BUG-419）；为 creo_execute_plan 新增顶层 dry_run 离线校验与缓存面片 bbox 预检，在原生 geometry_selectors.cpp 补充 bbox_rejected_surfaces 越界诊断并同步 geometry_selectors.py 文档，同时完善 session_assembly 分页语义字段、质量属性单位说明、creo_new_assembly 新建 model_id 说明、model.json last_write_job/last_read_job 追溯与 endpoint_welding 退化线段邻接弧漂移告警（FEAT-287）。。含 C++ 原生变更（native/geometry_selectors.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 
 - 2027-01-01（v0.146.0）交付并归档 `FEAT-285`、`BUG-417`、`FEAT-286`：合入 PR #37（BUG-417）、PR #38（FEAT-286）与本地曲面互转分支（FEAT-285）：升锁 CrossCAD-IR v1.4.2 并严查曲面方向、未标定连续性与显式缝合间距（原生 quilt_merge 复测间距并统计剩余自由边），更新 SURFACE_INTEROP_PLAYBOOK.md 至 v2.0；修复回调自动启动配置的 UTF-8 BOM 读取、注册诊断与加载器缓存复用；在默认 compact 模式暴露会话模型发现与当前模型接管并新增只读 creo_inspect_stl 工具（compact 21→24，full 130→131）。。含 C++ 原生变更（native/quilt_merge.cpp、native/generic_inspection.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 

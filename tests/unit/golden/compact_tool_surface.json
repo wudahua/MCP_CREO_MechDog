@@ -190,7 +190,7 @@
       "schema_sha256": "30a0f2160608fa5c7b8b6b96e474e686e9e3a4186a8856632e4ba410d8562c18"
     },
     {
-      "description_sha256": "3407e3aa69ad9a331203624f9e47aad26a496e9ebed6ab7614bc2fb2793d8861",
+      "description_sha256": "73819daf08f8e9e8089f435b2b4458d383ab159f0996b6edf68db94bc4c0e8b2",
       "name": "creo_execute_plan",
       "property_names": [
         "operations",
@@ -206,9 +206,10 @@
         "wait_seconds",
         "verify_mode",
         "replace_if_exists",
-        "skip_preview"
+        "skip_preview",
+        "dry_run"
       ],
-      "schema_sha256": "eca556c8b7893c949bdf8a21e89a602591559c9af3d63739a76ddae516dfbaa5"
+      "schema_sha256": "60cd65ad0e7ad3de7d56ecc5e32936de747909aea08d25c783d1bf7bfad07877"
     },
     {
       "description_sha256": "72c492400f13e4118623e067817a5c8a03abbce7d1b25946b640b1b4cc7e07ae",
@@ -253,7 +254,7 @@
       "schema_sha256": "3360b23e8eaf30c0a764ac866630d9bea9cba55bc34f677082f1c5ff8fcf06bc"
     },
     {
-      "description_sha256": "6179aafbbedf3f170b3ddf960be7b71bbf11c207ad4d0af8804cf0aa82605c1a",
+      "description_sha256": "bb68c36d6ec80c93cd07ffa3ad9af75b98705dc154c9df610d58bb3007b3ea13",
       "name": "creo_new_assembly",
       "property_names": [
         "model_name",
