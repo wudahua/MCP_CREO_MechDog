@@ -13,11 +13,11 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **4**（BUG **1**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 草图与约束 | 1 |
+| 草图与约束 | 0 |
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
@@ -29,9 +29,7 @@
 
 ## 草图与约束
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| BUG-420 | P1 | 开发中 | 待定 | Phase 8 Wave 2 保留有效短线，复核草图求解、切除再生、设计意图统计与实机重载。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 基础实体与特征编辑
 
@@ -73,6 +71,8 @@
 
 ## 近期动态
 
+
+- 2027-01-01（v0.149.0）交付并归档 `BUG-420`：合入 PR #41（BUG-420 / CrossCAD-IR Phase 8 Wave 2 修复）：将隐式退化短线清理阈值收紧至 1 um 保留 R12 真实 2 um 短边，草图求解期间临时提高 Creo 推断尺寸小数位数并修复两点水平约束坐标映射与超阈值回滚保护，修复顶层 design_intent_metrics 聚合回执，补齐回归单测与黑盒场景。。含 C++ 原生变更（native/generic_run.cpp、native/generic_sketch.cpp、native/sketch_solver.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 
 - 2027-01-01（v0.148.1）交付并归档 `FEAT-289`：合入 PR #40（FEAT-289 / MD02 第四批）：新增离线只读入口 creo_mechdog.hole_edit_check.check_native_hole_edit 与 20 项回归单测，比对原生孔或单组轴阵列改参前后的相邻 final_reload 修订，核验带保护 set_dimensions、特征身份/父项、成员继承尺寸、基体未指定尺寸及重载后几何响应。。纯 Python 变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
 
