@@ -43,6 +43,8 @@
 
 ## 阵列、镜像与多实体
 
+MD06 第三批（待维护者编号）将圆盘配准至局部坐标，按实测非规则孔群生成逐孔可编辑的新件计划。见[能力地图](CAPABILITY_MATRIX.md#4-阵列镜像与多实体)及[识别来源](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)。
+
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-032 | P2 | 受 SDK 边界阻塞（0.111.0 探针固化） | 未排期 | `0.111.0` 已补齐 leader 准入守卫与 `PRO_FEATURE` 曲线引用路径，但 Creo 10 实机探针（`f9fef7ba` 拉伸、`bf1d3f29` 孔 leader）在无交互原点绑曲线上下文下再生仍将 leader 置 `status=6`（`unregenerated`）；保持 Fail-Closed（曲线阵列请继续使用 `curve_array_extrude`）。 |

@@ -104,6 +104,19 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认 dry_run=True
 
 ## 4. 阵列、镜像与多实体
 
+**MD06 第三批 · 圆盘配准与非规则通孔群（待审）**　离线 Python [build_registered_hole_group_plan](../src/creo_mechdog/stl_hole_group.py) 接收[首批识别](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)生成的可信完整回执。使用独立保存的源文件摘要配对，摘要不能验证派生数据真实性。
+
+```python
+from creo_mechdog.stl_hole_group import build_registered_hole_group_plan
+
+plan = build_registered_hole_group_plan(inspection, expected_sha256=source_sha256)
+args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
+```
+
+- 自动建立右手局部系。外圆柱首端中心为原点，识别主轴为 +Z。投影源 X 作为局部 X，主轴与源 X 的点积绝对值 ≥0.95 时改用源 Y。圆盘绕轴朝向无唯一解，模型采用约定朝向。新件在局部 XY 建模，`registration` 的 `source_mm_to_model_mm` 和 `model_mm_to_source_mm` 为逐行存储的 4×4 矩阵，左乘齐次列向量。原始 STL 坐标先乘 `scale_to_mm`，已换算的识别回执无需再次换算。
+- 仅限两个平行端面、单外圆柱和 2 至 15 个贯穿直孔。允许孔径、半径和角距不同。按局部 X、Y 排序，孔位取两端中心的平面投影均值，直径取两端平均值，`hole_sources` 记录本次标签与源首面索引。始终逐孔建 Hole，忽略阵列提示，不补孔。若需原生等距轴阵列，另见[第二批](https://github.com/wudahua/MCP_CREO_MechDog/pull/43)。
+- 几何一致性阈值 0.001 mm。拒绝未知单位、局部网格、端面不符、盲孔、沉孔、相交或接触边缘的孔。证据异常抛出 `ValueError`。函数不操作 Creo。预检通过并复核尺寸后，另指定新名称、显式关闭 dry_run，保留禁止覆盖、实体断言与重载核验。无新增 MCP 工具。[单测](../tests/unit/test_stl_hole_group.py)
+
 - **核心能力与代表工具**：`creo_axis_pattern`（支持自动将引用基准轴重排到 leader 之前，并显式拒绝圆角 leader）、`creo_linear_pattern`、`creo_curve_array_extrude`、`creo_mirror`（`extrude`/`revolve`/`sweep` 等特征回放镜像与曲面 quilt 镜像；`kind='body'` 明确不支持并指引替代）、多实体创建/布尔/作用域切除/分色与抽壳（`body_labels` / `body_id`，含非法作用域错误诊断 `F08_SCOPE_RESOLVE_FAILED`）。
 - **已知边界**：原生曲线驱动阵列尚未接入；关联式特征镜像（`mirror(associative=true)`）已于 `0.110.0` 交付，通过原生回放 + `ProRelset` 关系式绑定源/镜像尺寸实现修改源尺寸后镜像侧自动对称随动。
 - **黑盒回归（`s19`、`s40`、`s41`、`s50`）**：
