@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-289 | P1 | 已完成（0.148.1 交付） | 0.148.1 | 合入 PR #40（FEAT-289 / MD02 第四批）：新增离线只读入口 creo_mechdog.hole_edit_check.check_native_hole_edit 与 20 项回归单测，比对原生孔或单组轴阵列改参前后的相邻 final_reload 修订，核验带保护 set_dimensions、特征身份/父项、成员继承尺寸、基体未指定尺寸及重载后几何响应。见[发布记录](validation/RELEASE-0.148.1.md)。 |
 | FEAT-288 | P1 | 已完成（0.148.0 交付） | 0.148.0 | 合入 PR #39（CrossCAD-IR Phase 8 Step 8.3）：升锁 crosscad-ir@v1.4.3，落地草图设计意图规范导出、单条约束回滚沙箱与回归单测。见[发布记录](validation/RELEASE-0.148.0.md)。 |
 | BUG-418 | P1 | 已完成（0.147.0 交付） | 0.147.0 | tools/package.py 源码包白名单补齐 examples/**/*.py/*.md 与 tests/unit/fixtures/ 夹具，并在 smoke_test_unpacked_archive 增加全量 tests/unit/test_*.py 导入闭包门禁与面板夹具冒烟。见[发布记录](validation/RELEASE-0.147.0.md)。 |
 | BUG-419 | P1 | 已完成（0.147.0 交付） | 0.147.0 | crosscad/mate_map.py validate_mate_anchor 新增 circle 锚点分支，coincident/concentric 编译为 insert 同轴圆柱约束，混用或缺少半径/方向时显式拒绝不静默降级为平面。见[发布记录](validation/RELEASE-0.147.0.md)。 |
