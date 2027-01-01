@@ -431,6 +431,66 @@ def validate_mate_anchor(
                 ),
             )
 
+    if kind == "circle":
+        if mate_type not in ("coincident", "concentric"):
+            return (
+                None,
+                None,
+                _make_gap(
+                    node_id=node_id,
+                    mate_type=mate_type,
+                    reason_code="UNSUPPORTED_ANCHOR_KIND",
+                    message=(
+                        f"{role}: circle anchor is only supported for 'coincident'/'concentric' "
+                        f"mates, not {mate_type!r}; refusing silent plane fallback."
+                    ),
+                ),
+            )
+        radius_m = anchor.get("radius")
+        if not is_finite_number(radius_m) or float(radius_m) <= 0.0:
+            return (
+                None,
+                None,
+                _make_gap(
+                    node_id=node_id,
+                    mate_type=mate_type,
+                    reason_code="MISSING_CYLINDER_ANCHOR",
+                    message=f"{role}: circle anchor requires positive 'radius' in meters.",
+                ),
+            )
+        if unit_dir is None:
+            return (
+                None,
+                None,
+                _make_gap(
+                    node_id=node_id,
+                    mate_type=mate_type,
+                    reason_code="MISSING_CYLINDER_ANCHOR",
+                    message=f"{role}: circle anchor requires non-zero 'dir'/'axis'.",
+                ),
+            )
+        radius_mm = m_to_mm(float(radius_m))
+        sel = {
+            "kind": "geometry_selector",
+            "target": "surface",
+            "center_mm": near_mm,
+            "axis": unit_dir,
+            "radius_mm": radius_mm,
+            "coaxial": "any",
+            "tolerance_mm": tol_mm,
+        }
+        return (
+            sel,
+            {
+                "kind": "circle",
+                "is_datum": False,
+                "point_mm": near_mm,
+                "normal": unit_dir,
+                "radius_mm": radius_mm,
+            },
+            None,
+        )
+
     if kind == "cylinder" or require_cylinder:
         if kind != "cylinder":
             return (
@@ -971,20 +1031,62 @@ def compile_assembly_mates(
             continue
 
         if mate_type == "coincident":
+            asm_anchor = asm_side.get("anchor")
+            mov_anchor = mov_side.get("anchor")
+            asm_kind = (
+                str(asm_anchor.get("kind") or "").lower() if isinstance(asm_anchor, dict) else ""
+            )
+            mov_kind = (
+                str(mov_anchor.get("kind") or "").lower() if isinstance(mov_anchor, dict) else ""
+            )
+            involves_circle = asm_kind == "circle" or mov_kind == "circle"
             a_ref, a_meta, a_gap = validate_mate_anchor(
-                asm_side.get("anchor"),
+                asm_anchor,
                 node_id=node_id,
                 mate_type=mate_type,
                 role="assembly_reference",
+                allow_coaxial_any=involves_circle,
             )
             b_ref, b_meta, b_gap = validate_mate_anchor(
-                mov_side.get("anchor"),
+                mov_anchor,
                 node_id=node_id,
                 mate_type=mate_type,
                 role="component_reference",
+                allow_coaxial_any=involves_circle,
             )
             if a_gap or b_gap or a_ref is None or b_ref is None or not a_meta or not b_meta:
                 mate_gaps.append(a_gap or b_gap)  # type: ignore[arg-type]
+                continue
+            if involves_circle:
+                if a_meta.get("kind") not in ("circle", "cylinder") or b_meta.get("kind") not in (
+                    "circle",
+                    "cylinder",
+                ):
+                    mate_gaps.append(
+                        _make_gap(
+                            node_id=node_id,
+                            mate_type=mate_type,
+                            reason_code="UNSUPPORTED_ANCHOR_KIND",
+                            message=(
+                                "coincident mate mixes a circle anchor with a non-cylindrical "
+                                f"anchor ({a_meta.get('kind')!r} vs {b_meta.get('kind')!r}); "
+                                "refusing silent plane fallback."
+                            ),
+                            components=[c for c in (asm_comp, mov_comp) if c],
+                        )
+                    )
+                    continue
+                constr = {
+                    "type": "insert",
+                    "assembly_reference": a_ref,
+                    "component_reference": b_ref,
+                    "assembly_side": _validate_side_name(node.get("assembly_side"), "yellow"),
+                    "component_side": _validate_side_name(node.get("component_side"), "yellow"),
+                    "offset": 0.0,
+                }
+                if asm_comp is not None:
+                    constr["assembly_component"] = asm_comp
+                _add(1, mov_comp, constr, node_id, mate_type, [asm_side, mov_side])
                 continue
             aligned = _resolve_alignment(
                 node, asm_plan, mov_plan, a_meta, b_meta, warnings, node_id

@@ -26,6 +26,16 @@ class TestBug290PackageAllowlist(unittest.TestCase):
         "src/creo_mechdog/recipes/boundary_blend.md",
         "src/creo_mechdog/recipes/variable_section_sweep.md",
         "src/creo_mechdog/recipes/surface_trim_merge.md",
+        "examples/ps5_dualsense/v1_checks.py",
+        "examples/ps5_dualsense/v2_checks.py",
+        "examples/ps5_dualsense/v3_checks.py",
+        "examples/ps5_dualsense/v31.py",
+        "examples/ps5_dualsense/v4_parts.py",
+        "examples/ps5_dualsense/v5_parts.py",
+        "examples/ps5_dualsense/v6_parts.py",
+        "examples/ps5_dualsense/v52_fit_check.py",
+        "examples/ps5_dualsense/V1.md",
+        "tests/unit/fixtures/feat271_panel_controls.trail.txt",
     )
 
     def test_source_files_include_skills_and_template_recipes(self) -> None:

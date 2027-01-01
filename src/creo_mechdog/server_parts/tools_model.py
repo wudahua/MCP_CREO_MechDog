@@ -155,12 +155,15 @@ async def creo_execute_plan(
     verify_mode: VerifyMode = "final_reload",
     replace_if_exists: bool = False,
     skip_preview: bool = False,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Execute an ordered general feature plan. Omit model_id to create a new model of
     model_type ("part" by default).
 
-    Note: this tool has NO top-level dry_run parameter (passing dry_run=... is rejected).
-    dry_run belongs inside round/chamfer/sheetmetal_bend operation dicts. On failure,
+    Pass dry_run=true to run offline schema validation, plan adaptation, static preflight,
+    and cached surface geometry_selector bbox checks without touching Creo or creating a job
+    (returns native_called=false, valid=true/false). Operation-level dry_run inside
+    round/chamfer/sheetmetal_bend dicts remains supported independently. On execution failure,
     read message and result.failed_operation; result.operations contains only the
     operations that completed before the failing one.
 
@@ -336,6 +339,20 @@ async def creo_execute_plan(
             payload = dump_plan_operations(operations)
     except (ValueError, OSError) as exc:
         raise ToolError(str(exc)) from None
+    if dry_run:
+        result = general.dry_run_plan(
+            payload,
+            model_id=model_id,
+            model_name=model_name,
+            expected_revision=expected_revision,
+            assertions=assertions,
+            model_type=model_type,
+            timeout_seconds=timeout_seconds,
+            verify_mode=verify_mode,
+        )
+        if plan_file_record is not None:
+            result["plan_file"] = plan_file_record
+        return result
     submit_detail = "full" if response_detail == "full" else "compact"
     result = await _facade.invoke(
         general.submit,

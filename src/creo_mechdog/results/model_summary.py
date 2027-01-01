@@ -1118,6 +1118,8 @@ def model_summary(model: dict[str, Any]) -> dict[str, Any]:
             "reconciliation",
             "part_sha256",
             "last_job",
+            "last_write_job",
+            "last_read_job",
             "last_query_at",
             "part_file",
             # FEAT-122: archive visibility is metadata, separate from status and

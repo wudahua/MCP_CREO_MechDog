@@ -34,7 +34,12 @@ async def creo_get_mass_properties(
     hint - it is never filled in from an assumed density. mass_g is grams and
     density_g_cm3 is g/cm3; mass_value_unit is always g. native_mass_unit and
     the compatibility mass_unit field name the model unit; only g/kg/tonne are
-    converted. mass_source is native, computed_from_density or none. The
+    converted. mass_source is native, computed_from_density or none. Centroids
+    are reported in center_of_mass_mm / center_of_volume_mm (unlike
+    creo_inspect_model which reports center_of_gravity in model units). When a
+    density is active, inertia.unit is 'g*mm^2'; without density, inertia.unit
+    is 'mm^5' (unit-density geometric inertia, matching creo_inspect_model;
+    numerical values differ by density_g_cm3 / 1000). The
     returned job_id identifies the finished execution record; this synchronous
     call needs no polling.
     When mass is null, mass_unavailable_reason names the broken link

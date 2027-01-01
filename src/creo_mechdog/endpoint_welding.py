@@ -1202,11 +1202,26 @@ def _repair_degenerate_segments(
                         break
 
         bridged: list[str] = []
+        adjacent_arcs: list[dict[str, Any]] = []
         for ent in repaired:
             if not isinstance(ent, dict) or ent.get("construction"):
                 continue
             etype = ent.get("type")
-            if etype == "line":
+            if etype == "arc":
+                for key in ("start", "end"):
+                    pt = ent.get(key)
+                    if isinstance(pt, (list, tuple)) and len(pt) == 2:
+                        ap = (float(pt[0]), float(pt[1]))
+                        dist_target = _distance(ap, target)
+                        if _distance(ap, p0) <= tolerance_mm or _distance(ap, p1) <= tolerance_mm:
+                            adjacent_arcs.append(
+                                {
+                                    "name": str(ent.get("name", "?")),
+                                    "end": key,
+                                    "residual_to_target_mm": round(dist_target, 9),
+                                }
+                            )
+            elif etype == "line":
                 for key in ("start", "end"):
                     pt = ent.get(key)
                     if isinstance(pt, (list, tuple)) and len(pt) == 2:
@@ -1233,14 +1248,18 @@ def _repair_degenerate_segments(
                                 pts[end_idx] = [target[0], target[1]]
                                 bridged.append(f"{ent.get('name', '?')}.{end_tag}")
 
-        removed.append(
-            {
-                "name": str(entities[idx].get("name", f"entity_{idx}")),
-                "length_mm": round(seg_len, 9),
-                "collapsed_to": [round(target[0], 9), round(target[1], 9)],
-                "bridged_endpoints": bridged,
-            }
-        )
+        entry: dict[str, Any] = {
+            "name": str(entities[idx].get("name", f"entity_{idx}")),
+            "length_mm": round(seg_len, 9),
+            "collapsed_to": [round(target[0], 9), round(target[1], 9)],
+            "bridged_endpoints": bridged,
+        }
+        if adjacent_arcs:
+            entry["adjacent_arcs"] = adjacent_arcs
+            entry["max_arc_residual_mm"] = round(
+                max(a["residual_to_target_mm"] for a in adjacent_arcs), 9
+            )
+        removed.append(entry)
 
     return repaired, removed
 
@@ -1550,22 +1569,37 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
             repaired_entities, removed_degen = _repair_degenerate_segments(entities, degen_tol)
             if removed_degen:
                 operation["entities"] = entities = repaired_entities
+                max_arc_residual = max(
+                    (float(r.get("max_arc_residual_mm", 0.0)) for r in removed_degen),
+                    default=0.0,
+                )
+                arc_drift_warning = max_arc_residual > 0.0
                 operation["degenerate_segment_repair"] = {
                     "applied": True,
                     "tolerance_mm": degen_tol,
                     "removed_count": len(removed_degen),
                     "removed_degenerate_segments": removed_degen,
+                    "arc_drift_warning": arc_drift_warning,
+                    "max_arc_residual_mm": round(max_arc_residual, 9),
                 }
                 warnings = list(operation.get("sketch_warnings") or [])
+                warn_msg = (
+                    f"Removed {len(removed_degen)} near-zero-length line segment(s) "
+                    f"(<= {degen_tol:g} mm) and bridged adjacent endpoints: "
+                    + ", ".join(r["name"] for r in removed_degen)
+                )
+                if arc_drift_warning:
+                    warn_msg += (
+                        f" (adjacent arc pair residual up to {max_arc_residual:g} mm; "
+                        "may introduce micrometre-level arc radius/volume drift)"
+                    )
                 warnings.append(
                     {
                         "code": "DEGENERATE_SEGMENT_REMOVED",
-                        "message": (
-                            f"Removed {len(removed_degen)} near-zero-length line segment(s) "
-                            f"(<= {degen_tol:g} mm) and bridged adjacent endpoints: "
-                            + ", ".join(r["name"] for r in removed_degen)
-                        ),
+                        "message": warn_msg,
                         "removed_degenerate_segments": removed_degen,
+                        "arc_drift_warning": arc_drift_warning,
+                        "max_arc_residual_mm": round(max_arc_residual, 9),
                     }
                 )
                 operation["sketch_warnings"] = warnings

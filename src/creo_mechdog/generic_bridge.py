@@ -1422,6 +1422,389 @@ def submit(
         return submission_receipts.project_receipt(accepted, detail)
 
 
+def _match_surface_selector_offline(
+    selector: dict[str, Any], surfaces: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Offline mirror of native match_geometry_surface_selector for dry_run pre-checking."""
+    tol = float(selector.get("tolerance_mm", 0.01))
+    axis_tol = float(selector.get("axis_tolerance_deg", 0.5))
+    cos_limit = math.cos(math.radians(axis_tol))
+    req_axis = selector.get("axis")
+    req_axis_u: tuple[float, float, float] | None = None
+    if isinstance(req_axis, (list, tuple)) and len(req_axis) == 3:
+        n = math.sqrt(sum(float(c) ** 2 for c in req_axis))
+        if n > 0:
+            req_axis_u = (float(req_axis[0]) / n, float(req_axis[1]) / n, float(req_axis[2]) / n)
+
+    req_radius = selector.get("radius_mm")
+    req_center = selector.get("center_mm")
+    req_points = selector.get("points_mm")
+    coaxial_any = selector.get("coaxial") == "any"
+
+    matches: list[int] = []
+    match_types: list[str] = []
+    bbox_rejected: list[dict[str, Any]] = []
+
+    for srf in surfaces:
+        if not isinstance(srf, dict):
+            continue
+        raw_type = srf.get("type")
+        is_plane = raw_type in ("plane", 34)
+        is_cyl = raw_type in ("cylinder", 35)
+        if not (is_plane or is_cyl):
+            continue
+        s_axis_raw = srf.get("normal") if is_plane else srf.get("axis")
+        s_axis_u: tuple[float, float, float] | None = None
+        if isinstance(s_axis_raw, (list, tuple)) and len(s_axis_raw) == 3:
+            sn = math.sqrt(sum(float(c) ** 2 for c in s_axis_raw))
+            if sn > 0:
+                s_axis_u = (
+                    float(s_axis_raw[0]) / sn,
+                    float(s_axis_raw[1]) / sn,
+                    float(s_axis_raw[2]) / sn,
+                )
+        if req_axis_u is not None:
+            if s_axis_u is None:
+                continue
+            dot_v = sum(a * b for a, b in zip(s_axis_u, req_axis_u, strict=True))
+            if abs(dot_v) < cos_limit:
+                continue
+        if (req_radius is not None or req_center is not None) and not is_cyl:
+            continue
+        if req_radius is not None:
+            sr = srf.get("radius_mm", srf.get("radius"))
+            if sr is None or abs(float(sr) - float(req_radius)) > tol:
+                continue
+        origin_raw = srf.get("origin_mm", srf.get("origin"))
+        origin = (
+            (float(origin_raw[0]), float(origin_raw[1]), float(origin_raw[2]))
+            if isinstance(origin_raw, (list, tuple)) and len(origin_raw) == 3
+            else (0.0, 0.0, 0.0)
+        )
+        if req_center is not None:
+            if s_axis_u is None:
+                continue
+            d = (
+                float(req_center[0]) - origin[0],
+                float(req_center[1]) - origin[1],
+                float(req_center[2]) - origin[2],
+            )
+            proj = sum(d[i] * s_axis_u[i] for i in range(3))
+            perp = math.sqrt(sum((d[i] - proj * s_axis_u[i]) ** 2 for i in range(3)))
+            if perp > tol:
+                continue
+        if isinstance(req_points, list) and req_points:
+            all_on = True
+            all_in_bbox = True
+            max_off = 0.0
+            max_ovf = 0.0
+            bbox_raw = srf.get("bbox_mm", srf.get("bbox"))
+            has_bbox = (
+                isinstance(bbox_raw, (list, tuple))
+                and len(bbox_raw) == 2
+                and len(bbox_raw[0]) == 3
+                and len(bbox_raw[1]) == 3
+            )
+            for pt in req_points:
+                p = (float(pt[0]), float(pt[1]), float(pt[2]))
+                if is_plane and s_axis_u is not None:
+                    off = abs(sum((p[i] - origin[i]) * s_axis_u[i] for i in range(3)))
+                elif is_cyl and s_axis_u is not None:
+                    sr = srf.get("radius_mm", srf.get("radius"))
+                    if sr is None:
+                        all_on = False
+                        break
+                    d = (p[0] - origin[0], p[1] - origin[1], p[2] - origin[2])
+                    proj = sum(d[i] * s_axis_u[i] for i in range(3))
+                    perp = math.sqrt(sum((d[i] - proj * s_axis_u[i]) ** 2 for i in range(3)))
+                    off = abs(perp - float(sr))
+                else:
+                    all_on = False
+                    break
+                if off > tol:
+                    all_on = False
+                    break
+                max_off = max(max_off, off)
+                if has_bbox:
+                    low = [float(c) for c in bbox_raw[0]]
+                    high = [float(c) for c in bbox_raw[1]]
+                    for i in range(3):
+                        if p[i] < low[i] - tol:
+                            all_in_bbox = False
+                            max_ovf = max(max_ovf, low[i] - p[i])
+                        elif p[i] > high[i] + tol:
+                            all_in_bbox = False
+                            max_ovf = max(max_ovf, p[i] - high[i])
+            if not all_on:
+                continue
+            if not all_in_bbox:
+                bbox_rejected.append(
+                    {
+                        "id": srf.get("id"),
+                        "type": "plane" if is_plane else "cylinder",
+                        "on_surface_error_mm": round(max_off, 6),
+                        "bbox_overflow_mm": round(max_ovf, 6),
+                        "bbox_mm": bbox_raw,
+                    }
+                )
+                continue
+        matches.append(int(srf["id"]))
+        match_types.append("plane" if is_plane else "cylinder")
+
+    if len(matches) == 1:
+        return {"matched": True, "matched_id": matches[0]}
+    if len(matches) > 1 and coaxial_any and all(t == "cylinder" for t in match_types):
+        return {"matched": True, "matched_id": min(matches), "coaxial_any": True}
+    bbox_rejected.sort(key=lambda item: (item["bbox_overflow_mm"], item.get("id") or 0))
+    return {
+        "matched": False,
+        "matched_ids": matches,
+        "bbox_rejected_surfaces": bbox_rejected[:5],
+    }
+
+
+def _cached_model_surfaces(model_id: str | None) -> list[dict[str, Any]] | None:
+    if not model_id:
+        return None
+    try:
+        info = model_info(model_id)
+    except Exception:  # noqa: BLE001
+        return None
+    insp = info.get("last_live_inspection")
+    if isinstance(insp, dict) and isinstance(insp.get("surfaces"), list) and insp["surfaces"]:
+        return insp["surfaces"]
+    return None
+
+
+def _static_check_plan_selectors(
+    operations: list[dict[str, Any]],
+    *,
+    model_id: str | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Check surface geometry_selectors against cached model inspections when available."""
+    issues: list[dict[str, Any]] = []
+    skipped = 0
+    comp_to_model: dict[str, str] = {}
+    surface_cache: dict[str, list[dict[str, Any]] | None] = {}
+
+    def _surfaces_for(mid: str | None) -> list[dict[str, Any]] | None:
+        if not mid:
+            return None
+        if mid not in surface_cache:
+            surface_cache[mid] = _cached_model_surfaces(mid)
+        return surface_cache[mid]
+
+    for op_idx, op in enumerate(operations):
+        if not isinstance(op, dict):
+            continue
+        if op.get("op") == "assemble_component":
+            lbl = op.get("label")
+            src = op.get("source_model_id")
+            if isinstance(lbl, str) and isinstance(src, str):
+                comp_to_model[lbl] = src
+            constraints = op.get("constraints")
+            if not isinstance(constraints, list):
+                continue
+            for c_idx, constr in enumerate(constraints):
+                if not isinstance(constr, dict):
+                    continue
+                pairs = (
+                    ("component_reference", src if isinstance(src, str) else None),
+                    (
+                        "assembly_reference",
+                        comp_to_model.get(constr.get("assembly_component", ""))
+                        if isinstance(constr.get("assembly_component"), str)
+                        else None,
+                    ),
+                )
+                for ref_key, target_mid in pairs:
+                    ref = constr.get(ref_key)
+                    if not (
+                        isinstance(ref, dict)
+                        and ref.get("kind") == "geometry_selector"
+                        and ref.get("target") == "surface"
+                        and ref.get("coordinate_space", "model") == "model"
+                    ):
+                        continue
+                    surfaces = _surfaces_for(target_mid)
+                    if surfaces is None:
+                        skipped += 1
+                        continue
+                    outcome = _match_surface_selector_offline(ref, surfaces)
+                    if not outcome["matched"]:
+                        msg = (
+                            f"operations[{op_idx}].constraints[{c_idx}].{ref_key}: "
+                            "offline surface geometry_selector matched no face"
+                        )
+                        if outcome.get("bbox_rejected_surfaces"):
+                            top = outcome["bbox_rejected_surfaces"][0]
+                            msg += (
+                                f"; closest on-surface face rejected by face bbox: "
+                                f"{{kind:'surface',id:{top['id']}}} ({top['type']}, "
+                                f"bbox_overflow_mm={top['bbox_overflow_mm']})"
+                            )
+                        issues.append(
+                            {
+                                "operation_index": op_idx,
+                                "constraint_index": c_idx,
+                                "field": ref_key,
+                                "target_model_id": target_mid,
+                                "message": msg,
+                                "diagnostic": outcome,
+                            }
+                        )
+        elif model_id is not None:
+            surfaces = _surfaces_for(model_id)
+            for key, val in op.items():
+                if not (
+                    isinstance(val, dict)
+                    and val.get("kind") == "geometry_selector"
+                    and val.get("target") == "surface"
+                ):
+                    continue
+                if surfaces is None:
+                    skipped += 1
+                    continue
+                outcome = _match_surface_selector_offline(val, surfaces)
+                if not outcome["matched"]:
+                    msg = (
+                        f"operations[{op_idx}].{key}: offline surface geometry_selector "
+                        "matched no face"
+                    )
+                    if outcome.get("bbox_rejected_surfaces"):
+                        top = outcome["bbox_rejected_surfaces"][0]
+                        msg += (
+                            f"; closest on-surface face rejected by face bbox: "
+                            f"{{kind:'surface',id:{top['id']}}} ({top['type']}, "
+                            f"bbox_overflow_mm={top['bbox_overflow_mm']})"
+                        )
+                    issues.append(
+                        {
+                            "operation_index": op_idx,
+                            "field": key,
+                            "target_model_id": model_id,
+                            "message": msg,
+                            "diagnostic": outcome,
+                        }
+                    )
+    return issues, skipped
+
+
+def dry_run_plan(
+    operations: list[dict],
+    model_id: str | None = None,
+    model_name: str | None = None,
+    expected_revision: int | None = None,
+    assertions: dict | None = None,
+    model_type: str = "part",
+    timeout_seconds: int | None = None,
+    verify_mode: str = "final_reload",
+) -> dict[str, Any]:
+    """Offline validation and static preflight for ``creo_execute_plan(dry_run=True)``.
+
+    Never touches the Creo Toolkit channel, never reserves a model, and never
+    creates a job directory. Returns a structured receipt with ``native_called=False``.
+    """
+    from creo_mechdog import airfoil, endpoint_welding
+    from creo_mechdog import schema as _schema
+    from creo_mechdog.contour_union import auto_union_touching_contours
+    from creo_mechdog.plan_mirror import (
+        adapt_bspline_cut_extrudes,
+        adapt_feature_mirrors,
+        adapt_mirrored_extrudes,
+        adapt_start_offset_extrudes,
+        adapt_surface_trim_sketch_tools,
+        adapt_symmetric_draft_extrudes,
+    )
+    from creo_mechdog.static_preflight import collect_profile_issues, run_static_preflight
+
+    operations_received = len(operations) if isinstance(operations, list) else 0
+    errors: list[str] = []
+    warnings: list[dict[str, Any]] = []
+    selector_issues: list[dict[str, Any]] = []
+    selector_checks_skipped = 0
+    expanded_count = operations_received
+    preflight_report: dict[str, Any] = {"errors": [], "warnings": []}
+
+    try:
+        verify_mode = _schema.normalize_verify_mode(verify_mode)
+        validate_executor_timeout(timeout_seconds)
+        if model_id is None and model_name is not None:
+            model_name = _schema.validate_model_name(model_name)
+        if model_id is not None and expected_revision is None:
+            raise ValueError("Existing models require expected_revision")
+        ops, _ = adapt_region_extrudes(operations)
+        ops, _ = adapt_start_offset_extrudes(ops)
+        ops, _ = adapt_bspline_cut_extrudes(ops)
+        ops, _ = adapt_surface_trim_sketch_tools(ops)
+        from creo_mechdog.sketch_primitives import expand_helical_sweep_ops
+
+        prior_aliases: dict[str, Any] = {}
+        if model_id is not None:
+            try:
+                _pm = model_info(model_id)
+                prior_aliases = model_registry.aliases_of(_pm)
+            except Exception:  # noqa: BLE001
+                prior_aliases = {}
+        ops = expand_helical_sweep_ops(ops, prior_aliases=prior_aliases or None)
+        ops, _ = adapt_mirrored_extrudes(ops)
+        ops, _ = adapt_feature_mirrors(ops)
+        ops, _ = adapt_symmetric_draft_extrudes(ops)
+        ops, _ = auto_union_touching_contours(ops)
+        ops = validate_operations(ops)
+        validate_save_position(ops)
+        require_available(ops)
+        ops = airfoil.prepare(ops, prior_aliases)
+        ops = endpoint_welding.prepare_operations(ops)
+        _check_loft_sections(ops)
+        _check_panel_surface_loft_sections(ops)
+        expanded_count = len(ops)
+        profile_issues = collect_profile_issues(ops)
+        pf = run_static_preflight(
+            ops,
+            known_labels=set(prior_aliases),
+            check_unresolved=(model_id is None),
+            include_warnings=True,
+            include_profile=False,
+        )
+        pf.errors.extend(profile_issues)
+        preflight_report = {
+            "errors": [str(e) for e in pf.errors],
+            "warnings": [str(w) for w in pf.warnings],
+        }
+        errors.extend(preflight_report["errors"])
+        for w in pf.warnings:
+            warnings.append({"source": "static_preflight", "message": str(w)})
+        for idx, op in enumerate(ops):
+            for sw in op.get("sketch_warnings") or []:
+                warnings.append({"source": "sketch", "operation_index": idx, **sw})
+        selector_issues, selector_checks_skipped = _static_check_plan_selectors(
+            ops, model_id=model_id
+        )
+        for item in selector_issues:
+            errors.append(item["message"])
+    except Exception as exc:  # noqa: BLE001
+        errors.append(str(exc))
+
+    valid = len(errors) == 0
+    return {
+        "dry_run": True,
+        "native_called": False,
+        "status": "dry_run_ok" if valid else "dry_run_failed",
+        "valid": valid,
+        "model_id": model_id,
+        "model_type": model_type,
+        "verify_mode": verify_mode,
+        "operations_received": operations_received,
+        "operation_count": expanded_count,
+        "preflight": preflight_report,
+        "selector_issues": selector_issues,
+        "selector_checks_skipped_no_cache": selector_checks_skipped,
+        "warnings": warnings,
+        "errors": errors,
+    }
+
+
 # DEV-142: re-export split query/loft and job-runner entrypoints on the facade.
 from creo_mechdog.generic_parts.job_runner import (  # noqa: E402, F401
     _live_job_owners,

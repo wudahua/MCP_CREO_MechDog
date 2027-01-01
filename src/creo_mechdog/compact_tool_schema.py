@@ -28,8 +28,9 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
         "creo_capabilities(category=..., keyword=...). wait_seconds (default 12, max 25, 0=async) "
         "waits inline and returns a job_id for creo_get_job(detail='poll', wait_seconds=60). "
         "Pass plan_file for large plans, replay_from_model_id to rebuild a fresh model from a "
-        "previous model's recorded plan, replace_if_exists=true to overwrite, verify_mode='memory'|'final_reload'|'every_step_reload'. "
-        "There is NO tool-level dry_run parameter here: dry_run belongs inside round/chamfer op dicts. "
+        "previous model's recorded plan, replace_if_exists=true to overwrite, "
+        "verify_mode='memory'|'final_reload'|'every_step_reload', or dry_run=true for offline "
+        "validation/preflight without calling Creo. "
         "On failure read message and result.failed_operation (result.operations only holds ops completed before failure)."
     ),
     "creo_new_loft_part": (
@@ -186,7 +187,8 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
     ),
     "creo_new_assembly": (
         "Create a native metric assembly with default datum planes from the locally installed "
-        "template. Pass replace_if_exists=true to overwrite a same-name session assembly."
+        "template. Pass replace_if_exists=true to overwrite a same-name session assembly "
+        "(allocates a new model_id at revision 1 rather than incrementing the previous model_id)."
     ),
     "creo_set_sketch_dimensions": (
         "Modify named explicit sketch dimensions, or numeric sketch dimension IDs, and "

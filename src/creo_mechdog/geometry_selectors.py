@@ -34,9 +34,13 @@ The frozen batch-1 vocabulary is deliberately narrow:
   deterministically. It is refused on round/chamfer/flange anchors and on
   ``mate``/``coincident`` references; the default still requires exactly one
   face.
-* A planar surface is compared as the unbounded plane (normal plus distance), not
-  the trimmed face boundary, so a point elsewhere on the same plane still
-  matches. Separate two coplanar faces with another filter or an explicit id.
+* A planar or cylindrical surface with ``points_mm`` is checked against both
+  the infinite surface equation (distance <= ``tolerance_mm``) AND the trimmed
+  face's own axis-aligned bounding box expanded by ``tolerance_mm``. A point on
+  the same infinite plane that falls outside a trimmed face's bbox will NOT
+  match that face (for example when a fillet trims back the face boundary).
+  Separate two coplanar faces whose bboxes overlap with another filter or an
+  explicit id.
 * ``tolerance_mm`` is required, positive, finite and at most
   ``MAX_TOLERANCE_MM``. Angular error is kept separate in degrees.
 * Coordinate space is metric millimetres. ``coordinate_space="model"`` (the

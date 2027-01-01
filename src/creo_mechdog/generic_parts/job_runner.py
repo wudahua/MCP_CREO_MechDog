@@ -1287,6 +1287,10 @@ def run_generic_job(job_id: str, manifest: dict):
                 job_id if manifest["status"] == "unknown_outcome" and not readonly else None
             )
             model["last_job"] = job_id
+            if readonly:
+                model["last_read_job"] = job_id
+            else:
+                model["last_write_job"] = job_id
             _gb().bridge.apply_terminal_stage(manifest)
             _gb().bridge.note_native_outcome(manifest)
             _gb().bridge.record_host_release(manifest)
