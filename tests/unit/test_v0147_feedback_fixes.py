@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
-from creo_mechdog import endpoint_welding, generic_bridge, server
+from creo_mechdog import endpoint_welding, generic_bridge
 from creo_mechdog.crosscad.mate_map import compile_assembly_mates, validate_mate_anchor
 from creo_mechdog.results.model_summary import model_summary
 
