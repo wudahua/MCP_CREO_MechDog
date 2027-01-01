@@ -73,7 +73,7 @@
 
 ## 2. 基础实体与特征编辑
 
-**MD06 第二批 · 原生圆盘计划（待审）**　离线 Python [build_stl_disc_plan](../src/creo_mechdog/stl_disc_plan.py) 将[首批识别](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)的完整回执转换为新零件的草绘、拉伸、原生孔及可选的基准轴与轴阵列。使用可信的本地识别回执和独立记录的 STL 摘要。摘要只核对源文件标识，无法证明回执内容未被修改。
+**MD06 第二批 · 原生圆盘计划（FEAT-291，0.150.0）**　离线 Python [build_stl_disc_plan](../src/creo_mechdog/stl_disc_plan.py) 将[首批识别](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)的完整回执转换为新零件的草绘、拉伸、原生孔及可选的基准轴与轴阵列。使用可信的本地识别回执和独立记录的 STL 摘要。摘要只核对源文件标识，无法证明回执内容未被修改。
 
 ```python
 from creo_mechdog.stl_disc_plan import build_stl_disc_plan
@@ -142,7 +142,7 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认 dry_run=True
 
 ## 8. 工程图、检测与视觉预览
 
-**MD06 首批 · STL 圆形特征候选（待审）**　对具有平行端面的单壳体，在本地调用 `creo_inspect_stl(file_path="D:/samples/part.stl", recognize_geometry=true, length_unit="mm")`。只对完整网格启用，`offset=limit=0`，最多 50,000 面。可传 `expected_sha256` 绑定文件。原始摘要与分页单位不变，只有确认 `mm/cm/m/in` 后，`recognition` 中长度才换算为毫米，省略单位则按原坐标分析。
+**MD06 首批 · STL 圆形特征候选（FEAT-290，0.150.0）**　对具有平行端面的单壳体，在本地调用 `creo_inspect_stl(file_path="D:/samples/part.stl", recognize_geometry=true, length_unit="mm")`。只对完整网格启用，`offset=limit=0`，最多 50,000 面。可传 `expected_sha256` 绑定文件。原始摘要与分页单位不变，只有确认 `mm/cm/m/in` 后，`recognition` 中长度才换算为毫米，省略单位则按原坐标分析。
 
 - 按面积估计主轴，保留原坐标系。输出与主轴垂直的平面、两端完整圆环支持的内外圆柱或截锥壁。圆环至少 12 个顶点，相邻角间隔不超过 45°。残差是顶点拟合误差，不等于曲面最大偏差。面索引从 0 开始。
 - 仅单段内圆柱跨越两端才列为直通孔。平底盲孔须有对应的封底面。沉孔和沉头按段保留，不推断切除顺序。完整等径直通孔等角分布才报告阵列候选，不补孔、不调整孔心。每类最多 16 项，超出标明 `truncated`。
