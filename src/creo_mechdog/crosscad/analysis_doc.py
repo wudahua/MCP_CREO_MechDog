@@ -1416,6 +1416,7 @@ def _check_plan_unchanged_without_intent(graph: dict[str, Any]) -> bool | None:
         if isinstance(n, dict) and n.get("type") == "sketch":
             n.pop("constraints", None)
             n.pop("dimensions", None)
+            n.pop("intent_summary", None)
     try:
         with_intent = compile_sw_graph(graph)
         without_intent = compile_sw_graph(stripped)

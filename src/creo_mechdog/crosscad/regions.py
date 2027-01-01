@@ -230,13 +230,30 @@ def _edge(p: dict[str, Any]) -> Edge:
         c = complex(p.get("cx", 0), p.get("cy", 0)) * 1000
         a = c + (p["diameter"] * 500 if p.get("diameter") is not None else p["radius"] * 1000)
         return Edge(a, a, c, math.tau)
-    if p["kind"] not in ("line", "arc"):
+    if p["kind"] not in ("line", "arc", "arc_3point"):
         raise ValueError("only line, arc and circle arrangements are supported")
     a, b = complex(p["x1"], p["y1"]) * 1000, complex(p["x2"], p["y2"]) * 1000
     if abs(a - b) < EPS:
         raise ValueError("degenerate boundary")
     if p["kind"] == "line":
         return Edge(a, b)
+    if p["kind"] == "arc_3point":
+        m = complex(p["xm"], p["ym"]) * 1000
+        ax, ay, mx, my, bx, by = a.real, a.imag, m.real, m.imag, b.real, b.imag
+        d = 2.0 * (ax * (my - by) + mx * (by - ay) + bx * (ay - my))
+        if abs(d) <= 1e-12:
+            raise ValueError("invalid arc")
+        a2, m2, b2 = ax * ax + ay * ay, mx * mx + my * my, bx * bx + by * by
+        ux = (a2 * (my - by) + m2 * (by - ay) + b2 * (ay - my)) / d
+        uy = (a2 * (bx - mx) + m2 * (ax - bx) + b2 * (mx - ax)) / d
+        c = complex(ux, uy)
+        if abs(a - c) < EPS:
+            raise ValueError("invalid arc")
+        ccw_m = cmath.phase((m - c) / (a - c)) % math.tau
+        ccw_b = cmath.phase((b - c) / (a - c)) % math.tau
+        if not (0.0 < ccw_m < ccw_b):
+            a, b = b, a
+        return Edge(a, b, c, cmath.phase((b - c) / (a - c)) % math.tau)
     c = complex(p["cx"], p["cy"]) * 1000
     if p["dir"] < 0:
         a, b = b, a

@@ -372,10 +372,21 @@ static int build_helper_anchor_plane(const Frame &frame, const V &orient_normal,
     return surface_id;
 }
 ProSectionPointType point_type(const std::string &s) {
-    return s == "start"    ? PRO_ENT_START
-           : s == "end"    ? PRO_ENT_END
-           : s == "center" ? PRO_ENT_CENTER
-                           : PRO_ENT_WHOLE;
+    if (s == "start")
+        return PRO_ENT_START;
+    if (s == "end")
+        return PRO_ENT_END;
+    if (s == "center")
+        return PRO_ENT_CENTER;
+    if (s == "left_tangent")
+        return PRO_ENT_LEFT_TANGENT;
+    if (s == "right_tangent")
+        return PRO_ENT_RIGHT_TANGENT;
+    if (s == "top_tangent")
+        return PRO_ENT_TOP_TANGENT;
+    if (s == "bottom_tangent")
+        return PRO_ENT_BOTTOM_TANGENT;
+    return PRO_ENT_WHOLE;
 }
 // FEAT-034/T02: one explicit direction field. dir=+1 sweeps counterclockwise
 // from the logical start to the logical end in the user's sketch frame (the
@@ -457,11 +468,27 @@ ProSelection selected(ProSection section, int id, ProSectionPointType type) {
             p[1] = (line->end1[1] + line->end2[1]) / 2;
         }
         have = true;
+    } else if (def->type == PRO_2D_COORD_SYS) {
+        p[0] = 0.0;
+        p[1] = 0.0;
+        have = true;
     } else if (def->type == PRO_2D_CIRCLE) {
         auto circle = (Pro2dCircledef *)def;
         if (type == PRO_ENT_CENTER) {
             p[0] = circle->center[0];
             p[1] = circle->center[1];
+        } else if (type == PRO_ENT_LEFT_TANGENT) {
+            p[0] = circle->center[0] - circle->radius;
+            p[1] = circle->center[1];
+        } else if (type == PRO_ENT_RIGHT_TANGENT) {
+            p[0] = circle->center[0] + circle->radius;
+            p[1] = circle->center[1];
+        } else if (type == PRO_ENT_TOP_TANGENT) {
+            p[0] = circle->center[0];
+            p[1] = circle->center[1] + circle->radius;
+        } else if (type == PRO_ENT_BOTTOM_TANGENT) {
+            p[0] = circle->center[0];
+            p[1] = circle->center[1] - circle->radius;
         } else {
             p[0] = circle->center[0] + circle->radius;
             p[1] = circle->center[1];
@@ -476,6 +503,18 @@ ProSelection selected(ProSection section, int id, ProSectionPointType type) {
         } else if (type == PRO_ENT_CENTER) {
             p[0] = arc->center[0];
             p[1] = arc->center[1];
+        } else if (type == PRO_ENT_LEFT_TANGENT) {
+            p[0] = arc->center[0] - arc->radius;
+            p[1] = arc->center[1];
+        } else if (type == PRO_ENT_RIGHT_TANGENT) {
+            p[0] = arc->center[0] + arc->radius;
+            p[1] = arc->center[1];
+        } else if (type == PRO_ENT_TOP_TANGENT) {
+            p[0] = arc->center[0];
+            p[1] = arc->center[1] + arc->radius;
+        } else if (type == PRO_ENT_BOTTOM_TANGENT) {
+            p[0] = arc->center[0];
+            p[1] = arc->center[1] - arc->radius;
         } else {
             double a = (arc->start_angle + arc->end_angle) / 2;
             p[0] = arc->center[0] + arc->radius * cos(a);
@@ -1109,29 +1148,29 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                                                construction ? PRO_B_TRUE : PRO_B_FALSE));
             entities[name] = id;
         }
-        if (!op.value("constraints", J::array()).empty()) {
+        const bool intent_sandbox =
+            op.contains("intent_sandbox") && op["intent_sandbox"].is_boolean() &&
+            op["intent_sandbox"].get<bool>();
+        J design_intent_receipt = nullptr;
+        auto resolve_entity_id = [&](const std::string &ename) -> int {
+            return ename == "@origin" ? csid : entities.at(ename);
+        };
+        if (!intent_sandbox && !op.value("constraints", J::array()).empty()) {
             CK(ProSectionIntentManagerModeSet(section, PRO_B_TRUE));
-            std::map<std::string, ProConstraintType> ct = {
-                {"coincident", PRO_CONSTRAINT_SAME_POINT},
-                {"horizontal", PRO_CONSTRAINT_HORIZONTAL_ENT},
-                {"vertical", PRO_CONSTRAINT_VERTICAL_ENT},
-                {"point_on", PRO_CONSTRAINT_PNT_ON_ENT},
-                {"tangent", PRO_CONSTRAINT_TANGENT_ENTS},
-                {"perpendicular", PRO_CONSTRAINT_ORTHOG_ENTS},
-                {"equal_radius", PRO_CONSTRAINT_EQUAL_RADII},
-                {"parallel", PRO_CONSTRAINT_PARALLEL_ENTS},
-                {"equal_length", PRO_CONSTRAINT_EQUAL_SEGMENTS},
-                {"collinear", PRO_CONSTRAINT_COLLINEAR_LINES}};
             for (auto c : op["constraints"]) {
+                const std::string ctype_name = c["type"].get<std::string>();
+                ProConstraintType ctype_enum = PRO_CONSTRAINT_TYPE_UNKNOWN;
+                if (!resolve_sketch_constraint_type(ctype_name, c["refs"].size(), ctype_enum))
+                    throw std::runtime_error("Unsupported sketch constraint type: " + ctype_name);
                 std::vector<ProSelection> refs;
                 for (auto r : c["refs"]) {
-                    ProSelection s = selected(section, entities.at(r["entity"].get<std::string>()),
-                                              point_type(r.value("point", "whole")));
+                    int eid = resolve_entity_id(r["entity"].get<std::string>());
+                    ProSelection s = selected(section, eid, point_type(r.value("point", "whole")));
                     refs.push_back(s);
                 }
                 int cid;
                 ProError err = ProSectionConstraintCreate(section, refs.data(), (int)refs.size(),
-                                                          ct.at(c["type"]), &cid);
+                                                          ctype_enum, &cid);
                 for (auto s : refs)
                     ProSelectionFree(&s);
                 if (err != PRO_TK_E_FOUND)
@@ -1392,20 +1431,27 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 }
             }
         }
-        for (auto d : op.value("dimensions", J::array())) {
-            std::vector<int> ids;
-            std::vector<ProSectionPointType> senses;
-            for (auto r : d["refs"]) {
-                ids.push_back(entities.at(r["entity"].get<std::string>()));
-                senses.push_back(logical_point(ids.back(), point_type(r.value("point", "whole"))));
+        if (intent_sandbox) {
+            design_intent_receipt = run_sketch_intent_sandbox(
+                section, csid, op, entities, dt, project, deviation_policy, dims,
+                deviation_targets);
+        } else {
+            for (auto d : op.value("dimensions", J::array())) {
+                std::vector<int> ids;
+                std::vector<ProSectionPointType> senses;
+                for (auto r : d["refs"]) {
+                    int eid = resolve_entity_id(r["entity"].get<std::string>());
+                    ids.push_back(eid);
+                    senses.push_back(logical_point(eid, point_type(r.value("point", "whole"))));
+                }
+                double place[2];
+                project(d["position"], place);
+                int id;
+                CK(ProSecdimCreate(section, ids.data(), senses.data(), (int)ids.size(),
+                                   dt.at(d["type"]), place, &id));
+                CK(ProSecdimValueSet(section, id, d["value"]));
+                dims[d["name"].get<std::string>()] = id;
             }
-            double place[2];
-            project(d["position"], place);
-            int id;
-            CK(ProSecdimCreate(section, ids.data(), senses.data(), (int)ids.size(),
-                               dt.at(d["type"]), place, &id));
-            CK(ProSecdimValueSet(section, id, d["value"]));
-            dims[d["name"].get<std::string>()] = id;
         }
         // Non-coordinates modes snapshot the pre-solve section so the solved
         // geometry can be measured against the same named entities afterwards.
@@ -1720,6 +1766,8 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                            {"entity_ids", ids}};
         if (trace_loop)
             sketch_result["loop_stages"] = loop_stages;
+        if (!design_intent_receipt.is_null())
+            sketch_result["design_intent_receipt"] = design_intent_receipt;
         append_analytic_plane_receipt(sketch_result, frame);
         // BUG-187: warn when an implicit dictionary sketch plane (no explicit
         // v_axis and no flip=true) resolves to the opposite normal of one of the

@@ -666,11 +666,13 @@ class BatchO3AnalysisEnvelopeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(root_doc["diagnostics"]["partial_nodes"])
         self.assertEqual(validate_creo_analysis_doc(blocked)["status"], "analysis_only")
 
-        intent_blocked = build_creo_analysis_doc(
+        # Phase 8: consumer now lowers sketch constraints/dimensions into the native plan,
+        # so require_intent=True succeeds with an executable graph.
+        intent_kept = build_creo_analysis_doc(
             _make_plate_raw(), schema_version="crosscad-ir/1.1", require_intent=True
         )
-        self.assertIsNone(intent_blocked["payload"]["documents"]["feat235_plate"]["ir"]["graph"])
-        self.assertEqual(validate_creo_analysis_doc(intent_blocked)["status"], "analysis_only")
+        self.assertIsNotNone(intent_kept["payload"]["documents"]["feat235_plate"]["ir"]["graph"])
+        self.assertEqual(validate_creo_analysis_doc(intent_kept)["status"], "ready_to_build")
 
         tampered = build_creo_analysis_doc(_make_plate_raw(), schema_version="crosscad-ir/1.1")
         tampered["payload"]["documents"]["feat235_plate"]["baseline"]["volume_m3"] = 0.001

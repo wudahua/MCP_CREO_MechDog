@@ -208,8 +208,17 @@ void enforce_geometry_deviation(const J &report, const DeviationPolicy &policy,
 
 // --- sketch_solver.cpp ------------------------------------------------------
 extern J last_sketch_solver_info;
+ProSectionPointType point_type(const std::string &s);
+ProSectionPointType logical_point(int entity, ProSectionPointType type);
 J sketch_solver_receipt(const J &info);
 J solve_profile(ProSection section, const J &op, const std::function<void()> &on_solved = {});
+bool resolve_sketch_constraint_type(const std::string &ctype_name, size_t n_refs,
+                                    ProConstraintType &out_ct);
+J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
+                            const std::map<std::string, int> &entities,
+                            const std::map<std::string, ProSecdimType> &dt,
+                            const std::function<void(const J &, double *)> &project,
+                            const DeviationPolicy &deviation_policy, J &dims, J &deviation_targets);
 
 // --- mirror/draft/sweep, sheetmetal wall/bend/flange and assembly ----------
 // Each entry is defined by its own split TU: mirror_draft_sweep.cpp,

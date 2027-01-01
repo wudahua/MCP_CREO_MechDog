@@ -44,7 +44,17 @@ def _only(node: Node, obj: Node, fields: set[str]) -> None:
 
 
 _SKETCH_META_FIELDS = frozenset(
-    {"id", "type", "frame", "profile", "ref", "constraints", "dimensions", "sketch_mode"}
+    {
+        "id",
+        "type",
+        "frame",
+        "profile",
+        "ref",
+        "constraints",
+        "dimensions",
+        "sketch_mode",
+        "intent_summary",
+    }
 )
 
 

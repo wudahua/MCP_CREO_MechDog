@@ -34,7 +34,6 @@ from creo_mechdog.crosscad.profile import (
     PROFILE_120_SCHEMA,
     _is_creo_circle_anchor,
     _resolve_json_path,
-    _select_crosscad_ir_profile,
     default_profile_version,
 )
 from creo_mechdog.crosscad.units import (
@@ -130,18 +129,32 @@ def _surface_feature(kind: str, data: dict[str, Any], source: str) -> dict[str, 
     return result
 
 
-def _self_check_exported_graph(graph: dict[str, Any], gaps: list[dict[str, Any]]) -> None:
-    """AG-01 Rule 3 / CR-04: validate exported Layer 1 IR via ``crosscad_ir.validate()`` before write."""
+def _self_check_exported_graph(
+    graph: dict[str, Any],
+    gaps: list[dict[str, Any]],
+    *,
+    source_summary: dict[str, Any],
+) -> dict[str, Any] | None:
+    """AG-01 Rule 3 / Phase 8: full-featured ``crosscad_ir.verify_export()`` gate before write.
+
+    Always passes ``profile="1.4"``, ``source_summary``, and ``strict_intent=True``
+    (bare ``verify_export(graph)`` is forbidden).
+    """
     if gaps:
-        return
+        return None
     nodes = graph.get("nodes")
     if not isinstance(nodes, list) or not nodes:
-        return
-    sv = graph.get("schema_version") if isinstance(graph.get("schema_version"), str) else None
-    pv = graph.get("profile_version") if isinstance(graph.get("profile_version"), str) else ""
-    cx_profile = _select_crosscad_ir_profile(sv, pv)
-    cx_report = crosscad_ir.validate(graph, profile=cx_profile)
-    for err in cx_report.errors:
+        return None
+    verify_res = crosscad_ir.verify_export(
+        graph,
+        profile="1.4",
+        source_summary=source_summary,
+        strict_intent=True,
+    )
+    validation = verify_res.get("validation") or {}
+    raw_errors = validation.get("errors") or []
+    filtered_validation_errors = 0
+    for err in raw_errors:
         code = str(err.get("code") or "")
         path = str(err.get("path") or "$")
         msg = str(err.get("message") or "")
@@ -150,6 +163,7 @@ def _self_check_exported_graph(graph: dict[str, Any], gaps: list[dict[str, Any]]
             and "'near' is a required property" in msg
             and _is_creo_circle_anchor(_resolve_json_path(graph, path))
         ):
+            filtered_validation_errors += 1
             continue
         gaps.append(
             {
@@ -159,10 +173,79 @@ def _self_check_exported_graph(graph: dict[str, Any], gaps: list[dict[str, Any]]
                 "reason_code": "GAP_EXPORT_CONTRACT_INVALID",
                 "contract_error_code": code,
                 "path": path,
-                "message": f"Exported Layer 1 IR failed crosscad_ir.validate() [{code} at {path}]: {msg}",
+                "message": f"Exported Layer 1 IR failed crosscad_ir.verify_export() [{code} at {path}]: {msg}",
                 "hint": "Fix the exporter contract violation before writing Layer 1 IR to disk.",
             }
         )
+    for gap_issue in validation.get("gaps") or []:
+        code = str(gap_issue.get("code") or "")
+        path = str(gap_issue.get("path") or "$")
+        msg = str(gap_issue.get("message") or "")
+        gaps.append(
+            {
+                "feat_id": None,
+                "node_id": gap_issue.get("node_id"),
+                "code": "GAP_EXPORT_CONTRACT_INVALID",
+                "reason_code": "GAP_EXPORT_CONTRACT_INVALID",
+                "contract_error_code": code,
+                "path": path,
+                "message": f"Exported Layer 1 IR failed crosscad_ir.verify_export() [{code} at {path}]: {msg}",
+                "hint": "Fix the exporter contract violation before writing Layer 1 IR to disk.",
+            }
+        )
+    intent_audit = verify_res.get("intent_audit") or {}
+    silent_drops = intent_audit.get("silent_drop_sketch_ids") or []
+    if silent_drops:
+        gaps.append(
+            {
+                "feat_id": None,
+                "node_id": silent_drops[0],
+                "code": "GAP_EXPORT_SILENT_INTENT_LOSS",
+                "reason_code": "EXPORT_SILENT_INTENT_LOSS",
+                "contract_error_code": "SKETCH_INTENT_UNEXPORTED",
+                "path": "$",
+                "message": (
+                    "Exported Layer 1 IR failed crosscad_ir.verify_export(strict_intent=True): "
+                    f"silent unexported sketch intent on {silent_drops}."
+                ),
+                "hint": "Account for every dropped sketch constraint/dimension in intent_summary.",
+            }
+        )
+    root_cov = verify_res.get("root_coverage") or {}
+    if root_cov and not root_cov.get("ok", True):
+        unaccounted = root_cov.get("unaccounted_roots") or []
+        gaps.append(
+            {
+                "feat_id": None,
+                "node_id": None,
+                "code": "GAP_EXPORT_INCOMPLETE_ROOT_COVERAGE",
+                "reason_code": "EXPORT_INCOMPLETE_ROOT_COVERAGE",
+                "contract_error_code": "EXPORT_INCOMPLETE_ROOT_COVERAGE",
+                "path": "$",
+                "message": (
+                    "Exported Layer 1 IR failed crosscad_ir.verify_export(source_summary=...): "
+                    f"unaccounted source roots {unaccounted}."
+                ),
+                "hint": "Map every non-datum source feature or emit an explicit GAP.",
+            }
+        )
+    if not verify_res.get("ok") and not gaps and filtered_validation_errors == 0:
+        gaps.append(
+            {
+                "feat_id": None,
+                "node_id": None,
+                "code": "GAP_EXPORT_CONTRACT_INVALID",
+                "reason_code": str(verify_res.get("code") or "GAP_EXPORT_CONTRACT_INVALID"),
+                "contract_error_code": str(verify_res.get("code") or "INVALID"),
+                "path": "$",
+                "message": (
+                    f"Exported Layer 1 IR failed crosscad_ir.verify_export() "
+                    f"[{verify_res.get('code')}]: {'; '.join(verify_res.get('errors') or [])}"
+                ),
+                "hint": "Inspect export_verification errors before writing Layer 1 IR to disk.",
+            }
+        )
+    return verify_res
 
 
 # Creo ProExtDepthToType / ProExtDepthFromType constants (verified vs Creo 10 ProExtrude.h)
@@ -245,6 +328,7 @@ class ExportedCrossCAD:
     source_sha256: str | None = None
     feature_map: list[dict[str, Any]] = field(default_factory=list)
     intent_accounting: list[dict[str, Any]] = field(default_factory=list)
+    export_verification: dict[str, Any] | None = None
 
     @property
     def ok(self) -> bool:
@@ -596,14 +680,24 @@ _CREO_CONSTRAINT_MAP: dict[str, str] = {
     "HORIZONTAL_ENT": "horizontal",
     "VERTICAL_ENT": "vertical",
     "SAME_POINT": "coincident",
+    "SAME_COORD": "coincident",
+    "SAME_Y_COORD": "horizontal",
+    "SAME_X_COORD": "vertical",
     "TANGENT_ENTS": "tangent",
     "ORTHOG_ENTS": "perpendicular",
     "PARALLEL_ENTS": "parallel",
     "EQUAL_SEGMENTS": "equal_length",
     "EQUAL_RADII": "equal_radius",
+    "EQUAL": "equal",
+    "CONCENTRIC": "concentric",
     "COLLINEAR_LINES": "collinear",
+    "MIDDLE_POINT": "midpoint",
+    "MIDPOINT": "midpoint",
     "PNT_ON_ENT": "point_on",
+    "SYMMETRY": "symmetric",
     "SYMMETRIC": "symmetric",
+    "FIX": "fix",
+    "FIXED": "fix",
 }
 
 _CREO_SECDIM_MAP: dict[str, str] = {
@@ -614,13 +708,16 @@ _CREO_SECDIM_MAP: dict[str, str] = {
     "DIM_PNT_PNT_HORIZ": "horizontal_distance",
     "DIM_PNT_PNT_VERT": "vertical_distance",
     "DIM_LINE_LINE": "line_distance",
+    "DIM_LINE_POINT": "line_distance",
     "DIM_LINES_ANGLE": "angle",
     "DIM_ARC_ANGLE": "angle",
 }
 
 # Creo ProSectionPointType enum (verified vs ProSecdimType.h):
-# 1=PRO_ENT_WHOLE, 2=PRO_ENT_START, 3=PRO_ENT_END, 4=PRO_ENT_CENTER
+# 1=PRO_ENT_WHOLE, 2=PRO_ENT_START, 3=PRO_ENT_END, 4=PRO_ENT_CENTER,
+# 5..8=left/right/top/bottom tangent, plus explicit string point roles.
 _CREO_POINT_TYPE_MAP: dict[int, str] = {
+    0: "whole",
     1: "whole",
     2: "start",
     3: "end",
@@ -630,63 +727,183 @@ _CREO_POINT_TYPE_MAP: dict[int, str] = {
     7: "top_tangent",
     8: "bottom_tangent",
 }
+_VALID_POINT_ROLES = frozenset(
+    {
+        "whole",
+        "start",
+        "end",
+        "center",
+        "mid",
+        "left_tangent",
+        "right_tangent",
+        "top_tangent",
+        "bottom_tangent",
+    }
+)
 
 _VALID_SKETCH_MODES = frozenset({"geometry_first", "design_intent", "hybrid", "profile_only"})
+# Frozen Phase 8 governance drift tolerances (do not relax without RFC).
 _INTENT_GEOM_TOL_M = 1e-5
 _INTENT_ANGLE_TOL_RAD = 1e-4
 
 
+def _prim_line_geom_m(
+    prim: dict[str, Any] | None,
+) -> tuple[float, float, float, float, float, float, float] | None:
+    if not isinstance(prim, dict) or prim.get("kind") != "line":
+        return None
+    x1, y1 = float(prim["x1"]), float(prim["y1"])
+    x2, y2 = float(prim["x2"]), float(prim["y2"])
+    length = math.hypot(x2 - x1, y2 - y1)
+    if length <= 1e-12:
+        return None
+    return x1, y1, x2, y2, (x2 - x1) / length, (y2 - y1) / length, length
+
+
 def _prim_length_m(prim: dict[str, Any]) -> float | None:
-    if prim.get("kind") == "line":
-        return math.hypot(
-            float(prim["x2"]) - float(prim["x1"]),
-            float(prim["y2"]) - float(prim["y1"]),
-        )
-    return None
+    lg = _prim_line_geom_m(prim)
+    return lg[6] if lg is not None else None
 
 
-def _prim_radius_m(prim: dict[str, Any]) -> float | None:
+def _prim_circle_geom_m(
+    prim: dict[str, Any] | None,
+) -> tuple[float, float, float, float | None] | None:
+    if not isinstance(prim, dict):
+        return None
     kind = prim.get("kind")
     if kind == "circle":
-        if is_finite_number(prim.get("diameter")):
-            return 0.5 * float(prim["diameter"])
-        if is_finite_number(prim.get("radius")):
-            return float(prim["radius"])
-    elif kind == "arc_3point":
+        cx = float(prim.get("cx", 0.0))
+        cy = float(prim.get("cy", 0.0))
+        if is_finite_number(prim.get("diameter")) and float(prim["diameter"]) > 0.0:
+            return cx, cy, 0.5 * float(prim["diameter"]), 2.0 * math.pi
+        if is_finite_number(prim.get("radius")) and float(prim["radius"]) > 0.0:
+            return cx, cy, float(prim["radius"]), 2.0 * math.pi
+        return None
+    if kind == "arc":
+        cx, cy = float(prim["cx"]), float(prim["cy"])
+        x1, y1 = float(prim["x1"]), float(prim["y1"])
+        x2, y2 = float(prim["x2"]), float(prim["y2"])
+        r1 = math.hypot(x1 - cx, y1 - cy)
+        r2 = math.hypot(x2 - cx, y2 - cy)
+        if r1 <= 1e-12:
+            return None
+        rad = 0.5 * (r1 + r2)
+        th1 = math.atan2(y1 - cy, x1 - cx)
+        th2 = math.atan2(y2 - cy, x2 - cx)
+        tau = 2.0 * math.pi
+        dth = ((th2 - th1) % tau) if prim.get("dir") == 1 else ((th1 - th2) % tau)
+        return cx, cy, rad, dth
+    if kind == "arc_3point":
         ax, ay = float(prim["x1"]), float(prim["y1"])
         bx, by = float(prim["xm"]), float(prim["ym"])
         cx, cy = float(prim["x2"]), float(prim["y2"])
         d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
-        if abs(d) > 1e-18:
-            a2 = ax * ax + ay * ay
-            b2 = bx * bx + by * by
-            c2 = cx * cx + cy * cy
-            ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
-            uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
-            return math.hypot(ax - ux, ay - uy)
+        if abs(d) <= 1e-18:
+            return None
+        a2 = ax * ax + ay * ay
+        b2 = bx * bx + by * by
+        c2 = cx * cx + cy * cy
+        ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+        uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+        rad = math.hypot(ax - ux, ay - uy)
+        if rad <= 1e-12:
+            return None
+        th1 = math.atan2(ay - uy, ax - ux)
+        thm = math.atan2(by - uy, bx - ux)
+        th2 = math.atan2(cy - uy, cx - ux)
+        tau = 2.0 * math.pi
+        ccw_m = (thm - th1) % tau
+        ccw_2 = (th2 - th1) % tau
+        dth = ccw_2 if (0.0 < ccw_m < ccw_2) else (tau - ccw_2)
+        return ux, uy, rad, abs(dth)
     return None
 
 
-def _prim_point_2d(prim: dict[str, Any], pt_role: str) -> tuple[float, float] | None:
+def _prim_radius_m(prim: dict[str, Any]) -> float | None:
+    cg = _prim_circle_geom_m(prim)
+    return cg[2] if cg is not None else None
+
+
+def _prim_point_2d(
+    prim: dict[str, Any] | None,
+    pt_role: str,
+    *,
+    is_origin: bool = False,
+) -> tuple[float, float] | None:
+    if is_origin:
+        return (0.0, 0.0)
+    if not isinstance(prim, dict):
+        return None
     kind = prim.get("kind")
     if kind == "line":
         if pt_role == "start":
             return float(prim["x1"]), float(prim["y1"])
         if pt_role == "end":
             return float(prim["x2"]), float(prim["y2"])
-        return 0.5 * (float(prim["x1"]) + float(prim["x2"])), 0.5 * (
-            float(prim["y1"]) + float(prim["y2"])
-        )
-    if kind == "circle":
-        return float(prim.get("cx", 0.0)), float(prim.get("cy", 0.0))
-    if kind == "arc_3point":
-        if pt_role == "start":
-            return float(prim["x1"]), float(prim["y1"])
-        if pt_role == "end":
-            return float(prim["x2"]), float(prim["y2"])
-        return float(prim["xm"]), float(prim["ym"])
+        if pt_role in ("mid", "center", "whole"):
+            return 0.5 * (float(prim["x1"]) + float(prim["x2"])), 0.5 * (
+                float(prim["y1"]) + float(prim["y2"])
+            )
+        return None
     if kind == "point":
         return float(prim["x"]), float(prim["y"])
+    cg = _prim_circle_geom_m(prim)
+    if cg is not None:
+        cx, cy, rad, _sw = cg
+        if pt_role in ("center", "whole"):
+            return cx, cy
+        if pt_role == "left_tangent":
+            return cx - rad, cy
+        if pt_role == "right_tangent":
+            return cx + rad, cy
+        if pt_role == "top_tangent":
+            return cx, cy + rad
+        if pt_role == "bottom_tangent":
+            return cx, cy - rad
+        if kind == "arc_3point":
+            if pt_role == "start":
+                return float(prim["x1"]), float(prim["y1"])
+            if pt_role == "end":
+                return float(prim["x2"]), float(prim["y2"])
+            if pt_role == "mid":
+                return float(prim["xm"]), float(prim["ym"])
+        elif kind == "arc":
+            if pt_role == "start":
+                return float(prim["x1"]), float(prim["y1"])
+            if pt_role == "end":
+                return float(prim["x2"]), float(prim["y2"])
+            if pt_role == "mid":
+                th1 = math.atan2(float(prim["y1"]) - cy, float(prim["x1"]) - cx)
+                th2 = math.atan2(float(prim["y2"]) - cy, float(prim["x2"]) - cx)
+                tau = 2.0 * math.pi
+                dth = ((th2 - th1) % tau) if prim.get("dir") == 1 else -((th1 - th2) % tau)
+                amid = th1 + 0.5 * dth
+                return cx + rad * math.cos(amid), cy + rad * math.sin(amid)
+    return None
+
+
+def _pt_to_inf_line_dist_m(
+    pt: tuple[float, float],
+    lg: tuple[float, float, float, float, float, float, float],
+) -> float:
+    x1, y1, _x2, _y2, ux, uy, _l = lg
+    return abs((pt[0] - x1) * uy - (pt[1] - y1) * ux)
+
+
+def _resolve_raw_point_role(raw_pt: Any) -> str | None:
+    """Resolve raw Creo point type to one of the 9 canonical roles, or None if unsupported.
+
+    Enforces Phase 8 hard redline #1 (never approximate unsupported anchors/Virtual Sharp).
+    """
+    if raw_pt is None:
+        return "whole"
+    if isinstance(raw_pt, bool):
+        return None
+    if isinstance(raw_pt, int):
+        return _CREO_POINT_TYPE_MAP.get(raw_pt)
+    if isinstance(raw_pt, str):
+        role = raw_pt.strip().lower()
+        return role if role in _VALID_POINT_ROLES else None
     return None
 
 
@@ -696,104 +913,217 @@ def _extract_sketch_design_intent(
     creo_id_to_eid: dict[int, str],
     profile_by_eid: dict[str, dict[str, Any]],
     eid_to_profile_index: dict[str, int] | None = None,
+    coord_sys_ids: set[int] | None = None,
     node_id: str,
     warnings: list[dict[str, Any]],
     stats_out: dict[str, int] | None = None,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """FEAT-235: Extract meter/radian sketch.constraints[] and sketch.dimensions[] with drift guardrails."""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """FEAT-235 / Phase 8: Extract SI sketch constraints, dimensions, and intent_summary."""
     constraints_out: list[dict[str, Any]] = []
     dimensions_out: list[dict[str, Any]] = []
     raw_constrs = [c for c in (section.get("constraints") or []) if isinstance(c, dict)]
     raw_dims = [d for d in (section.get("secdims") or []) if isinstance(d, dict)]
+    enabled_constrs = [c for c in raw_constrs if c.get("status_enabled") is not False]
     dropped_drift_c = 0
     dropped_drift_d = 0
+    dropped_external = 0
+    dropped_unsupported_anchors = 0
+    csys_set = coord_sys_ids or set()
     idx_map = (
         eid_to_profile_index
         if eid_to_profile_index is not None
         else {eid: idx for idx, eid in enumerate(profile_by_eid)}
     )
 
-    for c in raw_constrs:
-        if c.get("status_enabled") is False:
-            continue
+    def _resolve_refs(
+        raw_eids: Any, raw_ptypes: Any
+    ) -> tuple[list[dict[str, str]] | None, bool, bool]:
+        """Return (refs_or_None, is_external, is_unsupported_anchor)."""
+        if not isinstance(raw_eids, list) or not raw_eids:
+            return None, True, False
+        refs: list[dict[str, str]] = []
+        for idx, cid in enumerate(raw_eids):
+            raw_pt = (
+                raw_ptypes[idx]
+                if isinstance(raw_ptypes, list) and idx < len(raw_ptypes)
+                else 0
+            )
+            if isinstance(cid, str) and cid == "@origin":
+                role = _resolve_raw_point_role(raw_pt)
+                if role not in ("whole", "center"):
+                    return None, True, True
+                refs.append({"eid": "@origin", "point": "center"})
+                continue
+            if isinstance(cid, int) and cid in csys_set:
+                role = _resolve_raw_point_role(raw_pt)
+                if role not in ("whole", "center"):
+                    return None, True, True
+                refs.append({"eid": "@origin", "point": "center"})
+                continue
+            if not isinstance(cid, int) or cid not in creo_id_to_eid:
+                return None, True, False
+            role = _resolve_raw_point_role(raw_pt)
+            if role is None:
+                return None, True, True
+            refs.append({"eid": creo_id_to_eid[cid], "point": role})
+        return refs, False, False
+
+    def _ref_prim(ref: dict[str, str]) -> tuple[bool, dict[str, Any] | None, str]:
+        is_orig = ref["eid"] == "@origin"
+        return is_orig, (None if is_orig else profile_by_eid.get(ref["eid"])), ref["point"]
+
+    for c in enabled_constrs:
         ctype = _CREO_CONSTRAINT_MAP.get(str(c.get("type_name") or ""))
         if ctype is None:
+            dropped_external += 1
             continue
-        raw_eids = c.get("entity_ids") or []
-        raw_ptypes = c.get("point_types") or []
-        if not isinstance(raw_eids, list) or not raw_eids:
+        refs, is_ext, is_unsup = _resolve_refs(c.get("entity_ids"), c.get("point_types"))
+        if refs is None:
+            if is_ext:
+                dropped_external += 1
+            if is_unsup:
+                dropped_unsupported_anchors += 1
             continue
-        refs: list[dict[str, str]] = []
-        valid_refs = True
-        for idx, cid in enumerate(raw_eids):
-            if not isinstance(cid, int) or cid not in creo_id_to_eid:
-                valid_refs = False
-                break
-            ptype_int = (
-                raw_ptypes[idx] if idx < len(raw_ptypes) and isinstance(raw_ptypes[idx], int) else 0
-            )
-            refs.append(
-                {
-                    "eid": creo_id_to_eid[cid],
-                    "point": _CREO_POINT_TYPE_MAP.get(ptype_int, "whole"),
-                }
-            )
-        if not valid_refs:
+        n_refs = len(refs)
+        arity_ok = (
+            (ctype == "fix" and n_refs == 1)
+            or (ctype in ("horizontal", "vertical") and n_refs in (1, 2))
+            or (ctype == "symmetric" and n_refs == 3)
+            or (ctype not in ("fix", "horizontal", "vertical", "symmetric") and n_refs == 2)
+        )
+        if not arity_ok:
+            dropped_external += 1
             continue
 
-        # Sampling / geometry-consistency guardrail (per Profile §8)
+        # Geometry-consistency guardrail (frozen thresholds: 1e-5 m / 1e-4 rad)
         drifted = False
-        if ctype == "horizontal" and len(refs) == 1:
-            p = profile_by_eid.get(refs[0]["eid"])
-            if (
-                p
-                and p.get("kind") == "line"
-                and abs(float(p["y2"]) - float(p["y1"])) > _INTENT_GEOM_TOL_M
-            ):
+        r0_o, r0_p, r0_pt = _ref_prim(refs[0])
+        if ctype == "horizontal":
+            if n_refs == 1:
+                lg = _prim_line_geom_m(r0_p)
+                if lg is not None and abs(lg[3] - lg[1]) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+            else:
+                r1_o, r1_p, r1_pt = _ref_prim(refs[1])
+                p1 = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+                p2 = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                if p1 is not None and p2 is not None and abs(p1[1] - p2[1]) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+        elif ctype == "vertical":
+            if n_refs == 1:
+                lg = _prim_line_geom_m(r0_p)
+                if lg is not None and abs(lg[2] - lg[0]) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+            else:
+                r1_o, r1_p, r1_pt = _ref_prim(refs[1])
+                p1 = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+                p2 = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                if p1 is not None and p2 is not None and abs(p1[0] - p2[0]) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+        elif ctype == "coincident" and n_refs == 2:
+            r1_o, r1_p, r1_pt = _ref_prim(refs[1])
+            r0_is_pt = r0_o or (isinstance(r0_p, dict) and r0_p.get("kind") == "point") or r0_pt != "whole"
+            r1_is_pt = r1_o or (isinstance(r1_p, dict) and r1_p.get("kind") == "point") or r1_pt != "whole"
+            if r0_is_pt and r1_is_pt:
+                pt1 = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+                pt2 = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                if pt1 is not None and pt2 is not None and math.dist(pt1, pt2) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+            elif r0_is_pt != r1_is_pt:
+                pt = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o) if r0_is_pt else _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                cv = r1_p if r0_is_pt else r0_p
+                lg = _prim_line_geom_m(cv)
+                cg = _prim_circle_geom_m(cv)
+                if pt is not None and lg is not None and _pt_to_inf_line_dist_m(pt, lg) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+                elif pt is not None and cg is not None and abs(math.hypot(pt[0] - cg[0], pt[1] - cg[1]) - cg[2]) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+        elif ctype == "point_on" and n_refs == 2:
+            r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
+            pt = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+            lg = _prim_line_geom_m(r1_p)
+            cg = _prim_circle_geom_m(r1_p)
+            if pt is not None and lg is not None and _pt_to_inf_line_dist_m(pt, lg) > _INTENT_GEOM_TOL_M:
                 drifted = True
-        elif ctype == "vertical" and len(refs) == 1:
-            p = profile_by_eid.get(refs[0]["eid"])
-            if (
-                p
-                and p.get("kind") == "line"
-                and abs(float(p["x2"]) - float(p["x1"])) > _INTENT_GEOM_TOL_M
-            ):
+            elif pt is not None and cg is not None and abs(math.hypot(pt[0] - cg[0], pt[1] - cg[1]) - cg[2]) > _INTENT_GEOM_TOL_M:
                 drifted = True
-        elif ctype == "equal_length" and len(refs) == 2:
-            l1 = _prim_length_m(profile_by_eid.get(refs[0]["eid"], {}))
-            l2 = _prim_length_m(profile_by_eid.get(refs[1]["eid"], {}))
+        elif ctype == "midpoint" and n_refs == 2:
+            r1_o, r1_p, r1_pt = _ref_prim(refs[1])
+            pt = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+            lg = _prim_line_geom_m(r1_p)
+            if pt is None or lg is None:
+                pt = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                lg = _prim_line_geom_m(r0_p)
+            if pt is not None and lg is not None:
+                mid = (0.5 * (lg[0] + lg[2]), 0.5 * (lg[1] + lg[3]))
+                if math.dist(pt, mid) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+        elif ctype == "concentric" and n_refs == 2:
+            _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
+            c1 = _prim_circle_geom_m(r0_p)
+            c2 = _prim_circle_geom_m(r1_p)
+            if c1 is not None and c2 is not None and math.hypot(c1[0] - c2[0], c1[1] - c2[1]) > _INTENT_GEOM_TOL_M:
+                drifted = True
+        elif ctype == "equal_length" and n_refs == 2:
+            _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
+            l1 = _prim_length_m(r0_p or {})
+            l2 = _prim_length_m(r1_p or {})
             if l1 is not None and l2 is not None and abs(l1 - l2) > _INTENT_GEOM_TOL_M:
                 drifted = True
-        elif ctype == "equal_radius" and len(refs) == 2:
-            r1 = _prim_radius_m(profile_by_eid.get(refs[0]["eid"], {}))
-            r2 = _prim_radius_m(profile_by_eid.get(refs[1]["eid"], {}))
+        elif ctype == "equal_radius" and n_refs == 2:
+            _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
+            r1 = _prim_radius_m(r0_p or {})
+            r2 = _prim_radius_m(r1_p or {})
             if r1 is not None and r2 is not None and abs(r1 - r2) > _INTENT_GEOM_TOL_M:
                 drifted = True
-        elif ctype in ("parallel", "perpendicular") and len(refs) == 2:
-            p1 = profile_by_eid.get(refs[0]["eid"], {})
-            p2 = profile_by_eid.get(refs[1]["eid"], {})
-            if p1.get("kind") == "line" and p2.get("kind") == "line":
-                v1 = (float(p1["x2"]) - float(p1["x1"]), float(p1["y2"]) - float(p1["y1"]))
-                v2 = (float(p2["x2"]) - float(p2["x1"]), float(p2["y2"]) - float(p2["y1"]))
-                n1, n2 = math.hypot(*v1), math.hypot(*v2)
-                if n1 > 1e-12 and n2 > 1e-12:
-                    u1 = (v1[0] / n1, v1[1] / n1)
-                    u2 = (v2[0] / n2, v2[1] / n2)
-                    if (
-                        ctype == "parallel"
-                        and abs(u1[0] * u2[1] - u1[1] * u2[0]) > _INTENT_ANGLE_TOL_RAD
-                    ):
-                        drifted = True
-                    elif (
-                        ctype == "perpendicular"
-                        and abs(u1[0] * u2[0] + u1[1] * u2[1]) > _INTENT_ANGLE_TOL_RAD
-                    ):
-                        drifted = True
-        elif ctype == "coincident" and len(refs) == 2:
-            pt1 = _prim_point_2d(profile_by_eid.get(refs[0]["eid"], {}), refs[0]["point"])
-            pt2 = _prim_point_2d(profile_by_eid.get(refs[1]["eid"], {}), refs[1]["point"])
-            if pt1 is not None and pt2 is not None and math.dist(pt1, pt2) > _INTENT_GEOM_TOL_M:
+        elif ctype == "equal" and n_refs == 2:
+            _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
+            l1, l2 = _prim_length_m(r0_p or {}), _prim_length_m(r1_p or {})
+            r1, r2 = _prim_radius_m(r0_p or {}), _prim_radius_m(r1_p or {})
+            if l1 is not None and l2 is not None and abs(l1 - l2) > _INTENT_GEOM_TOL_M:
                 drifted = True
+            elif r1 is not None and r2 is not None and abs(r1 - r2) > _INTENT_GEOM_TOL_M:
+                drifted = True
+        elif ctype in ("parallel", "perpendicular", "collinear") and n_refs == 2:
+            _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
+            l1, l2 = _prim_line_geom_m(r0_p), _prim_line_geom_m(r1_p)
+            if l1 is not None and l2 is not None:
+                if ctype == "parallel" and abs(l1[4] * l2[5] - l1[5] * l2[4]) > _INTENT_ANGLE_TOL_RAD:
+                    drifted = True
+                elif ctype == "perpendicular" and abs(l1[4] * l2[4] + l1[5] * l2[5]) > _INTENT_ANGLE_TOL_RAD:
+                    drifted = True
+                elif ctype == "collinear":
+                    cross = abs(l1[4] * l2[5] - l1[5] * l2[4])
+                    off = _pt_to_inf_line_dist_m((l2[0], l2[1]), l1)
+                    if cross > _INTENT_ANGLE_TOL_RAD or off > _INTENT_GEOM_TOL_M:
+                        drifted = True
+        elif ctype == "tangent" and n_refs == 2:
+            _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
+            l1, l2 = _prim_line_geom_m(r0_p), _prim_line_geom_m(r1_p)
+            c1, c2 = _prim_circle_geom_m(r0_p), _prim_circle_geom_m(r1_p)
+            if l1 is not None and c2 is not None:
+                if abs(_pt_to_inf_line_dist_m((c2[0], c2[1]), l1) - c2[2]) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+            elif c1 is not None and l2 is not None:
+                if abs(_pt_to_inf_line_dist_m((c1[0], c1[1]), l2) - c1[2]) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+            elif c1 is not None and c2 is not None:
+                cd = math.hypot(c1[0] - c2[0], c1[1] - c2[1])
+                if min(abs(cd - (c1[2] + c2[2])), abs(cd - abs(c1[2] - c2[2]))) > _INTENT_GEOM_TOL_M:
+                    drifted = True
+        elif ctype == "symmetric" and n_refs == 3:
+            r1_o, r1_p, r1_pt = _ref_prim(refs[1])
+            _r2_o, r2_p, _r2_pt = _ref_prim(refs[2])
+            ax = _prim_line_geom_m(r2_p)
+            p1 = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+            p2 = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+            if ax is not None and p1 is not None and p2 is not None:
+                vx, vy = p1[0] - ax[0], p1[1] - ax[1]
+                proj = vx * ax[4] + vy * ax[5]
+                fx, fy = ax[0] + proj * ax[4], ax[1] + proj * ax[5]
+                reflected = (2.0 * fx - p1[0], 2.0 * fy - p1[1])
+                if math.dist(reflected, p2) > _INTENT_GEOM_TOL_M:
+                    drifted = True
 
         if drifted:
             dropped_drift_c += 1
@@ -807,59 +1137,93 @@ def _extract_sketch_design_intent(
             continue
 
         c_obj: dict[str, Any] = {"type": ctype, "refs": refs}
-        idx0 = idx_map.get(refs[0]["eid"])
+        idx0 = idx_map.get(refs[0]["eid"]) if refs[0]["eid"] != "@origin" else None
         if idx0 is not None:
             c_obj["entity_index1"] = idx0
-        if len(refs) >= 2:
+        if len(refs) >= 2 and refs[1]["eid"] != "@origin":
             idx1 = idx_map.get(refs[1]["eid"])
             if idx1 is not None:
                 c_obj["entity_index2"] = idx1
         constraints_out.append(c_obj)
 
-    for d in raw_dims:
+    for d_idx, d in enumerate(raw_dims):
         dtype = _CREO_SECDIM_MAP.get(str(d.get("type_name") or ""))
         raw_val = d.get("value")
-        if dtype is None or not is_finite_number(raw_val):
+        if dtype is None or not is_finite_number(raw_val) or float(raw_val) <= 0.0:
+            dropped_external += 1
             continue
-        raw_eids = d.get("entity_ids") or []
-        raw_ptypes = d.get("point_types") or []
-        if not isinstance(raw_eids, list) or not raw_eids:
-            continue
-        refs = []
-        valid_refs = True
-        for idx, cid in enumerate(raw_eids):
-            if not isinstance(cid, int) or cid not in creo_id_to_eid:
-                valid_refs = False
-                break
-            ptype_int = (
-                raw_ptypes[idx] if idx < len(raw_ptypes) and isinstance(raw_ptypes[idx], int) else 0
-            )
-            refs.append(
-                {
-                    "eid": creo_id_to_eid[cid],
-                    "point": _CREO_POINT_TYPE_MAP.get(ptype_int, "whole"),
-                }
-            )
-        if not valid_refs:
+        refs, is_ext, is_unsup = _resolve_refs(d.get("entity_ids"), d.get("point_types"))
+        if refs is None:
+            if is_ext:
+                dropped_external += 1
+            if is_unsup:
+                dropped_unsupported_anchors += 1
             continue
 
         is_ang = bool(d.get("is_angle")) or dtype == "angle"
         val_si = math.radians(float(raw_val)) if is_ang else _mm_to_m(float(raw_val))
+        if not math.isfinite(val_si) or val_si <= 0.0:
+            dropped_external += 1
+            continue
 
-        # Sampling guardrail for driving dimensions
+        # Sampling guardrail for driving dimensions (frozen 1e-5 m / 1e-4 rad)
         drifted = False
+        r0_o, r0_p, r0_pt = _ref_prim(refs[0])
         if dtype == "length" and len(refs) == 1:
-            measured = _prim_length_m(profile_by_eid.get(refs[0]["eid"], {}))
+            measured = _prim_length_m(r0_p or {})
             if measured is not None and abs(measured - val_si) > _INTENT_GEOM_TOL_M:
                 drifted = True
         elif dtype == "radius" and len(refs) == 1:
-            measured = _prim_radius_m(profile_by_eid.get(refs[0]["eid"], {}))
+            measured = _prim_radius_m(r0_p or {})
             if measured is not None and abs(measured - val_si) > _INTENT_GEOM_TOL_M:
                 drifted = True
         elif dtype == "diameter" and len(refs) == 1:
-            measured = _prim_radius_m(profile_by_eid.get(refs[0]["eid"], {}))
+            measured = _prim_radius_m(r0_p or {})
             if measured is not None and abs(2.0 * measured - val_si) > _INTENT_GEOM_TOL_M:
                 drifted = True
+        elif dtype in ("distance", "horizontal_distance", "vertical_distance") and len(refs) == 2:
+            r1_o, r1_p, r1_pt = _ref_prim(refs[1])
+            r0_whole_line = (not r0_o) and isinstance(r0_p, dict) and r0_p.get("kind") == "line" and r0_pt == "whole"
+            r1_whole_line = (not r1_o) and isinstance(r1_p, dict) and r1_p.get("kind") == "line" and r1_pt == "whole"
+            if not (r0_whole_line or r1_whole_line):
+                p1 = _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+                p2 = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o)
+                if p1 is not None and p2 is not None:
+                    if dtype == "distance":
+                        measured = math.hypot(p1[0] - p2[0], p1[1] - p2[1])
+                    elif dtype == "horizontal_distance":
+                        measured = abs(p1[0] - p2[0])
+                    else:
+                        measured = abs(p1[1] - p2[1])
+                    if abs(measured - val_si) > _INTENT_GEOM_TOL_M:
+                        drifted = True
+        elif dtype == "line_distance" and len(refs) == 2:
+            r1_o, r1_p, r1_pt = _ref_prim(refs[1])
+            l1, l2 = _prim_line_geom_m(r0_p), _prim_line_geom_m(r1_p)
+            if l1 is not None and l2 is not None:
+                if abs(l1[4] * l2[5] - l1[5] * l2[4]) <= _INTENT_ANGLE_TOL_RAD:
+                    measured = _pt_to_inf_line_dist_m((l2[0], l2[1]), l1)
+                    if abs(measured - val_si) > _INTENT_GEOM_TOL_M:
+                        drifted = True
+            else:
+                lg = l1 if l1 is not None else l2
+                pt = _prim_point_2d(r1_p, r1_pt, is_origin=r1_o) if l1 is not None else _prim_point_2d(r0_p, r0_pt, is_origin=r0_o)
+                if lg is not None and pt is not None:
+                    if abs(_pt_to_inf_line_dist_m(pt, lg) - val_si) > _INTENT_GEOM_TOL_M:
+                        drifted = True
+        elif dtype == "angle":
+            if len(refs) == 2:
+                _r1_o, r1_p, _r1_pt = _ref_prim(refs[1])
+                l1, l2 = _prim_line_geom_m(r0_p), _prim_line_geom_m(r1_p)
+                if l1 is not None and l2 is not None:
+                    dot = max(-1.0, min(1.0, l1[4] * l2[4] + l1[5] * l2[5]))
+                    ang = math.acos(dot)
+                    if min(abs(ang - val_si), abs((math.pi - ang) - val_si)) > _INTENT_ANGLE_TOL_RAD:
+                        drifted = True
+            elif len(refs) == 1:
+                cg = _prim_circle_geom_m(r0_p)
+                if cg is not None and cg[3] is not None and abs(cg[3] - val_si) > _INTENT_ANGLE_TOL_RAD:
+                    drifted = True
 
         if drifted:
             dropped_drift_d += 1
@@ -872,16 +1236,22 @@ def _extract_sketch_design_intent(
             )
             continue
 
+        dim_name = d.get("name")
+        if not isinstance(dim_name, str) or not dim_name.strip():
+            dim_id = d.get("id")
+            dim_name = f"d_{dim_id}" if isinstance(dim_id, int) else f"d_{d_idx + 1}"
         dim_obj: dict[str, Any] = {
+            "name": dim_name,
             "type": dtype,
             "value": val_si,
             "unit": "rad" if is_ang else "m",
+            "driving": bool(d.get("driving", True)),
             "refs": refs,
         }
-        d_idx0 = idx_map.get(refs[0]["eid"])
+        d_idx0 = idx_map.get(refs[0]["eid"]) if refs[0]["eid"] != "@origin" else None
         if d_idx0 is not None:
             dim_obj["entity_index"] = d_idx0
-        if len(refs) >= 2:
+        if len(refs) >= 2 and refs[1]["eid"] != "@origin":
             d_idx1 = idx_map.get(refs[1]["eid"])
             if d_idx1 is not None:
                 dim_obj["entity_index2"] = d_idx1
@@ -894,15 +1264,29 @@ def _extract_sketch_design_intent(
             dim_obj["position"] = [_mm_to_m(float(loc_mm[0])), _mm_to_m(float(loc_mm[1]))]
         dimensions_out.append(dim_obj)
 
+    intent_summary: dict[str, Any] = {
+        "source_is_fully_defined": bool(section.get("is_fully_defined", False)),
+        "source_constraint_count": len(enabled_constrs),
+        "source_dimension_count": len(raw_dims),
+        "exported_constraint_count": len(constraints_out),
+        "exported_dimension_count": len(dimensions_out),
+        "dropped_external_relations": dropped_external,
+        "dropped_drift_constraints": dropped_drift_c,
+        "dropped_drift_dimensions": dropped_drift_d,
+        "dropped_unsupported_anchors": dropped_unsupported_anchors,
+    }
+
     if stats_out is not None:
-        stats_out["source_constraints"] = len(raw_constrs)
+        stats_out["source_constraints"] = len(enabled_constrs)
         stats_out["source_dimensions"] = len(raw_dims)
         stats_out["ir_constraints"] = len(constraints_out)
         stats_out["ir_dimensions"] = len(dimensions_out)
         stats_out["dropped_drift_constraints"] = dropped_drift_c
         stats_out["dropped_drift_dimensions"] = dropped_drift_d
+        stats_out["dropped_external_relations"] = dropped_external
+        stats_out["dropped_unsupported_anchors"] = dropped_unsupported_anchors
 
-    return constraints_out, dimensions_out
+    return constraints_out, dimensions_out, intent_summary
 
 
 def _normalize_section_profile(
@@ -915,6 +1299,7 @@ def _normalize_section_profile(
     profile_by_eid: dict[str, dict[str, Any]] | None = None,
     assign_eid: bool = False,
     dropped_system_axis_out: list[int] | None = None,
+    coord_sys_ids_out: set[int] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return ``(profile_primitives, centerline_segments_m)``."""
     profile: list[dict[str, Any]] = []
@@ -946,6 +1331,8 @@ def _normalize_section_profile(
         kind = ent.get("kind")
         is_constr = bool(ent.get("is_construction", False))
         if kind == "coord_sys":
+            if coord_sys_ids_out is not None and isinstance(raw_id, int):
+                coord_sys_ids_out.add(raw_id)
             continue
         if kind == "line":
             e1 = ent.get("end1_2d_mm")
@@ -1879,6 +2266,7 @@ def normalize_creo_ir_source(
             "schema_version": sv,
             "profile_version": default_profile_version(sv),
             "source_cad": "creo",
+            "extrude_direction_basis": "sketch_frame",
             "units": "meters",
             "nodes": nodes_a,
         }
@@ -1889,7 +2277,26 @@ def normalize_creo_ir_source(
         if omitted_a:
             graph_a["extensions"] = {"creo": {"omitted_features": omitted_a}}
         _finalize_exported_extensions(graph_a)
-        _self_check_exported_graph(graph_a, gaps_a)
+        asm_src_roots = [
+            f"comp_{i}" for i, _c in enumerate(raw.get("components") or [])
+        ]
+        asm_exp_roots = [
+            f"comp_{i}"
+            for i, c in enumerate(raw.get("components") or [])
+            if isinstance(c, dict) and c.get("feat_id") in feat_map
+        ]
+        asm_gap_roots = [
+            r for r in asm_src_roots if r not in set(asm_exp_roots)
+        ]
+        asm_verify = _self_check_exported_graph(
+            graph_a,
+            gaps_a,
+            source_summary={
+                "source_roots": asm_src_roots,
+                "exported_roots": asm_exp_roots,
+                "accounted_gap_roots": asm_gap_roots,
+            },
+        )
         return ExportedCrossCAD(
             graph=graph_a,
             baseline=base_a,
@@ -1899,6 +2306,7 @@ def normalize_creo_ir_source(
             feat_id_to_node_ids={k: [v] for k, v in feat_map.items()},
             approximated=False,
             source_sha256=source_sha256,
+            export_verification=asm_verify,
         )
 
     baseline = build_creo_external_baseline(raw, source_sha256=source_sha256)
@@ -1966,8 +2374,48 @@ def normalize_creo_ir_source(
                 "dropped_system_axis_entities": len(dropped_sys),
                 "dropped_drift_constraints": stats.get("dropped_drift_constraints", 0),
                 "dropped_drift_dimensions": stats.get("dropped_drift_dimensions", 0),
+                "dropped_external_relations": stats.get("dropped_external_relations", 0),
+                "dropped_unsupported_anchors": stats.get("dropped_unsupported_anchors", 0),
             }
         )
+
+    def _attach_sketch_intent(
+        sk_node: dict[str, Any],
+        sec: dict[str, Any],
+        *,
+        feat_id_val: int | None,
+        eid_map: dict[int, str],
+        prof_by_eid: dict[str, dict[str, Any]],
+        profile: list[dict[str, Any]],
+        coord_sys_ids: set[int],
+        dropped_sys: list[int],
+    ) -> None:
+        sk_id_val = str(sk_node["id"])
+        intent_stats: dict[str, int] = {}
+        if emit_intent:
+            sk_constrs, sk_dims, sk_summary = _extract_sketch_design_intent(
+                sec,
+                creo_id_to_eid=eid_map,
+                profile_by_eid=prof_by_eid,
+                eid_to_profile_index={
+                    p["eid"]: idx
+                    for idx, p in enumerate(profile)
+                    if isinstance(p, dict) and isinstance(p.get("eid"), str)
+                },
+                coord_sys_ids=coord_sys_ids,
+                node_id=sk_id_val,
+                warnings=warnings,
+                stats_out=intent_stats,
+            )
+            sk_node["sketch_mode"] = sketch_mode if sketch_mode is not None else "hybrid"
+            if sk_constrs:
+                sk_node["constraints"] = sk_constrs
+            if sk_dims:
+                sk_node["dimensions"] = sk_dims
+            sk_node["intent_summary"] = sk_summary
+        elif sketch_mode is not None:
+            sk_node["sketch_mode"] = sketch_mode
+        _record_intent(feat_id_val, sk_id_val, intent_stats, dropped_sys)
 
     # Pre-scan reference pattern member feat_ids so D12 expands them explicitly
     ref_pattern_members: set[int] = set()
@@ -2115,6 +2563,7 @@ def normalize_creo_ir_source(
             eid_map: dict[int, str] = {}
             prof_by_eid: dict[str, dict[str, Any]] = {}
             dropped_sys_ext: list[int] = []
+            csys_ids_ext: set[int] = set()
             profile, _clines = _normalize_section_profile(
                 sec,
                 feat_id=fid,
@@ -2124,6 +2573,7 @@ def normalize_creo_ir_source(
                 profile_by_eid=prof_by_eid,
                 assign_eid=emit_intent,
                 dropped_system_axis_out=dropped_sys_ext,
+                coord_sys_ids_out=csys_ids_ext,
             )
             if not profile:
                 _add_gap(
@@ -2143,28 +2593,16 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
-            intent_stats_ext: dict[str, int] = {}
-            if emit_intent:
-                sk_constrs, sk_dims = _extract_sketch_design_intent(
-                    sec,
-                    creo_id_to_eid=eid_map,
-                    profile_by_eid=prof_by_eid,
-                    eid_to_profile_index={
-                        p["eid"]: idx
-                        for idx, p in enumerate(profile)
-                        if isinstance(p, dict) and isinstance(p.get("eid"), str)
-                    },
-                    node_id=sk_id,
-                    warnings=warnings,
-                    stats_out=intent_stats_ext,
-                )
-                if sk_constrs:
-                    sk_node["constraints"] = sk_constrs
-                if sk_dims:
-                    sk_node["dimensions"] = sk_dims
-            _record_intent(fid, sk_id, intent_stats_ext, dropped_sys_ext)
-            if sketch_mode is not None:
-                sk_node["sketch_mode"] = sketch_mode
+            _attach_sketch_intent(
+                sk_node,
+                sec,
+                feat_id_val=fid,
+                eid_map=eid_map,
+                prof_by_eid=prof_by_eid,
+                profile=profile,
+                coord_sys_ids=csys_ids_ext,
+                dropped_sys=dropped_sys_ext,
+            )
             if is_ref_expanded:
                 sk_node["expanded_from_reference_pattern"] = True
             nodes.append(sk_node)
@@ -2410,6 +2848,7 @@ def normalize_creo_ir_source(
             eid_map_r: dict[int, str] = {}
             prof_by_eid_r: dict[str, dict[str, Any]] = {}
             dropped_sys_rev: list[int] = []
+            csys_ids_rev: set[int] = set()
             profile, clines = _normalize_section_profile(
                 sec,
                 feat_id=fid,
@@ -2419,6 +2858,7 @@ def normalize_creo_ir_source(
                 profile_by_eid=prof_by_eid_r,
                 assign_eid=emit_intent,
                 dropped_system_axis_out=dropped_sys_rev,
+                coord_sys_ids_out=csys_ids_rev,
             )
             if not profile:
                 _record_feature(feat, "gap", [], note="EMPTY_SKETCH_PROFILE")
@@ -2491,28 +2931,16 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
-            intent_stats_rev: dict[str, int] = {}
-            if emit_intent:
-                sk_constrs_r, sk_dims_r = _extract_sketch_design_intent(
-                    sec,
-                    creo_id_to_eid=eid_map_r,
-                    profile_by_eid=prof_by_eid_r,
-                    eid_to_profile_index={
-                        p["eid"]: idx
-                        for idx, p in enumerate(profile)
-                        if isinstance(p, dict) and isinstance(p.get("eid"), str)
-                    },
-                    node_id=sk_id,
-                    warnings=warnings,
-                    stats_out=intent_stats_rev,
-                )
-                if sk_constrs_r:
-                    rev_sk_node["constraints"] = sk_constrs_r
-                if sk_dims_r:
-                    rev_sk_node["dimensions"] = sk_dims_r
-            _record_intent(fid, sk_id, intent_stats_rev, dropped_sys_rev)
-            if sketch_mode is not None:
-                rev_sk_node["sketch_mode"] = sketch_mode
+            _attach_sketch_intent(
+                rev_sk_node,
+                sec,
+                feat_id_val=fid,
+                eid_map=eid_map_r,
+                prof_by_eid=prof_by_eid_r,
+                profile=profile,
+                coord_sys_ids=csys_ids_rev,
+                dropped_sys=dropped_sys_rev,
+            )
             nodes.append(rev_sk_node)
             emitted_for_feat.append(sk_id)
 
@@ -2910,6 +3338,7 @@ def normalize_creo_ir_source(
             eid_map_sm: dict[int, str] = {}
             prof_by_eid_sm: dict[str, dict[str, Any]] = {}
             dropped_sys_sm: list[int] = []
+            csys_ids_sm: set[int] = set()
             profile, _ = _normalize_section_profile(
                 sec,
                 feat_id=fid,
@@ -2919,6 +3348,7 @@ def normalize_creo_ir_source(
                 profile_by_eid=prof_by_eid_sm,
                 assign_eid=emit_intent,
                 dropped_system_axis_out=dropped_sys_sm,
+                coord_sys_ids_out=csys_ids_sm,
             )
             if not profile:
                 _record_feature(feat, "gap", [], note="EMPTY_SKETCH_PROFILE")
@@ -2930,28 +3360,16 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
-            intent_stats_sm: dict[str, int] = {}
-            if emit_intent:
-                c_sm, d_sm = _extract_sketch_design_intent(
-                    sec,
-                    creo_id_to_eid=eid_map_sm,
-                    profile_by_eid=prof_by_eid_sm,
-                    eid_to_profile_index={
-                        p["eid"]: idx
-                        for idx, p in enumerate(profile)
-                        if isinstance(p, dict) and isinstance(p.get("eid"), str)
-                    },
-                    node_id=sk_id,
-                    warnings=warnings,
-                    stats_out=intent_stats_sm,
-                )
-                if c_sm:
-                    sm_sk["constraints"] = c_sm
-                if d_sm:
-                    sm_sk["dimensions"] = d_sm
-            _record_intent(fid, sk_id, intent_stats_sm, dropped_sys_sm)
-            if sketch_mode is not None:
-                sm_sk["sketch_mode"] = sketch_mode
+            _attach_sketch_intent(
+                sm_sk,
+                sec,
+                feat_id_val=fid,
+                eid_map=eid_map_sm,
+                prof_by_eid=prof_by_eid_sm,
+                profile=profile,
+                coord_sys_ids=csys_ids_sm,
+                dropped_sys=dropped_sys_sm,
+            )
             nodes.append(sm_sk)
             emitted_for_feat.append(sk_id)
             sm_id = next_id()
@@ -2985,6 +3403,7 @@ def normalize_creo_ir_source(
             eid_map_sf: dict[int, str] = {}
             prof_by_eid_sf: dict[str, dict[str, Any]] = {}
             dropped_sys_sf: list[int] = []
+            csys_ids_sf: set[int] = set()
             profile, _ = _normalize_section_profile(
                 sec,
                 feat_id=fid,
@@ -2994,6 +3413,7 @@ def normalize_creo_ir_source(
                 profile_by_eid=prof_by_eid_sf,
                 assign_eid=emit_intent,
                 dropped_system_axis_out=dropped_sys_sf,
+                coord_sys_ids_out=csys_ids_sf,
             )
             if not profile:
                 _record_feature(feat, "gap", [], note="EMPTY_SKETCH_PROFILE")
@@ -3005,28 +3425,16 @@ def normalize_creo_ir_source(
                 "frame": frame,
                 "profile": profile,
             }
-            intent_stats_sf: dict[str, int] = {}
-            if emit_intent:
-                c_sf, d_sf = _extract_sketch_design_intent(
-                    sec,
-                    creo_id_to_eid=eid_map_sf,
-                    profile_by_eid=prof_by_eid_sf,
-                    eid_to_profile_index={
-                        p["eid"]: idx
-                        for idx, p in enumerate(profile)
-                        if isinstance(p, dict) and isinstance(p.get("eid"), str)
-                    },
-                    node_id=sk_id,
-                    warnings=warnings,
-                    stats_out=intent_stats_sf,
-                )
-                if c_sf:
-                    sf_sk["constraints"] = c_sf
-                if d_sf:
-                    sf_sk["dimensions"] = d_sf
-            _record_intent(fid, sk_id, intent_stats_sf, dropped_sys_sf)
-            if sketch_mode is not None:
-                sf_sk["sketch_mode"] = sketch_mode
+            _attach_sketch_intent(
+                sf_sk,
+                sec,
+                feat_id_val=fid,
+                eid_map=eid_map_sf,
+                prof_by_eid=prof_by_eid_sf,
+                profile=profile,
+                coord_sys_ids=csys_ids_sf,
+                dropped_sys=dropped_sys_sf,
+            )
             nodes.append(sf_sk)
             emitted_for_feat.append(sk_id)
             sf_id = next_id()
@@ -3135,7 +3543,28 @@ def normalize_creo_ir_source(
     _finalize_exported_extensions(graph)
     if sv == PROFILE_120_SCHEMA:
         graph = _positive_zeros(graph)
-    _self_check_exported_graph(graph, gaps)
+    part_source_roots: list[str] = []
+    part_exported_roots: list[str] = []
+    part_gap_roots: list[str] = []
+    for fm_idx, fm in enumerate(feature_map):
+        role = fm.get("role")
+        if role in ("suppressed", "pattern_member", "inlined_datum"):
+            continue
+        rid = f"feat_{fm['source_id']}" if fm.get("source_id") is not None else f"feat_idx_{fm_idx}"
+        part_source_roots.append(rid)
+        if role == "mapped":
+            part_exported_roots.append(rid)
+        elif role == "gap":
+            part_gap_roots.append(rid)
+    part_verify = _self_check_exported_graph(
+        graph,
+        gaps,
+        source_summary={
+            "source_roots": part_source_roots,
+            "exported_roots": part_exported_roots,
+            "accounted_gap_roots": part_gap_roots,
+        },
+    )
 
     return ExportedCrossCAD(
         graph=graph,
@@ -3148,4 +3577,5 @@ def normalize_creo_ir_source(
         source_sha256=source_sha256,
         feature_map=feature_map,
         intent_accounting=intent_accounting,
+        export_verification=part_verify,
     )

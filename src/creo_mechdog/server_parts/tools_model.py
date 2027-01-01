@@ -716,6 +716,7 @@ async def creo_execute_ir(
     model_name: str | None = None,
     infer_missing_datum_frames: bool = False,
     dry_run: bool = False,
+    apply_sketch_intent: bool = True,
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
@@ -867,6 +868,7 @@ async def creo_execute_ir(
                 allow_external_refs=allow_external,
                 source_cad=effective_source_cad,
                 infer_missing_datum_frames=infer_missing_datum_frames,
+                apply_sketch_intent=apply_sketch_intent,
             )
             if compiled.model_type == "sheetmetal" and model_id is not None:
                 raise IRValidationError(
@@ -951,6 +953,7 @@ async def creo_execute_ir(
             "operations": raw_ops_all if response_detail == "full" else raw_ops_all[:50],
             "operations_truncated": response_detail != "full" and len(raw_ops_all) > 50,
             "ir_compilation": dry_compilation,
+            "design_intent_metrics": getattr(compiled, "design_intent_metrics", {}),
             "warnings": list(compiled.warnings),
         }
         if response_detail == "full" and len(stages) > 1:
@@ -1075,6 +1078,11 @@ async def creo_execute_ir(
                     merged_warnings.append(item)
                     seen.add(sig)
             result["warnings"] = merged_warnings
+        result["design_intent_metrics"] = crosscad.aggregate_design_intent_metrics(
+            ir_doc,
+            result,
+            sketch_intent_metas=getattr(compiled, "sketch_intent_metas", None),
+        )
         if ir_file_record is not None:
             compilation["ir_file"] = ir_file_record
             result["ir_file"] = ir_file_record

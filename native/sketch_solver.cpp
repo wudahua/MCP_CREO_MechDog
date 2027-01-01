@@ -163,7 +163,10 @@ J solve_profile(ProSection section, const J &op, const std::function<void()> &on
         }
         if (pre_solved)
             log("AutodimensionSketch=ALREADY_APPLIED_BEFORE_SOLVE\n");
-        else if (mode != "coordinates" || solved) {
+        else if (op.contains("disable_autodim") && op["disable_autodim"].is_boolean() &&
+                 op["disable_autodim"].get<bool>()) {
+            log("AutodimensionSketch=DISABLED_BY_INTENT_SANDBOX\n");
+        } else if (mode != "coordinates" || solved) {
             ProError autodim_code = ProSectionAutodim(section, &error);
             info["stages"]["autodimension"] = autodim_code;
             last_sketch_solver_info = info;
@@ -238,4 +241,379 @@ J solve_profile(ProSection section, const J &op, const std::function<void()> &on
     }
     CK(ProSecerrorFree(&error));
     return info;
+}
+
+bool resolve_sketch_constraint_type(const std::string &ctype_name, size_t n_refs,
+                                    ProConstraintType &out_ct) {
+    if (ctype_name == "coincident" || ctype_name == "concentric") {
+        out_ct = PRO_CONSTRAINT_SAME_POINT;
+        return true;
+    }
+    if (ctype_name == "horizontal") {
+        out_ct = (n_refs == 2) ? PRO_CONSTRAINT_SAME_Y_COORD : PRO_CONSTRAINT_HORIZONTAL_ENT;
+        return true;
+    }
+    if (ctype_name == "vertical") {
+        out_ct = (n_refs == 2) ? PRO_CONSTRAINT_SAME_X_COORD : PRO_CONSTRAINT_VERTICAL_ENT;
+        return true;
+    }
+    if (ctype_name == "point_on") {
+        out_ct = PRO_CONSTRAINT_PNT_ON_ENT;
+        return true;
+    }
+    if (ctype_name == "tangent") {
+        out_ct = PRO_CONSTRAINT_TANGENT_ENTS;
+        return true;
+    }
+    if (ctype_name == "perpendicular") {
+        out_ct = PRO_CONSTRAINT_ORTHOG_ENTS;
+        return true;
+    }
+    if (ctype_name == "equal_radius") {
+        out_ct = PRO_CONSTRAINT_EQUAL_RADII;
+        return true;
+    }
+    if (ctype_name == "parallel") {
+        out_ct = PRO_CONSTRAINT_PARALLEL_ENTS;
+        return true;
+    }
+    if (ctype_name == "equal_length") {
+        out_ct = PRO_CONSTRAINT_EQUAL_SEGMENTS;
+        return true;
+    }
+    if (ctype_name == "collinear") {
+        out_ct = PRO_CONSTRAINT_COLLINEAR_LINES;
+        return true;
+    }
+    if (ctype_name == "midpoint") {
+        out_ct = PRO_CONSTRAINT_MIDDLE_POINT;
+        return true;
+    }
+    if (ctype_name == "symmetric") {
+        out_ct = PRO_CONSTRAINT_SYMMETRY;
+        return true;
+    }
+    return false;
+}
+
+J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
+                            const std::map<std::string, int> &entities,
+                            const std::map<std::string, ProSecdimType> &dt,
+                            const std::function<void(const J &, double *)> &project,
+                            const DeviationPolicy &deviation_policy, J &dims,
+                            J &deviation_targets) {
+    const double rollback_tol_mm =
+        (op.contains("intent_rollback_tol_mm") && op["intent_rollback_tol_mm"].is_number())
+            ? op["intent_rollback_tol_mm"].get<double>()
+            : 0.001;
+    const bool disable_autodim =
+        op.contains("disable_autodim") && op["disable_autodim"].is_boolean() &&
+        op["disable_autodim"].get<bool>();
+    auto resolve_entity_id = [&](const std::string &ename) -> int {
+        return ename == "@origin" ? csid : entities.at(ename);
+    };
+
+    CK(ProSectionEpsilonSet(section, 0.000000001));
+    deviation_targets = section_target_snapshot(section, entities);
+    // Capture initial 2D anchor point per entity for atomic rollback coordinate restore.
+    auto read_entity_anchor = [&](int eid, double &ox, double &oy) -> bool {
+        if (eid == csid) {
+            ox = 0.0;
+            oy = 0.0;
+            return true;
+        }
+        Pro2dEntdef *def = nullptr;
+        if (ProSectionEntityGet(section, eid, &def) != PRO_TK_NO_ERROR || !def)
+            return false;
+        if (def->type == PRO_2D_LINE || def->type == PRO_2D_CENTER_LINE) {
+            auto *l = (Pro2dLinedef *)def;
+            ox = 0.5 * (l->end1[0] + l->end2[0]);
+            oy = 0.5 * (l->end1[1] + l->end2[1]);
+            return true;
+        }
+        if (def->type == PRO_2D_CIRCLE) {
+            auto *c = (Pro2dCircledef *)def;
+            ox = c->center[0];
+            oy = c->center[1];
+            return true;
+        }
+        if (def->type == PRO_2D_ARC) {
+            auto *a = (Pro2dArcdef *)def;
+            ox = a->center[0];
+            oy = a->center[1];
+            return true;
+        }
+        return false;
+    };
+    std::map<int, std::array<double, 2>> initial_anchors;
+    for (const auto &kv : entities) {
+        double ax = 0.0, ay = 0.0;
+        if (read_entity_anchor(kv.second, ax, ay))
+            initial_anchors[kv.second] = {ax, ay};
+    }
+    auto restore_entities_to_baseline = [&]() {
+        ProSectionIntentManagerModeSet(section, PRO_B_FALSE);
+        for (const auto &kv : initial_anchors) {
+            double cx = 0.0, cy = 0.0;
+            if (!read_entity_anchor(kv.first, cx, cy))
+                continue;
+            double dx = kv.second[0] - cx;
+            double dy = kv.second[1] - cy;
+            if (std::hypot(dx, dy) > 1e-9) {
+                ProVector tv = {dx, dy, 0.0};
+                ProSectionEntityTranslate(section, kv.first, tv);
+            }
+        }
+        ProSectionIntentManagerModeSet(section, PRO_B_TRUE);
+    };
+    DeviationPolicy probe_policy = deviation_policy;
+    probe_policy.tolerance = rollback_tol_mm;
+    probe_policy.enforce = false;
+    auto measure_disp_mm = [&]() -> double {
+        J st = geometry_deviation_stage(section, deviation_targets, probe_policy);
+        if (st.is_object() && st.contains("max_deviation_mm") && st["max_deviation_mm"].is_number())
+            return st["max_deviation_mm"].get<double>();
+        return 0.0;
+    };
+    auto probe_solve_ok = [&]() -> bool {
+        ProWSecerror serr = nullptr;
+        if (ProSecerrorAlloc(&serr) != PRO_TK_NO_ERROR)
+            return false;
+        ProError sc = ProSectionSolve(section, &serr);
+        ProSecerrorFree(&serr);
+        return sc == PRO_TK_NO_ERROR;
+    };
+
+    int constraints_retained = 0;
+    int constraints_rolled_back = 0;
+    int dimensions_retained = 0;
+    int dimensions_rolled_back = 0;
+    int auxiliary_added = 0;
+    J rollback_events = J::array();
+
+    CK(ProSectionIntentManagerModeSet(section, PRO_B_TRUE));
+    const J raw_cs = op.value("constraints", J::array());
+    for (size_t ci = 0; ci < raw_cs.size(); ++ci) {
+        const auto &c = raw_cs[ci];
+        const std::string ctype_name = c.value("type", "");
+        ProConstraintType ctype_enum = PRO_CONSTRAINT_TYPE_UNKNOWN;
+        if (!resolve_sketch_constraint_type(ctype_name, c["refs"].size(), ctype_enum)) {
+            constraints_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "constraint"},
+                                           {"index", (int)ci},
+                                           {"type", ctype_name},
+                                           {"reason", "unsupported_native_constraint_type"}});
+            continue;
+        }
+        std::vector<ProSelection> refs;
+        std::vector<int> ref_eids;
+        bool ref_ok = true;
+        try {
+            for (const auto &r : c["refs"]) {
+                int eid = resolve_entity_id(r["entity"].get<std::string>());
+                ref_eids.push_back(eid);
+                refs.push_back(selected(section, eid, point_type(r.value("point", "whole"))));
+            }
+        } catch (...) {
+            ref_ok = false;
+        }
+        if (!ref_ok || refs.empty()) {
+            for (auto s : refs)
+                ProSelectionFree(&s);
+            constraints_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "constraint"},
+                                           {"index", (int)ci},
+                                           {"type", ctype_name},
+                                           {"reason", "ref_selection_failed"}});
+            continue;
+        }
+        // Align H/V constraint enum to Creo's internal section axes (which may be rotated 90 deg
+        // relative to the authored sketch u/v frame).
+        if ((ctype_name == "horizontal" || ctype_name == "vertical") && ref_eids.size() == 1) {
+            Pro2dEntdef *ldef = nullptr;
+            if (ProSectionEntityGet(section, ref_eids[0], &ldef) == PRO_TK_NO_ERROR && ldef &&
+                (ldef->type == PRO_2D_LINE || ldef->type == PRO_2D_CENTER_LINE)) {
+                auto *ln = (Pro2dLinedef *)ldef;
+                if (std::fabs(ln->end2[1] - ln->end1[1]) <= 1e-4 &&
+                    std::fabs(ln->end2[0] - ln->end1[0]) > 1e-4)
+                    ctype_enum = PRO_CONSTRAINT_HORIZONTAL_ENT;
+                else if (std::fabs(ln->end2[0] - ln->end1[0]) <= 1e-4 &&
+                         std::fabs(ln->end2[1] - ln->end1[1]) > 1e-4)
+                    ctype_enum = PRO_CONSTRAINT_VERTICAL_ENT;
+            }
+        } else if ((ctype_name == "horizontal" || ctype_name == "vertical") &&
+                   ref_eids.size() == 2) {
+            double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+            if (read_entity_anchor(ref_eids[0], x0, y0) &&
+                read_entity_anchor(ref_eids[1], x1, y1)) {
+                if (std::fabs(y1 - y0) <= 1e-4 && std::fabs(x1 - x0) > 1e-4)
+                    ctype_enum = PRO_CONSTRAINT_SAME_Y_COORD;
+                else if (std::fabs(x1 - x0) <= 1e-4 && std::fabs(y1 - y0) > 1e-4)
+                    ctype_enum = PRO_CONSTRAINT_SAME_X_COORD;
+            }
+        }
+        int cid = -1;
+        ProError err =
+            ProSectionConstraintCreate(section, refs.data(), (int)refs.size(), ctype_enum, &cid);
+        for (auto s : refs)
+            ProSelectionFree(&s);
+        if (err == PRO_TK_E_FOUND) {
+            constraints_retained++;
+            continue;
+        }
+        if (err != PRO_TK_NO_ERROR) {
+            constraints_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "constraint"},
+                                           {"index", (int)ci},
+                                           {"type", ctype_name},
+                                           {"reason", "create_failed"},
+                                           {"code", (int)err}});
+            continue;
+        }
+        double disp_mm = measure_disp_mm();
+        if (disp_mm > rollback_tol_mm) {
+            ProSectionConstraintDelete(section, cid);
+            restore_entities_to_baseline();
+            constraints_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "constraint"},
+                                           {"index", (int)ci},
+                                           {"type", ctype_name},
+                                           {"reason", "displacement_exceeded"},
+                                           {"max_displacement_mm", disp_mm}});
+        } else {
+            constraints_retained++;
+        }
+    }
+
+    const J raw_ds = op.value("dimensions", J::array());
+    for (size_t di = 0; di < raw_ds.size(); ++di) {
+        const auto &d = raw_ds[di];
+        const std::string dname = d.value("name", "d_" + std::to_string(di + 1));
+        const std::string dtype_name = d.value("type", "");
+        if (!dt.count(dtype_name)) {
+            dimensions_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "dimension"},
+                                           {"name", dname},
+                                           {"type", dtype_name},
+                                           {"reason", "unsupported_native_dimension_type"}});
+            continue;
+        }
+        std::vector<int> dids;
+        std::vector<ProSectionPointType> senses;
+        bool ref_ok = true;
+        try {
+            for (const auto &r : d["refs"]) {
+                int eid = resolve_entity_id(r["entity"].get<std::string>());
+                dids.push_back(eid);
+                senses.push_back(logical_point(eid, point_type(r.value("point", "whole"))));
+            }
+        } catch (...) {
+            ref_ok = false;
+        }
+        if (!ref_ok || dids.empty()) {
+            dimensions_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "dimension"},
+                                           {"name", dname},
+                                           {"type", dtype_name},
+                                           {"reason", "ref_selection_failed"}});
+            continue;
+        }
+        ProSecdimType secdim_type = dt.at(dtype_name);
+        // Align horizontal/vertical distance dim to Creo's internal section axes if rotated.
+        if ((dtype_name == "horizontal" || dtype_name == "vertical") && dids.size() == 2) {
+            double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+            if (read_entity_anchor(dids[0], x0, y0) && read_entity_anchor(dids[1], x1, y1)) {
+                const double target_val = d["value"].get<double>();
+                const double dx_abs = std::fabs(x1 - x0);
+                const double dy_abs = std::fabs(y1 - y0);
+                if (std::fabs(dx_abs - target_val) <= 1e-3 &&
+                    std::fabs(dy_abs - target_val) > 1e-3)
+                    secdim_type = PRO_TK_DIM_PNT_PNT_HORIZ;
+                else if (std::fabs(dy_abs - target_val) <= 1e-3 &&
+                         std::fabs(dx_abs - target_val) > 1e-3)
+                    secdim_type = PRO_TK_DIM_PNT_PNT_VERT;
+            }
+        }
+        double place[2];
+        project(d["position"], place);
+        int did = -1;
+        ProError cerr = ProSecdimCreate(section, dids.data(), senses.data(), (int)dids.size(),
+                                        secdim_type, place, &did);
+        if (cerr != PRO_TK_NO_ERROR) {
+            dimensions_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "dimension"},
+                                           {"name", dname},
+                                           {"type", dtype_name},
+                                           {"reason", "create_failed"},
+                                           {"code", (int)cerr}});
+            continue;
+        }
+        ProError verr = ProSecdimValueSet(section, did, d["value"].get<double>());
+        if (verr != PRO_TK_NO_ERROR) {
+            ProSecdimDelete(section, did);
+            restore_entities_to_baseline();
+            dimensions_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "dimension"},
+                                           {"name", dname},
+                                           {"type", dtype_name},
+                                           {"reason", "value_set_failed"},
+                                           {"code", (int)verr}});
+            continue;
+        }
+        double disp_mm = measure_disp_mm();
+        if (disp_mm > rollback_tol_mm) {
+            ProSecdimDelete(section, did);
+            restore_entities_to_baseline();
+            dimensions_rolled_back++;
+            if (rollback_events.size() < 32)
+                rollback_events.push_back({{"kind", "dimension"},
+                                           {"name", dname},
+                                           {"type", dtype_name},
+                                           {"reason", "displacement_exceeded"},
+                                           {"max_displacement_mm", disp_mm}});
+        } else {
+            dimensions_retained++;
+            dims[dname] = did;
+        }
+    }
+    CK(ProSectionIntentManagerModeSet(section, PRO_B_FALSE));
+
+    const bool fully_defined = probe_solve_ok();
+    if (!fully_defined && disable_autodim) {
+        ProWSecerror rerr = nullptr;
+        if (ProSecerrorAlloc(&rerr) == PRO_TK_NO_ERROR) {
+            ProError rcode = ProSectionSolveRigid(section, &rerr);
+            if (rcode != PRO_TK_NO_ERROR) {
+                ProSectionEpsilonSet(section, 0.0001);
+                rcode = ProSectionSolveRigid(section, &rerr);
+            }
+            ProSecerrorFree(&rerr);
+            if (rcode == PRO_TK_NO_ERROR)
+                pre_solved_with_autodim = true;
+        }
+    } else if (fully_defined && disable_autodim) {
+        pre_solved_with_autodim = true;
+    }
+
+    return {
+        {"sandbox_enabled", true},
+        {"rollback_tol_mm", rollback_tol_mm},
+        {"fully_defined", fully_defined},
+        {"constraints_exported", (int)raw_cs.size()},
+        {"constraints_retained", constraints_retained},
+        {"constraints_rolled_back", constraints_rolled_back},
+        {"dimensions_exported", (int)raw_ds.size()},
+        {"dimensions_retained", dimensions_retained},
+        {"dimensions_rolled_back", dimensions_rolled_back},
+        {"auxiliary_added", auxiliary_added},
+        {"rollback_events", rollback_events},
+    };
 }

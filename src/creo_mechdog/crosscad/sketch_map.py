@@ -434,3 +434,434 @@ def map_sketch_profile(
         )
 
     return entities, gaps, warnings
+
+
+# Frozen Phase 8 governance rollback threshold: 1e-6 m = 0.001 mm.
+PHASE8_ROLLBACK_TOL_MM = 0.001
+
+_VALID_INTENT_POINT_ROLES = frozenset(
+    {
+        "whole",
+        "start",
+        "end",
+        "center",
+        "mid",
+        "left_tangent",
+        "right_tangent",
+        "top_tangent",
+        "bottom_tangent",
+    }
+)
+
+# Phase 8 two-stage constraint locking priority:
+# coincident -> horizontal/vertical -> tangent/parallel/perpendicular
+# -> concentric/collinear/symmetric/equal/midpoint/point_on/fix -> driving dimensions
+_CONSTRAINT_PRIORITY: dict[str, int] = {
+    "coincident": 1,
+    "horizontal": 2,
+    "vertical": 2,
+    "tangent": 3,
+    "parallel": 3,
+    "perpendicular": 3,
+    "concentric": 4,
+    "collinear": 4,
+    "symmetric": 4,
+    "equal": 4,
+    "equal_length": 4,
+    "equal_radius": 4,
+    "midpoint": 4,
+    "point_on": 4,
+    "fix": 4,
+}
+
+_DIM_TYPE_TO_CREO: dict[str, str] = {
+    "length": "length",
+    "radius": "radius",
+    "diameter": "diameter",
+    "distance": "distance",
+    "horizontal_distance": "horizontal",
+    "vertical_distance": "vertical",
+    "line_distance": "line_distance",
+    "angle": "angle",
+}
+
+
+def _sanitize_dim_label(raw_name: Any, idx: int, used: set[str]) -> str:
+    """Normalize an IR dimension name to a valid Creo Label (^[a-z][a-z0-9_]{0,27}$)."""
+    if isinstance(raw_name, str) and raw_name.strip():
+        cleaned = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in raw_name.strip().lower())
+        while "__" in cleaned:
+            cleaned = cleaned.replace("__", "_")
+        cleaned = cleaned.strip("_")
+        if not cleaned or not cleaned[0].isalpha():
+            cleaned = f"d_{cleaned}" if cleaned else f"d_{idx + 1}"
+    else:
+        cleaned = f"d_{idx + 1}"
+    base = cleaned[:24]
+    cand = base
+    suffix = 1
+    while cand in used:
+        tag = f"_{suffix}"
+        cand = f"{base[: 28 - len(tag)]}{tag}"
+        suffix += 1
+    used.add(cand)
+    return cand
+
+
+def _entity_anchor_mm(ent: dict[str, Any] | None, role: str) -> tuple[float, float] | None:
+    if ent is None:
+        return (0.0, 0.0)
+    etype = ent.get("type")
+    if etype == "line":
+        s, e = ent.get("start"), ent.get("end")
+        if isinstance(s, list) and isinstance(e, list) and len(s) == 2 and len(e) == 2:
+            if role == "start":
+                return (float(s[0]), float(s[1]))
+            if role == "end":
+                return (float(e[0]), float(e[1]))
+            return (0.5 * (float(s[0]) + float(e[0])), 0.5 * (float(s[1]) + float(e[1])))
+    elif etype == "circle":
+        c = ent.get("center")
+        r = ent.get("radius")
+        if isinstance(c, list) and len(c) == 2 and is_finite_number(r):
+            cx, cy, rad = float(c[0]), float(c[1]), float(r)
+            if role == "left_tangent":
+                return (cx - rad, cy)
+            if role == "right_tangent":
+                return (cx + rad, cy)
+            if role == "top_tangent":
+                return (cx, cy + rad)
+            if role == "bottom_tangent":
+                return (cx, cy - rad)
+            return (cx, cy)
+    elif etype == "arc":
+        tp = ent.get("three_points")
+        if isinstance(tp, list) and len(tp) == 3:
+            if role == "start":
+                return (float(tp[0][0]), float(tp[0][1]))
+            if role == "end":
+                return (float(tp[2][0]), float(tp[2][1]))
+            return (float(tp[1][0]), float(tp[1][1]))
+        c = ent.get("center")
+        if isinstance(c, list) and len(c) == 2:
+            return (float(c[0]), float(c[1]))
+    return None
+
+
+def _default_dim_position_mm(
+    refs: list[dict[str, str]],
+    entities_by_name: dict[str, dict[str, Any]],
+    dim_idx: int,
+) -> list[float]:
+    pts: list[tuple[float, float]] = []
+    for ref in refs:
+        ename = ref["entity"]
+        ent = None if ename == "@origin" else entities_by_name.get(ename)
+        p = _entity_anchor_mm(ent, ref.get("point", "whole"))
+        if p is not None:
+            pts.append(p)
+    offset = 5.0 + 2.0 * (dim_idx % 5)
+    if not pts:
+        return [offset, offset]
+    mx = sum(p[0] for p in pts) / len(pts)
+    my = sum(p[1] for p in pts) / len(pts)
+    return [mx + offset, my + offset]
+
+
+def map_sketch_intent(
+    node: dict[str, Any],
+    entities: list[dict[str, Any]],
+    *,
+    node_id: str,
+    warnings: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """Map Phase 8 Layer 1 sketch constraints[] & dimensions[] into Creo SketchOp format.
+
+    Respects:
+    - All 9 point roles + ``@origin``;
+    - Strict priority ordering (coincident -> H/V -> tangent/parallel/perpendicular
+      -> concentric/collinear/symmetric/equal/midpoint/point_on/fix -> dimensions);
+    - Never fabricates ``fix`` or approximates unsupported anchors.
+
+    Returns ``(creo_constraints, creo_dimensions, intent_meta)``.
+    """
+    profile = node.get("profile") if isinstance(node.get("profile"), list) else []
+    raw_constraints = node.get("constraints") if isinstance(node.get("constraints"), list) else []
+    raw_dimensions = node.get("dimensions") if isinstance(node.get("dimensions"), list) else []
+
+    entities_by_name: dict[str, dict[str, Any]] = {
+        str(e["name"]): e for e in entities if isinstance(e, dict) and isinstance(e.get("name"), str)
+    }
+    # Map profile index and profile[].eid to Creo entity name (e{idx+1})
+    index_to_name: dict[int, str] = {}
+    eid_to_name: dict[str, str] = {}
+    # Compound primitives (rectangle/slot/arc_slot) expand into multiple sub-segments in Creo
+    compound_names: set[str] = set()
+    for idx, prim in enumerate(profile):
+        if not isinstance(prim, dict):
+            continue
+        ename = f"e{idx + 1}"
+        if ename not in entities_by_name:
+            continue
+        index_to_name[idx] = ename
+        if isinstance(prim.get("eid"), str):
+            eid_to_name[prim["eid"]] = ename
+        ent_type = entities_by_name[ename].get("type")
+        if ent_type in ("rectangle", "slot", "arc_slot", "polyline"):
+            compound_names.add(ename)
+
+    def _resolve_item_refs(
+        item: dict[str, Any], *, is_constraint: bool
+    ) -> list[dict[str, str]] | None:
+        raw_refs = item.get("refs")
+        if isinstance(raw_refs, list) and raw_refs:
+            out_refs: list[dict[str, str]] = []
+            for r in raw_refs:
+                if not isinstance(r, dict) or not isinstance(r.get("eid"), str):
+                    return None
+                reid = r["eid"]
+                role = str(r.get("point", "whole"))
+                if role not in _VALID_INTENT_POINT_ROLES:
+                    return None
+                if reid == "@origin":
+                    out_refs.append({"entity": "@origin", "point": "center"})
+                elif reid in eid_to_name:
+                    ename = eid_to_name[reid]
+                    if ename in compound_names:
+                        return None
+                    out_refs.append({"entity": ename, "point": role})
+                else:
+                    return None
+            return out_refs
+        # Fallback: legacy entity_index* compatibility
+        keys = ("entity_index", "entity_index1", "entity_index2") if is_constraint else ("entity_index", "entity_index2")
+        out_refs = []
+        for k in keys:
+            iv = item.get(k)
+            if isinstance(iv, int) and not isinstance(iv, bool) and iv in index_to_name:
+                ename = index_to_name[iv]
+                if ename in compound_names:
+                    return None
+                out_refs.append({"entity": ename, "point": "whole"})
+        return out_refs if out_refs else None
+
+    prioritized_constraints: list[tuple[int, int, dict[str, Any]]] = []
+    constraints_skipped = 0
+    for c_idx, con in enumerate(raw_constraints):
+        if not isinstance(con, dict):
+            constraints_skipped += 1
+            continue
+        ctype = str(con.get("type") or "")
+        prio = _CONSTRAINT_PRIORITY.get(ctype)
+        if prio is None:
+            constraints_skipped += 1
+            continue
+        refs = _resolve_item_refs(con, is_constraint=True)
+        if not refs:
+            constraints_skipped += 1
+            warnings.append(
+                {
+                    "code": "SKETCH_INTENT_REF_UNRESOLVED",
+                    "node_id": node_id,
+                    "message": f"Skipped constraint '{ctype}' at index {c_idx}: unresolved or compound entity ref.",
+                }
+            )
+            continue
+
+        mapped_type = ctype
+        mapped_refs = refs
+        if ctype == "concentric" and len(refs) == 2:
+            # Exact Creo native representation: center-to-center coincidence
+            mapped_type = "coincident"
+            mapped_refs = [
+                {"entity": refs[0]["entity"], "point": "center"},
+                {"entity": refs[1]["entity"], "point": "center"},
+            ]
+        elif ctype == "equal" and len(refs) == 2:
+            e0 = entities_by_name.get(refs[0]["entity"], {})
+            e1 = entities_by_name.get(refs[1]["entity"], {})
+            if e0.get("type") == "line" and e1.get("type") == "line":
+                mapped_type = "equal_length"
+            elif e0.get("type") in ("circle", "arc") and e1.get("type") in ("circle", "arc"):
+                mapped_type = "equal_radius"
+            else:
+                constraints_skipped += 1
+                continue
+
+        prioritized_constraints.append(
+            (prio, c_idx, {"type": mapped_type, "refs": mapped_refs})
+        )
+
+    prioritized_constraints.sort(key=lambda item: (item[0], item[1]))
+    creo_constraints = [item[2] for item in prioritized_constraints]
+
+    creo_dimensions: list[dict[str, Any]] = []
+    used_dim_names: set[str] = set()
+    dimensions_skipped = 0
+    for d_idx, dim in enumerate(raw_dimensions):
+        if not isinstance(dim, dict):
+            dimensions_skipped += 1
+            continue
+        if dim.get("driving") is False:
+            # Reference/driven dimensions are not applied as driving constraints
+            dimensions_skipped += 1
+            continue
+        dtype = str(dim.get("type") or "")
+        creo_dtype = _DIM_TYPE_TO_CREO.get(dtype)
+        raw_val = dim.get("value")
+        if creo_dtype is None or not is_finite_number(raw_val) or float(raw_val) <= 0.0:
+            dimensions_skipped += 1
+            continue
+        refs = _resolve_item_refs(dim, is_constraint=False)
+        if not refs:
+            dimensions_skipped += 1
+            warnings.append(
+                {
+                    "code": "SKETCH_INTENT_REF_UNRESOLVED",
+                    "node_id": node_id,
+                    "message": f"Skipped dimension '{dtype}' at index {d_idx}: unresolved or compound entity ref.",
+                }
+            )
+            continue
+        if creo_dtype == "angle" and len(refs) == 1:
+            creo_dtype = "arc_angle"
+        val_creo = (
+            math.degrees(float(raw_val))
+            if dtype == "angle" or dim.get("unit") == "rad"
+            else m_to_mm(float(raw_val))
+        )
+        pos_raw = dim.get("position")
+        if (
+            isinstance(pos_raw, list)
+            and len(pos_raw) == 2
+            and is_finite_number(pos_raw[0])
+            and is_finite_number(pos_raw[1])
+        ):
+            pos_mm = pt2_m_to_mm(pos_raw)
+        else:
+            pos_mm = _default_dim_position_mm(refs, entities_by_name, d_idx)
+
+        creo_dimensions.append(
+            {
+                "name": _sanitize_dim_label(dim.get("name"), d_idx, used_dim_names),
+                "type": creo_dtype,
+                "refs": refs,
+                "value": val_creo,
+                "position": pos_mm,
+            }
+        )
+
+    summary = node.get("intent_summary") if isinstance(node.get("intent_summary"), dict) else {}
+    intent_meta = {
+        "node_id": node_id,
+        "constraints_source": int(summary.get("source_constraint_count", len(raw_constraints))),
+        "constraints_exported": len(raw_constraints),
+        "constraints_mapped": len(creo_constraints),
+        "constraints_skipped": constraints_skipped,
+        "dimensions_source": int(summary.get("source_dimension_count", len(raw_dimensions))),
+        "dimensions_exported": len(raw_dimensions),
+        "dimensions_mapped": len(creo_dimensions),
+        "dimensions_skipped": dimensions_skipped,
+        "dropped_external_relations": int(summary.get("dropped_external_relations", 0)),
+        "dropped_unsupported_anchors": int(summary.get("dropped_unsupported_anchors", 0)),
+    }
+    return creo_constraints, creo_dimensions, intent_meta
+
+
+def aggregate_design_intent_metrics(
+    ir_doc: dict[str, Any] | None,
+    job_result: dict[str, Any] | None = None,
+    *,
+    sketch_intent_metas: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Aggregate Phase 8 ``design_intent_metrics`` across all sketches in an IR/job receipt."""
+    sketches_total = 0
+    constraints_source = 0
+    constraints_exported = 0
+    dimensions_source = 0
+    dimensions_exported = 0
+    dropped_external = 0
+    dropped_unsupported = 0
+
+    if isinstance(ir_doc, dict) and isinstance(ir_doc.get("nodes"), list):
+        for node in ir_doc["nodes"]:
+            if not isinstance(node, dict) or node.get("type") != "sketch":
+                continue
+            sketches_total += 1
+            cs = node.get("constraints") if isinstance(node.get("constraints"), list) else []
+            ds = node.get("dimensions") if isinstance(node.get("dimensions"), list) else []
+            summary = (
+                node.get("intent_summary") if isinstance(node.get("intent_summary"), dict) else {}
+            )
+            constraints_exported += len(cs)
+            dimensions_exported += len(ds)
+            constraints_source += int(summary.get("source_constraint_count", len(cs)))
+            dimensions_source += int(summary.get("source_dimension_count", len(ds)))
+            dropped_external += int(summary.get("dropped_external_relations", 0))
+            dropped_unsupported += int(summary.get("dropped_unsupported_anchors", 0))
+    elif sketch_intent_metas:
+        sketches_total = len(sketch_intent_metas)
+        for meta in sketch_intent_metas:
+            constraints_source += int(meta.get("constraints_source", 0))
+            constraints_exported += int(meta.get("constraints_exported", 0))
+            dimensions_source += int(meta.get("dimensions_source", 0))
+            dimensions_exported += int(meta.get("dimensions_exported", 0))
+            dropped_external += int(meta.get("dropped_external_relations", 0))
+            dropped_unsupported += int(meta.get("dropped_unsupported_anchors", 0))
+
+    # Extract native per-sketch rollback sandbox receipts when available
+    fully_defined_sketches = 0
+    constraints_retained = 0
+    constraints_rolled_back = 0
+    dimensions_retained = 0
+    dimensions_rolled_back = 0
+    auxiliary_added = 0
+    has_native_receipt = False
+
+    def _consume_ops(ops_list: Any) -> None:
+        nonlocal fully_defined_sketches, constraints_retained, constraints_rolled_back
+        nonlocal dimensions_retained, dimensions_rolled_back, auxiliary_added, has_native_receipt
+        if not isinstance(ops_list, list):
+            return
+        for item in ops_list:
+            if not isinstance(item, dict):
+                continue
+            receipt = item.get("design_intent_receipt")
+            if not isinstance(receipt, dict):
+                continue
+            has_native_receipt = True
+            if receipt.get("fully_defined") is True:
+                fully_defined_sketches += 1
+            constraints_retained += int(receipt.get("constraints_retained", 0))
+            constraints_rolled_back += int(receipt.get("constraints_rolled_back", 0))
+            dimensions_retained += int(receipt.get("dimensions_retained", 0))
+            dimensions_rolled_back += int(receipt.get("dimensions_rolled_back", 0))
+            auxiliary_added += int(receipt.get("auxiliary_added", 0))
+
+    if isinstance(job_result, dict):
+        inner = job_result.get("result") if isinstance(job_result.get("result"), dict) else job_result
+        _consume_ops(inner.get("operations"))
+        if not has_native_receipt:
+            _consume_ops(job_result.get("operations"))
+
+    # Add compile-time skipped items (not sent to native) into rolled_back accounting
+    if sketch_intent_metas and has_native_receipt:
+        for meta in sketch_intent_metas:
+            constraints_rolled_back += int(meta.get("constraints_skipped", 0))
+            dimensions_rolled_back += int(meta.get("dimensions_skipped", 0))
+
+    return {
+        "sketches_total": sketches_total,
+        "fully_defined_sketches": fully_defined_sketches,
+        "constraints_source": constraints_source,
+        "constraints_exported": constraints_exported,
+        "constraints_retained": constraints_retained,
+        "constraints_rolled_back": constraints_rolled_back,
+        "dimensions_source": dimensions_source,
+        "dimensions_exported": dimensions_exported,
+        "dimensions_retained": dimensions_retained,
+        "dimensions_rolled_back": dimensions_rolled_back,
+        "dropped_external_relations": dropped_external,
+        "dropped_unsupported_anchors": dropped_unsupported,
+        "auxiliary_added": auxiliary_added,
+    }
