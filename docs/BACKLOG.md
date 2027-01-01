@@ -33,6 +33,8 @@
 
 ## 基础实体与特征编辑
 
+MD06 第二批（待维护者编号）从完整 STL 识别回执生成原生圆盘建模计划。范围和预检方式见[能力地图](CAPABILITY_MATRIX.md#2-基础实体与特征编辑)，来源见[首批识别 PR](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)。
+
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-123 | P2 | 受 SDK 边界阻塞（0.111.0 探针固化） | 未排期 | `0.111.0` 已按 `ProThread.h` 补齐 `PRO_E_FEATURE_FORM=PRO_EXTRUDE` 与 `PRO_E_THRD_TYPE_OPT_NEW=PRO_B_FALSE`，但 Creo 10 实机探针（`c18bd18e`/`5d01647f`，`flip=false/true`）创建 `PRO_FEAT_THREAD` 后再生仍报 `status=6`（`unregenerated`）；保持 Fail-Closed（螺纹孔请继续使用 `hole(standard=...)`）。 |
