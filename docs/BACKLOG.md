@@ -13,12 +13,12 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **5**（BUG **0**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
 | 草图与约束 | 0 |
-| 基础实体与特征编辑 | 3 |
+| 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
 | 曲面、放样与种子库 | 0 |
@@ -35,8 +35,6 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-290 | P1 | 已验证 | 0.150.0 | MD06 STL 圆形特征识别 |
-| FEAT-291 | P1 | 已验证 | 0.150.0 | MD06 圆盘原生计划 |
 | FEAT-123 | P2 | 受 SDK 边界阻塞（0.111.0 探针固化） | 未排期 | `0.111.0` 已按 `ProThread.h` 补齐 `PRO_E_FEATURE_FORM=PRO_EXTRUDE` 与 `PRO_E_THRD_TYPE_OPT_NEW=PRO_B_FALSE`，但 Creo 10 实机探针（`c18bd18e`/`5d01647f`，`flip=false/true`）创建 `PRO_FEAT_THREAD` 后再生仍报 `status=6`（`unregenerated`）；保持 Fail-Closed（螺纹孔请继续使用 `hole(standard=...)`）。 |
 
 ## 圆角与倒角
@@ -73,6 +71,8 @@
 
 ## 近期动态
 
+
+- 2027-01-01（v0.150.0）交付并归档 `FEAT-290`、`FEAT-291`：合入 MD06 两批功能（PR #42、#43），可从 STL 识别圆形特征和孔阵列，并为规则圆盘生成可预检的 Creo 原生建模计划。纯 Python 变更，从 0.149.0 升级无需重编 creo_worker.exe 或回调 DLL。开放台账维持 **3** 项。
 
 - 2027-01-01（v0.149.0）交付并归档 `BUG-420`：合入 PR #41（BUG-420 / CrossCAD-IR Phase 8 Wave 2 修复）：将隐式退化短线清理阈值收紧至 1 um 保留 R12 真实 2 um 短边，草图求解期间临时提高 Creo 推断尺寸小数位数并修复两点水平约束坐标映射与超阈值回滚保护，修复顶层 design_intent_metrics 聚合回执，补齐回归单测与黑盒场景。。含 C++ 原生变更（native/generic_run.cpp、native/generic_sketch.cpp、native/sketch_solver.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 

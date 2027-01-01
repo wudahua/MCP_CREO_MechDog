@@ -6,6 +6,8 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-290 | P1 | 已完成（0.150.0 交付） | 0.150.0 | MD06 首批（#42）为 creo_inspect_stl 增加可选的端面、圆柱、截锥、孔及等距阵列识别，最多 50000 面，默认关闭。见[发布记录](validation/RELEASE-0.150.0.md)。 |
+| FEAT-291 | P1 | 已完成（0.150.0 交付） | 0.150.0 | MD06 第二批（#43）提供离线 Python 函数 build_stl_disc_plan，从可信的完整毫米制识别结果生成通孔、沉孔、沉头及同心孔阵列计划，默认仅预检。见[发布记录](validation/RELEASE-0.150.0.md)。 |
 | BUG-420 | P1 | 已完成（0.149.0 交付） | 0.149.0 | 收紧退化短线清理阈值至 1 um、草图求解临时提精度并修复水平约束映射与顶层 design_intent_metrics 聚合，Creo 10 实机 8Bar_Elevator 13/13 单件全 PASS_CORE_STRICT。见[发布记录](validation/RELEASE-0.149.0.md)。 |
 | FEAT-289 | P1 | 已完成（0.148.1 交付） | 0.148.1 | 合入 PR #40（FEAT-289 / MD02 第四批）：新增离线只读入口 creo_mechdog.hole_edit_check.check_native_hole_edit 与 20 项回归单测，比对原生孔或单组轴阵列改参前后的相邻 final_reload 修订，核验带保护 set_dimensions、特征身份/父项、成员继承尺寸、基体未指定尺寸及重载后几何响应。见[发布记录](validation/RELEASE-0.148.1.md)。 |
 | FEAT-288 | P1 | 已完成（0.148.0 交付） | 0.148.0 | 合入 PR #39（CrossCAD-IR Phase 8 Step 8.3）：升锁 crosscad-ir@v1.4.3，落地草图设计意图规范导出、单条约束回滚沙箱与回归单测。见[发布记录](validation/RELEASE-0.148.0.md)。 |
