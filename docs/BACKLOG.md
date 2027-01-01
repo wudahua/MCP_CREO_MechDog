@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **6**（BUG **1**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **3**（BUG **0**、FEAT **3**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -21,11 +21,11 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 1 |
+| 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 0 |
-| 工程图、检测与视觉预览 | 1 |
-| MCP 协议、IR 与工程治理 | 2 |
+| 工程图、检测与视觉预览 | 0 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -49,9 +49,7 @@
 
 ## 曲面、放样与种子库
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-285 | P1 | 已实现，待随 0.146.0 发布归档 | 0.146.0 | 升锁 CrossCAD-IR v1.4.2，严查曲面方向、未标定连续性与显式缝合容差（原生 `quilt_merge` 复测间距与剩余自由边统计），并更新 `SURFACE_INTEROP_PLAYBOOK.md` 至 v2.0。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 钣金
 
@@ -63,19 +61,18 @@
 
 ## 工程图、检测与视觉预览
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-286 | P1 | 已实现，待随 0.146.0 发布归档 | 0.146.0 | MD02（PR #38）：在默认 compact 模式暴露 `creo_list_session_models`、`creo_adopt_current_model` 与新增只读 `creo_inspect_stl`（compact 21→24，full 130→131），会话清单按路径/摘要/就绪修订回填 `managed_revision`，本地 STL 检查支持二进制与单实体 ASCII、128 MiB/200 万面上限与防 TOCTOU 分页。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## MCP 协议、IR 与工程治理
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| BUG-417 | P1 | 已实现，待随 0.146.0 发布归档 | 0.146.0 | FEAT-201 后续（PR #37）：配置读取兼容 UTF-8 BOM 并对非法类型 fail-closed 拒写，区分 `preference_saved` 与 `registry_published` 并在启动协调期/compact 视图保留 `autostart_configuration`，`creo_session_id` 与 `allow_resident_callback_autostart` 移出原生编译缓存指纹。 |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
 
 ## 近期动态
 
+
+- 2027-01-01（v0.146.0）交付并归档 `FEAT-285`、`BUG-417`、`FEAT-286`：合入 PR #37（BUG-417）、PR #38（FEAT-286）与本地曲面互转分支（FEAT-285）：升锁 CrossCAD-IR v1.4.2 并严查曲面方向、未标定连续性与显式缝合间距（原生 quilt_merge 复测间距并统计剩余自由边），更新 SURFACE_INTEROP_PLAYBOOK.md 至 v2.0；修复回调自动启动配置的 UTF-8 BOM 读取、注册诊断与加载器缓存复用；在默认 compact 模式暴露会话模型发现与当前模型接管并新增只读 creo_inspect_stl 工具（compact 21→24，full 130→131）。。含 C++ 原生变更（native/quilt_merge.cpp、native/generic_inspection.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 
 - 2026-12-31（v0.145.0）交付并归档 `FEAT-283`：交付并归档 FEAT-283：新增斜截面非平行放样离线等参重采样与防扭转对齐辅助（section_rebuild.py），沉淀 4 条消费电子分壳/刀具切齐工程配方（拆面不硬挤、16–20 点等参采样+双 3D 侧导轨、基准刀面完全穿透切齐肩键/接口、放大实体刀具切出 0.5–1.0 mm 嵌入式灯带沉槽），并完成 PS5 DualSense V6 23 件实体总装实机闭环（Creo 10 中缝 G1 1.207e-6°、ProFit 精确干涉 0 对、24/24 配对间隙全 ok、STEP 1,393,054 B、全套光学材质 5 视角聚焦图目视通过）。。纯 Python / 配方 / 示例 / 单测 / 文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
 

@@ -6,6 +6,9 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-285 | P1 | 已完成（0.146.0 交付） | 0.146.0 | 升锁 CrossCAD-IR v1.4.2，严查曲面方向、未标定连续性与显式缝合容差（原生 quilt_merge 复测间距与剩余自由边统计），并更新 SURFACE_INTEROP_PLAYBOOK.md 至 v2.0。见[发布记录](validation/RELEASE-0.146.0.md)。 |
+| BUG-417 | P1 | 已完成（0.146.0 交付） | 0.146.0 | 合入 PR #37（FEAT-201 后续）：配置读取兼容 UTF-8 BOM 并对非法类型 fail-closed 拒写，区分 preference_saved 与 registry_published 并在启动协调期/compact 视图保留 autostart_configuration，creo_session_id 与 allow_resident_callback_autostart 移出原生编译缓存指纹。见[发布记录](validation/RELEASE-0.146.0.md)。 |
+| FEAT-286 | P1 | 已完成（0.146.0 交付） | 0.146.0 | 合入 PR #38（MD02）：在默认 compact 模式暴露 creo_list_session_models、creo_adopt_current_model 与新增只读 creo_inspect_stl（compact 21→24，full 130→131），会话清单按路径/摘要/就绪修订回填 managed_revision，本地 STL 检查支持二进制与单实体 ASCII、128 MiB/200 万面上限与防 TOCTOU 分页。见[发布记录](validation/RELEASE-0.146.0.md)。 |
 | FEAT-283 | P1 | 已完成（0.145.0 交付） | 0.145.0 | 斜截面非平行放样等参防扭转预处理、消费电子分壳/刀具切齐 4 条配方与 PS5 DualSense V6 23 件实体总装实机闭环（ProFit 干涉 0 对、24/24 间隙全 ok）。见[发布记录](validation/RELEASE-0.145.0.md)。 |
 | FEAT-282 | P1 | 已完成（0.144.0 交付） | 0.144.0 | 原生曲面定点/射线求值与法向标架、装配配对最小间隙防浮空体检、JPEG 局部聚焦预览与 PS5 V5.2 法向贴合 23 件总装验收。见[发布记录](validation/RELEASE-0.144.0.md)。 |
 | FEAT-281 | P2 | 已完成（0.143.0 交付） | 0.143.0 | 光学材质预设、JPEG display_style 渲染模式与 PS5 DualSense V5.1 贴面精修，Creo 10 实机 23 件干涉 0 对。见[发布记录](validation/RELEASE-0.143.0.md)。 |

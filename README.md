@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.145.0
+# MCP_CREO_MechDog 0.146.0
 
-![version](https://img.shields.io/badge/version-0.145.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.146.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.145.0**（2026-12-31 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。纯 Python / 配方 / 示例 / 单测 / 文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-283`：交付并归档 FEAT-283：新增斜截面非平行放样离线等参重采样与防扭转对齐辅助（section_rebuild.py），沉淀 4 条消费电子分壳/刀具切齐工程配方（拆面不硬挤、16–20 点等参采样+双 3D 侧导轨、基准刀面完全穿透切齐肩键/接口、放大实体刀具切出 0.5–1.0 mm 嵌入式灯带沉槽），并完成 PS5 DualSense V6 23 件实体总装实机闭环（Creo 10 中缝 G1 1.207e-6°、ProFit 精确干涉 0 对、24/24 配对间隙全 ok、STEP 1,393,054 B、全套光学材质 5 视角聚焦图目视通过）。 [版本说明](docs/release-notes/RELEASE_NOTES_0.145.0.md) · [发布记录](docs/validation/RELEASE-0.145.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.145.0) · [上一版 0.144.0](docs/release-notes/RELEASE_NOTES_0.144.0.md)
+当前正式版 **0.146.0**（2027-01-01 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。含 C++ 原生变更（native/quilt_merge.cpp、native/generic_inspection.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。交付 `FEAT-285`、`BUG-417`、`FEAT-286`：合入 PR #37（BUG-417）、PR #38（FEAT-286）与本地曲面互转分支（FEAT-285）：升锁 CrossCAD-IR v1.4.2 并严查曲面方向、未标定连续性与显式缝合间距（原生 quilt_merge 复测间距并统计剩余自由边），更新 SURFACE_INTEROP_PLAYBOOK.md 至 v2.0；修复回调自动启动配置的 UTF-8 BOM 读取、注册诊断与加载器缓存复用；在默认 compact 模式暴露会话模型发现与当前模型接管并新增只读 creo_inspect_stl 工具（compact 21→24，full 130→131）。 [版本说明](docs/release-notes/RELEASE_NOTES_0.146.0.md) · [发布记录](docs/validation/RELEASE-0.146.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.146.0) · [上一版 0.145.0](docs/release-notes/RELEASE_NOTES_0.145.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
