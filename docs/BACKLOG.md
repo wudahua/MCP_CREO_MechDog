@@ -71,6 +71,7 @@
 
 ## 近期动态
 
+- [MD02 第四批](https://github.com/wudahua/MCP_CREO_MechDog/issues/29#issuecomment-8182406758)（待维护者编号，未计入正式 ID）。比对原生孔或单组轴阵列改参前后的相邻重载修订，核验特征、尺寸和几何。见[能力地图第 8 节](CAPABILITY_MATRIX.md#8-工程图检测与视觉预览)。
 
 - 2027-01-01（v0.148.0）交付并归档 `FEAT-288`：合入 PR #39（CrossCAD-IR Phase 8 Step 8.3）：升锁 crosscad-ir@v1.4.3，落地草图设计意图规范导出（sketch_map.py、exporter.py）与消费端单条约束回滚沙箱（native/generic_sketch.cpp、native/sketch_solver.cpp），并补齐跨端草图设计意图单测回归。。含 C++ 原生变更（native/generic_api.h、native/generic_sketch.cpp、native/sketch_solver.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **3** 项。
 
