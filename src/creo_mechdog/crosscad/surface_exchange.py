@@ -92,6 +92,7 @@ _SKETCH_META_FIELDS = (
     "constraints",
     "dimensions",
     "sketch_mode",
+    "intent_summary",
 )
 
 

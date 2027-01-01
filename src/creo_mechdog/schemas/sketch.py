@@ -213,6 +213,10 @@ class SketchOp(_SketchWeldInput):
 
     dimensions: list[SketchDimension] = []
     constraints: list[SketchConstraint] = []
+    # Phase 8: two-stage safe placement + per-item Intent Manager rollback sandbox.
+    intent_sandbox: bool | None = None
+    intent_rollback_tol_mm: Annotated[float, Field(gt=0)] | None = None
+    disable_autodim: bool | None = None
     dimensioning: Literal["auto", "autodim", "coordinates"] = Field(
         default="auto", description=SKETCH_DIMENSIONING_DESCRIPTION
     )
@@ -331,7 +335,7 @@ class SketchOp(_SketchWeldInput):
             raise ValueError("Expanded sketch entity names collide")
         for item in [*self.dimensions, *self.constraints]:
             for ref in item.refs:
-                if ref.entity not in expanded:
+                if ref.entity != "@origin" and ref.entity not in expanded:
                     raise ValueError(f"Unknown sketch entity reference: {ref.entity}")
         if len({d.name for d in self.dimensions}) != len(self.dimensions):
             raise ValueError("Dimension names must be unique")

@@ -227,9 +227,10 @@
         "ir_file",
         "model_name",
         "infer_missing_datum_frames",
-        "dry_run"
+        "dry_run",
+        "apply_sketch_intent"
       ],
-      "schema_sha256": "13c7a5739afce60137ed5083f4e51d96de14bb990a4a6ff758fecc9c0551e939"
+      "schema_sha256": "2380ffca0863e8fadd31a8403a02060b82c685c65e4671b121778e7138642c33"
     },
     {
       "description_sha256": "3a1406b5e2d77280cb1e3c1eed0bde74a11f87626cf7d2285a325cc8618fe7e2",

@@ -39,7 +39,12 @@ from creo_mechdog.crosscad.refs_map import (
     sw_datum_to_analytic_plane,
 )
 from creo_mechdog.crosscad.sheetmetal_map import SHEET_NODES, TEMPLATE, SheetGap, lower_sheet
-from creo_mechdog.crosscad.sketch_map import map_sketch_profile
+from creo_mechdog.crosscad.sketch_map import (
+    PHASE8_ROLLBACK_TOL_MM,
+    aggregate_design_intent_metrics,
+    map_sketch_intent,
+    map_sketch_profile,
+)
 from creo_mechdog.crosscad.surface_exchange import (
     SURFACE_NODES,
     SurfaceGap,
@@ -207,6 +212,8 @@ class CompiledCrossCAD:
     compatibility: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[dict[str, Any]] = field(default_factory=list)
     source_status: str | None = None
+    sketch_intent_metas: list[dict[str, Any]] = field(default_factory=list)
+    design_intent_metrics: dict[str, Any] = field(default_factory=dict)
 
     @property
     def template_name(self) -> str | None:
@@ -2584,6 +2591,8 @@ def _compile_node(
     point_hole_into_material: bool = False,
     prior_compiled_ops: list[dict[str, Any]] | None = None,
     profile_13: bool = False,
+    apply_sketch_intent: bool = True,
+    sketch_intent_metas: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     """Compile one validated SW graph node to Creo operation dicts."""
     node_id = str(node["id"])
@@ -2978,22 +2987,49 @@ def _compile_node(
                 )
 
             has_spline_ent = any(e.get("type") == "spline" for e in entities)
+            intent_sandbox_active = False
+            raw_ir_has_intent = bool(node.get("constraints") or node.get("dimensions"))
+            if (
+                apply_sketch_intent
+                and not has_driving_arc
+                and node.get("sketch_mode") != "profile_only"
+                and raw_ir_has_intent
+            ):
+                mapped_c, mapped_d, intent_meta = map_sketch_intent(
+                    node,
+                    entities,
+                    node_id=node_id,
+                    warnings=warnings,
+                )
+                if sketch_intent_metas is not None:
+                    sketch_intent_metas.append(intent_meta)
+                if mapped_c or mapped_d:
+                    sk_constraints = mapped_c
+                    sk_dimensions = mapped_d
+                    intent_sandbox_active = True
+
             # FEAT-269 / RFC-003: driving-radius arcs, interpolating splines, or
             # unattached single-arc/single-slot sketches use autodim. Sketches with
             # an associative origin_point (without driving_radius or spline) MUST use
             # coordinates so every vertex is dimensioned relative to csid (locked to
             # origin_point) rather than fixed world datum planes.
-            sk_dimensioning = (
-                "autodim"
-                if has_driving_arc
-                or has_spline_ent
-                or (
-                    origin_point_ref is None
-                    and len(entities) == 1
-                    and entities[0].get("type") in ("arc", "slot")
+            # Phase 8: when intent_sandbox_active is true, use dimensioning='auto'
+            # with intent_sandbox=True and disable_autodim=True so two-stage placement
+            # and per-item rollback run without autodim fabricating design intent.
+            if intent_sandbox_active:
+                sk_dimensioning = "auto"
+            else:
+                sk_dimensioning = (
+                    "autodim"
+                    if has_driving_arc
+                    or has_spline_ent
+                    or (
+                        origin_point_ref is None
+                        and len(entities) == 1
+                        and entities[0].get("type") in ("arc", "slot")
+                    )
+                    else "coordinates"
                 )
-                else "coordinates"
-            )
             sk_op: dict[str, Any] = {
                 "op": "sketch",
                 "label": node_id,
@@ -3009,6 +3045,10 @@ def _compile_node(
                 sk_op["constraints"] = sk_constraints
             if sk_dimensions:
                 sk_op["dimensions"] = sk_dimensions
+            if intent_sandbox_active:
+                sk_op["intent_sandbox"] = True
+                sk_op["intent_rollback_tol_mm"] = PHASE8_ROLLBACK_TOL_MM
+                sk_op["disable_autodim"] = True
             ops.append(sk_op)
             op_nodes.append(node_id)
             produced.append(node_id)
@@ -5274,6 +5314,7 @@ def compile_sw_graph(
     allow_external_refs: bool = False,
     source_cad: str | None = None,
     infer_missing_datum_frames: bool = False,
+    apply_sketch_intent: bool = True,
 ) -> CompiledCrossCAD:
     """Validate and deterministically compile a SW Feature Graph IR to Creo operations."""
     graph = normalize_legacy_back_face(graph)
@@ -5372,6 +5413,7 @@ def compile_sw_graph(
     sketch_nodes: dict[str, dict[str, Any]] = {}
     helix_specs: dict[str, dict[str, Any]] = {}
     nodes_order: dict[str, int] = {}
+    sketch_intent_metas: list[dict[str, Any]] = []
 
     sheet = isinstance(nodes, list) and any(
         isinstance(n, dict) and isinstance(n.get("type"), str) and n["type"] in SHEET_NODES
@@ -5453,6 +5495,8 @@ def compile_sw_graph(
                             point_hole_into_material=effective_source_cad
                             in ("catia", "solidworks"),
                             prior_compiled_ops=operations,
+                            apply_sketch_intent=apply_sketch_intent,
+                            sketch_intent_metas=sketch_intent_metas,
                         )
                         node_gaps = gaps[gap_before:]
                         if node_gaps:
@@ -5510,6 +5554,8 @@ def compile_sw_graph(
                 catia_source=effective_source_cad == "catia",
                 point_hole_into_material=effective_source_cad in ("catia", "solidworks"),
                 prior_compiled_ops=operations,
+                apply_sketch_intent=apply_sketch_intent,
+                sketch_intent_metas=sketch_intent_metas,
             )
             node_gaps = gaps[gap_before:]
             if node_gaps:
@@ -5686,4 +5732,8 @@ def compile_sw_graph(
         compatibility=compat_by_idx,
         warnings=[*warnings, *list(preflight.warnings)],
         source_status=str(graph["status"]) if graph.get("status") is not None else None,
+        sketch_intent_metas=sketch_intent_metas,
+        design_intent_metrics=aggregate_design_intent_metrics(
+            graph, sketch_intent_metas=sketch_intent_metas
+        ),
     )

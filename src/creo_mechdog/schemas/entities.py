@@ -1155,7 +1155,17 @@ def normalized_entities(entities: Any) -> list[dict[str, Any]] | None:
 
 class EntityRef(StrictModel):
     entity: str
-    point: Literal["whole", "start", "end", "center"] = "whole"
+    point: Literal[
+        "whole",
+        "start",
+        "end",
+        "center",
+        "mid",
+        "left_tangent",
+        "right_tangent",
+        "top_tangent",
+        "bottom_tangent",
+    ] = "whole"
 
 
 class SketchDimension(StrictModel):
@@ -1190,5 +1200,9 @@ class SketchConstraint(StrictModel):
         "parallel",
         "equal_length",
         "collinear",
+        "midpoint",
+        "symmetric",
+        "concentric",
+        "fix",
     ]
-    refs: Annotated[list[EntityRef], Field(min_length=1, max_length=2)]
+    refs: Annotated[list[EntityRef], Field(min_length=1, max_length=3)]

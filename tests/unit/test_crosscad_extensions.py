@@ -326,7 +326,11 @@ class CrossCadM2Profile12AndExtensionsTests(unittest.TestCase):
         bad_graph = _v12_extrude_graph()
         bad_graph["nodes"][1]["edge_indices"] = [0]
         gaps: list[dict] = []
-        _self_check_exported_graph(bad_graph, gaps)
+        _self_check_exported_graph(
+            bad_graph,
+            gaps,
+            source_summary={"source_roots": [], "exported_roots": [], "accounted_gap_roots": []},
+        )
         self.assertEqual(len(gaps), 1)
         self.assertEqual(gaps[0]["code"], "GAP_EXPORT_CONTRACT_INVALID")
         self.assertEqual(gaps[0]["contract_error_code"], "TOPOLOGY_INDEX_IN_EXCHANGE")
@@ -338,17 +342,30 @@ class CrossCadM2Profile12AndExtensionsTests(unittest.TestCase):
             raw_path.write_text(
                 json.dumps(_minimal_raw_creo_part(with_omitted=False)), encoding="utf-8"
             )
-            fake_report = mock.Mock(
-                errors=[
-                    {
-                        "code": "TOPOLOGY_INDEX_IN_EXCHANGE",
-                        "path": "$.nodes[1].edge_indices",
-                        "node_id": "n2",
-                        "message": "forbidden selector",
-                    }
-                ]
-            )
-            with mock.patch("crosscad_ir.validate", return_value=fake_report):
+            fake_verify = {
+                "ok": False,
+                "code": "L0_EXPORT_INVALID:TOPOLOGY_INDEX_IN_EXCHANGE",
+                "validation": {
+                    "ok": False,
+                    "errors": [
+                        {
+                            "code": "TOPOLOGY_INDEX_IN_EXCHANGE",
+                            "path": "$.nodes[1].edge_indices",
+                            "node_id": "n2",
+                            "message": "forbidden selector",
+                        }
+                    ],
+                    "gaps": [],
+                    "warnings": [],
+                },
+                "intent_audit": {"silent_drop_sketch_ids": []},
+                "root_coverage": {"ok": True, "unaccounted_roots": []},
+                "errors": [
+                    "[TOPOLOGY_INDEX_IN_EXCHANGE] $.nodes[1].edge_indices: forbidden selector"
+                ],
+                "warnings": [],
+            }
+            with mock.patch("crosscad_ir.verify_export", return_value=fake_verify):
                 rc = crosscad_cli_main(["normalize-creo", str(raw_path), "--out", str(out_path)])
             self.assertEqual(rc, 1)
             self.assertFalse(out_path.exists())
@@ -417,7 +434,7 @@ class CrossCadM2Profile12AndExtensionsTests(unittest.TestCase):
         self.assertIn("crosscad", info)
         cc = info["crosscad"]
         self.assertEqual(cc["package_version"], crosscad_ir_contract_version())
-        self.assertEqual(cc["package_version"], "1.4.2")
+        self.assertEqual(cc["package_version"], "1.4.3")
         self.assertEqual(cc["profiles_supported"], ["1.4", "1.3", "1.2", "1.1", "1.0"])
         self.assertEqual(cc["export_default"], "1.0")
         self.assertEqual(cc["extensions_namespace"], "creo")

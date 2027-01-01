@@ -110,6 +110,11 @@ from creo_mechdog.crosscad.profile import (
     validate_profile,
 )
 from creo_mechdog.crosscad.reload_evidence import with_reopened_sections
+from creo_mechdog.crosscad.sketch_map import (
+    PHASE8_ROLLBACK_TOL_MM,
+    aggregate_design_intent_metrics,
+    map_sketch_intent,
+)
 
 __all__ = [
     "ALLOWED_SCHEMA_VERSIONS",
@@ -135,6 +140,8 @@ __all__ = [
     "ParsedTransform",
     "ProfileReport",
     "ToleranceProfile",
+    "PHASE8_ROLLBACK_TOL_MM",
+    "aggregate_design_intent_metrics",
     "apply_graph_parameter_edit",
     "audit_assembly_transforms_against_recipe",
     "audit_feature_substitutions",
@@ -177,6 +184,7 @@ __all__ = [
     "load_ir_document",
     "load_ir_with_envelope",
     "load_mapping_matrix",
+    "map_sketch_intent",
     "normalize_creo_ir_source",
     "parse_component_transform",
     "plan_creo_analysis_assembly_build",
