@@ -75,7 +75,7 @@
 
 ## 2. 基础实体与特征编辑
 
-**MD06 第五批 · 双面孔与多级阶梯孔（送审）**　将已确认长度单位、开启几何识别的完整可信 `creo_inspect_stl` 回执交给 [Python 规划器](../src/creo_mechdog/stl_stepped_bores.py)。摘要只核对源文件，不能验证回执真伪。
+**MD06 第五批 · 双面孔与多级阶梯孔（FEAT-294，0.152.0）**　将已确认长度单位、开启几何识别的完整可信 `creo_inspect_stl` 回执交给 [Python 规划器](../src/creo_mechdog/stl_stepped_bores.py)。摘要只核对源文件，不能验证回执真伪。
 
 ```python
 from creo_mechdog.stl_stepped_bores import build_stepped_bore_plan
@@ -117,7 +117,7 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认 dry_run=True
 
 ## 4. 阵列、镜像与多实体
 
-**MD06 第三批 · 圆盘配准与非规则通孔群（待审）**　离线 Python [build_registered_hole_group_plan](../src/creo_mechdog/stl_hole_group.py) 接收[首批识别](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)生成的可信完整回执。使用独立保存的源文件摘要配对，摘要不能验证派生数据真实性。
+**MD06 第三批 · 圆盘配准与非规则通孔群（FEAT-292，0.152.0）**　离线 Python [build_registered_hole_group_plan](../src/creo_mechdog/stl_hole_group.py) 接收[首批识别](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)生成的可信完整回执。使用独立保存的源文件摘要配对，摘要不能验证派生数据真实性。
 
 ```python
 from creo_mechdog.stl_hole_group import build_registered_hole_group_plan
@@ -170,7 +170,7 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 
 ## 8. 工程图、检测与视觉预览
 
-**MD06 第四批 · 混合孔型规划（送审）**　将确认单位、开启几何识别的完整可信 `creo_inspect_stl` 回执传给 Python 函数 [build_mixed_hole_plan](../src/creo_mechdog/stl_mixed_holes.py)`(inspection, expected_sha256=digest)`。摘要用于核对源文件，不能鉴别回执真伪。返回双向毫米变换 `registration`、相对识别轴的入口端 `entry_side`、各孔的面索引 `hole_sources` 和 `execute_args`。将后者交给 `creo_execute_plan` 先预检，确认后另设新模型名并显式关闭 `dry_run`。每个孔独立生成，默认要求实体与保存重载验证。未新增 MCP 工具。
+**MD06 第四批 · 混合孔型规划（FEAT-293，0.152.0）**　将确认单位、开启几何识别的完整可信 `creo_inspect_stl` 回执传给 Python 函数 [build_mixed_hole_plan](../src/creo_mechdog/stl_mixed_holes.py)`(inspection, expected_sha256=digest)`。摘要用于核对源文件，不能鉴别回执真伪。返回双向毫米变换 `registration`、相对识别轴的入口端 `entry_side`、各孔的面索引 `hole_sources` 和 `execute_args`。将后者交给 `creo_execute_plan` 先预检，确认后另设新模型名并显式关闭 `dry_run`。每个孔独立生成，默认要求实体与保存重载验证。未新增 MCP 工具。
 
 适用范围为单圆盘上的通孔、平底盲孔、带贯穿底孔的平底沉孔和锥形沉头孔，至少两种孔型，入口须能统一到同一端。识别器沿跨高度的网格边归组，允许底孔两端有不同的圆周分段数。按轴线及高度配对，结合孔心与半径区分同高的盲孔底面和环形台阶。含外壁最多 16 段壁面、最多 16 个平面，每孔至多两段壁面。双面入口、缺失或多余的底面、相切或相交的孔口均拒绝规划。见[合成网格测试](../tests/unit/test_stl_mixed_holes.py)。
 
