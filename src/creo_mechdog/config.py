@@ -82,7 +82,7 @@ def resolve_tool_profile(
 
     if config_path is not None and config_path.is_file():
         try:
-            data = json.loads(config_path.read_text(encoding="utf-8"))
+            data = json.loads(config_path.read_text(encoding="utf-8-sig"))
             if isinstance(data, dict) and data.get("tool_profile") is not None:
                 return normalize_tool_profile(data.get("tool_profile")), "config:tool_profile"
         except (OSError, ValueError):

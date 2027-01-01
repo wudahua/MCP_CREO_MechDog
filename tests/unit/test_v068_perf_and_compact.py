@@ -73,6 +73,16 @@ class DisplayFreezeContractTests(unittest.TestCase):
 
 
 class ToolProfileCompactTests(unittest.TestCase):
+    def test_bom_config_preserves_explicit_tool_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text(json.dumps({"tool_profile": "full"}), encoding="utf-8-sig")
+            with mock.patch.dict(os.environ, {"CREO_MCP_TOOL_PROFILE": ""}):
+                self.assertEqual(
+                    md_config.resolve_tool_profile(config_path=path),
+                    ("full", "config:tool_profile"),
+                )
+
     def test_resolve_tool_profile_precedence(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg_file = Path(tmp) / "config.json"

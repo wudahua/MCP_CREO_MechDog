@@ -169,7 +169,12 @@ def build_native(
         data = b"\0SDK_HEADER\0" + p.relative_to(includes).as_posix().encode() + p.read_bytes()
         digest.update(data)
         abi.update(data)
+    # Session selection is read by the worker at runtime. Autostart only
+    # controls delay_start, republished even on a cache hit. Hashing either
+    # would replace the registered loader after the next Creo startup.
     startup_keys = {
+        "creo_session_id",
+        "allow_resident_callback_autostart",
         "auto_start_creo",
         "creo_startup_timeout_seconds",
         "creo_startup_psf",

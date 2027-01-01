@@ -181,6 +181,7 @@
 
 ## 9. MCP 协议、IR 与工程治理
 
+- **FEAT-201 后续（待审）**　`creo_callback_status(enable_autostart=true)` 与工具模式选择均支持带或不带 BOM 的 UTF-8 配置。完整和紧凑回执均保留 `autostart_configuration.configuration_stage`。仅保存偏好时为 `preference_saved`，发布注册文件后为 `registry_published`。仅改变自动启动偏好或所选会话不会触发原生重编译。旧版构建首次切换可能更新加载器，需复核注册路径。请核对 Creo 实际使用的 `config.pro` 中的 `protkdat` 项。工具不会改写 Creo 启动文件或启动 DLL。重启后用独立探针确认 `readiness=ready`。Toolkit 已连接不能证明回调就绪。
 - **核心能力与代表工具**：`compact`（20 工具轻量暴露，`tools/list` ~23 KiB）与 `full` 双配置、130 个公开工具、`creo_capabilities`（`keyword=` 按需搜索、`cursor` 兼容 `offset:limit` 与不透明游标）、`creo_get_recipe` 15 篇工程配方 + `.agents/skills/creo-modeling/` 多视角视觉自检闭环、Python 端静态预检、`creo_execute_ir`、统一声明式 `ResultProjector`、`list_jobs`/`list_models` 增量索引缓存（`FEAT-113`）、异常自动落盘飞行记录器（200 条环形缓冲）、C++ `generic_dispatch.cpp` 静态 op 分派表与四道发版硬门禁。
 - **FEAT-239 复杂草图选区（随 0.105.0 交付）** 支持按锚点选择连通线弧草图的区域。旧区域序号须由 SW 实机重导出补足几何信息。联调脚本可只读核验重载件的对称拉伸深度。[适用范围与限制](interop/MECHDOG_EXCHANGE_PROFILE.md)。
 - **FEAT-238 真实件复测硬化（随 0.105.0 交付）**：增加可唯一匹配的独立圆选区、末端整排直线阵列镜像，以及矩形底面原点的几何核验。无几何依据的区域序号仍拒收。详见[互转边界](interop/MECHDOG_EXCHANGE_PROFILE.md)。
