@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.150.0
+# MCP_CREO_MechDog 0.151.0
 
-![version](https://img.shields.io/badge/version-0.150.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.151.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.150.0**（2027-01-01 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。纯 Python 变更，从 0.149.0 升级无需重编 creo_worker.exe 或回调 DLL。交付 `FEAT-290`、`FEAT-291`：合入 MD06 两批功能（PR #42、#43），可从 STL 识别圆形特征和孔阵列，并为规则圆盘生成可预检的 Creo 原生建模计划 [版本说明](docs/release-notes/RELEASE_NOTES_0.150.0.md) · [发布记录](docs/validation/RELEASE-0.150.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.150.0) · [上一版 0.149.0](docs/release-notes/RELEASE_NOTES_0.149.0.md)
+当前正式版 **0.151.0**（2027-01-01 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。含原生选边变更，升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。交付 `BUG-421`：CrossCAD-IR v1.4.4 严格校验与 Creo 10 实机回归。拒收未声明字段、未经标定的外侧切除和选区锚点。修复多特征圆周阵列分组与圆柱接缝选边，披露圆角降级和跳边计数，补齐检测摘要与启动保护。 [版本说明](docs/release-notes/RELEASE_NOTES_0.151.0.md) · [发布记录](docs/validation/RELEASE-0.151.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.151.0) · [上一版 0.150.0](docs/release-notes/RELEASE_NOTES_0.150.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
