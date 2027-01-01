@@ -75,6 +75,19 @@
 
 ## 2. 基础实体与特征编辑
 
+**MD06 第五批 · 双面孔与多级阶梯孔（送审）**　将已确认长度单位、开启几何识别的完整可信 `creo_inspect_stl` 回执交给 [Python 规划器](../src/creo_mechdog/stl_stepped_bores.py)。摘要只核对源文件，不能验证回执真伪。
+
+```python
+from creo_mechdog.stl_stepped_bores import build_stepped_bore_plan
+
+plan = build_stepped_bore_plan(inspection, expected_sha256=digest)
+args = plan["execute_args"]  # 交给 creo_execute_plan 预检
+```
+
+沿识别主轴将单圆盘配准到模型 Z 轴，保留双向毫米变换 `registration`。各孔位 `sites` 记录贯穿、盲孔或相对盲孔，`web_mm` 标明两侧盲孔间的剩余厚度。每段直壁对应一个独立原生孔，`cuts` 将特征名与入口端、来源壁面和底面或台阶面配对。贯穿时先打通最小孔径，再从两端由深到浅扩孔。所有深度均从各自端面量起。各级定位尺寸独立，移动孔位时须同步修改同轴各级。默认预检、禁止覆盖、要求实体及保存重载核验。确认计划后另取新模型名并显式关闭 `dry_run`。
+
+支持圆柱直壁、平底和环形台阶，要求有阶梯或两端盲孔。平面和壁面各至多 16 段，外壁计入上限。反向扩径形成的内腔、相交孔、锥壁、缺失台阶或无法分辨的薄隔层会被拒绝。见[合成样例与拒绝测试](../tests/unit/test_stl_stepped_bores.py)。未增加 MCP 工具。
+
 **MD06 第二批 · 原生圆盘计划（FEAT-291，0.150.0）**　离线 Python [build_stl_disc_plan](../src/creo_mechdog/stl_disc_plan.py) 将[首批识别](https://github.com/wudahua/MCP_CREO_MechDog/pull/42)的完整回执转换为新零件的草绘、拉伸、原生孔及可选的基准轴与轴阵列。使用可信的本地识别回执和独立记录的 STL 摘要。摘要只核对源文件标识，无法证明回执内容未被修改。
 
 ```python
