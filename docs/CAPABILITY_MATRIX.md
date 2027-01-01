@@ -144,6 +144,10 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认 dry_run=True
 
 ## 8. 工程图、检测与视觉预览
 
+**MD06 第四批 · 混合孔型规划（送审）**　将确认单位、开启几何识别的完整可信 `creo_inspect_stl` 回执传给 Python 函数 [build_mixed_hole_plan](../src/creo_mechdog/stl_mixed_holes.py)`(inspection, expected_sha256=digest)`。摘要用于核对源文件，不能鉴别回执真伪。返回双向毫米变换 `registration`、相对识别轴的入口端 `entry_side`、各孔的面索引 `hole_sources` 和 `execute_args`。将后者交给 `creo_execute_plan` 先预检，确认后另设新模型名并显式关闭 `dry_run`。每个孔独立生成，默认要求实体与保存重载验证。未新增 MCP 工具。
+
+适用范围为单圆盘上的通孔、平底盲孔、带贯穿底孔的平底沉孔和锥形沉头孔，至少两种孔型，入口须能统一到同一端。按轴线及高度配对，结合孔心与半径区分同高的盲孔底面和环形台阶。含外壁最多 16 段壁面、最多 16 个平面，每孔至多两段壁面。双面入口、缺失或多余的底面、相切或相交的孔口均拒绝规划。见[合成网格测试](../tests/unit/test_stl_mixed_holes.py)。
+
 **MD06 首批 · STL 圆形特征候选（FEAT-290，0.150.0）**　对具有平行端面的单壳体，在本地调用 `creo_inspect_stl(file_path="D:/samples/part.stl", recognize_geometry=true, length_unit="mm")`。只对完整网格启用，`offset=limit=0`，最多 50,000 面。可传 `expected_sha256` 绑定文件。原始摘要与分页单位不变，只有确认 `mm/cm/m/in` 后，`recognition` 中长度才换算为毫米，省略单位则按原坐标分析。
 
 - 按面积估计主轴，保留原坐标系。输出与主轴垂直的平面、两端完整圆环支持的内外圆柱或截锥壁。圆环至少 12 个顶点，相邻角间隔不超过 45°。残差是顶点拟合误差，不等于曲面最大偏差。面索引从 0 开始。
