@@ -32,8 +32,6 @@ from creo_mechdog.crosscad.baseline import (
 from creo_mechdog.crosscad.profile import (
     ALLOWED_SCHEMA_VERSIONS,
     PROFILE_120_SCHEMA,
-    _is_creo_circle_anchor,
-    _resolve_json_path,
     default_profile_version,
 )
 from creo_mechdog.crosscad.units import (
@@ -142,29 +140,19 @@ def _self_check_exported_graph(
     """
     if gaps:
         return None
-    nodes = graph.get("nodes")
-    if not isinstance(nodes, list) or not nodes:
-        return None
     verify_res = crosscad_ir.verify_export(
         graph,
         profile="1.4",
         source_summary=source_summary,
         strict_intent=True,
+        strict_fields=True,
     )
     validation = verify_res.get("validation") or {}
     raw_errors = validation.get("errors") or []
-    filtered_validation_errors = 0
     for err in raw_errors:
         code = str(err.get("code") or "")
         path = str(err.get("path") or "$")
         msg = str(err.get("message") or "")
-        if (
-            code in ("CROSSCAD_PROFILE_INVALID", "SCHEMA_VALIDATION_ERROR")
-            and "'near' is a required property" in msg
-            and _is_creo_circle_anchor(_resolve_json_path(graph, path))
-        ):
-            filtered_validation_errors += 1
-            continue
         gaps.append(
             {
                 "feat_id": None,
@@ -229,7 +217,7 @@ def _self_check_exported_graph(
                 "hint": "Map every non-datum source feature or emit an explicit GAP.",
             }
         )
-    if not verify_res.get("ok") and not gaps and filtered_validation_errors == 0:
+    if not verify_res.get("ok") and not gaps:
         gaps.append(
             {
                 "feat_id": None,
@@ -3055,7 +3043,6 @@ def normalize_creo_ir_source(
                                 {
                                     "id": fid_node,
                                     "type": "fillet",
-                                    "mode": "full_round",
                                     "face_sets": [[s_ancs[0]], [s_ancs[2]], [s_ancs[1]]],
                                 }
                             )
@@ -3119,7 +3106,7 @@ def normalize_creo_ir_source(
                 merged = False
                 for existing in grouped_fillets:
                     if (
-                        existing.get("mode") != "full_round"
+                        existing.get("face_sets") is None
                         and existing["propagate_tangent"] is prop_tan
                         and abs(existing["radius"] - radius_m) <= 1e-9
                     ):
@@ -3596,6 +3583,11 @@ def normalize_creo_ir_source(
     if sv == PROFILE_120_SCHEMA:
         graph = _positive_zeros(graph)
     part_source_roots: list[str] = []
+    # Positive pattern direction is the default. Negative directions remain
+    # explicit and are rejected by strict verification until standardized.
+    for node in graph["nodes"]:
+        if node.get("type") == "linear_pattern" and node.get("flip") is False:
+            del node["flip"]
     part_exported_roots: list[str] = []
     part_gap_roots: list[str] = []
     for fm_idx, fm in enumerate(feature_map):

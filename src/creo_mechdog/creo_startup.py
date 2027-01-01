@@ -1289,6 +1289,18 @@ class CreoStartup(CreoStartupRunnerMixin):
                 self._force_ready_at = None
         return self.status()
 
+    def wait_for_initial_probe(self, seconds: float) -> None:
+        """Join only the initial startup thread. Never wait for a modeling job."""
+        with self._mutex:
+            thread = self._thread
+            state = self._state.get("state")
+        if (
+            thread
+            and thread.is_alive()
+            and state in ("building_worker", "checking", "waiting_for_connection")
+        ):
+            thread.join(timeout=seconds)
+
     def require_ready(self) -> None:
         value = self.status()
         if value.get("session_stop_required"):

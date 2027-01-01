@@ -152,7 +152,6 @@ def build_target_cases() -> list[dict[str, Any]]:
                         "id": "lf",
                         "type": "loft",
                         "profiles": ["s1", "s2"],
-                        "interpolation": "straight",
                     },
                 ],
             },
@@ -378,7 +377,6 @@ def build_negative_gap_cases() -> list[dict[str, Any]]:
         ),
     )
     loft_three["nodes"][-1]["profiles"] = ["s1", "s2", "s3"]
-    loft_three["nodes"][-1]["interpolation"] = "straight"
 
     return [
         {

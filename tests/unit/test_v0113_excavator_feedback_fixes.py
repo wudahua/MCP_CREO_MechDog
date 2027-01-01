@@ -291,7 +291,6 @@ class Bug355AndFeat244CrossCADTests(unittest.TestCase):
                 {
                     "id": "ffr",
                     "type": "fillet",
-                    "mode": "full_round",
                     "face_sets": [
                         [{"near": [0.0, 0.025, 0.01]}],
                         [{"near": [0.025, 0.0, 0.01]}],
@@ -306,9 +305,13 @@ class Bug355AndFeat244CrossCADTests(unittest.TestCase):
                 },
             ]
         )
+        with self.assertRaises(CrossCADCompilationError) as caught:
+            compile_sw_graph(graph)
+        self.assertEqual(caught.exception.code, "CROSSCAD_GAP_REJECTED")
+        del graph["nodes"][1]["conic_type"], graph["nodes"][1]["conic_rho"]
         compiled = compile_sw_graph(graph)
         by_lbl = {op["label"]: op for op in compiled.raw_operations if op.get("label")}
-        self.assertEqual(by_lbl["fc"]["conic_rho"], 0.25)
+        self.assertEqual(by_lbl["fc"]["size"], 3.0)
         self.assertEqual(by_lbl["ffr"]["surface_type"], "full_round")
         # SW [side1, center, side2] -> Creo [side1, side2, center]
         surfs = by_lbl["ffr"]["references"][0]["surfaces"]

@@ -531,12 +531,12 @@ class BatchO1ExporterTests(unittest.TestCase):
         exp_flip = normalize_creo_ir_source(flipped_raw)
         self.assertIs(exp_flip.graph["nodes"][0]["ref"].get("normal_flipped_vs_datum"), True)
 
-        full_r = next(n for n in exp.graph["nodes"] if n.get("mode") == "full_round")
+        full_r = next(n for n in exp.graph["nodes"] if "face_sets" in n)
         # Creo [s1, s2, replace] -> IR [[s1], [replace], [s2]]
         self.assertEqual(full_r["face_sets"][1][0]["near"], [0.0, 0.0, 0.01])
 
         arc_r = next(
-            n for n in exp.graph["nodes"] if n["type"] == "fillet" and n.get("mode") != "full_round"
+            n for n in exp.graph["nodes"] if n["type"] == "fillet" and "face_sets" not in n
         )
         # Unmerged half-arc keeps kind="arc" (never falsely labeled "circle" with pi*R length).
         self.assertEqual(arc_r["edges"][0]["kind"], "arc")
@@ -995,7 +995,7 @@ class Stage1BAndStage2NativeShapesTests(unittest.TestCase):
         self.assertEqual(ext_entry["used_sketch_feat_id"], 40)
         nodes = doc["payload"]["documents"]["stage2_part"]["ir"]["graph"]["nodes"]
         full_rnd = next(n for n in nodes if n.get("type") == "fillet")
-        self.assertEqual(full_rnd["mode"], "full_round")
+        self.assertNotIn("mode", full_rnd)
         self.assertEqual(len(full_rnd["face_sets"]), 3)
         self.assertTrue(any(n.get("type") == "mirror" for n in nodes))
 
@@ -1625,6 +1625,12 @@ class OfflineVerifyAndAssemblyPlanTests(unittest.IsolatedAsyncioTestCase):
                 },
             ],
         }
+        from creo_mechdog.crosscad import CrossCADCompilationError
+
+        with self.assertRaises(CrossCADCompilationError):
+            compile_sw_graph(sm_with_notes_and_constr)
+        del sm_with_notes_and_constr["nodes"][0]["_source_feature"]
+        del sm_with_notes_and_constr["nodes"][1]["_note"]
         sm_comp = compile_sw_graph(sm_with_notes_and_constr)
         self.assertEqual(sm_comp.model_type, "sheetmetal")
 
@@ -2033,9 +2039,11 @@ class Feedback20261226FixesTests(unittest.IsolatedAsyncioTestCase):
         thin_rev["nodes"][1]["thin"] = True
         thin_rev["nodes"][1]["thin_thickness"] = 0.002
         thin_rev["nodes"][1]["thin_type"] = "one_direction"
-        compiled_thin = compile_sw_graph(thin_rev)
+        with self.assertRaises(CrossCADCompilationError) as caught:
+            compile_sw_graph(thin_rev)
+        self.assertEqual(caught.exception.code, "CROSSCAD_GAP_REJECTED")
         self.assertNotIn(
-            "REVOLVE_AXIS_CLOSURE_ADDED", [w.get("code") for w in compiled_thin.warnings]
+            "REVOLVE_AXIS_CLOSURE_ADDED", [w.get("code") for w in caught.exception.warnings]
         )
 
 

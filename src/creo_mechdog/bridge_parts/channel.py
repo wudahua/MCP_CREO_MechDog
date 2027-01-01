@@ -71,6 +71,13 @@ def admission_holder(runtime: BridgeRuntime) -> dict | None:
         status = manifest.get("status") if isinstance(manifest, dict) else None
     except (OSError, ValueError):
         status = None
+    if status is None:
+        # A partially written or inaccessible manifest is not proof of release.
+        return {
+            "job_id": job_id,
+            "model_id": claim.get("model_id"),
+            "operation": claim.get("operation") or "channel_reservation",
+        }
     if status not in ("queued", "running"):
         runtime.module.clear_channel_claim(job_id)
         return None

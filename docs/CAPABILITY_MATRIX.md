@@ -1,5 +1,7 @@
 # MCP_CREO_MechDog 功能能力地图（Capability Matrix）
 
+**BUG-421 · Phase 8.5**　CrossCAD-IR v1.4.4。未声明字段、外侧切除、选区锚点和方向不明确的拔模在编译时拒收。圆周阵列可跨依赖草图分组。多边圆角先合批，降级时作业顶层返回 `degraded`、`attempted_edges`、`succeeded_edges`、`skipped_edges` 和高优先级 `edge_warning`，计数限于降级操作的引用。保存成功与几何验收分开记录，`FAIL`、`UNKNOWN` 和降级均返回 `ok=false`。会话状态并发读共享一次探测，启动时提交前最多等待 2 秒，已占用的任务通道仍立即拒绝。
+
 ### [FEAT-282 曲面求值、间隙与取景](work-items/FEAT-282_SURFACE_EVAL_CLEARANCE_AND_FOCUS.md)（已交付 0.144.0）
 
 - 曲面检测沿用 `creo_inspect_surface_quality`。传 `queries=[{"origin":[0,0,50],"direction":[0,0,-1]},{"target_point":[0,0,20]}]`，每项可加 `quilt_id`。默认查活动实体面。先判 `evaluations[].hit`，再用毫米坐标、外法向和右手正交切向建草图。面组方向随面定义。投影落在修剪边界或等距多面时拒绝给出唯一标架。

@@ -390,7 +390,6 @@ class TestPatternLinkageAndTopology(unittest.TestCase):
                     "direction": "x",
                     "spacing": 0.025,
                     "count": 3,
-                    "flip": False,
                 },
             ],
         }

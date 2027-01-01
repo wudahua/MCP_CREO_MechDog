@@ -3511,7 +3511,7 @@ def _compile_node(
         used_labels.add(node_id)
 
     elif ntype == "fillet":
-        if node.get("mode") == "full_round":
+        if node.get("face_sets") is not None:
             fsets = node.get("face_sets")
             can_lower_full_round = (
                 isinstance(fsets, list)
@@ -3591,15 +3591,15 @@ def _compile_node(
             "chain" if node.get("propagate_tangent", True) is not False else "single"
         )
         if len(refs) > 10:
-            op_dict["reference_mode"] = "sequential"
+            op_dict["reference_mode"] = "single_feature"
             op_dict["on_reference_failure"] = "skip_failed"
             warnings.append(
                 {
-                    "code": "CROSSCAD_LARGE_FILLET_SEQUENTIAL",
+                    "code": "CROSSCAD_LARGE_FILLET_BATCH",
                     "node_id": node_id,
                     "message": (
                         f"Fillet '{node_id}' has {len(refs)} edge references; compiled with "
-                        "reference_mode='sequential' and on_reference_failure='skip_failed' "
+                        "reference_mode='single_feature' and on_reference_failure='skip_failed' "
                         "to prevent a single tangent or conflicting edge from rolling back the batch."
                     ),
                 }
@@ -4548,12 +4548,45 @@ def _compile_node(
             if len(feats) == 1:
                 leader = feats[0]
             else:
+                # Expand only intervening sketch dependencies, never unrelated solids.
+                if not feats or any(f not in nodes_order or nodes_order[f] >= pos for f in feats):
+                    _add_gap(
+                        gaps,
+                        node_id=node_id,
+                        node_type=ntype,
+                        code="GAP_UNSUPPORTED_SUBMODE",
+                        message="Cannot prove group continuity for external members.",
+                        hint="Use earlier features from this graph.",
+                    )
+                    return ops, op_nodes, produced
+                positions = [nodes_order[f] for f in feats]
+                interval = graph_nodes[min(positions) : max(positions) + 1]
+                dependencies = {
+                    n.get("sketch")
+                    for n in interval
+                    if n.get("id") in feats and isinstance(n.get("sketch"), str)
+                }
+                if positions != sorted(set(positions)) or any(
+                    n.get("id") not in feats
+                    and not (n.get("type") == "sketch" and n.get("id") in dependencies)
+                    for n in interval
+                ):
+                    _add_gap(
+                        gaps,
+                        node_id=node_id,
+                        node_type=ntype,
+                        code="GAP_UNSUPPORTED_SUBMODE",
+                        message="Pattern features must form a contiguous dependency group.",
+                        hint="Group only consecutive features and their sketches.",
+                    )
+                    return ops, op_nodes, produced
                 grp_label = make_unique_label(node_id, "_grp", used_labels)
                 ops.append(
                     {
                         "op": "feature_group",
                         "label": grp_label,
                         "features": feats,
+                        "include_between": True,
                     }
                 )
                 op_nodes.append(node_id)
@@ -4843,7 +4876,7 @@ def _compile_node(
                 hint=exc.hint,
             )
             return ops, op_nodes, produced
-        try_solid = bool(node.get("try_to_form_solid", False))
+        try_solid = node.get("try_form_solid") is True or node.get("create_solid") is True
         current = surfaces[0]
         merge_count = len(surfaces) - 1
         for step_idx in range(1, len(surfaces)):
@@ -5343,7 +5376,9 @@ def compile_sw_graph(
     )
 
     errors = list(profile_report.errors)
-    gaps = list(profile_report.gaps)
+    # Keep precise lowering diagnostics first, including for legacy draft inputs.
+    undeclared = [g for g in profile_report.gaps if g.get("code") == "UNDECLARED_VENDOR_FIELD"]
+    gaps = [g for g in profile_report.gaps if g.get("code") != "UNDECLARED_VENDOR_FIELD"]
     warnings = list(profile_report.warnings)
 
     # Index compatibility entries by node_id for merging compile-time GAP verdicts.
@@ -5366,6 +5401,31 @@ def compile_sw_graph(
                         node["frame"] = inferred
 
     nodes = graph.get("nodes") if isinstance(graph, dict) else None
+    if isinstance(nodes, list):
+        for node in nodes:
+            if not isinstance(node, dict) or node.get("type") != "extrude":
+                continue
+            angle = node.get("draft_angle")
+            unsupported = []
+            if node.get("flip_side_to_cut") is True:
+                unsupported.append("flip_side_to_cut")
+            if "region_anchors" in node:
+                unsupported.append("region_anchors")
+            if "draft_angle" in node and (
+                not isinstance(node.get("draft_outward"), bool)
+                or type(angle) not in (int, float)
+                or not angle > 0
+            ):
+                unsupported.append("draft_angle/draft_outward")
+            if unsupported:
+                _add_gap(
+                    gaps,
+                    node_id=str(node.get("id")),
+                    node_type="extrude",
+                    code="GAP_UNSUPPORTED_SUBMODE",
+                    message="Unsupported extrusion: " + ", ".join(unsupported),
+                    hint="Supply a calibrated profile and explicit draft direction.",
+                )
     # FEAT-250: return one concise actionable GAP for pure assembly IR graphs
     # instead of emitting N identical GAP_UNSUPPORTED_NODE_V1 records.
     if (
@@ -5381,13 +5441,20 @@ def compile_sw_graph(
             "node_type": "assembly",
             "code": "GAP_UNSUPPORTED_NODE_V1",
             "reason_code": "GAP_UNSUPPORTED_NODE_V1",
+            "required_components": sorted(
+                {
+                    str(n["source"].get("part_key") or n["source"].get("path") or n.get("id"))
+                    for n in nodes
+                    if n.get("type") == "component" and isinstance(n.get("source"), dict)
+                }
+            ),
             "assembly_node_counts": {"component": comp_count, "mate": mate_count},
             "message": (
                 f"Assembly IR ({comp_count} component(s), {mate_count} mate(s)) cannot be "
                 "compiled directly by single-part creo_execute_ir."
             ),
             "hint": (
-                "Use creo_new_assembly + assemble_component via crosscad.compile_assembly_fixed "
+                "Build and bind every required component first. Use creo_new_assembly + assemble_component via crosscad.compile_assembly_fixed "
                 "or 'python -m creo_mechdog.crosscad plan-assembly' (emits explicit 3x3 "
                 "rotation_matrix with rotation_convention='column'). If calling "
                 "assemble_component directly with transform_13, note that transform_13[0:9] is "
@@ -5628,6 +5695,11 @@ def compile_sw_graph(
             if isinstance(op_lbl, str):
                 solid_body_labels.add(op_lbl)
 
+    for issue in undeclared:
+        gaps.append(issue)
+        for entry in compat_by_idx:
+            if entry.get("node_id") == issue.get("node_id") and entry.get("status") != "gap":
+                entry.update(status="gap", reason_code=issue["code"], hint=issue.get("hint"))
     if errors or gaps:
         first_node = (errors[0].get("node_id") if errors else None) or (
             gaps[0].get("node_id") if gaps else None
@@ -5635,7 +5707,19 @@ def compile_sw_graph(
         if any(e.get("code") == "EXTENSION_REQUIRED_UNSUPPORTED" for e in errors):
             code = "EXTENSION_REQUIRED_UNSUPPORTED"
         else:
-            code = "CROSSCAD_PROFILE_INVALID" if errors else "CROSSCAD_GAP_REJECTED"
+            unsupported = (
+                bool(undeclared)
+                or any(
+                    e.get("code") in ("UNDECLARED_VENDOR_FIELD", "UNCALIBRATED_EXTRUDE_SUBMODE")
+                    for e in errors
+                )
+                or any(g.get("code") == "GAP_UNSUPPORTED_SUBMODE" for g in gaps)
+            )
+            code = (
+                "CROSSCAD_PROFILE_INVALID"
+                if errors and not unsupported
+                else "CROSSCAD_GAP_REJECTED"
+            )
         summary_parts: list[str] = []
         if errors:
             summary_parts.append(f"{len(errors)} profile error(s)")

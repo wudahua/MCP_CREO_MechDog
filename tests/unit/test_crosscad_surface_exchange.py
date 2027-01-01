@@ -287,6 +287,10 @@ class SurfaceExchangeTests(unittest.TestCase):
         g_fill["nodes"][0]["ref"] = dict(datum="front")
         g_fill["nodes"][0]["profile"] = four_line_rect
         g_fill["nodes"][1].update(resolution=3, optimize_surface=True)
+        with self.assertRaises(CrossCADCompilationError) as caught:
+            compile_sw_graph(g_fill)
+        self.assertEqual(caught.exception.code, "CROSSCAD_GAP_REJECTED")
+        del g_fill["nodes"][1]["resolution"], g_fill["nodes"][1]["optimize_surface"]
         self.assertEqual(
             [o["op"] for o in compile_sw_graph(g_fill).operations],
             ["sketch", "surface_fill", "thicken"],

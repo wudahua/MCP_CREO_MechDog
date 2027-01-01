@@ -315,7 +315,7 @@ class CrossCADCompilerCoreNodesTests(unittest.TestCase):
                 "type": "rib",
                 "sketch": "sk_rib",
                 "thickness": 0.003,
-                "two_sided": True,
+                "symmetric": True,
             },
         ]
         compiled = compile_sw_graph(_graph(nodes))
@@ -512,7 +512,7 @@ class CrossCADCompilerCoreNodesTests(unittest.TestCase):
                 "id": "kn_all",
                 "type": "knit_surface",
                 "surfaces": ["se_1", "sp_2", "sp_3"],
-                "try_to_form_solid": True,
+                "try_form_solid": True,
             },
             {
                 "id": "thk_1",
@@ -600,7 +600,6 @@ class ExecuteIRDispatchAndCLITests(unittest.TestCase):
             [
                 {"id": "b1", "type": "box", "width": 0.05, "depth": 0.04, "height": 0.02},
             ],
-            model_name="sw_box",
         )
         with (
             patch.object(server.startup, "require_ready", return_value=None),

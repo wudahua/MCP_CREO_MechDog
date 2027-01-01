@@ -43,9 +43,29 @@ async def creo_check_environment() -> dict[str, Any]:
     return await _facade.invoke(bridge.check_environment)
 
 
+_session_probes: dict[asyncio.AbstractEventLoop, asyncio.Task] = {}
+
+
+async def _shared_session_probe():
+    """Coalesce overlapping reads in this server loop. Never reuse a finished probe."""
+    loop = asyncio.get_running_loop()
+    task = _session_probes.get(loop)
+    if task is None or task.done():
+        task = loop.create_task(_facade.invoke(_facade.startup.session_status))
+        _session_probes[loop] = task
+
+        def discard(done):
+            if _session_probes.get(loop) is done:
+                _session_probes.pop(loop, None)
+
+        task.add_done_callback(discard)
+    result = await asyncio.shield(task)
+    return dict(result) if isinstance(result, dict) else result
+
+
 async def creo_session_status(detail: Literal["full", "compact"] = "full") -> dict[str, Any]:
     """Check the configured/unique Creo session through Toolkit using the configured probe timeout, without rebuilding. Every return branch carries server_version. An active panel guard returns its model_id and reconciliation steps. Busy returns its occupying job; probe_timeout returns recovery guidance. During startup return its snapshot promptly without starting another probe. connected=true requires verification; ambiguous/stale session selections never fall back to a random session. Includes a read-only creo_process_snapshot (pid/name/created_at/matches) so a failed probe can be interpreted alongside observed processes. Use creo_startup_status(retry=true) for a bounded recheck of an unconfirmed connection. session_health reuses this completed probe plus already recorded job results; it never adds a connection, save or session probe. Pass detail='compact' for a bounded status summary keeping blockers, panel guard and next steps."""
-    result = await _facade.invoke(_facade.startup.session_status)
+    result = await _shared_session_probe()
     try:
         health = _facade.session_health(refresh=True)
     except TypeError:
