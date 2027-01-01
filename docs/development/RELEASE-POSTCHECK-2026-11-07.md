@@ -9,7 +9,22 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.146
 - `MCP_CREO_MechDog-0.146.0-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.146.0-source.zip.sha256`。
 - `MCP_CREO_MechDog-0.146.0-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.146.0-seed-library.zip.sha256`。种子包 SHA256 为 `d37cc981ecdcfb27a0de042c96b36e2f3b01fb02fc8f2266e193ed2a33358f4d`。
 
-远端核对将在发布后执行，当前未验证。
+### v0.146.0 发布后核对
+
+Release 505974208 于 `2027-01-01T00:30:46Z` 发布（wudahua/MCP_CREO_MechDog）。远端标签 `v0.146.0` 指向冻结提交 `6ba1d7d93c69b5a7c08f841d9f137521ea31b678`（`git ls-remote` exit 0）。
+
+`git ls-remote`、`gh api repos/wudahua/MCP_CREO_MechDog/releases/tags/v0.146.0`（exit 0）以及 `python tools/check_release_assets.py --tag v0.146.0 --version 0.146.0`（exit 0）核对通过：远端恰有四个附件，两份 sidecar 与本地实算一致，API digest 与本地 SHA256 一致。
+
+| 附件 | 字节 | 实算 SHA256（与远端一致） |
+| --- | ---: | --- |
+| `MCP_CREO_MechDog-0.146.0-seed-library.zip` | 672555 | `d37cc981ecdcfb27a0de042c96b36e2f3b01fb02fc8f2266e193ed2a33358f4d` |
+| `MCP_CREO_MechDog-0.146.0-seed-library.zip.sha256` | 108 | `5f13aef5483580616ee9c4d8d6922151ca8a07a1762056014a1c873658af1d84` |
+| `MCP_CREO_MechDog-0.146.0-source.zip` | 7777296 | `0dc97aa4ba7dd635a5251f40a78602491d86f2636a9c4569d7d014a77e8adabb` |
+| `MCP_CREO_MechDog-0.146.0-source.zip.sha256` | 102 | `e48e6ad2c2a0b579bfe2a43869113ddcd229a2a3af1a6b2c6057eda03ddaca5c` |
+
+官方全量单测：`version=0.146.0`，`run_id=fac16be439f34868ad0904aeea3750a0`，`source_fingerprint=d421c7f321062dbecb256f4502959b4009912b853605ad117ecc1bda60f4ea56`，共 6796 项，跳过 14 项，0 失败、0 错误，耗时 108.67 秒；测试在冻结提交 `6ba1d7d93c69b5a7c08f841d9f137521ea31b678` 上执行，报告与源码指纹绑定一致。
+
+种子包双构建一致（SHA256 `d37cc981ecdcfb27a0de042c96b36e2f3b01fb02fc8f2266e193ed2a33358f4d`）；源码包解压冒烟在 `tools/package.py` 打包门禁内完成；未在解压独立虚拟环境重跑全量单测。本轮交付摘要与未测边界见[发布记录](../validation/RELEASE-0.146.0.md)。
 
 ## v0.145.0
 
