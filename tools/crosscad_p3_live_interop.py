@@ -853,14 +853,12 @@ def build_sw_to_creo_assembly_graphs() -> dict[str, Any]:
             "schema_version": "0.8.0-mechdog-draft",
             "units": "meters",
             "document_type": "part",
-            "name": "asm_base",
             "nodes": _rect_sketch("s_base", 0.06, 0.04, "e_base", 0.012),
         },
         "asm_pin": {
             "schema_version": "0.8.0-mechdog-draft",
             "units": "meters",
             "document_type": "part",
-            "name": "asm_pin",
             "nodes": [
                 {
                     "id": "s_pin",
@@ -887,14 +885,12 @@ def build_sw_to_creo_assembly_graphs() -> dict[str, Any]:
             "schema_version": "0.8.0-mechdog-draft",
             "units": "meters",
             "document_type": "part",
-            "name": "asm_cap",
             "nodes": _rect_sketch("s_cap", 0.045, 0.03, "e_cap", 0.01),
         },
         "asm_side": {
             "schema_version": "0.8.0-mechdog-draft",
             "units": "meters",
             "document_type": "part",
-            "name": "asm_side",
             "nodes": _rect_sketch("s_side", 0.01, 0.02, "e_side", 0.03),
         },
     }

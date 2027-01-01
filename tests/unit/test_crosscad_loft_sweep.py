@@ -221,18 +221,19 @@ class CrossCADLoftCompileTests(unittest.TestCase):
             with self.subTest(extra=extra):
                 self.assert_gap(_loft_graph(**extra), code)
 
-    def test_sw_v0174_default_tangency_lengths_with_none_tangency_accepted(self) -> None:
-        # SW TryReadLoft exports start/end_tangent_length=1.0 even when tangency='none'.
-        compiled = compile_sw_graph(
-            _loft_graph(
-                start_tangency="none",
-                end_tangency="none",
-                start_tangent_length=1.0,
-                end_tangent_length=1.0,
-                merge_result=True,
+    def test_sw_v0174_undeclared_tangency_lengths_rejected(self) -> None:
+        with self.assertRaises(CrossCADCompilationError) as caught:
+            compile_sw_graph(
+                _loft_graph(
+                    start_tangency="none",
+                    end_tangency="none",
+                    start_tangent_length=1.0,
+                    end_tangent_length=1.0,
+                    merge_result=True,
+                )
             )
-        )
-        self.assertTrue(any(op["op"] == "loft" for op in compiled.operations))
+        self.assertEqual(caught.exception.code, "CROSSCAD_GAP_REJECTED")
+        self.assertEqual(caught.exception.gaps[0]["code"], "UNDECLARED_VENDOR_FIELD")
 
     def test_loft_non_parallel_or_non_monotonic_fail_closed(self) -> None:
         non_parallel = _loft_graph()

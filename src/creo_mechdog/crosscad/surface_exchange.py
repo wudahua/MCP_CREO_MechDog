@@ -527,7 +527,9 @@ def _is_sheet_producing_node(n: Node) -> bool:
     ntype = n.get("type")
     if ntype not in _TRIM_SHEET_PRODUCERS or not isinstance(n.get("id"), str):
         return False
-    if ntype == "knit_surface" and n.get("try_to_form_solid") is True:
+    if ntype == "knit_surface" and (
+        n.get("try_form_solid") is True or n.get("create_solid") is True
+    ):
         return False
     return True
 

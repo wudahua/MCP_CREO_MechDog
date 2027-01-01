@@ -128,7 +128,6 @@ class IRCompilerTests(unittest.TestCase):
         valid_ir = {
             "schema_version": "crosscad-ir/1.0",
             "units": "meters",
-            "model_name": "kw_check",
             "nodes": [{"id": "b1", "type": "box", "width": 0.01, "depth": 0.01, "height": 0.01}],
         }
         with (
@@ -137,7 +136,7 @@ class IRCompilerTests(unittest.TestCase):
                 server.general, "submit", return_value={"job_id": "j1", "model_id": "m1"}
             ) as mock_submit,
         ):
-            res = asyncio.run(server.creo_execute_ir(valid_ir))
+            res = asyncio.run(server.creo_execute_ir(valid_ir, model_name="kw_check"))
         mock_submit.assert_called_once()
         _, kwargs = mock_submit.call_args
         self.assertEqual(kwargs.get("model_type"), "part")

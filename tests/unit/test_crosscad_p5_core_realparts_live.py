@@ -37,9 +37,11 @@ class P5CoreRealPartsOfflineTests(unittest.TestCase):
             else:
                 self.assertTrue(c["gap_details"], f"{c['key']} GAP must carry details")
 
-    def test_single_axis_rotation_part_now_compiles(self) -> None:
+    def test_rotation_part_rejects_private_metadata(self) -> None:
         by_key = {c["key"]: c for c in self.cases}
-        self.assertEqual(by_key["ortabacakservotutucu0xyz"]["c1_status"], "PASS")
+        case = by_key["ortabacakservotutucu0xyz"]
+        self.assertEqual(case["c1_status"], "GAP")
+        self.assertIn("UNDECLARED_VENDOR_FIELD", str(case["gap_details"]))
 
     def test_real_loft_part_stays_fail_closed_on_eccentric_sections(self) -> None:
         by_key = {c["key"]: c for c in self.cases}
@@ -53,7 +55,7 @@ class P5CoreRealPartsOfflineTests(unittest.TestCase):
         alt = by_key["alt_servo_tutucu"]
         self.assertEqual(alt["c1_status"], "GAP")
         self.assertTrue(
-            any("region_indices" in (g.get("message") or "") for g in alt["gap_details"]),
+            any("region_indices" in str(g) for g in alt["gap_details"]),
             "index-only region selection must remain a precise GAP",
         )
 

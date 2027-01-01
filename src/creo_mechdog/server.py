@@ -183,6 +183,9 @@ async def invoke(fn, *args, **kwargs):
             submit_recolor,
         )
         if is_async_mutation or fn is general.get_mass_properties_batch:
+            # Only a running coordinator can advance readiness before admission.
+            if not bridge.channel_claim():
+                await asyncio.to_thread(startup.wait_for_initial_probe, 2.0)
             startup.require_ready()
         result = await asyncio.to_thread(fn, *args, **kwargs)
         if is_async_mutation:

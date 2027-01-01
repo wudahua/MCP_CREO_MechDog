@@ -107,12 +107,37 @@ def _summary(manifest: dict[str, Any]) -> dict[str, Any]:
     result = manifest.get("result")
     operations = result.get("operations") if isinstance(result, dict) else None
     summary["operation_result_count"] = len(operations) if isinstance(operations, list) else 0
+    inspection = result.get("inspection_summary") if isinstance(result, dict) else None
+    if isinstance(inspection, dict):
+        subset = {
+            key: inspection[key]
+            for key in (
+                "volume_mm3",
+                "total_surface_area_mm2",
+                "bounding_box_mm",
+                "counts",
+                "body_counts",
+            )
+            if key in inspection
+        }
+        if subset and serialized_size(subset) <= 2048:
+            summary["inspection_summary"] = subset
     # BUG-224: the server instructions name this boolean as the success
     # criterion of a mutation, so every full-detail page states it instead of
     # leaving it on the result_entries page that happens to hold it.
     if isinstance(result, dict) and "saved_file_reloaded_and_verified" in result:
         summary["saved_file_reloaded_and_verified"] = result["saved_file_reloaded_and_verified"]
-    for key in ("design_intent_metrics", "design_intent_metrics_error"):
+    for key in (
+        "design_intent_metrics",
+        "design_intent_metrics_error",
+        "ok",
+        "degraded",
+        "attempted_edges",
+        "succeeded_edges",
+        "skipped_edges",
+        "edge_warning",
+        "baseline_verdict",
+    ):
         if key in manifest:
             summary[key] = manifest[key]
     # Stage 3B / FEAT-257: keep unified baseline_verification on paginated full views too.

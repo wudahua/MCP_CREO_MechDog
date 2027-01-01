@@ -693,12 +693,29 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                                                   &arc_center, &arc_radius, &arc_normal, &error)) {
                     continue;
                 }
+                if (nearest) {
+                    // Distance alone carries no circle geometry. Only exact rim hits
+                    // can participate in the split-circle proof below.
+                    selector_point_on_arc(edge["arc"], expected[0], mm_scale, 1e-6, &arc_center,
+                                          &arc_radius, &arc_normal);
+                }
                 matches.push_back(edge["id"].get<int>());
                 matched_centers.push_back(arc_center);
                 matched_radii.push_back(arc_radius);
                 matched_normals.push_back(arc_normal);
-                matched.push_back(
-                    {{"id", edge["id"]}, {"anchor_error_mm", error}, {"radius_mm", arc_radius}});
+                const auto &a = edge["arc"];
+                const double mid =
+                    (a.at("start_angle").get<double>() + a.at("end_angle").get<double>()) / 2;
+                const V u = normalized(vec(a["v1"])), v = normalized(vec(a["v2"]));
+                const V radial = {u[0] * cos(mid) + v[0] * sin(mid),
+                                  u[1] * cos(mid) + v[1] * sin(mid),
+                                  u[2] * cos(mid) + v[2] * sin(mid)};
+                matched.push_back({{"id", edge["id"]},
+                                   {"anchor_error_mm", error},
+                                   {"radius_mm", arc_radius},
+                                   {"span", fabs(a.at("end_angle").get<double>() -
+                                                 a.at("start_angle").get<double>())},
+                                   {"radial", radial}});
             } else if (!selector.contains("endpoints_mm")) {
                 if (const J *polyline = selector_edge_polyline(state, edge)) {
                     // BUG-216: single point_mm also matches spline/curve edges using
@@ -756,7 +773,25 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
     // seam edge (two coaxial half-cylinders of the exact same circle, parallel to
     // the circle normal) so the rim resolves to the circle cleanly.
     std::vector<int> filtered_seam_edge_ids;
-    if (!circular && !nearest && selector.contains("point_mm") &&
+    // Two complementary arcs must close, with opposite midpoint rays.
+    // Reject overlapping copies, partial chains and competing non-seam edges.
+    bool split_rim = false;
+    if (nearest && matched_arcs_same_circle && matched_centers.size() == 2 &&
+        matched_radii[0] > 1e-6 && matched_radii[1] > 1e-6) {
+        double span = 0;
+        std::vector<V> rays;
+        bool tied = true;
+        for (const auto &candidate : matched) {
+            tied = tied && candidate.value("anchor_error_mm", 1.0) <= 1e-6;
+            if (candidate.contains("radial")) {
+                span += candidate.at("span").get<double>();
+                rays.push_back(vec(candidate.at("radial")));
+            }
+        }
+        split_rim = tied && rays.size() == 2 && fabs(span - 6.283185307179586) < 1e-6 &&
+                    selector_component_error(rays[0], scale(rays[1], -1.0)) < 1e-6;
+    }
+    if (!circular && (!nearest || split_rim) && selector.contains("point_mm") &&
         !selector.contains("endpoints_mm") && !all_matches_are_arcs && matched_arcs_same_circle &&
         selector_vector_norm(matched_normals[0]) > 1e-9) {
         const V circle_center = matched_centers[0];
@@ -840,8 +875,8 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
             all_matches_are_arcs = true;
         }
     }
-    bool same_circle = !nearest && all_matches_are_arcs && matched_arcs_same_circle &&
-                       matched_centers.size() == matches.size();
+    bool same_circle = (!nearest || split_rim) && all_matches_are_arcs &&
+                       matched_arcs_same_circle && matched_centers.size() == matches.size();
     // BUG-176: deterministically pick the smallest arc id of one physical circle
     // when either (a) full_circle:true is requested on a circular edge selector, or
     // (b) point_mm lands on the shared seam/extremum between complementary arcs of
@@ -1012,6 +1047,8 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
         if (resolved_same_circle) {
             outcome.diagnostic["matched_ids"] = J(matches);
             outcome.diagnostic["same_circle"] = true;
+            if (split_rim)
+                outcome.diagnostic["ambiguity_resolution"] = "full_circle_chain";
             if (full_circle_opt_in)
                 outcome.diagnostic["full_circle"] = true;
             if (seam_point_hit)

@@ -215,6 +215,65 @@ def _owner_liveness(runtime: BridgeRuntime, directory: Path, manifest: dict) -> 
     return payload
 
 
+def _outcome_fields(manifest: dict) -> dict:
+    """Retain validation failures and partial edge counts across projection and paging."""
+    result = manifest.get("result") or {}
+    if not isinstance(result, dict):
+        return {}
+    fields = {}
+    verification = manifest.get("baseline_verification") or {}
+    verdict = (
+        manifest.get("baseline_verdict")
+        or result.get("baseline_verdict")
+        or verification.get("verdict")
+    )
+    if (
+        verification.get("status") == "failed"
+        or str(verdict).upper() in ("FAILED", "FAIL", "UNKNOWN")
+        or verification.get("status") == "built_unverified"
+    ):
+        fields.update(
+            ok=False,
+            baseline_verdict="FAIL"
+            if verification.get("status") == "failed" or str(verdict).upper() in ("FAILED", "FAIL")
+            else "UNKNOWN",
+        )
+    succeeded = skipped = 0
+    for op in result.get("operations") or []:
+        if not isinstance(op, dict) or op.get("op") not in ("round", "chamfer"):
+            continue
+        detail = op.get("round_degradation") or op
+        statuses = [
+            item.get("status") for item in detail.get("per_edge") or [] if isinstance(item, dict)
+        ]
+        missed = max(
+            detail.get("skipped_reference_count") or 0,
+            statuses.count("failed") + statuses.count("skipped"),
+        )
+        if missed or op.get("degraded") or detail.get("degraded_to_per_edge"):
+            skipped += missed
+            succeeded += (
+                detail.get("created_reference_count")
+                or statuses.count("succeeded")
+                or detail.get("applied_feature_count")
+                or 0
+            )
+            fields["degraded"] = True
+    if fields.get("degraded"):
+        fields.update(
+            ok=False,
+            attempted_edges=succeeded + skipped,
+            succeeded_edges=succeeded,
+            skipped_edges=skipped,
+            edge_warning={
+                "severity": "high",
+                "code": "PARTIAL_EDGE_APPLICATION",
+                "message": f"Degraded round/chamfer operations skipped {skipped} of {succeeded + skipped} edge references. Verify geometry before reuse.",
+            },
+        )
+    return fields
+
+
 def _read_job(
     runtime: BridgeRuntime,
     job_id: str,
@@ -513,18 +572,19 @@ def _read_job(
         except (OSError, ValueError, KeyError, TypeError):
             intent["design_intent_metrics_error"] = "INTENT_CONTEXT_UNAVAILABLE"
     manifest.update(intent)
+    outcome = _outcome_fields(manifest)
     if detail == "compact":
-        manifest = runtime.module.compact_job(manifest, sections)
-        return manifest
+        return {**runtime.module.compact_job(manifest, sections), **outcome}
     if detail == "poll":
-        return runtime.module.poll_job(manifest, sections)
+        return {**runtime.module.poll_job(manifest, sections), **outcome}
     if detail == "summary":
-        return runtime.module.summary_job(manifest)
+        return {**runtime.module.summary_job(manifest), **outcome}
     # FEAT-008/BUG-088: detail=full keeps the whole manifest view when it fits
     # the response budget and pages the rest through the shared query cursor,
     # so a large plan echo is never returned unbounded.
     from creo_mechdog.job_pages import job_page
 
+    manifest.update(outcome)
     return job_page(manifest, section=section, limit=limit, cursor=cursor)
 
 

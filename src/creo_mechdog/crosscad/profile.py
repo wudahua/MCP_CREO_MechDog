@@ -275,7 +275,7 @@ def _merge_crosscad_ir_contract_checks(
     # The contract validator reports uncalibrated continuity as a GAP, not a syntax error.
     for gap in cx_report.gaps:
         if (
-            gap.get("code") == "GAP_EXT_PRECONDITION_FAILED"
+            gap.get("code") in ("GAP_EXT_PRECONDITION_FAILED", "GAP_UNSUPPORTED_SUBMODE")
             and gap.get("path") not in covered_paths
         ):
             gaps.append(dict(gap))
@@ -283,6 +283,9 @@ def _merge_crosscad_ir_contract_checks(
             if entry is not None:
                 entry.update(status="gap", reason_code=gap["code"], message=gap["message"])
 
+    for warning in cx_report.warnings:
+        if warning.get("code") == "UNDECLARED_VENDOR_FIELD":
+            gaps.append(dict(warning))
     for err in cx_report.errors:
         code = str(err.get("code") or "")
         path = str(err.get("path") or "$")
@@ -2230,7 +2233,7 @@ def validate_profile(
             _check_thin(node, path=npath, node_id=nid_key, errors=errors)
 
         elif ntype == "fillet":
-            if node.get("mode") == "full_round":
+            if node.get("face_sets") is not None:
                 fsets = node.get("face_sets")
                 if not isinstance(fsets, list) or len(fsets) != 3:
                     _issue(
@@ -2919,7 +2922,13 @@ def validate_profile(
                     problem = "Reference an earlier surface by id instead of a face index."
             if any(k in node for k in ("face_indices", "edge_indices")):
                 problem = "Replace nonportable indices with named sketch or surface references."
-            for flag in ("reversed", "merge_result", "try_to_form_solid", "sew_surface"):
+            for flag in (
+                "reversed",
+                "merge_result",
+                "try_form_solid",
+                "create_solid",
+                "sew_surface",
+            ):
                 if flag in node and not isinstance(node[flag], bool):
                     problem = f"Supply {flag} as a boolean."
             if problem:

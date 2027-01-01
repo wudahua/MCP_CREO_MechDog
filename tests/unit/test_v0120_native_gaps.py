@@ -350,9 +350,11 @@ class MultiLoopRegionTests(unittest.TestCase):
         self.assertEqual(anc["point_3d"], [0.015, 0.0, 0.0])
         self.assertEqual(len(anc["excluded_regions"]), 1)
         self.assertEqual(anc["excluded_regions"][0]["point_2d"], [0.0, 0.0])
-        # Must compile cleanly through the deterministic compiler!
-        compiled = compile_sw_graph(res.graph)
-        self.assertEqual(len(compiled.raw_operations), 3)
+        # Region evidence is exportable, but cannot be lowered safely.
+        with self.assertRaises(CrossCADCompilationError) as caught:
+            compile_sw_graph(res.graph)
+        self.assertEqual(caught.exception.code, "CROSSCAD_GAP_REJECTED")
+        self.assertFalse(caught.exception.payload["native_called"])
 
 
 class PureSurfaceQuiltsNativeTests(unittest.TestCase):

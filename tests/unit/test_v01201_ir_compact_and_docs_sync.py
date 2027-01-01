@@ -49,7 +49,7 @@ def _make_multi_gap_ir(gap_count: int = 40) -> dict:
         {
             "id": f"hem_{i}",
             "type": "hem",
-            "edge": {"near": [0.01 * (i + 1), 0.0, 0.0], "kind": "line"},
+            "edges": [{"near": [0.01 * (i + 1), 0.0, 0.0], "kind": "line"}],
         }
         for i in range(gap_count)
     ]

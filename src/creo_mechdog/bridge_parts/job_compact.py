@@ -650,6 +650,18 @@ def summary_job(manifest: dict) -> dict:
         if stored_summary is None and inline_summary is None:
             source = assembly_counts_projection(inspection_summary({}))
         projected = {key: result[key] for key in SUMMARY_RESULT_KEYS if key in result}
+        if stored_summary or inline_summary:
+            projected["inspection_summary"] = {
+                k: source[k]
+                for k in (
+                    "volume_mm3",
+                    "total_surface_area_mm2",
+                    "bounding_box_mm",
+                    "counts",
+                    "body_counts",
+                )
+                if k in source
+            }
         # BUG-411: detail="summary" also exposes the compact framing preview
         # (result.preview.path / effective_zoom / viewport_model_bbox_mm).
         from creo_mechdog.preview import compact_preview

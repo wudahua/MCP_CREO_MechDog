@@ -195,7 +195,7 @@ class Bug348CrossCADTests(unittest.TestCase):
             any(w.get("code") == "SPLINE_CLOSED_POINTS_CLAMPED" for w in compiled.warnings)
         )
 
-    def test_large_fillet_uses_sequential_skip_failed(self) -> None:
+    def test_large_fillet_uses_batch_before_skip_failed(self) -> None:
         edges = [{"near": [0.01, 0.001 * (i + 1), 0.01]} for i in range(12)]
         nodes = [
             {"id": "b1", "type": "box", "width": 0.02, "depth": 0.02, "height": 0.02},
@@ -203,10 +203,10 @@ class Bug348CrossCADTests(unittest.TestCase):
         ]
         compiled = compile_sw_graph(_graph(nodes))
         round_op = next(op for op in compiled.operations if op["op"] == "round")
-        self.assertEqual(round_op.get("reference_mode"), "sequential")
+        self.assertEqual(round_op.get("reference_mode"), "single_feature")
         self.assertEqual(round_op.get("on_reference_failure"), "skip_failed")
         self.assertTrue(
-            any(w.get("code") == "CROSSCAD_LARGE_FILLET_SEQUENTIAL" for w in compiled.warnings)
+            any(w.get("code") == "CROSSCAD_LARGE_FILLET_BATCH" for w in compiled.warnings)
         )
 
 

@@ -59,6 +59,95 @@ def _graph():
     }
 
 
+class Phase85Checks(unittest.TestCase):
+    def test_pattern_includes_only_dependent_sketch(self):
+        graph = _graph()
+        graph["nodes"].append(
+            dict(
+                id="pat",
+                type="circular_pattern",
+                features=["base", "cut"],
+                count=3,
+                angle_deg=360,
+                axis={"datums": ["front", "right"]},
+            )
+        )
+        ops = compile_sw_graph(graph).raw_operations
+        group = next(op for op in ops if op["op"] == "feature_group")
+        self.assertTrue(group["include_between"])
+        graph["nodes"].insert(2, dict(graph["nodes"][0], id="unrelated"))
+        with self.assertRaises(CrossCADCompilationError):
+            compile_sw_graph(graph)
+
+    def test_reject_unlowered_before_submission(self):
+        for fields in (
+            dict(flip_side_to_cut=True),
+            dict(draft_angle=0.1),
+            dict(region_anchors=[]),
+            dict(unregistered_field=True),
+        ):
+            graph = _graph()
+            graph["nodes"][-1].update(fields)
+            with self.subTest(fields=fields), self.assertRaises(CrossCADCompilationError) as caught:
+                compile_sw_graph(graph)
+            self.assertEqual(caught.exception.payload["error_code"], "CROSSCAD_GAP_REJECTED")
+            self.assertFalse(caught.exception.payload["native_called"])
+
+    def test_nearest_seam_requires_complementary_same_circle(self):
+        from creo_mechdog.crosscad.refs_map import edge_anchor_to_ref
+
+        edge = edge_anchor_to_ref({"near": [0, 0.0105, -0.001]})["edge"]
+        self.assertEqual(edge["point_mm"], [0, 10.5, -1])
+        self.assertEqual(edge["ambiguity"], "nearest")
+        native = (Path(__file__).resolve().parents[2] / "native/geometry_selectors.cpp").read_text(
+            encoding="utf8"
+        )
+        for guard in (
+            "nearest && matched_arcs_same_circle",
+            "fabs(span - 6.283185307179586)",
+            "all_non_arcs_are_seams",
+            "full_circle_chain",
+        ):
+            self.assertIn(guard, native)
+
+    def test_partial_edge_and_baseline_outcomes(self):
+        from creo_mechdog.bridge_parts.jobs_view import _outcome_fields
+
+        for op in ("round", "chamfer"):
+            fields = _outcome_fields(
+                {
+                    "result": {
+                        "operations": [
+                            dict(op=op, created_reference_count=21, skipped_reference_count=43)
+                        ]
+                    }
+                }
+            )
+            self.assertFalse(fields["ok"])
+            self.assertTrue(fields["degraded"])
+            self.assertEqual(
+                (fields["attempted_edges"], fields["succeeded_edges"], fields["skipped_edges"]),
+                (64, 21, 43),
+            )
+            self.assertEqual(fields["edge_warning"]["severity"], "high")
+        partial = _outcome_fields(
+            {
+                "result": {
+                    "operations": [
+                        {
+                            "op": "chamfer",
+                            "per_edge": [{"status": "succeeded"}, {"status": "failed"}],
+                        }
+                    ]
+                }
+            }
+        )
+        self.assertEqual(partial["skipped_edges"], 1)
+        self.assertFalse(partial["ok"])
+        for verdict in ("UNKNOWN", "FAIL"):
+            self.assertFalse(_outcome_fields({"baseline_verdict": verdict})["ok"])
+
+
 class CoreChecks(unittest.TestCase):
     def test_small_tensor_retains_rotation(self):
         for scale in (1, 1e-15, 1e-22):
@@ -73,9 +162,9 @@ class CoreChecks(unittest.TestCase):
         cut = g["nodes"][-1]
         a = {"center": [0.012, 0, 0.02], "edge_count": 1, "perimeter": 0.012566}
         cut["region_anchors"] = [a]
-        ops = compile_sw_graph(g).raw_operations
-        self.assertEqual(ops[-2]["entities"][0]["center"], [10, 0])
-        self.assertEqual(ops[-1]["sketch"], ops[-2]["label"])
+        with self.assertRaises(CrossCADCompilationError) as caught:
+            compile_sw_graph(g)
+        self.assertEqual(caught.exception.payload["error_code"], "CROSSCAD_GAP_REJECTED")
         for anchors in ([a, a], [dict(a, center=[0.012, 0, 0.03])], [dict(a, perimeter=0.001)], []):
             cut["region_anchors"] = anchors
             with self.assertRaises(CrossCADCompilationError):

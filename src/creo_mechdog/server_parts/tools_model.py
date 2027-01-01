@@ -1264,6 +1264,17 @@ async def creo_execute_ir(
                     and str(result.get("status") or "").lower() == "succeeded"
                 ):
                     failed_bv = sw_bv
+        verification = (
+            compilation.get("creo_analysis", {}).get("baseline_verification")
+            or compilation.get("sw_analysis_baseline_verification")
+            or {}
+        )
+        if (
+            failed_bv is not None
+            or str(verification.get("verdict")).upper() in ("FAIL", "FAILED", "UNKNOWN")
+            or verification.get("status") == "built_unverified"
+        ):
+            result.update(ok=False, baseline_verdict="FAIL" if failed_bv is not None else "UNKNOWN")
         if failed_bv is not None:
             deviation_warn: dict[str, Any] = {
                 "code": "BASELINE_DEVIATION_EXCEEDED",
