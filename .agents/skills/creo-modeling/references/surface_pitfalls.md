@@ -1,6 +1,6 @@
 # Surface Modeling Pitfalls & Fail-Closed Rules
 
-基线版本：**0.153.1**（与仓库当前 `version.py` 对齐）。本文件沉淀曲面与边界混合建模的工程避坑规则与 MCP Fail-Closed 边界；新增规则请统一采用 `Pitfall-XX` 四段式追加。
+基线版本：**0.154.1**（与仓库当前 `version.py` 对齐）。本文件沉淀曲面与边界混合建模的工程避坑规则与 MCP Fail-Closed 边界；新增规则请统一采用 `Pitfall-XX` 四段式追加。
 
 ## [Pitfall-01] 弯折引导路径导致扫掠连续性退化（G1 → G0）
 - **触发场景**：主引导路径存在弯折，且后续需承接扭曲/旋转花纹扫描或复杂放样。
@@ -8,7 +8,7 @@
 - **推荐模式**：使用单条样条曲线（内部 ≥ G2 连续），确保扫描变形后至少维持 G1。
 - **MCP 边界与策略**：
   - 优先调用 `creo_curve_from_points` 生成 C2 三次 B 样条，核对 `max_point_error_mm` 及离线离散切向转角/曲率预检。
-  - 0.142+（含当前 0.153.1）可传 `include_continuity=True` 读取 `continuity_report`（多分辨率 `180/360/720/1440` 切向跳变收敛比：光滑曲线 ≈ 2，G0 折角 ≈ 1；结合 `min_curvature_radius_mm` 排查局部曲率尖峰）。
+  - 0.142+（含当前 0.154.1）可传 `include_continuity=True` 读取 `continuity_report`（多分辨率 `180/360/720/1440` 切向跳变收敛比：光滑曲线 ≈ 2，G0 折角 ≈ 1；结合 `min_curvature_radius_mm` 排查局部曲率尖峰）。
   - **当前边界**：`continuity_report` 测的是**拟合生成后的曲线**；因三次 B 样条插值会圆滑输入折角，判别原始分段折线/圆弧是否相切连续仍需离线核对端点切向。曲面缝 G1/G2 则使用 `creo_inspect_surface_quality`（支持 `shared_edge` 与 `seam_plane`）。
 
 ## [Pitfall-02] 渐消/变宽花纹扫描的截面选型（Conic）

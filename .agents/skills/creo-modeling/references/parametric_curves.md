@@ -1,10 +1,10 @@
 # Parametric Curves, Cam Laws & Point-Table Fitting
 
-基线版本：**0.153.1**。本文件沉淀参数映射公式、周期波形曲线、凸轮运动规律、型值点光滑拟合与扭转轨迹的工程范式，并明确 MCP 离线离散采样落地流程与 Fail-Closed 边界。
+基线版本：**0.154.1**。本文件沉淀参数映射公式、周期波形曲线、凸轮运动规律、型值点光滑拟合与扭转轨迹的工程范式，并明确 MCP 离线离散采样落地流程与 Fail-Closed 边界。
 
 ## 1. MCP 标准落地流水线（替代原生方程曲线 / 基准图形）
 
-> **Fail-Closed 边界**：当前 MCP `0.153.1` **无**原生“方程曲线（Equation Curve）”、“基准图形（Datum Graph / `evalgraph`）”、“Pro/PROGRAM 条件隐含”及“带 `trajpar` 的原生 VSS”工具/op；`set_relations` 仅支持**单行简单算术赋值**（函数白名单：`abs, ceil, floor, sin, cos, tan, asin, acos, atan, atan2, sqrt, exp, ln, log, mod, min, max`，**不支持 `IF...ENDIF`**）。
+> **Fail-Closed 边界**：当前 MCP `0.154.1` **无**原生“方程曲线（Equation Curve）”、“基准图形（Datum Graph / `evalgraph`）”、“Pro/PROGRAM 条件隐含”及“带 `trajpar` 的原生 VSS”工具/op；`set_relations` 仅支持**单行简单算术赋值**（函数白名单：`abs, ceil, floor, sin, cos, tan, asin, acos, atan, atan2, sqrt, exp, ln, log, mod, min, max`，**不支持 `IF...ENDIF`**）。
 
 遇到方程曲线、周期波形、凸轮轮廓或型值点曲线时，统一走以下 3 步闭环：
 1. **离线 Python 解析生成点列**：按参数方程/运动规律在 `t ∈ [0, 1]`（弧度制，注意 Creo GUI 方程曲线默认角度制与跨端 CAD 弧度制差异）上均匀或按曲率自适应采样。

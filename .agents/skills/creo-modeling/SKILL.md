@@ -82,9 +82,9 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 | 建模后多视角视觉/几何自检、常见失败快速自愈 | [references/visual_check.md](references/visual_check.md) |
 | 未归类的新经验、装配矩阵、规格书口径 | [references/lessons.md](references/lessons.md) |
 
-## MCP Fail-Closed 能力边界速查（0.153.1，严禁臆造工具名）
+## MCP Fail-Closed 能力边界速查（0.154.1，严禁臆造工具名）
 
-以下能力在当前 `0.153.1` 源码中**未开放原生工具/op**，遇相关需求时必须如实声明边界并转用替代方案，**严禁臆造不存在的工具名或字段**：
+以下能力在当前 `0.154.1` 源码中**未开放原生工具/op**，遇相关需求时必须如实声明边界并转用替代方案，**严禁臆造不存在的工具名或字段**：
 
 | 能力领域 | 当前状态 | 替代方案或应对策略 |
 | --- | --- | --- |
