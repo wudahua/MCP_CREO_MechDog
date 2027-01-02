@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.161.0
+# MCP_CREO_MechDog 0.162.0
 
-![version](https://img.shields.io/badge/version-0.161.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.162.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.161.0**（2027-01-02 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。纯 Python、配方、示例、单测与文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-306`：交付并归档 FEAT-306：新增纯 Python 通用助手 emblem_helpers.py（多闭合轮廓矢量徽标 vector_emblem_loops_entities、居中错排微孔阵 staggered_micro_hole_array_entities、内部防漏光遮挡板 light_blocker_baffle_ops），更新消费电子装配配方第 7 节，并完成 PS5 DualSense V9.2 27 件中近景质感精修总装（珠光白缎面细线动作键、全周圆角盾形方向键与同心异形孔、4 环立体 PS 徽标与可见静音键/5+4 错排扬声器黑孔、降低 3.394 mm 双弧唇摇杆、第 27 件哑光黑防漏光背板与弧形底边扳机；Creo 10.0.0.0 实机 27/27 校验、A1 10/10、ProFit 精确干涉 0 对、38/38 间隙全 ok、3.07 MB 27-BREP STEP 与 7 视角目视验收） [版本说明](docs/release-notes/RELEASE_NOTES_0.161.0.md) · [发布记录](docs/validation/RELEASE-0.161.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.161.0) · [上一版 0.160.0](docs/release-notes/RELEASE_NOTES_0.160.0.md)
+当前正式版 **0.162.0**（2027-01-02 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。纯 Python、依赖与 CI 更新，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-307`、`FEAT-308`、`FEAT-309`、`DEV-156`：MD07 支持按源件版本规划分段装配、筛选跨缝平滑放样、自适应选层并核验接缝两侧采样误差。crosscad-ir 与 CI 样例同步升锁至 @v1.5.1，交换 Profile 保持 1.5.0。 [版本说明](docs/release-notes/RELEASE_NOTES_0.162.0.md) · [发布记录](docs/validation/RELEASE-0.162.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.162.0) · [上一版 0.161.0](docs/release-notes/RELEASE_NOTES_0.161.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
