@@ -841,6 +841,24 @@ def inspect_page(
             "section": "status",
             "complete": True,
         }
+    if section == "design_intent":
+        if (
+            cursor is not None
+            or near is not None
+            or max_distance_mm is not None
+            or label is not None
+            or surface_filter is not None
+            or include_extent
+            or include_geometry_ids
+            or fields is not None
+        ):
+            raise ValueError(
+                "section='design_intent' does not accept cursor, near, max_distance_mm, label, "
+                "surface_filter, include_extent, include_geometry_ids or fields"
+            )
+        from creo_mechdog.design_intent import build_design_intent
+
+        return build_design_intent(model, detail=detail, budget=RESPONSE_BUDGET)
     if not 1 <= limit <= 200:
         raise ValueError("limit must be 1–200")
     if section is not None and section not in SECTIONS:

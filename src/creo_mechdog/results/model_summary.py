@@ -46,6 +46,7 @@ SECTIONS = (
     "geometric_tolerances",
     "surface_roughness",
     "metadata",
+    "design_intent",
 )
 
 

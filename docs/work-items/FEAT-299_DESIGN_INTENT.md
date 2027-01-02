@@ -127,13 +127,24 @@ flowchart TB
 
 ## 阶段总览
 
-| 阶段 | 核心产出 | 变更类型 | 推荐优先级 |
+| 阶段 | 核心产出 | 变更类型 | 状态 |
 | --- | --- | --- | --- |
-| **Phase 1** | `section="design_intent"`（父子 DAG + 影响半径 + 尺寸分层 + 聚类 + 装配邻接） | 纯 Python | 首发 MVP |
-| **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | 第二步 |
-| **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | 第二/三步 |
-| **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | 第三/四步 |
-| **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | 收官扩展 |
+| **Phase 1** | `section="design_intent"`（父子 DAG + 影响半径 + 尺寸分层 + 聚类 + 装配邻接） | 纯 Python | ✅ 已完成（`codex/feat-299-phase1`，待合入） |
+| **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | 进行中 |
+| **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | 待实施 |
+| **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | 待实施 |
+| **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | 待实施 |
+
+---
+
+## 实机验收证据
+
+### Phase 1（Creo 10.0.0.0，分支 `codex/feat-299-phase1`）
+
+- 报告：[feat299_phase1_live.json](../../build/feat299_phase1_live.json)（由 `tools/live_tests/test_feat299_phase1_live.py --live --confirm-session-usable` 生成）。
+- 多孔法兰（`model_id=87be47eb387b4680981aee86e1590c19`，`job_id=4c69bf8ae39441f19e6932c984e8c34d`）：`compact_bytes=25302 <= 32768`，`dag_nodes=25`，`dag_edges=44`，`max_depth=5`，`has_cycle=false`，`total_dimensions=91`，逻辑聚类命中 `coaxial_hole_group` / `pattern_family` / `sketch_feature_pair`（均为 `source="inferred"`），最高影响半径特征 `RIGHT(16)` / `FRONT(16)` / `TOP(13)`。
+- 2 件配合装配（`model_id=365f35ad449345348cce937eeb426749`，`job_id=027e9ce20eb940cd9829b66dd99353b1`；轴套 `bf548818702a42328b636b711e153d2b`）：`compact_bytes=7812 <= 32768`，组件 40（`fix`）/ 组件 43（`mate` + `insert`）均 `underconstrained=false`（`source="native_verified"`），AABB 邻接 `aabb_gap_mm=0.0`（`contact_or_overlap`，`source="inferred"`）。
+- `compact` 工具总数维持 **24**，golden 快照零改动。
 
 ---
 
