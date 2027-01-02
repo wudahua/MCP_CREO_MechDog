@@ -165,9 +165,9 @@ def build_section_loft_plan(rings_mm, *, chord_tolerance_mm, max_segments=64):
         rings.append(path)
         heights.append(z)
     keep, error = _reduce(rings, chord_tolerance_mm, max_segments)
-    sketches = []
+    profiles = []
     previous = None
-    for i, (ring, h) in enumerate(zip(rings, heights)):
+    for ring in rings:
         reduced = [ring[k] for k in keep]
         _check_polygon(reduced)
         # Screen for obvious twists due to poor correspondence. These samples
@@ -181,6 +181,21 @@ def build_section_loft_plan(rings_mm, *, chord_tolerance_mm, max_segments=64):
                     raise ValueError("Collapsed intermediate section")
                 _check_polygon(mid)
         previous = reduced
+        profiles.append(reduced)
+    return dict(
+        local_envelope_only=True,
+        artificial_end_caps=True,
+        first_z_mm=heights[0],
+        retained_indices=keep[:-1],
+        max_sample_error_mm=error,
+        loft_args=_loft_args(profiles),
+    )
+
+
+def _loft_args(profiles):
+    """Encode preflighted closed XYZ profiles without changing shared seams."""
+    sketches = []
+    for i, reduced in enumerate(profiles):
         entities = [
             dict(type="line", name=f"e{j}", start=list(a[:2]), end=list(b[:2]))
             for j, (a, b) in enumerate(pairwise(reduced))
@@ -191,23 +206,16 @@ def build_section_loft_plan(rings_mm, *, chord_tolerance_mm, max_segments=64):
                 op="sketch",
                 label=f"profile_{i + 1}",
                 plane="XY",
-                offset=h - heights[0],
+                offset=reduced[0][2] - profiles[0][0][2],
                 dimensioning="coordinates",
                 entities=entities,
             )
         )
     validate_operations(sketches)
     return dict(
-        local_envelope_only=True,
-        artificial_end_caps=True,
-        first_z_mm=heights[0],
-        retained_indices=keep[:-1],
-        max_sample_error_mm=error,
-        loft_args=dict(
-            sections=sketches,
-            interpolation="straight",
-            label="section_blend",
-            assertions=dict(require_solid=True),
-            replace_if_exists=False,
-        ),
+        sections=sketches,
+        interpolation="straight",
+        label="section_blend",
+        assertions=dict(require_solid=True),
+        replace_if_exists=False,
     )
