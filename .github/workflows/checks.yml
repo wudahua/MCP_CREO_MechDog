@@ -387,11 +387,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sw.Stop()
           echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
-      - name: Checkout CrossCAD-IR v1.4.5 conformance fixtures (CR-02)
+      - name: Checkout CrossCAD-IR v1.4.6 conformance fixtures (CR-02)
         uses: actions/checkout@v4
         with:
           repository: wudahua/CrossCAD-IR
-          ref: v1.4.5
+          ref: v1.4.6
           path: build/crosscad-ir-conformance
       - name: Run CrossCAD-IR parity check (CR-02)
         id: exec
@@ -451,11 +451,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sw.Stop()
           echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
-      - name: Checkout CrossCAD-IR v1.4.5 conformance fixtures (CR-06)
+      - name: Checkout CrossCAD-IR v1.4.6 conformance fixtures (CR-06)
         uses: actions/checkout@v4
         with:
           repository: wudahua/CrossCAD-IR
-          ref: v1.4.5
+          ref: v1.4.6
           path: build/crosscad-ir-conformance
       - name: Run CrossCAD-IR L1 conformance (CR-06)
         id: exec
@@ -465,6 +465,20 @@ jobs:
           $sw = [Diagnostics.Stopwatch]::StartNew()
           crosscad-ir conformance run --level L1 --cad creo --adapter "python -m creo_mechdog.crosscad conformance-adapter" --report ../../build/l1.json
           $rc = $LASTEXITCODE
+          if ($rc -eq 0) {
+            Get-ChildItem -Directory handoff/creo | ForEach-Object {
+              if ($rc -ne 0) { return }
+              Write-Host "package verify: $($_.FullName)"
+              crosscad-ir package verify $_.FullName --strict-export --strict-intent --strict-fields --check-dof
+              if ($LASTEXITCODE -ne 0) { $rc = $LASTEXITCODE; return }
+              $manifest = Get-Content -Raw (Join-Path $_.FullName "manifest.json") | ConvertFrom-Json
+              if ($manifest.kind -eq "assembly") {
+                Write-Host "dof-audit: $($_.FullName)"
+                crosscad-ir dof-audit $_.FullName --strict
+                if ($LASTEXITCODE -ne 0) { $rc = $LASTEXITCODE; return }
+              }
+            }
+          }
           $sw.Stop()
           echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
           exit $rc
@@ -517,11 +531,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $sw.Stop()
           echo "seconds=$([Math]::Round($sw.Elapsed.TotalSeconds, 3))" >> $env:GITHUB_OUTPUT
-      - name: Checkout CrossCAD-IR v1.4.5 conformance fixtures (CR-06)
+      - name: Checkout CrossCAD-IR v1.4.6 conformance fixtures (CR-06)
         uses: actions/checkout@v4
         with:
           repository: wudahua/CrossCAD-IR
-          ref: v1.4.5
+          ref: v1.4.6
           path: build/crosscad-ir-conformance
       - name: Run CrossCAD-IR L2 conformance (CR-06)
         id: exec
