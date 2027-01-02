@@ -75,6 +75,12 @@
 
 ## 2. 基础实体与特征编辑
 
+**MD07 第二阶段 · 边界分类与局部放样（送审）**　[只读 Python 助手](../src/creo_mechdog/stl_sections.py)处理已排序的点列，不读写模型。输入的边界路径须由实际网格邻接关系确定，不能把开放边界当作造型截面自动封闭。
+
+- `classify_boundary(points, planarity_tolerance=tol)` 使用源坐标单位。仅首尾精确相同表示环。沿面积向量法向测量顶点相对均值平面的最大偏差，区分开链、近似平面环、空间环和不确定环。最长 50,000 条边，不判断自交、开口用途或能否补洞。
+- `build_section_loft_plan(rings_mm, chord_tolerance_mm=tol)` 接受 2–6 层按 Z 递增的局部 XY 截面。每层 3–512 个逆时针采样点，末尾再重复首点。须提前确认单位、对齐接缝和采样对应关系。各层共用简化索引，保留首点，默认每层至多 64 段。拒绝超差、交叉和部分扭转。中间层抽查不能排除所有自交。
+- 人工核对 `max_sample_error_mm`、`retained_indices` 以及 `first_z_mm` 后，可用 `loft_args` 和新模型名显式调用 `creo_new_loft_part`。该调用会创建带人工端盖的局部实体。首层移到 Z=0，需保留源坐标变换。弦差仅针对输入点列，须在 Creo 重载后另做独立截面核验。见[合成测试](../tests/unit/test_stl_sections.py)。
+
 **MD06 第五批 · 双面孔与多级阶梯孔（FEAT-294，0.152.0）**　将已确认长度单位、开启几何识别的完整可信 `creo_inspect_stl` 回执交给 [Python 规划器](../src/creo_mechdog/stl_stepped_bores.py)。摘要只核对源文件，不能验证回执真伪。
 
 ```python
