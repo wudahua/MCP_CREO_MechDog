@@ -2,8 +2,8 @@
 
 类型：功能
 优先级：P1
-状态：本地验证完成，独立本地分支
-目标版本：未排期
+状态：已验收，纳入 v0.154.0
+目标版本：0.154.0
 来源与关联：[FEAT-283](FEAT-283_OBLIQUE_LOFT_AND_PS5_V6.md) · [能力地图](../CAPABILITY_MATRIX.md) · [V6.1 生成器](../../examples/ps5_dualsense/v61_parts.py)
 
 ## 问题与范围
