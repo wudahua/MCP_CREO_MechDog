@@ -13,7 +13,10 @@ Provides reusable, zero-hardcoded-ID plan builders verified with PS5 DualSense V
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
+
+from .profile_diagnostics import validate_solid_profile
 
 
 def _offset_closed_polyline_xy(
@@ -293,8 +296,191 @@ def high_density_circle_ring_entities(
 
 
 __all__ = [
+    "rounded_polygon_entities",
+    "complementary_dual_tone_cut_ops",
+    "conformal_bay_and_cap_entities",
     "conformal_dish_cut_ops",
     "curved_parting_loop_entities",
     "high_density_circle_ring_entities",
     "symmetric_arc_parting_points",
 ]
+
+
+def _number(value: float) -> float:
+    if type(value) not in (int, float) or abs(value) > 1e9 or not math.isfinite(value):
+        raise ValueError("expected finite numeric millimetres within ±1e9")
+    return float(value)
+
+
+def _closed(entities: list[dict], count: int = 1) -> None:
+    report = validate_solid_profile(entities, dimensioning="coordinates")
+    if report["analysis"] != "complete" or report["closed_contour_count"] != count:
+        raise ValueError("invalid, collapsed or intersecting parting contour")
+
+
+def rounded_polygon_entities(
+    prefix: str,
+    vertices: list,
+    corner_radii: float | list[float],
+    *,
+    offset_mm: float = 0.0,
+    arc_segments: int = 8,
+) -> list[dict]:
+    """Closed tangent lines and analytic arcs. Positive offsets expand either winding.
+
+    arc_segments bounds angular sampling for the secondary chord-loop check.
+    Supply each vertex once. Zero radius leaves a sharp miter.
+    """
+    if not isinstance(prefix, str) or not re.fullmatch("[a-z][a-z0-9_]{0,17}", prefix):
+        raise ValueError("invalid sketch prefix")
+    if type(arc_segments) is not int or not 2 <= arc_segments <= 64:
+        raise ValueError("arc_segments must be an integer in [2,64]")
+    if not isinstance(vertices, (list, tuple)) or not 3 <= len(vertices) <= 128:
+        raise ValueError("expected 3..128 vertices")
+    pts = []
+    for point in vertices:
+        if not isinstance(point, (list, tuple)) or len(point) != 2:
+            raise ValueError("expected XY pairs")
+        pts.append(complex(*map(_number, point)))
+    n = len(pts)
+    radii = corner_radii if isinstance(corner_radii, list) else [corner_radii] * n
+    if len(radii) != n or any(_number(r) < 0 for r in radii):
+        raise ValueError("one nonnegative radius per vertex required")
+    offset = _number(offset_mm)
+    if offset:
+        rounded_polygon_entities(prefix, vertices, radii, arc_segments=arc_segments)
+
+    def angle_deg(vector):
+        return math.degrees(math.atan2(vector.imag, vector.real))
+
+    def xy(z):
+        return [z.real, z.imag]
+
+    def cross(a, b):
+        return (a.conjugate() * b).imag
+
+    def check_loop(loop):
+        _closed(curved_parting_loop_entities(prefix, [xy(z) for z in loop], round_digits=8))
+
+    edges = [pts[(i + 1) % n] - z for i, z in enumerate(pts)]
+    if any(abs(e) < 1e-5 for e in edges):
+        raise ValueError("repeated vertex")
+    check_loop(pts)
+    winding = 1 if sum(cross(z, e) for z, e in zip(pts, edges, strict=True)) > 0 else -1
+    units = [e / abs(e) for e in edges]
+    corners = []
+    samples = []
+    for i, z in enumerate(pts):
+        a, b = units[i - 1], units[i]
+        turn = math.atan2(cross(a, b), (a.conjugate() * b).real)
+        if abs(math.sin(turn)) < 1e-6:
+            raise ValueError("collinear corner")
+        direction = 1 if turn > 0 else -1
+        radius = radii[i]
+        tangent = radius * abs(math.tan(turn / 2))
+        center = z - tangent * a + 1j * direction * radius * a
+        if radius:
+            r = radius + offset * winding * direction
+            if r < 1e-5:
+                raise ValueError("offset collapses fillet")
+            start = center - 1j * direction * r * a
+            end = center - 1j * direction * r * b
+            for j in range(arc_segments):
+                angle = turn * j / arc_segments
+                samples.append(
+                    center + (start - center) * complex(math.cos(angle), math.sin(angle))
+                )
+        else:
+            start = end = z - 1j * winding * offset * (a + b) / (1 + (a.conjugate() * b).real)
+        samples.append(end)
+        corners.append((start, end, center, direction, tangent))
+    result = []
+    for i, (start, end, center, direction, tangent) in enumerate(corners):
+        following = corners[(i + 1) % n]
+        if (
+            tangent + following[4] >= abs(edges[i]) - 1e-5
+            or ((following[0] - end) * units[i].conjugate()).real < 1e-5
+        ):
+            raise ValueError("fillets overlap or offset reverses an edge")
+        if tangent:
+            result.append(
+                dict(
+                    name=f"{prefix}_a{i}",
+                    type="arc",
+                    start_angle=angle_deg(start - center),
+                    end_angle=angle_deg(end - center),
+                    radius=abs(start - center),
+                    center=xy(center),
+                    dir=direction,
+                )
+            )
+        result.append(dict(name=f"{prefix}_l{i}", type="line", start=xy(end), end=xy(following[0])))
+    if len(samples) > 1024:
+        raise ValueError("excessive chord validation samples")
+    check_loop(samples)
+    _closed(result)
+    return result
+
+
+def complementary_dual_tone_cut_ops(
+    prefix: str,
+    vertices: list,
+    *,
+    gap_mm: float,
+    corner_radii: float | list[float] = 0.0,
+    z_top_mm: float,
+    z_bottom_mm: float,
+) -> tuple[list[dict], list[dict]]:
+    """Return outside shell and inside core XY cuts for copies spanning the same Z range."""
+    gap = _number(gap_mm)
+    depth = _number(z_top_mm) - _number(z_bottom_mm)
+    if gap <= 0 or depth <= 0:
+        raise ValueError("positive gap and descending Z range required")
+
+    def cut(tag, shift):
+        entities = rounded_polygon_entities(prefix, vertices, corner_radii, offset_mm=shift)
+        label = f"{prefix}_{tag}"
+        op = dict(
+            op="extrude",
+            label=label,
+            sketch=label + "_sk",
+            mode="cut",
+            direction="negative",
+            depth=depth,
+        )
+        if tag == "core":
+            op["cut_side"] = "outside"
+        return [
+            dict(
+                op="sketch",
+                label=label + "_sk",
+                plane="XY",
+                offset=z_top_mm,
+                entities=entities,
+                dimensioning="coordinates",
+            ),
+            op,
+        ]
+
+    shell, core = cut("shell", gap / 2), cut("core", -gap / 2)
+    # Check both loops together, including the concave necks.
+    _closed(
+        [
+            {**e, "name": f"loop{i}"}
+            for i, e in enumerate(shell[0]["entities"] + core[0]["entities"])
+        ],
+        2,
+    )
+    return shell, core
+
+
+def conformal_bay_and_cap_entities(
+    prefix: str, outer_arc_points: list, *, clearance_mm: float, corner_radii: float | list[float]
+) -> tuple[list[dict], list[dict]]:
+    """Closed shoulder polygon including its return edge. Inset cap shares fillet centres."""
+    if _number(clearance_mm) <= 0:
+        raise ValueError("positive clearance required")
+    bay = rounded_polygon_entities(prefix, outer_arc_points, corner_radii)
+    cap = rounded_polygon_entities(prefix, outer_arc_points, corner_radii, offset_mm=-clearance_mm)
+    _closed([{**e, "name": f"loop{i}"} for i, e in enumerate(bay + cap)], 2)
+    return bay, cap
