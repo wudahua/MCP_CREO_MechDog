@@ -143,5 +143,11 @@
   ```
 - **0.78.0 修复**：`x/y/z_range_mm` 不再误用圆弧圆心（大半径艏弧圆心可远在 16 m 外），改为校验弧起/中/终点；自由曲线（样条）边也已纳入 `x/y/z_range_mm` 与 `length_range_mm` 过滤。
 
+## 齿轮齿廓端面统一倒角实践
+
+- **环边（Loop）一次选择**：对直齿/斜齿轮所有齿顶、齿廓与齿根端面棱边统一倒角时，优先将整个端面的外环边作为一次连续环链选中倒角（而非逐齿手工建 2×Z 个倒角特征），避免跨齿根圆角干涉与特征树膨胀。
+- **MCP 落地**：在 `chamfer` 中使用 `edge_filter` 绑定端面 `on_face`（配合 `exclude_tangent_edges=true` 或 `min_dihedral_deg` 与 `expected_count`）先跑 `dry_run=true` 核对匹配边数、凹边重叠风险（`concave_chamfer_exceeds_step_width`）与预计 `ΔV`，再以 `reference_mode="single_feature"` 一次落成。若齿廓含极小齿根过渡宽度导致倒角超宽报错，优先缩小倒角距离或改用轴对称 `revolve(mode="cut")` 在端面统一削出齿顶倒角锥面。
+- **边界说明**：Creo 边倒角不支持直接“点选一个端面自动推导全部外轮廓环边”的快捷语义（不同于部分其他 CAD 软件）；在 MCP 侧统一用 `edge_filter(on_face=...)` 达到等价效果。
+
 
 

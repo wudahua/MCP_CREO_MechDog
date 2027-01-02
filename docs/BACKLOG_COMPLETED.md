@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-297 | P3 | 已完成（0.154.1 交付） | 0.154.1 | 扩展 creo-modeling Skill 参考卡片库（新增 accuracy_and_robustness.md、pattern_and_mirror.md、parametric_curves.md，扩充 surface_pitfalls.md 并补充 sweep/round/sketch/planes 与 SKILL.md 路由及 Fail-Closed 边界速查）。见[发布记录](validation/RELEASE-0.154.1.md)。 |
 | FEAT-284 | P1 | 已完成（0.154.0 交付） | 0.154.0 | 单实体面投影、语义面光学着色与 PS5 DualSense V6.1/V6.2 精修（反序双 R=8.0 过渡与 48 边圆环图标）。见[发布记录](validation/RELEASE-0.154.0.md)。 |
 | BUG-422 | P1 | 已完成（0.153.1 交付） | 0.153.1 | 锁定 CrossCAD-IR v1.4.5，导入圆角时预筛光滑接缝并消除同一相切链上的重复引用，仅将实际失败计入跳边。见[发布记录](validation/RELEASE-0.153.1.md)。 |
 | FEAT-295 | P1 | 已完成（0.153.0 交付） | 0.153.0 | MD07 第一阶段（#48）为 creo_inspect_stl 增加默认关闭的 diagnose_mesh 大网格只读诊断，统计连通域、开放边、非流形边、绕向冲突与边界环，最多 100 万面。见[发布记录](validation/RELEASE-0.153.0.md)。 |
