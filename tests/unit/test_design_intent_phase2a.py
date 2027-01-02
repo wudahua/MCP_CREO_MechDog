@@ -237,6 +237,7 @@ class IntentCardPhase2ATests(unittest.TestCase):
     def test_set_intent_card_preserves_prt_bytes_and_surfaces_in_design_intent(self) -> None:
         from creo_mechdog import bridge
 
+        (bridge.ROOT / "build").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=bridge.ROOT / "build") as tmp:
             tdir = Path(tmp)
             prt = tdir / "part.prt.1"

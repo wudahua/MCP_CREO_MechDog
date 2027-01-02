@@ -2,8 +2,8 @@
 
 类型：功能
 优先级：P1
-状态：规划中（未排期）
-目标版本：未排期
+状态：已完成（0.156.0 交付）
+目标版本：0.156.0
 来源与关联：[能力地图](../CAPABILITY_MATRIX.md) · [统一台账](../BACKLOG.md) · [架构](../development/ARCHITECTURE.md)
 
 ## 目标与范围
@@ -129,11 +129,11 @@ flowchart TB
 
 | 阶段 | 核心产出 | 变更类型 | 状态 |
 | --- | --- | --- | --- |
-| **Phase 1** | `section="design_intent"`（父子 DAG + 影响半径 + 尺寸分层 + 聚类 + 装配邻接） | 纯 Python | ✅ 已完成（`codex/feat-299-phase1`，待合入） |
-| **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | ✅ 已完成（`codex/feat-299-phase2a`，待合入） |
-| **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | ✅ 已完成（`codex/feat-299-phase2b`，待合入） |
-| **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | ✅ 已完成（`codex/feat-299-phase3`，待合入） |
-| **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | ✅ 已完成（`codex/feat-299-phase4`，待合入） |
+| **Phase 1** | `section="design_intent"`（父子 DAG + 影响半径 + 尺寸分层 + 聚类 + 装配邻接） | 纯 Python | ✅ 已交付（v0.156.0） |
+| **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | ✅ 已交付（v0.156.0） |
+| **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | ✅ 已交付（v0.156.0） |
+| **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | ✅ 已交付（v0.156.0） |
+| **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | ✅ 已交付（v0.156.0） |
 
 ---
 
@@ -141,14 +141,14 @@ flowchart TB
 
 ### Phase 1（Creo 10.0.0.0，分支 `codex/feat-299-phase1`）
 
-- 报告：[feat299_phase1_live.json](../../build/feat299_phase1_live.json)（由 `tools/live_tests/test_feat299_phase1_live.py --live --confirm-session-usable` 生成）。
+- 报告：`build/feat299_phase1_live.json`（由 `tools/live_tests/test_feat299_phase1_live.py --live --confirm-session-usable` 生成）。
 - 多孔法兰（`model_id=87be47eb387b4680981aee86e1590c19`，`job_id=4c69bf8ae39441f19e6932c984e8c34d`）：`compact_bytes=25302 <= 32768`，`dag_nodes=25`，`dag_edges=44`，`max_depth=5`，`has_cycle=false`，`total_dimensions=91`，逻辑聚类命中 `coaxial_hole_group` / `pattern_family` / `sketch_feature_pair`（均为 `source="inferred"`），最高影响半径特征 `RIGHT(16)` / `FRONT(16)` / `TOP(13)`。
 - 2 件配合装配（`model_id=365f35ad449345348cce937eeb426749`，`job_id=027e9ce20eb940cd9829b66dd99353b1`；轴套 `bf548818702a42328b636b711e153d2b`）：`compact_bytes=7812 <= 32768`，组件 40（`fix`）/ 组件 43（`mate` + `insert`）均 `underconstrained=false`（`source="native_verified"`），AABB 邻接 `aabb_gap_mm=0.0`（`contact_or_overlap`，`source="inferred"`）。
 - `compact` 工具总数维持 **24**，golden 快照零改动。
 
 ### Phase 2A（Creo 10.0.0.0，分支 `codex/feat-299-phase2a`）
 
-- 报告：[feat299_phase2a_live.json](../../build/feat299_phase2a_live.json)（由 `tools/live_tests/test_feat299_phase2a_live.py --live --confirm-session-usable` 生成）。
+- 报告：`build/feat299_phase2a_live.json`（由 `tools/live_tests/test_feat299_phase2a_live.py --live --confirm-session-usable` 生成）。
 - 法兰（`model_id=68fcec2d71f5461e81de2ed393620fca`）：附加 Intent Card 后 `.prt` SHA-256 逐字节未变（`a6be3fd201c72c52b4f9dddccec656ac625169b77b3385008b8775baec377d10`）。
 - 合法 `final_reload` 改模（对称阶梯环，`job_id=89d57224efb54865b12efed3398f201b`）：自动校验 `intent_invariant_report.overall_status="passed"`。
 - 破坏对称与同轴的 `final_reload` 改模（偏置凸耳，`job_id=03c0ab7a6ab74ebe9a0c867fcc9f9bf8`）：自动校验 `intent_invariant_report.overall_status="failed"`，精准命中 `coax_bore_rim`、`sym_yz`，并在作业回执与 `section="design_intent"` 中一致透出。
@@ -156,20 +156,20 @@ flowchart TB
 ### Phase 2B（Creo 10.0.0.0，分支 `codex/feat-299-phase2b`）
 
 - 执行器重编：`build/creo_worker.exe` SHA-256 = `57fa04e9eb5f2c60c98d9dfb17c0ced0b4a0563a6691f5b762133a3fe408d6e9`（未改动常驻回调 DLL）。
-- 报告：[feat299_phase2b_live.json](../../build/feat299_phase2b_live.json)（由 `tools/live_tests/test_feat299_phase2b_live.py --live --confirm-session-usable` 生成）。
+- 报告：`build/feat299_phase2b_live.json`（由 `tools/live_tests/test_feat299_phase2b_live.py --live --confirm-session-usable` 生成）。
 - 参数化平板（`model_id=9f998722ffb04d6eab01537bf3cd045a`，建件 `694a6033c4564a3fa028402e179602e1`，关系式 `aa71f0e91f3743d7ab71e6b444c16ffe`）：原生回读 `model_lines=["d20 = BASE_THICK * 1.0"]`、`driven_symbols=["d20"]`；尺寸分层精确区分 `formula_driven=1` / `independent_driving=20`（`source="native_verified"`）。
 - 草图约束摘要：`SK_PLATE(40)` 与 `PLATE_BODY(49)` 均原生回读 `total_constraints=10`、`enabled_count=10`、`denied_count=0`、`dimension_count=8`、`entity_count=9`、`by_type={COLLINEAR_LINES:2, HORIZONTAL_ENT:2, SAME_POINT:4, VERTICAL_ENT:2}`（`under_constrained_risk=false`，规则标记 `source="inferred"`）。
 
 ### Phase 3（Creo 10.0.0.0，分支 `codex/feat-299-phase3`）
 
-- 报告：[feat299_phase3_live.json](../../build/feat299_phase3_live.json)（由 `tools/live_tests/test_feat299_phase3_live.py --live --confirm-session-usable` 生成）。
+- 报告：`build/feat299_phase3_live.json`（由 `tools/live_tests/test_feat299_phase3_live.py --live --confirm-session-usable` 生成）。
 - 沙箱隔离策略：优先经 `model_replay.extract_model_replay_plan` 在唯一临时模型名上重放并施加 `set_dimensions`，规避 Creo 同名会话来源冲突；不可重放模型回退克隆目录；`finally` 强制清理并核对源模型 `revision` 与磁盘 `.prt` SHA-256。
 - 正例（`model_id=6c810e770d4f48a09dfec25bb6b1223f`，通孔深度 `20 mm`）：扰动 `d20` ±5%（`9.5` / `10.5`，作业 `ebfa6ef7...` / `13dff6bf...`）→ `overall_status="PASS"`，3/3 不变量通过，`rollback_verified=true`，`sandbox_models_cleaned=2`。
 - 反例（`model_id=5896697e6a274d27a59cdc737e007fb7`，有限切深 `10 mm`）：扰动 `d20` → `14.0`（作业 `94d03042...`）→ `overall_status="INVARIANT_VIOLATED"`（精准捕获 `bore_clear`：`observed_z_mm=[0.0, 10.0]` vs `expected=[0.0, 14.0]`），`rollback_verified=true`，`sandbox_models_cleaned=1`。
 
 ### Phase 4A/4B（Creo 10.0.0.0，分支 `codex/feat-299-phase4`）
 
-- 报告：[feat299_phase4_live.json](../../build/feat299_phase4_live.json)（由 `tools/live_tests/test_feat299_phase4_live.py --live --confirm-session-usable` 生成）。
+- 报告：`build/feat299_phase4_live.json`（由 `tools/live_tests/test_feat299_phase4_live.py --live --confirm-session-usable` 生成）。
 - Phase 4A（STEP 往返无特征导入件）：源法兰 `92d081ad0da444e1b3051e3cf59d21f4`（`246865f9...`）导出 STEP 后经 `import_geometry` 重新导入为哑 B-Rep `4b97ab215f594ff3b1a64133bf7fff00`（`f48835cc...`）；`is_featureless_import=true`、`inferred_hole_count=5`、`coaxial_family_count=5`、精确反推 `circular_pattern`（4×Ø8.0，PCD 60.0，90°，置信度 `0.9`）与三个对称面 `YZ(0)` / `XZ(0)` / `XY(6)`（`match_ratio=1.0`，置信度 `0.95`），全部标记 `source="inferred"`。
 - Phase 4B（装配自由度与间隙预警）：装配 `f010f5d1fcf94122b9f7ee2012572aa4`（`f76e50ec...`），`base_fixed_feature_ids=[40]`、有向定位边 `feature:40 -> C_F76E50EC99A8477C_1`（`mate` + `insert`），剩余自由度分类 `40: fixed (0 DoF)` / `43: revolute (1 DoF)`（均标 `source="inferred"`、`basis="recorded_constraint_types_no_6dof_probe"`），AABB 代理预警明确标注 `basis="aabb_proxy_not_exact_clearance"`。
 

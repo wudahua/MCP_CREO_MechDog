@@ -84,6 +84,7 @@ def _setup_source_model(
 
 class IntentPerturbationPhase3Tests(unittest.TestCase):
     def test_all_four_verdicts_and_rollback_verified(self) -> None:
+        (bridge.ROOT / "build").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=bridge.ROOT / "build") as tmp:
             troot = Path(tmp)
             mid, mdir, src = _setup_source_model(troot)
@@ -180,6 +181,7 @@ class IntentPerturbationPhase3Tests(unittest.TestCase):
             )
 
     def test_unverified_baseline_fail_closed(self) -> None:
+        (bridge.ROOT / "build").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=bridge.ROOT / "build") as tmp:
             troot = Path(tmp)
             mid, _, _ = _setup_source_model(troot, verify_mode="memory")
@@ -200,6 +202,7 @@ class IntentPerturbationPhase3Tests(unittest.TestCase):
             self.assertEqual(rep2["overall_status"], "unverified_baseline")
 
     def test_exception_still_runs_finally_transaction_close(self) -> None:
+        (bridge.ROOT / "build").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=bridge.ROOT / "build") as tmp:
             troot = Path(tmp)
             tx_root = troot / "tx"
