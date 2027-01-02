@@ -106,11 +106,11 @@ def v91_parting_ops():
 def _shoulder(side, clearance=0.38):
     if side not in (-1, 1):
         raise ValueError("side must be ±1")
-    points = [(32.8, 29), (51.8, 26.5), (49, 35.5), (43, 42), (32.8, 46.5)]
+    points = [(32.8, 36.8), (41, 34.2), (51.8, 26.5), (49, 34.5), (43, 41.25), (32.8, 48.6)]
     return conformal_bay_and_cap_entities(
         "right" if side == 1 else "left",
         [(side * x, y) for x, y in points],
-        corner_radii=[3, 3.5, 9, 12, 3.8],
+        corner_radii=[2.4, 19, 2.1, 9, 12, 3.8],
         clearance_mm=clearance,
     )
 
@@ -166,6 +166,8 @@ def v91_touchpad_ops():
     add["depth"] += 1
     knife = v7.v7_curved_bumper_ops(1)
     knife[0]["offset"] = -34
+    # Bound the measured 1.43 µm spline solve drift on the transverse knife only.
+    knife[0]["geometry_tolerance_mm"] = 0.003
     knife[1]["depth"] = 68
     knife[0]["entities"][0]["control_points"] = [
         [y, 16 - (y - 26) * math.tan(math.radians(12)) + dz]
@@ -204,19 +206,23 @@ def _core_finish():
     )
 
 
+def v91_battery_stop_ops():
+    """Rear locating rib behind the new core split, anchored in the lower floor."""
+    outline = [(-12, 12.5), (12, 12.5), (12, 14.6), (-12, 14.6)]
+    return _profile("cell_stop", rounded_polygon_entities("stop", outline, 0.7), -5.5, 5.5, "add")
+
+
 def all_v91_part_plans():
     """Append v8_upper_shell_normal_pockets_ops after querying the finished upper shell."""
     plans = v8.all_v8_part_plans()
     del plans["black_chin"]
-    # Root geometry moved. Bound the two mirrored seeds by their position as well as length.
+    # Root geometry moved. Use measured seed lengths from the reloaded solid.
     shoulder = v7.v7_shoulder_round()
-    shoulder["references"][0]["edge"].update(
-        length_range_mm=[18, 35], y_range_mm=[8, 26], z_range_mm=[9, 20], expected_count=2
-    )
-    root = v7.v7_grip_variable_round()
-    root["references"][0]["edge"].update(
-        length_range_mm=[26, 46], y_range_mm=[-20, 0], z_range_mm=[1, 16]
-    )
+    shoulder["size"] = 2.2  # Measured narrowest adjacent span 4.716 mm.
+    shoulder["references"][0]["edge"].update(length_range_mm=[23.25, 23.55])
+    root = v7.v7_grip_constant_round()
+    root["size"] = 4.0
+    root["references"][0]["edge"].update(length_range_mm=[38.3, 38.6], expected_count=2)
     master = [
         v91_quilt_ops(),
         v6.v6_white_shell_mirror_merge_ops(),
@@ -239,6 +245,7 @@ def all_v91_part_plans():
         jacket,
         bays + v8.v8_lower_shell_carve_ops()[2:4],
         v8.v8_lower_bosses_and_cradle_ops()[:-2],
+        v91_battery_stop_ops(),
     ]
     plans[CORE] = master + [core, _core_finish()]
     for side, tag in ((-1, "l"), (1, "r")):
@@ -246,6 +253,10 @@ def all_v91_part_plans():
         plans[tag + "2_trigger"] = [v91_trigger_ops(side)]
         plans["lightbar_" + tag] = [v91_lightbar_ops(side)]
     plans["touchpad"] = [v91_touchpad_ops()]
+    # Shorten only the hidden skirt. Keep the dish and icon at the original height.
+    up = plans["dpad_up"][0]
+    up[0]["offset"] = -1.8
+    up[1]["depth"] = 3.45
     return plans
 
 

@@ -51,7 +51,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
-| FEAT-303 | P1 | 开发中 | 未排期 | [V9.1 贯通分壳与弧形嵌入](work-items/FEAT-303_PS5_V91_TRUE_SILHOUETTE.md) |
+| FEAT-303 | P1 | 已完成 Creo 10 实机验收（本地分支，待合入发版） | 未排期 | [V9.1 贯通分壳与弧形嵌入](work-items/FEAT-303_PS5_V91_TRUE_SILHOUETTE.md) |
 
 ## 钣金
 

@@ -149,3 +149,21 @@ class SilhouetteTests(unittest.TestCase):
         )
         for view in views.values():
             self.assertEqual((view["width_px"], view["height_px"]), (1920, 1080))
+
+    def test_shoulder_return_and_rear_locator(self):
+        for side in (-1, 1):
+            bay, cap = v91._shoulder(side)
+            # The inner return rises towards the pad to avoid a broad triangular cap.
+            self.assertGreater(cap[1]["start"][1], 36)
+            self.assertLess(cap[3]["end"][1], 31)
+            for a, b in zip(bay[::2], cap[::2], strict=True):
+                self.assertAlmostEqual(abs(a["radius"] - b["radius"]), 0.38)
+        stop, add = self.plans["lower_shell"][-1]
+        self.assertEqual(add["mode"], "add")
+        self.assertLess(stop["offset"] - add["depth"], -10.2)
+        self.assertAlmostEqual(stop["entities"][1]["start"][1] - 9.5, 3)
+
+    def test_skirt_keeps_dpad_crown_height(self):
+        up = self.plans["dpad_up"][0]
+        self.assertGreater(up[0]["offset"], -2.2)
+        self.assertAlmostEqual(up[0]["offset"] + up[1]["depth"], 1.65)
