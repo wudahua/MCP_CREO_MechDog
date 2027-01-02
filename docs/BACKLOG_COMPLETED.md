@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-299 | P1 | 已完成（0.156.0 交付） | 0.156.0 | 完成模型设计意图理解全部 5 阶段（section='design_intent' DAG 与影响半径、Intent Card 6 类工程不变量自动校验、原生关系式与草图约束摘要采集、零残留参数扰动沙箱、B-Rep 哑模型意图反推与装配功能自由度图），保持 compact 24 工具与 32 KiB 预算，Creo 10.0.0.0 全阶段实机闭环通过。见[发布记录](validation/RELEASE-0.156.0.md)。 |
 | FEAT-300 | P1 | 已完成（0.155.0 交付） | 0.155.0 | 修复 native/generic_round.cpp 多边 variable_radii 独立控制点求值，新增 parting_helpers.py 与 PS5 DualSense V7 23 件真机流线分色总装（Creo 10 ProFit 0 干涉、24/24 间隙全 ok）。见[发布记录](validation/RELEASE-0.155.0.md)。 |
 | FEAT-301 | P1 | 已完成（0.155.0 交付） | 0.155.0 | 新增薄壁分壳/螺柱/尖头方向键/爆炸装配助手 enclosure_helpers.py 与薄壁外壳配方第 4 节，完成 PS5 DualSense V8 26 件可拆 2.0 mm 薄壁工程总装、全量拔模 DFM 与双爆炸图（Creo 10 ProFit 0 干涉、30/30 间隙全 ok）。见[发布记录](validation/RELEASE-0.155.0.md)。 |
 | FEAT-297 | P3 | 已完成（0.154.1 交付） | 0.154.1 | 扩展 creo-modeling Skill 参考卡片库（新增 accuracy_and_robustness.md、pattern_and_mirror.md、parametric_curves.md，扩充 surface_pitfalls.md 并补充 sweep/round/sketch/planes 与 SKILL.md 路由及 Fail-Closed 边界速查）。见[发布记录](validation/RELEASE-0.154.1.md)。 |

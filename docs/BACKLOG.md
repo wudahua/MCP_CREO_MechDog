@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **5**（BUG **0**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -25,7 +25,7 @@
 | 钣金 | 0 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 2 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -70,10 +70,11 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
-| FEAT-299 | P1 | 规划中（未排期） | 未排期 | 模型设计意图理解（Design Intent）总体规划（Phase 1 只读意图图 MVP → Phase 2A Intent Card 不变量 → Phase 2B 原生关系式/草图约束采集 → Phase 3 参数扰动健壮性沙箱 → Phase 4A/4B B-Rep 哑模型意图反推与装配自由度链），详见[总计划](work-items/FEAT-299_DESIGN_INTENT.md)。 |
 
 ## 近期动态
 
+
+- 2027-01-02（v0.156.0）交付并归档 `FEAT-299`：交付并归档 FEAT-299（模型设计意图理解 Phase 1–4B）：新增只读虚拟 section='design_intent'（父子特征 DAG、影响半径、尺寸分层、启发式聚类与装配邻接，保持 compact 24 工具与 32 KiB 预算），新增伴生 Intent Card 语义角色与 6 类可执行工程不变量（final_reload 自动输出 intent_invariant_report 且零改写 .prt），在 native/generic_inspection.cpp 补充只读模型/特征关系式（ProRelsetRelationsGet）与草图约束类型摘要（ProSectionConstraintsGet），新增零残留参数扰动健壮性沙箱（intent_perturbation.py，PASS/BROKEN_CHILD_FEATURE/INVARIANT_VIOLATED/SILENT_NOOP），并补齐 B-Rep 无历史导入件意图反推（brep_intent_infer.py）与装配定位图/剩余自由度/间隙预警，全 5 阶段通过 Creo 10.0.0.0 实机闭环。。含 C++ 原生只读采集变更（native/generic_inspection.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **4** 项。
 
 - 2027-01-02（v0.155.0）交付并归档 `FEAT-300`、`FEAT-301`：交付并归档 FEAT-300 与 FEAT-301：修复 round(variable_radii=...) 多边独立控制点求值（支持对称自由曲面相切链变半径圆角），新增离线分壳与共形雕塑助手 parting_helpers.py 与薄壁分壳/螺柱/尖头方向键/爆炸装配助手 enclosure_helpers.py，更新消费电子与薄壁外壳配方，并完成 PS5 DualSense V7（23 件流线分色）与 V8（26 件可拆 2.0 mm 薄壁内构、全量拔模 DFM、纤细方向键与双爆炸视图，Creo 10 ProFit 干涉 0 对、30/30 间隙全 ok）实机闭环。。含 C++ 原生变更（native/generic_round.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **5** 项。
 
