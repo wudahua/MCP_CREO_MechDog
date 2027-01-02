@@ -118,3 +118,17 @@
 ### E. 预览辅助曲线与自定义视角（问题 4 / 8）
 - `curve_from_points` 用 `ProImportfeatCreate` 生成的是 `PRO_FEAT_IMPORT`（特征类型码随版本，勿只按固定整数硬编码判断），旧版 `preview.h` 只隐藏 `PRO_FEAT_CURVE` 导致截面线污染所有预览图。BUG-416 起预览守卫把「0 个 `PRO_SURFACE` 且 ≥1 个 `PRO_CURVE` 的纯曲线导入特征」一并临时隐藏、截图后恢复，回执 `datum_display` 给 `hidden_curve_feature_count`（含导入曲线）与 `hidden_curve_import_feature_count`，并保留 `restore_status`。
 - `jpeg_options.view_matrix` 为 3×3 正交矩阵：按 `M·Mᵀ=I`（容差 1e-4）与 `det=+1` 校验，行向量约定 `v' = v·M`，三行分别是相机的右/上/观察方向单位轴。用叉积做 Gram-Schmidt 得到基向量 `u, v, w` 后要逐行写入（不要把三个基向量堆成三列），提交前本地自检 `max(abs(M·Mᵀ - I)) <= 1e-4`。
+
+## 扫掠路径合并、X 轨迹定向与空间折弯规范化
+
+- **多段离散曲线先合并为单一连续曲线再用于扫描**：
+  - 将螺旋线、过渡样条、圆弧等多段轨迹先合为一条单一连续曲线再供 `sweep` 或拉伸引用：不仅能减少碎面、提升下游倒圆成功率，而且未来替换局部段时只需改合并曲线本身，下游特征结构更稳定。
+  - **MCP 落地**：多段 3D 线/弧/样条优先使用 `composite_curve`（内存直建 `PRO_INTF_NEUTRAL`，无外链）或离线统一采样后单次 `creo_curve_from_points` 生成单条 C2 样条；涉及高扭转花纹扫描时严禁用 `line+arc` 拼接替代单样条（见 [surface_pitfalls.md](surface_pitfalls.md)）。
+- **可变截面扫描的「水平/竖直控制（X 轨迹）」与 `trajpar` 分段思路**：
+  - 工程场景（如圆柱凸轮运动槽）中，仅靠默认“法向于原点轨迹 + 自动水平/竖直”会导致截面绕切向自旋扭转；需要额外引入辅助方向链（X 轨迹）锁死截面 X 轴朝向。
+  - `trajpar ∈ [0, 1]` 分段驱动思路（如飘带波浪边：两端区间按 `sin(360*trajpar*k)` 波动、中间区间恒定）在原生 VSS 中受 `trajpar` 关系控制。
+  - **MCP 边界与替代**：原生 VSS/`trajpar` 仍保持 **Fail-Closed**（无 `trajpar` 关系绑定 API）；截面姿态防扭转优先使用 `creo_sweep` 的 `pivot_direction` / `profile_frame`（定截面），截面形状沿路径分段变化时改用离线按 `t ∈ [0, 1]` 采样生成多站位截面曲线 + `creo_surface_loft(interpolation="smooth")`（≤ 32 站位，详见 [parametric_curves.md](parametric_curves.md)）。
+- **空间折弯管材/护套/线材的路线选型**：
+  - **最小步骤空间线材（如回形针/异形弯钩）**：能用单条 3D 样条轨迹（`creo_curve_from_points`）+ 一次圆截面 `sweep` 完成的，不要绕道做辅助投影曲面再求交曲线。
+  - **胶管螺旋护套**：Creo 交互建模常用“双重扫描法”（先扫一条旋转角度线面再提取螺旋边界扫护套）与“骨架折弯法”（先建直护套再沿管线边链折弯，再生更快）；**MCP 边界**：无原生骨架折弯（`spinal_bend`）工具，需直接离线计算沿 3D 中心线叠加螺旋偏置的护套轨迹点列 → `creo_curve_from_points` → `sweep`（详见 [parametric_curves.md](parametric_curves.md)）。
+  - **热管/管路规范化**：统一采用“标准截面规格表 + 中心路径驱动 + 固定坐标系装配”范式，保持数据流单向向下、避免外部参照闭环（见 [accuracy_and_robustness.md](accuracy_and_robustness.md)）。

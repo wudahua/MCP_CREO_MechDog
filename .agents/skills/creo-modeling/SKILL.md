@@ -70,13 +70,34 @@ description: 调用 MCP_CREO_MechDog 工具在 Creo 中建模、改模、装配�
 | SolidWorks ↔ Creo 特征图互转（`crosscad-ir/1.2`/`1.1`/`1.0`/`0.8.0-mechdog-draft`、`ir_file`、`model_name`、C1 **35/38** 节点、`surface_cut`/`var_fillet`/级联 `trim_surface`/受限 `mirror_body`、`full_round`/`conic_rho`/`mirror.bodies`、SW 法向符号陷阱、装配先 fixed 后配合） | [references/crosscad_interop.md](references/crosscad_interop.md) |
 | 沉头/螺纹孔、筋、`arc_slot`、`polygon`、`start_offset`、阵列选型、钣金/齿轮 | [references/features.md](references/features.md) |
 | 圆角/倒角、退化、`on_reference_failure="skip_failed"`、`edge_filter` | [references/round.md](references/round.md) |
+| 自由曲面、边界混合控制点、可展开天圆地方/Oloid、花纹渐消截面、Style 替代、曲线 vs 曲面连续性 | [references/surface_pitfalls.md](references/surface_pitfalls.md) |
 | 草图放哪个面、非基准面高度、任意斜面 | [references/planes.md](references/planes.md) |
-| 坐标换算、弧闭合、`symmetric` 深度 | [references/sketch.md](references/sketch.md) |
+| 坐标换算、弧闭合、`symmetric` 深度、约束冲突防线 | [references/sketch.md](references/sketch.md) |
 | 切除方向、`through_all`、`into_material`、`cut_side`、镜像 | [references/cut.md](references/cut.md) |
+| 拉伸到下一个/到参考边界、跨圆心阵列异常、几何/表/均布关系阵列、镜像部分从属风险、内嵌特征简化树 | [references/pattern_and_mirror.md](references/pattern_and_mirror.md) |
+| 模型 0.0012 精度陷阱、基准面角度方向、参考丢失/循环参考、刻字字体、向量求交与矩阵换算 | [references/accuracy_and_robustness.md](references/accuracy_and_robustness.md) |
+| 方程曲线、参数 `t` 映射、矩形螺旋/波纹管、凸轮 S/V/A/J 运动规律、型值点拟合、莫比乌斯环参数化 | [references/parametric_curves.md](references/parametric_curves.md) |
 | 扫掠 section frame、`helical_sweep` 真实 3D 螺纹、薄壁 U 形放样拆单舷、非 XY 放样、工业曲面工程实践（对称中面/四边大面/极点/Fail-Closed 边界） | [references/sweep.md](references/sweep.md) |
 | 读 job 结果、结果太大、截断 | [references/job_results.md](references/job_results.md) |
 | 建模后多视角视觉/几何自检、常见失败快速自愈 | [references/visual_check.md](references/visual_check.md) |
 | 未归类的新经验、装配矩阵、规格书口径 | [references/lessons.md](references/lessons.md) |
+
+## MCP Fail-Closed 能力边界速查（0.153.1，严禁臆造工具名）
+
+以下能力在当前 `0.153.1` 源码中**未开放原生工具/op**，遇相关需求时必须如实声明边界并转用替代方案，**严禁臆造不存在的工具名或字段**：
+
+| 能力领域 | 当前状态 | 替代方案或应对策略 |
+| --- | --- | --- |
+| 原生 **Style 样式曲面** | Fail-Closed | 多截面 `surface_loft(interpolation="smooth")` + 导轨，过渡区用 `creo_surface_round(chordal/conic)`，详读 [surface_pitfalls.md](references/surface_pitfalls.md) |
+| **草绘 Conic 截面 / 边界混合 5 种控制点枚举 / 内部边相切开关** | Fail-Closed | 圆/椭圆用 `circle`/`ellipse`；抛物/双曲或可展直纹分段用离线解析点 + `creo_curve_from_points` / 分段 `surface_loft` |
+| **原生 VSS（`trajpar` 关系）/ 骨架折弯（`spinal_bend`）** | Fail-Closed | 定截面防扭转用 `creo_sweep(pivot_direction/profile_frame)`；变截面/折弯护套改用离线站位曲线 + `surface_loft` 或 3D 样条 `sweep` |
+| **方程曲线 / 基准图形（`evalgraph`）/ `IF...ENDIF` 关系式 / Pro/PROGRAM** | Fail-Closed | 离线 Python 按参数方程或条件分支计算点列/尺寸 → `creo_curve_from_points` / `b_spline(through_points)` / 批量参数提交；简单算术赋值可用 `set_relations`（见 [parametric_curves.md](references/parametric_curves.md)） |
+| **模型相对/绝对精度设置** | Fail-Closed | 无法通过 MCP 改模型精度；大件精细特征遇合并/容差异常时提示用户核查 Creo 模板绝对精度（常规 `0.01 mm`，见 [accuracy_and_robustness.md](references/accuracy_and_robustness.md)） |
+| **TOP-DOWN 发布/复制几何（Publish/Copy Geometry）、参考控制** | Fail-Closed | 保持单向数据流，调用端用统一参数表 + `placement="fixed"` / `transform_13` 位姿驱动装配 |
+| **大型装配包络（Shrinkwrap）/ 自动与外部简化表示 / 内部元件自动排除** | Fail-Closed | 用 `creo_inspect_model(section="component_bounds")`、多视角预览与 `creo_probe_points` 辅助评估，不虚构包络/简化表示工具 |
+| **挠性模型（Flexible）/ 机构动态驱动关系** | Fail-Closed | 按不同工况导出/构建各自固定参数实例零件（如不同压缩量弹簧）再装配 |
+| **几何阵列（`geometry_pattern`）/ 表阵列（`table_pattern`）/ 镜像 `partial_dependent` 开关** | Fail-Closed | 用 `axis_pattern`/`linear_pattern`/`curve_pattern`/`curve_array_extrude`/`dimension_pattern` 或离线表坐标批量展开；对称改型同步重放并核对质心（见 [pattern_and_mirror.md](references/pattern_and_mirror.md)） |
+| **草绘原生字体刻字（Text Entity）** | Fail-Closed | 离线将无自交封闭字体转为 `polyline`/`b_spline` 闭合轮廓再 `extrude` |
 
 ## 经验回写（让本 skill 持续变好）
 

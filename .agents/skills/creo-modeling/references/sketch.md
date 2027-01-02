@@ -52,3 +52,9 @@
 - **弧形槽 `arc_slot` 与偏移起始 `start_offset`（0.90.0 / FEAT-184）**：曲线调节槽直接用 `{"type":"arc_slot","name":...,"center":[cx,cy],"arc_radius":R,"start_angle":a0,"end_angle":a1,"dir":1,"slot_radius":r}`（自动展开为 4 段严格 G1 相切圆弧、零间隙闭合）；从草图平面沿正法向偏移后再拉伸直接传 `extrude.start_offset`（`XY:+Z`、`YZ:+X`、`XZ:-Y`、解析平面 `+n`，支持配合 `direction="symmetric"`）。
 - **镜像含 `arc` 的草图安全写法（0.108.0 实战）**：将含圆弧的草图做局部 `u → -u` 镜像时，先将每段 `arc` 转为 `three_points`（起点、原弧中点、终点分别做 `u → -u`），可避免起止角/方向未翻转导致弓高反向，实测链端点闭合间隙 `<=1.42e-14 mm`。
 
+## 约束冲突与尺寸锁定防线
+
+- **严禁叠加冗余方向约束**：在带 `tangent`（相切）约束的直线/圆弧上，**不要**再叠加 `horizontal` / `vertical` 等冗余方向约束，以免过约束求解失败（详见 [surface_pitfalls.md](surface_pitfalls.md) `[Pitfall-03]`）。
+- **带约束草绘必须配合 `dimensioning="auto"`**：`dimensioning="coordinates"` 在 `schemas/sketch.py` 层明确禁止同时传入 `dimensions`/`constraints`。
+- **防止形状尺寸漂移**：若轮廓只允许整体定位移动而禁止形状被求解器拉伸（等价于交互草绘“尺寸锁定”理念），优先使用 `dimensioning="coordinates"`（刚体求解）而非可自由变形的自动标注（见 [accuracy_and_robustness.md](accuracy_and_robustness.md) `[Pitfall-05]`）。
+
