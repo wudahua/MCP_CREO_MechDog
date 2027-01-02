@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **5**（BUG **0**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -25,7 +25,7 @@
 | 钣金 | 0 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 2 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -70,10 +70,11 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
-| FEAT-303 | P1 | 开发完成（待 0.158.0 合入发版） | 0.158.0 | 正式升锁 CrossCAD-IR@v1.5.0（Profile 1.5.0 frozen），交付 RFC-004 6 项核心能力（拔模外切 P0-1a、非对称双侧/不等厚双向薄壁降级 P0-1b、纯净 2D 选区锚点 P0-2、草图 virtual_sharp 构造点与漂移回滚删点 P0-3、full_loop/adjacent_normals 整圈选边 P0-4、base_brep 混合基座 P1-3）及 P1-1/P1-2b 诚实 GAP 拒收；含 C++ 原生变更（native/generic_api.h、generic_sketch.cpp、sketch_coordinates.cpp、sketch_solver.cpp、geometry_selectors.cpp、geometry_selectors_filter.cpp、import_geometry.cpp），升级后须重编 creo_worker.exe，Creo 10 实机 L3 6/6 + L4 2/2 闭环（CrossCAD-IR PR #144 已合入）。 |
 
 ## 近期动态
 
+
+- 2027-01-02（v0.158.0）交付并归档 `FEAT-303`：合入 PR #52（FEAT-303 / CrossCAD-IR RFC-004 Profile 1.5.0 正式升锁）：统一锁定 crosscad-ir @ v1.5.0（Profile 1.5.0 frozen，d276d28），支持 P0-1a 拔模外切、P0-1b 非对称双侧/不等厚双向薄壁组合降级、P0-2 纯净 2D 选区锚点、P0-3 草图 virtual_sharp 虚拟交点与漂移回滚删点、P0-4 full_loop/adjacent_normals 整圈选边、P1-3 base_brep 混合基座导入及 P1-1/P1-2b 诚实 GAP 拒收，官方 L1/L2 70/70 与 Creo 10 实机 L3 6/6 + L4 2/2 闭环（CrossCAD-IR PR #144 已合入）。。含 C++ 原生变更（native/generic_api.h、native/generic_sketch.cpp、native/sketch_coordinates.cpp、native/sketch_solver.cpp、native/geometry_selectors.cpp、native/geometry_selectors_filter.cpp、native/import_geometry.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **4** 项。
 
 - 2027-01-02（v0.157.0）交付并归档 `FEAT-302`、`DEV-155`：合入 PR #51（FEAT-302 / MD07 第三阶段）：新增只读 Python 分段放样规划器 stl_regions.plan_section_runs 并复用 stl_sections._loft_args，按截面连续性分区并生成共用端环的分段原生放样计划；交付 DEV-155：升锁 crosscad-ir @ v1.4.6（8fde7fa7），在 CI crosscad-l1 接入零 CAD package verify（严格导出/意图/字段/DOF）与 dof-audit --strict 门禁，并补充自包含回归单测 test_crosscad_v146_package_gate.py。。纯 Python、单测与 CI 门禁变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **4** 项。
 

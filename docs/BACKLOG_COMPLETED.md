@@ -6,6 +6,7 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-303 | P1 | 已完成（0.158.0 交付） | 0.158.0 | 升锁 CrossCAD-IR@v1.5.0（Profile 1.5.0 frozen），交付 RFC-004 P0-1a/P0-1b/P0-2/P0-3/P0-4/P1-3 编译/导出/原生执行能力（L1/L2 70/70，Creo 10 实机 L3 6/6 + L4 2/2 通过，CrossCAD-IR PR #144 已合入）。见[发布记录](validation/RELEASE-0.158.0.md)。 |
 | FEAT-302 | P2 | 已完成（0.157.0 交付） | 0.157.0 | MD07 第三阶段（PR #51）：新增只读 Python 规划器 stl_regions.plan_section_runs 并复用 stl_sections._loft_args，按截面连续性分区并生成共用端环的分段原生放样计划（含 9 项合成测试）。见[发布记录](validation/RELEASE-0.157.0.md)。 |
 | DEV-155 | P1 | 已完成（0.157.0 交付） | 0.157.0 | 升锁 crosscad-ir @ v1.4.6（8fde7fa7），在 CI crosscad-l1 接入零 CAD package verify（--strict-export --strict-intent --strict-fields --check-dof）与 dof-audit --strict 门禁，并新增自包含单测 test_crosscad_v146_package_gate.py。见[发布记录](validation/RELEASE-0.157.0.md)。 |
 | FEAT-299 | P1 | 已完成（0.156.0 交付） | 0.156.0 | 完成模型设计意图理解全部 5 阶段（section='design_intent' DAG 与影响半径、Intent Card 6 类工程不变量自动校验、原生关系式与草图约束摘要采集、零残留参数扰动沙箱、B-Rep 哑模型意图反推与装配功能自由度图），保持 compact 24 工具与 32 KiB 预算，Creo 10.0.0.0 全阶段实机闭环通过。见[发布记录](validation/RELEASE-0.156.0.md)。 |
