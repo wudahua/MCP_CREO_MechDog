@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **5**（BUG **0**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -21,7 +21,7 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 1 |
+| 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 0 |
@@ -49,9 +49,7 @@
 
 ## 曲面、放样与种子库
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-304 | P1 | 已完成 Creo 10 实机验收（待 0.159.0 发布归档） | 0.159.0 | [V9.1 贯通分壳与弧形嵌入](work-items/FEAT-304_PS5_V91_TRUE_SILHOUETTE.md) |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 钣金
 
@@ -75,6 +73,8 @@
 
 ## 近期动态
 
+
+- 2027-01-02（v0.159.0）交付并归档 `FEAT-304`：交付并归档 FEAT-304：扩展 parting_helpers.py（多顶点圆角轮廓 rounded_polygon_entities、同源互补双色分壳切除 complementary_dual_tone_cut_ops、共形槽帽 conformal_bay_and_cap_entities），更新消费电子装配配方第 6 节，并完成 PS5 DualSense V9.1 26 件流线轮廓与贯通式黑白夹心分色总装（Creo 10.0.0.0 实机 26/26 保存重载、A1 10/10、ProFit 精确干涉 0 对、33/33 间隙全 ok、肩键 4 站突出量 3.18–3.63 mm、2.89 MB STEP 与 6 视角目视验收）。。纯 Python、配方、示例、单测与文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **4** 项。
 
 - 2027-01-02（v0.158.0）交付并归档 `FEAT-303`：合入 PR #52（FEAT-303 / CrossCAD-IR RFC-004 Profile 1.5.0 正式升锁）：统一锁定 crosscad-ir @ v1.5.0（Profile 1.5.0 frozen，d276d28），支持 P0-1a 拔模外切、P0-1b 非对称双侧/不等厚双向薄壁组合降级、P0-2 纯净 2D 选区锚点、P0-3 草图 virtual_sharp 虚拟交点与漂移回滚删点、P0-4 full_loop/adjacent_normals 整圈选边、P1-3 base_brep 混合基座导入及 P1-1/P1-2b 诚实 GAP 拒收，官方 L1/L2 70/70 与 Creo 10 实机 L3 6/6 + L4 2/2 闭环（CrossCAD-IR PR #144 已合入）。。含 C++ 原生变更（native/generic_api.h、native/generic_sketch.cpp、native/sketch_coordinates.cpp、native/sketch_solver.cpp、native/geometry_selectors.cpp、native/geometry_selectors_filter.cpp、native/import_geometry.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **4** 项。
 
