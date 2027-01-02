@@ -132,8 +132,8 @@ flowchart TB
 | **Phase 1** | `section="design_intent"`（父子 DAG + 影响半径 + 尺寸分层 + 聚类 + 装配邻接） | 纯 Python | ✅ 已完成（`codex/feat-299-phase1`，待合入） |
 | **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | ✅ 已完成（`codex/feat-299-phase2a`，待合入） |
 | **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | ✅ 已完成（`codex/feat-299-phase2b`，待合入） |
-| **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | 进行中 |
-| **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | 待实施 |
+| **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | ✅ 已完成（`codex/feat-299-phase3`，待合入） |
+| **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | 进行中 |
 
 ---
 
@@ -159,6 +159,13 @@ flowchart TB
 - 报告：[feat299_phase2b_live.json](../../build/feat299_phase2b_live.json)（由 `tools/live_tests/test_feat299_phase2b_live.py --live --confirm-session-usable` 生成）。
 - 参数化平板（`model_id=9f998722ffb04d6eab01537bf3cd045a`，建件 `694a6033c4564a3fa028402e179602e1`，关系式 `aa71f0e91f3743d7ab71e6b444c16ffe`）：原生回读 `model_lines=["d20 = BASE_THICK * 1.0"]`、`driven_symbols=["d20"]`；尺寸分层精确区分 `formula_driven=1` / `independent_driving=20`（`source="native_verified"`）。
 - 草图约束摘要：`SK_PLATE(40)` 与 `PLATE_BODY(49)` 均原生回读 `total_constraints=10`、`enabled_count=10`、`denied_count=0`、`dimension_count=8`、`entity_count=9`、`by_type={COLLINEAR_LINES:2, HORIZONTAL_ENT:2, SAME_POINT:4, VERTICAL_ENT:2}`（`under_constrained_risk=false`，规则标记 `source="inferred"`）。
+
+### Phase 3（Creo 10.0.0.0，分支 `codex/feat-299-phase3`）
+
+- 报告：[feat299_phase3_live.json](../../build/feat299_phase3_live.json)（由 `tools/live_tests/test_feat299_phase3_live.py --live --confirm-session-usable` 生成）。
+- 沙箱隔离策略：优先经 `model_replay.extract_model_replay_plan` 在唯一临时模型名上重放并施加 `set_dimensions`，规避 Creo 同名会话来源冲突；不可重放模型回退克隆目录；`finally` 强制清理并核对源模型 `revision` 与磁盘 `.prt` SHA-256。
+- 正例（`model_id=6c810e770d4f48a09dfec25bb6b1223f`，通孔深度 `20 mm`）：扰动 `d20` ±5%（`9.5` / `10.5`，作业 `ebfa6ef7...` / `13dff6bf...`）→ `overall_status="PASS"`，3/3 不变量通过，`rollback_verified=true`，`sandbox_models_cleaned=2`。
+- 反例（`model_id=5896697e6a274d27a59cdc737e007fb7`，有限切深 `10 mm`）：扰动 `d20` → `14.0`（作业 `94d03042...`）→ `overall_status="INVARIANT_VIOLATED"`（精准捕获 `bore_clear`：`observed_z_mm=[0.0, 10.0]` vs `expected=[0.0, 14.0]`），`rollback_verified=true`，`sandbox_models_cleaned=1`。
 
 ---
 
