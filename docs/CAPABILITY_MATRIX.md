@@ -151,6 +151,8 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 - 空层、多路径、开链、无效环及孤立层记录在 `skipped`。按逆时针统一绕向，循环移动起点以最小化最大对应点位移。层距超限、采样数变化、位移超限或中间层抽查异常时断开，在 `breaks` 记录断开后的首层。索引从 0 开始，首尾均包含。
 - `regions` 内按区间数均衡拆段，每段 2–6 层。相邻段共用完整端环。每段单独使用新模型名与 `loft_args` 显式调用 `creo_new_loft_part`，按 `base_z_mm` 放回公共坐标。结果为独立封端实体，未自动装配、布尔合并或保证切向连续。抽查不能证明连续曲面无自交，须另行复核导出几何及实际接缝。
 
+[FEAT-303](work-items/FEAT-303_PS5_V91_TRUE_SILHOUETTE.md)（本地开发）扩展 [parting_helpers.py](../src/creo_mechdog/parting_helpers.py)，按顶点生成圆角、同源互补切除和共形槽帽。输出供 `creo_execute_plan` 使用的草绘实体与操作，不增加原生算子。实际干涉与装配间隙须另测。
+
 [FEAT-301](work-items/FEAT-301_V8_THIN_WALL_ENCLOSURE_AND_DPAD.md)（v0.155.0）新增薄壁分壳与方向键助手 [enclosure_helpers.py](../src/creo_mechdog/enclosure_helpers.py)（双向螺柱/导向孔/加强筋、尖头五边形方向键与精确同形异形孔、C2 双色方向标识及 Z 向爆炸装配位姿），同步更新[薄壁外壳配方](../src/creo_mechdog/recipes/thin_wall_housing.md)第 4 节。
 
 [FEAT-300](work-items/FEAT-300_V7_TRUE_DUALSENSE_AND_VAR_ROUND.md)（v0.155.0）修复 `round(variable_radii=...)` 多边独立控制点求值（每条匹配边各自绑定 `PRO_E_STD_POINT_COLLECTION_APPL`，配合顶层 `propagate="chain"` 可作用于对称自由曲面相切链），并新增离线分壳与共形雕塑助手 [parting_helpers.py](../src/creo_mechdog/parting_helpers.py)（弯曲 U/V 分色偏移、向心球面内凹刀具、48 边高密圆环）。

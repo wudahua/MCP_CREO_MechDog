@@ -64,3 +64,24 @@ Four additional rules for eliminating the remaining "CAD-assembled" cues on flag
 1. **Single-material solids**: Every part finishes with `saved_file_reloaded_and_verified=true` and `inspection_summary.single_material_solid=true`.
 2. **Surface normal seating (A1) & zero-floating clearance matrix (A2)**: Query real shell contact frames via `creo_inspect_surface_quality(queries=...)` to orient tilted button pockets and caps, then run `creo_check_interference(model_id=asm_id, pairs=...)` requiring `interference_count == 0` (`ProFit`) and `clearance_status == "ok"` for every paired control/housing interface.
 3. **STEP & focused multi-view optical audit (A3)**: Apply optical materials (`satin` / `piano_black` / `matte` / `emissive` / `translucent`), export `creo_export_model(format="step")` (verify non-empty STEP), and export serial focused `creo_export_model(format="jpeg", response_detail="summary")` views under `display_style="shaded_with_reflection"` (`focus_applied=true`, `view_restored=true`), inspecting every image visually before declaring completion.
+
+## 6. Through-body dual-tone split, inset shoulders and rounded touch surfaces (FEAT-303)
+
+1. Finish the shared exterior and root blends first. Use identical coordinates on all copies.
+   Trace the colour boundary beyond both grip tips and close the return outside the material.
+   Select a Z range enclosing the entire tilted handle. Apply the first plan from
+   `complementary_dual_tone_cut_ops` to both jacket halves and the second to the intact core.
+   Parallel lines and concentric arcs each retreat by half the specified gap. Use positive
+   radii at exposed turns. Sharp miters give the nominal distance only on straight runs.
+2. Assign ports and ribs to the remaining material. Check that the liner connects across the
+   bridge after clearing the PCB and battery, and that both jacket halves remain connected.
+   The XY offset specifies tool spacing. Verify actual 3D distances and ProFit separately.
+3. Supply the shoulder arc control polygon including its return to
+   `conformal_bay_and_cap_entities`. Cut both halves with the bay, extrude the inset
+   cap and trim with a transverse surface knife. Set more inset on the rear trigger.
+4. Use `rounded_polygon_entities` on the same inclined plane for the pad and its enlarged
+   seat. Shift the cutter along the plane normal. Use a shallow crown and check clearance
+   at both ends of each narrow light guide. Specify coordinates once per vertex, in order.
+   Reject self-crossings, reversed edges, collapsed radii and overlapping tangent lengths.
+5. Run the resulting stages via `creo_execute_plan` with final reload, then check front
+   and rear seam continuity, shoulder projection and a focused touchpad view.
