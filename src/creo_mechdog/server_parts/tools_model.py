@@ -806,6 +806,7 @@ async def creo_execute_ir(
     infer_missing_datum_frames: bool = False,
     dry_run: bool = False,
     apply_sketch_intent: bool = True,
+    datum_frame_policy: Literal["auto", "as_given", "sw_canonical"] = "auto",
 ) -> dict[str, Any]:
     """Validate and execute a declarative Feature Graph JSON IR batch.
 
@@ -823,7 +824,11 @@ async def creo_execute_ir(
     ``infer_missing_datum_frames=true`` to infer canonical Y-up frames for
     datum-only sketches omitting ``frame`` (each inference emits
     ``CROSSCAD_SKETCH_FRAME_INFERRED``); default ``false`` keeps strict
-    ``MISSING_SKETCH_FRAME`` rejection. Legacy ``schema_version='creo-ir/1.0'``
+    ``MISSING_SKETCH_FRAME`` rejection. ``datum_frame_policy`` controls flipped-frame
+    ``extrude.reversed`` alignment (``'auto'`` follows ``extrude_direction_basis`` /
+    ``source_cad``; ``'as_given'`` keeps ``reversed`` relative to ``sketch.frame``;
+    ``'sw_canonical'`` aligns against SW canonical datum normals). Legacy
+    ``schema_version='creo-ir/1.0'``
     was retired in v0.112.0 (D19 / FEAT-236) and is rejected offline with
     ``IR_SCHEMA_VERSION_REMOVED``.
     C1 sheet metal creates a new sheet part. A sketched bend waits for the first
@@ -958,6 +963,7 @@ async def creo_execute_ir(
                 source_cad=effective_source_cad,
                 infer_missing_datum_frames=infer_missing_datum_frames,
                 apply_sketch_intent=apply_sketch_intent,
+                datum_frame_policy=datum_frame_policy,
             )
             if compiled.model_type == "sheetmetal" and model_id is not None:
                 raise IRValidationError(

@@ -183,6 +183,7 @@ J generic_round(const J &op, bool chamfer) {
                                  on_ref_fail + "')");
     const bool skip_failed = on_ref_fail == "skip_failed";
     int skipped_empty_filters = 0;
+    J selector_failed_refs = J::array();
     J g1_report;
     J resolved_refs = J::array();
     J edge_filter_receipts = J::array();
@@ -208,7 +209,18 @@ J generic_round(const J &op, bool chamfer) {
             }
             return {{"kind", fallback_kind}, {"id", mi.id}};
         };
+        auto record_selector_failure = [&](size_t ref_idx, const J &ref_obj,
+                                           const std::string &err) {
+            selector_failed_refs.push_back({{"index", (int)ref_idx},
+                                            {"edge_id", nullptr},
+                                            {"reference", ref_obj},
+                                            {"status", "failed"},
+                                            {"reason", "reference_resolution_failed"},
+                                            {"error", err}});
+        };
+        size_t ref_input_index = 0;
         for (const auto &refs : op.at("references")) {
+            const size_t cur_ref_index = ref_input_index++;
             if (refs.contains("edge") && refs.at("edge").is_object() &&
                 refs.at("edge").value("kind", "") == "edge_filter") {
                 const J &state = sel_cache.owned;
@@ -223,9 +235,13 @@ J generic_round(const J &op, bool chamfer) {
                 } catch (const std::exception &ex) {
                     if (filter_diag.is_object())
                         edge_filter_receipts.push_back(filter_diag);
-                    if (skip_failed && filter_diag.is_object() &&
-                        filter_diag.value("matched_count", -1) == 0) {
-                        skipped_empty_filters++;
+                    if (skip_failed) {
+                        if (filter_diag.is_object() &&
+                            filter_diag.value("matched_count", -1) == 0) {
+                            skipped_empty_filters++;
+                        } else {
+                            record_selector_failure(cur_ref_index, refs, ex.what());
+                        }
                         continue;
                     }
                     stage_operation_result({{"edge_filter_matches", edge_filter_receipts}});
@@ -237,180 +253,205 @@ J generic_round(const J &op, bool chamfer) {
                 continue;
             }
             J item = refs;
-            if (item.contains("edge")) {
-                const J &edge_spec = item.at("edge");
-                const bool expand_all_arcs = edge_spec.is_object() &&
-                                             edge_spec.value("kind", "") == "geometry_selector" &&
-                                             edge_spec.value("circle_policy", "") == "all_arcs";
-                J concrete_edge = resolve_to_concrete(edge_spec, "edge");
-                if (expand_all_arcs && has_staged_operation_result &&
-                    staged_operation_result.is_object() &&
-                    staged_operation_result.contains("geometry_selector_resolution") &&
-                    staged_operation_result.at("geometry_selector_resolution").is_object()) {
-                    const J &diag = staged_operation_result.at("geometry_selector_resolution");
-                    if (diag.contains("matched_ids") && diag.at("matched_ids").is_array() &&
-                        diag.at("matched_ids").size() > 1) {
-                        for (const auto &mid : diag.at("matched_ids"))
-                            if (mid.is_number_integer())
-                                resolved_refs.push_back(expanded_edge_set(refs, mid.get<int>()));
-                        continue;
+            bool ref_resolution_failed = false;
+            std::string ref_resolution_err;
+            try {
+                if (item.contains("edge")) {
+                    const J &edge_spec = item.at("edge");
+                    const bool expand_all_arcs =
+                        edge_spec.is_object() &&
+                        edge_spec.value("kind", "") == "geometry_selector" &&
+                        edge_spec.value("circle_policy", "") == "all_arcs";
+                    J concrete_edge = resolve_to_concrete(edge_spec, "edge");
+                    if (expand_all_arcs && has_staged_operation_result &&
+                        staged_operation_result.is_object() &&
+                        staged_operation_result.contains("geometry_selector_resolution") &&
+                        staged_operation_result.at("geometry_selector_resolution").is_object()) {
+                        const J &diag = staged_operation_result.at("geometry_selector_resolution");
+                        if (diag.contains("matched_ids") && diag.at("matched_ids").is_array() &&
+                            diag.at("matched_ids").size() > 1) {
+                            for (const auto &mid : diag.at("matched_ids"))
+                                if (mid.is_number_integer())
+                                    resolved_refs.push_back(
+                                        expanded_edge_set(refs, mid.get<int>()));
+                            continue;
+                        }
                     }
+                    item["edge"] = std::move(concrete_edge);
                 }
-                item["edge"] = std::move(concrete_edge);
-            }
-            if (item.contains("edges") && item.at("edges").is_array()) {
-                J resolved_edges = J::array();
-                bool used_edge_filter = false;
-                for (const auto &er : item.at("edges")) {
-                    if (er.is_object() && er.value("kind", "") == "edge_filter") {
-                        used_edge_filter = true;
+                if (item.contains("edges") && item.at("edges").is_array()) {
+                    J resolved_edges = J::array();
+                    bool used_edge_filter = false;
+                    for (const auto &er : item.at("edges")) {
+                        if (er.is_object() && er.value("kind", "") == "edge_filter") {
+                            used_edge_filter = true;
+                            const J &state = sel_cache.owned;
+                            J filter_diag;
+                            std::vector<int> matched_ids;
+                            try {
+                                matched_ids =
+                                    expand_edge_filter_ids(er, state, filter_mm_scale, filter_diag);
+                            } catch (const std::exception &) {
+                                if (filter_diag.is_object())
+                                    edge_filter_receipts.push_back(filter_diag);
+                                if (!skip_failed)
+                                    stage_operation_result(
+                                        {{"edge_filter_matches", edge_filter_receipts}});
+                                throw;
+                            }
+                            edge_filter_receipts.push_back(filter_diag);
+                            for (int eid : matched_ids)
+                                resolved_edges.push_back({{"kind", "edge"}, {"id", eid}});
+                        } else {
+                            resolved_edges.push_back(resolve_to_concrete(er, "edge"));
+                        }
+                    }
+                    const bool is_full_round =
+                        !chamfer &&
+                        op.value("surface_type", std::string("circular")) == "full_round";
+                    if (is_full_round && used_edge_filter && resolved_edges.size() > 2 &&
+                        (resolved_edges.size() % 2 == 0)) {
+                        // FEAT-222: auto-pair 2*k filtered edges into k opposing twin pairs when
+                        // each pair uniquely shares a planar end face (e.g. symmetric open-end
+                        // arms).
                         const J &state = sel_cache.owned;
-                        J filter_diag;
-                        std::vector<int> matched_ids;
-                        try {
-                            matched_ids =
-                                expand_edge_filter_ids(er, state, filter_mm_scale, filter_diag);
-                        } catch (const std::exception &) {
-                            if (filter_diag.is_object())
-                                edge_filter_receipts.push_back(filter_diag);
-                            stage_operation_result({{"edge_filter_matches", edge_filter_receipts}});
-                            throw;
-                        }
-                        edge_filter_receipts.push_back(filter_diag);
-                        for (int eid : matched_ids)
-                            resolved_edges.push_back({{"kind", "edge"}, {"id", eid}});
-                    } else {
-                        resolved_edges.push_back(resolve_to_concrete(er, "edge"));
-                    }
-                }
-                const bool is_full_round =
-                    !chamfer && op.value("surface_type", std::string("circular")) == "full_round";
-                if (is_full_round && used_edge_filter && resolved_edges.size() > 2 &&
-                    (resolved_edges.size() % 2 == 0)) {
-                    // FEAT-222: auto-pair 2*k filtered edges into k opposing twin pairs when each
-                    // pair uniquely shares a planar end face (e.g. symmetric open-end arms).
-                    const J &state = sel_cache.owned;
-                    std::set<int> planar_sids;
-                    if (state.contains("surfaces") && state["surfaces"].is_array()) {
-                        for (const auto &s : state["surfaces"]) {
-                            if (!s.is_object() || !s.contains("id"))
-                                continue;
-                            bool is_plane = false;
-                            if (s.contains("type_name") && s["type_name"].is_string()) {
-                                const std::string st = s["type_name"].get<std::string>();
-                                is_plane = (st == "plane" || st == "PRO_SRF_PLANE");
-                            } else if (s.contains("type") && s["type"].is_string()) {
-                                const std::string st = s["type"].get<std::string>();
-                                is_plane = (st == "plane" || st == "PRO_SRF_PLANE");
-                            } else if (s.contains("type") && s["type"].is_number_integer()) {
-                                is_plane = (s["type"].get<int>() == PRO_SRF_PLANE);
+                        std::set<int> planar_sids;
+                        if (state.contains("surfaces") && state["surfaces"].is_array()) {
+                            for (const auto &s : state["surfaces"]) {
+                                if (!s.is_object() || !s.contains("id"))
+                                    continue;
+                                bool is_plane = false;
+                                if (s.contains("type_name") && s["type_name"].is_string()) {
+                                    const std::string st = s["type_name"].get<std::string>();
+                                    is_plane = (st == "plane" || st == "PRO_SRF_PLANE");
+                                } else if (s.contains("type") && s["type"].is_string()) {
+                                    const std::string st = s["type"].get<std::string>();
+                                    is_plane = (st == "plane" || st == "PRO_SRF_PLANE");
+                                } else if (s.contains("type") && s["type"].is_number_integer()) {
+                                    is_plane = (s["type"].get<int>() == PRO_SRF_PLANE);
+                                }
+                                if (is_plane)
+                                    planar_sids.insert(s["id"].get<int>());
                             }
-                            if (is_plane)
-                                planar_sids.insert(s["id"].get<int>());
                         }
-                    }
-                    std::map<int, std::vector<int>> edge_planes;
-                    std::map<int, V> edge_midpoints;
-                    if (state.contains("edges") && state["edges"].is_array()) {
-                        for (const auto &e : state["edges"]) {
-                            if (!e.is_object() || !e.contains("id"))
-                                continue;
-                            int eid = e["id"].get<int>();
-                            if (e.contains("midpoint_mm") && e["midpoint_mm"].is_array() &&
-                                e["midpoint_mm"].size() == 3) {
-                                edge_midpoints[eid] = {e["midpoint_mm"][0].get<double>(),
-                                                       e["midpoint_mm"][1].get<double>(),
-                                                       e["midpoint_mm"][2].get<double>()};
-                            } else if (e.contains("start") && e["start"].is_array() &&
-                                       e["start"].size() == 3 && e.contains("end") &&
-                                       e["end"].is_array() && e["end"].size() == 3) {
-                                edge_midpoints[eid] = {
-                                    0.5 * (e["start"][0].get<double>() + e["end"][0].get<double>()),
-                                    0.5 * (e["start"][1].get<double>() + e["end"][1].get<double>()),
-                                    0.5 * (e["start"][2].get<double>() + e["end"][2].get<double>()),
-                                };
-                            }
-                            if (e.contains("adjacent_surfaces") &&
-                                e["adjacent_surfaces"].is_array()) {
-                                for (const auto &as : e["adjacent_surfaces"]) {
-                                    int sid = as.is_number_integer()
-                                                  ? as.get<int>()
-                                                  : (as.is_object() && as.contains("id")
-                                                         ? as["id"].get<int>()
-                                                         : -1);
-                                    if (sid >= 0 && planar_sids.count(sid))
-                                        edge_planes[eid].push_back(sid);
+                        std::map<int, std::vector<int>> edge_planes;
+                        std::map<int, V> edge_midpoints;
+                        if (state.contains("edges") && state["edges"].is_array()) {
+                            for (const auto &e : state["edges"]) {
+                                if (!e.is_object() || !e.contains("id"))
+                                    continue;
+                                int eid = e["id"].get<int>();
+                                if (e.contains("midpoint_mm") && e["midpoint_mm"].is_array() &&
+                                    e["midpoint_mm"].size() == 3) {
+                                    edge_midpoints[eid] = {e["midpoint_mm"][0].get<double>(),
+                                                           e["midpoint_mm"][1].get<double>(),
+                                                           e["midpoint_mm"][2].get<double>()};
+                                } else if (e.contains("start") && e["start"].is_array() &&
+                                           e["start"].size() == 3 && e.contains("end") &&
+                                           e["end"].is_array() && e["end"].size() == 3) {
+                                    edge_midpoints[eid] = {
+                                        0.5 * (e["start"][0].get<double>() +
+                                               e["end"][0].get<double>()),
+                                        0.5 * (e["start"][1].get<double>() +
+                                               e["end"][1].get<double>()),
+                                        0.5 * (e["start"][2].get<double>() +
+                                               e["end"][2].get<double>()),
+                                    };
+                                }
+                                if (e.contains("adjacent_surfaces") &&
+                                    e["adjacent_surfaces"].is_array()) {
+                                    for (const auto &as : e["adjacent_surfaces"]) {
+                                        int sid = as.is_number_integer()
+                                                      ? as.get<int>()
+                                                      : (as.is_object() && as.contains("id")
+                                                             ? as["id"].get<int>()
+                                                             : -1);
+                                        if (sid >= 0 && planar_sids.count(sid))
+                                            edge_planes[eid].push_back(sid);
+                                    }
                                 }
                             }
                         }
-                    }
-                    auto mid_dist = [&](int a, int b) -> double {
-                        auto ia = edge_midpoints.find(a), ib = edge_midpoints.find(b);
-                        if (ia == edge_midpoints.end() || ib == edge_midpoints.end())
-                            return 1e30;
-                        double dx = ia->second[0] - ib->second[0];
-                        double dy = ia->second[1] - ib->second[1];
-                        double dz = ia->second[2] - ib->second[2];
-                        return std::sqrt(dx * dx + dy * dy + dz * dz);
-                    };
-                    std::vector<int> unmatched;
-                    for (const auto &re : resolved_edges)
-                        if (re.is_object() && re.contains("id") && re["id"].is_number_integer())
-                            unmatched.push_back(re["id"].get<int>());
-                    std::vector<std::pair<int, int>> pairs;
-                    bool progress = true;
-                    while (progress && unmatched.size() >= 2) {
-                        progress = false;
-                        std::map<int, std::vector<int>> plane_to_edges;
-                        for (int eid : unmatched)
-                            for (int sid : edge_planes[eid])
-                                plane_to_edges[sid].push_back(eid);
-                        int best_a = -1, best_b = -1;
-                        double best_d = 1e30;
-                        for (const auto &kv : plane_to_edges) {
-                            if (kv.second.size() == 2) {
-                                int a = kv.second[0], b = kv.second[1];
-                                double d = mid_dist(a, b);
-                                if (best_a < 0 || d < best_d) {
-                                    best_a = a;
-                                    best_b = b;
-                                    best_d = d;
+                        auto mid_dist = [&](int a, int b) -> double {
+                            auto ia = edge_midpoints.find(a), ib = edge_midpoints.find(b);
+                            if (ia == edge_midpoints.end() || ib == edge_midpoints.end())
+                                return 1e30;
+                            double dx = ia->second[0] - ib->second[0];
+                            double dy = ia->second[1] - ib->second[1];
+                            double dz = ia->second[2] - ib->second[2];
+                            return std::sqrt(dx * dx + dy * dy + dz * dz);
+                        };
+                        std::vector<int> unmatched;
+                        for (const auto &re : resolved_edges)
+                            if (re.is_object() && re.contains("id") && re["id"].is_number_integer())
+                                unmatched.push_back(re["id"].get<int>());
+                        std::vector<std::pair<int, int>> pairs;
+                        bool progress = true;
+                        while (progress && unmatched.size() >= 2) {
+                            progress = false;
+                            std::map<int, std::vector<int>> plane_to_edges;
+                            for (int eid : unmatched)
+                                for (int sid : edge_planes[eid])
+                                    plane_to_edges[sid].push_back(eid);
+                            int best_a = -1, best_b = -1;
+                            double best_d = 1e30;
+                            for (const auto &kv : plane_to_edges) {
+                                if (kv.second.size() == 2) {
+                                    int a = kv.second[0], b = kv.second[1];
+                                    double d = mid_dist(a, b);
+                                    if (best_a < 0 || d < best_d) {
+                                        best_a = a;
+                                        best_b = b;
+                                        best_d = d;
+                                    }
                                 }
                             }
+                            if (best_a >= 0) {
+                                pairs.push_back({best_a, best_b});
+                                unmatched.erase(std::remove_if(unmatched.begin(), unmatched.end(),
+                                                               [&](int x) {
+                                                                   return x == best_a ||
+                                                                          x == best_b;
+                                                               }),
+                                                unmatched.end());
+                                progress = true;
+                            }
                         }
-                        if (best_a >= 0) {
-                            pairs.push_back({best_a, best_b});
-                            unmatched.erase(
-                                std::remove_if(unmatched.begin(), unmatched.end(),
-                                               [&](int x) { return x == best_a || x == best_b; }),
-                                unmatched.end());
-                            progress = true;
+                        if (unmatched.empty() && pairs.size() * 2 == resolved_edges.size()) {
+                            for (const auto &pr : pairs) {
+                                J set_item = item;
+                                set_item["edges"] =
+                                    J::array({{{"kind", "edge"}, {"id", pr.first}},
+                                              {{"kind", "edge"}, {"id", pr.second}}});
+                                resolved_refs.push_back(std::move(set_item));
+                            }
+                            continue;
                         }
+                        throw std::runtime_error(
+                            "round surface_type='full_round' edge_filter matched " +
+                            std::to_string(resolved_edges.size()) +
+                            " edges that could not be uniquely paired on shared planar end faces; "
+                            "narrow the edge_filter to 2 edges per set or pass separate sets in "
+                            "references[]");
                     }
-                    if (unmatched.empty() && pairs.size() * 2 == resolved_edges.size()) {
-                        for (const auto &pr : pairs) {
-                            J set_item = item;
-                            set_item["edges"] = J::array({{{"kind", "edge"}, {"id", pr.first}},
-                                                          {{"kind", "edge"}, {"id", pr.second}}});
-                            resolved_refs.push_back(std::move(set_item));
-                        }
-                        continue;
-                    }
-                    throw std::runtime_error(
-                        "round surface_type='full_round' edge_filter matched " +
-                        std::to_string(resolved_edges.size()) +
-                        " edges that could not be uniquely paired on shared planar end faces; "
-                        "narrow the edge_filter to 2 edges per set or pass separate sets in "
-                        "references[]");
+                    item["edges"] = resolved_edges;
                 }
-                item["edges"] = resolved_edges;
+                if (item.contains("surfaces") && item.at("surfaces").is_array() &&
+                    (item.at("surfaces").size() == 2 || item.at("surfaces").size() == 3)) {
+                    J resolved_surfaces = J::array();
+                    for (const auto &sr : item.at("surfaces"))
+                        resolved_surfaces.push_back(resolve_to_concrete(sr, "surface"));
+                    item["surfaces"] = resolved_surfaces;
+                }
+            } catch (const std::exception &ex) {
+                if (!skip_failed)
+                    throw;
+                ref_resolution_failed = true;
+                ref_resolution_err = ex.what();
             }
-            if (item.contains("surfaces") && item.at("surfaces").is_array() &&
-                (item.at("surfaces").size() == 2 || item.at("surfaces").size() == 3)) {
-                J resolved_surfaces = J::array();
-                for (const auto &sr : item.at("surfaces"))
-                    resolved_surfaces.push_back(resolve_to_concrete(sr, "surface"));
-                item["surfaces"] = resolved_surfaces;
+            if (ref_resolution_failed) {
+                record_selector_failure(cur_ref_index, refs, ref_resolution_err);
+                continue;
             }
             resolved_refs.push_back(std::move(item));
         }
@@ -431,6 +472,8 @@ J generic_round(const J &op, bool chamfer) {
         J preview = build_round_dry_run_preview(op, resolved_refs, edge_filter_receipts, chamfer);
         if (!g1_report.empty())
             preview["g1_prefilter"] = g1_report;
+        if (!selector_failed_refs.empty())
+            preview["selector_failed_references"] = selector_failed_refs;
         return preview;
     }
     // BUG-267: a full round is a single set (edge pair or surface triplet); the
@@ -490,6 +533,18 @@ J generic_round(const J &op, bool chamfer) {
     const bool curvature_continuous = !chamfer && op.value("curvature_continuous", false);
     const bool propagate_chain = op.contains("propagate") && op.at("propagate").is_string() &&
                                  op.at("propagate").get<std::string>() == "chain";
+    if (resolved_refs.empty() && skip_failed && !selector_failed_refs.empty() &&
+        skipped_empty_filters == 0) {
+        J diag = {{"reference_mode", op.value("reference_mode", std::string("single_feature"))},
+                  {"on_reference_failure", on_ref_fail},
+                  {"per_edge", selector_failed_refs},
+                  {"failed_references", selector_failed_refs}};
+        stage_operation_result({{"round_failure", diag}});
+        throw std::runtime_error("round/chamfer references all failed resolution (" +
+                                 std::to_string(selector_failed_refs.size()) + "/" +
+                                 std::to_string(selector_failed_refs.size()) +
+                                 "); see operations[...].round_failure.failed_references");
+    }
     if (resolved_refs.empty() && skip_failed && skipped_empty_filters > 0 &&
         !op.value("dry_run", false)) {
         J skipped = round_preview::build_empty_filter_skip_result(edge_filter_receipts,
@@ -1008,6 +1063,12 @@ J generic_round(const J &op, bool chamfer) {
         }
         if (angle_chamfer)
             details["angle_deg"] = op.at("angle_deg");
+        if (skip_failed && !selector_failed_refs.empty()) {
+            for (const auto &sf_entry : selector_failed_refs) {
+                failed_per_ref.push_back(sf_entry);
+                per_edge.push_back(sf_entry);
+            }
+        }
         if (skip_failed && !failed_per_ref.empty()) {
             J deg = {
                 {"reference_mode", "sequential"},
@@ -1137,6 +1198,12 @@ J generic_round(const J &op, bool chamfer) {
             }
         }
         if (!salvage_ids.empty()) {
+            if (!selector_failed_refs.empty()) {
+                for (const auto &sf_entry : selector_failed_refs) {
+                    salvage_failed.push_back(sf_entry);
+                    salvage_per_edge.push_back(sf_entry);
+                }
+            }
             remember(op, salvage_first, {{"sequential_feature_ids", salvage_ids}});
             const std::string deg_reason =
                 create_err.empty() ? "single_feature_regeneration_failed_salvaged_per_edge"
@@ -1490,6 +1557,24 @@ J generic_round(const J &op, bool chamfer) {
     }
     details.update(created_metrics);
     details["reference_application"] = round_reference_application(f, (int)resolved_refs.size());
+    if (skip_failed && !selector_failed_refs.empty()) {
+        J pe = details.contains("per_edge") && details["per_edge"].is_array() ? details["per_edge"]
+                                                                              : J::array();
+        for (const auto &sf_entry : selector_failed_refs)
+            pe.push_back(sf_entry);
+        J deg = {{"reference_mode", "single_feature"},
+                 {"on_reference_failure", "skip_failed"},
+                 {"applied_feature_count", 1},
+                 {"created_reference_count", (int)resolved_refs.size()},
+                 {"skipped_reference_count", (int)selector_failed_refs.size()},
+                 {"degradation_reason",
+                  "some_references_failed_selector_resolution_in_skip_failed_mode"},
+                 {"per_edge", pe},
+                 {"failed_references", selector_failed_refs}};
+        details.update(deg);
+        details["degraded"] = true;
+        stage_operation_result({{"round_degradation", std::move(deg)}});
+    }
     if (!dedup_receipt.empty())
         details["deduplicated_same_circle_refs"] = dedup_receipt;
     if (!g1_report.empty())

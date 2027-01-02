@@ -166,7 +166,9 @@ _COMPACT_DESCRIPTIONS: dict[str, str] = {
         "model_name for a new part. dry_run=true runs offline compile+preflight only "
         "(native_called=false). response_detail supports 'full'|'compact'|'poll'|'summary'; "
         "infer_missing_datum_frames=true infers canonical Y-up frames for datum-only sketches "
-        "omitting frame (emits CROSSCAD_SKETCH_FRAME_INFERRED; default false). Legacy "
+        "omitting frame (emits CROSSCAD_SKETCH_FRAME_INFERRED; default false). "
+        "datum_frame_policy='auto'|'as_given'|'sw_canonical' controls flipped-frame extrude.reversed "
+        "alignment. Legacy "
         "'creo-ir/1.0' was retired in v0.112.0 (IR_SCHEMA_VERSION_REMOVED). "
         "See creo_get_recipe(topic='ir_and_semantic_refs')."
     ),
@@ -251,6 +253,9 @@ _COMPACT_PROPERTY_DESCRIPTIONS: dict[str, dict[str, str]] = {
         "response_detail": "Response view: 'full' (default), 'compact', 'poll', or 'summary'.",
         "infer_missing_datum_frames": (
             "When true, infer canonical Y-up frame for datum-only sketches omitting frame."
+        ),
+        "datum_frame_policy": (
+            "Flipped-frame extrude.reversed policy: 'auto' (default), 'as_given', or 'sw_canonical'."
         ),
         "dry_run": "When true, run offline compile+preflight only (native_called=false).",
     },

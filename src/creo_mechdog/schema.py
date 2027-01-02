@@ -599,7 +599,7 @@ def validate_operations(operations: list[dict]) -> list[dict]:
         for entry in dir_receipt:
             sweep_deg = float(entry.get("sweep_deg") or 0.0)
             arc_dir = int(entry.get("dir", 1))
-            if sweep_deg > 180.0 + 1e-6:
+            if sweep_deg > 180.0 + 0.1:
                 arc_source = entry.get("source")
                 # BUG-413: an explicit dir intentionally selects a major arc
                 # (common for ~180-200 deg latch/pin profiles). Keep medium

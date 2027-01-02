@@ -245,6 +245,74 @@ def _node_path_prefix(path: str) -> str | None:
     return m.group(1) if m else None
 
 
+def _enrich_undeclared_vendor_field_gap(warning: dict[str, Any]) -> dict[str, Any]:
+    """Attach targeted CrossCAD-IR Layer 1 migration hints to UNDECLARED_VENDOR_FIELD gaps."""
+    enriched = dict(warning)
+    msg = str(enriched.get("message") or "")
+    msg_low = msg.lower()
+    hint: str | None = None
+    if "'propagate'" in msg_low and "on 'fillet'" in msg_low:
+        hint = (
+            "CrossCAD-IR Layer 1 uses 'propagate_tangent' (boolean) instead of Creo native "
+            "'propagate' ('single'|'chain'); set propagate_tangent=false for single-edge round."
+        )
+    elif "'thin_side'" in msg_low and "on 'extrude'" in msg_low:
+        hint = (
+            "CrossCAD-IR Layer 1 uses 'thin': true, 'thin_type' ('one_direction'|"
+            "'opposite_direction'|'mid_plane'|'two_direction'), and 'thin_thickness' (m) "
+            "instead of Creo native 'thin_side'."
+        )
+    elif "'into_material'" in msg_low and "on 'extrude'" in msg_low:
+        hint = (
+            "CrossCAD-IR Layer 1 has no 'into_material'; set 'reversed': true/false "
+            "(with extrude_direction_basis='sketch_frame' or datum_frame_policy='as_given'), "
+            "or use native creo_execute_plan."
+        )
+    elif "'geometry_pattern'" in msg_low and "_pattern'" in msg_low:
+        hint = (
+            "CrossCAD-IR Layer 1 has no 'geometry_pattern' field; omit it if not "
+            "geometry-altering or place vendor metadata under extensions.<ns>."
+        )
+    else:
+        hint = (
+            "Remove Creo-native or vendor-only fields from Layer 1 nodes, map them to "
+            "canonical Layer 1 keys, or declare them under extensions.<ns> with "
+            "extensions_used/extensions_required."
+        )
+    existing_hint = str(enriched.get("hint") or "").strip()
+    if hint not in existing_hint:
+        enriched["hint"] = f"{existing_hint} {hint}".strip() if existing_hint else hint
+    return enriched
+
+
+def _enrich_curve_pattern_gap(gap: dict[str, Any]) -> dict[str, Any]:
+    """Append native Creo guidance to uncalibrated curve_pattern / flip_side_to_cut GAPs."""
+    enriched = dict(gap)
+    code = str(enriched.get("code") or "")
+    msg = str(enriched.get("message") or "")
+    extra: str | None = None
+    if code == "GAP_UNSUPPORTED_SUBMODE" and "curve_pattern." in msg:
+        extra = (
+            "For native Creo curve arrays along 2D paths, use "
+            "creo_execute_plan(op='curve_array_extrude', plane_mode='planar'|'radial', ...)."
+        )
+    elif code == "GAP_UNSUPPORTED_SUBMODE" and "flip_side_to_cut" in msg:
+        extra = (
+            "Rebuild that cut via native creo_execute_plan "
+            "extrude(mode='cut', cut_side='outside') or upgrade to crosscad-ir/1.5."
+        )
+    elif code == "GAP_UNSUPPORTED_SUBMODE" and ("twist_angle" in msg or "twist_ctrl" in msg):
+        extra = (
+            "For helical springs/coils (e.g. SW twist-along-path), use a helix node + "
+            "sweep(path=helix_id) in IR or native creo_execute_plan(op='helical_sweep', ...)."
+        )
+    if extra is not None:
+        existing_hint = str(enriched.get("hint") or "").strip()
+        if extra not in existing_hint:
+            enriched["hint"] = f"{existing_hint} {extra}".strip() if existing_hint else extra
+    return enriched
+
+
 def _merge_crosscad_ir_contract_checks(
     graph: dict[str, Any],
     *,
@@ -296,14 +364,19 @@ def _merge_crosscad_ir_contract_checks(
             gap.get("code") in ("GAP_EXT_PRECONDITION_FAILED", "GAP_UNSUPPORTED_SUBMODE")
             and gap.get("path") not in covered_paths
         ):
-            gaps.append(dict(gap))
-            entry = compat_by_id.get(gap.get("node_id"))
+            enriched_gap = _enrich_curve_pattern_gap(gap)
+            gaps.append(enriched_gap)
+            entry = compat_by_id.get(enriched_gap.get("node_id"))
             if entry is not None:
-                entry.update(status="gap", reason_code=gap["code"], message=gap["message"])
+                entry.update(
+                    status="gap",
+                    reason_code=enriched_gap["code"],
+                    message=enriched_gap["message"],
+                )
 
     for warning in cx_report.warnings:
         if warning.get("code") == "UNDECLARED_VENDOR_FIELD":
-            gaps.append(dict(warning))
+            gaps.append(_enrich_undeclared_vendor_field_gap(warning))
     for err in cx_report.errors:
         code = str(err.get("code") or "")
         path = str(err.get("path") or "$")

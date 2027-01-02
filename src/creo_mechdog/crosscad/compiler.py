@@ -11,7 +11,7 @@ import copy
 import json
 import math
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import ValidationError
 
@@ -1325,36 +1325,186 @@ def _compile_helix_into(
     }
 
 
+def _sample_arc_points_mm(
+    cx_mm: float,
+    cy_mm: float,
+    r_mm: float,
+    a_start: float,
+    sweep: float,
+    *,
+    max_step_deg: float = 2.0,
+) -> list[tuple[float, float]]:
+    if not (math.isfinite(r_mm) and r_mm > 1e-9 and math.isfinite(sweep) and abs(sweep) > 1e-9):
+        return []
+    n_steps = max(8, int(math.ceil(abs(math.degrees(sweep)) / max_step_deg)))
+    pts: list[tuple[float, float]] = []
+    for i in range(n_steps + 1):
+        ang = a_start + sweep * (i / n_steps)
+        pts.append((cx_mm + r_mm * math.cos(ang), cy_mm + r_mm * math.sin(ang)))
+    return pts
+
+
 def _extract_2d_polyline_mm(profile: list[dict[str, Any]]) -> tuple[list[list[float]], bool] | None:
-    """Extract an ordered 2D polyline in mm from a sketch containing only line segments."""
-    segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    """Extract an ordered open/closed 2D polyline in mm from line/arc/arc_3point segments."""
+    chains: list[list[tuple[float, float]]] = []
     for prim in profile:
         if not isinstance(prim, dict) or prim.get("construction"):
             continue
-        if prim.get("kind") != "line":
-            return None
-        segs.append(
-            (
-                (m_to_mm(prim["x1"]), m_to_mm(prim["y1"])),
-                (m_to_mm(prim["x2"]), m_to_mm(prim["y2"])),
-            )
-        )
-    if not segs:
-        return None
-    pts: list[tuple[float, float]] = [segs[0][0], segs[0][1]]
-    for p0, p1 in segs[1:]:
-        if math.dist(pts[-1], p0) <= 1e-2:
-            pts.append(p1)
-        elif math.dist(pts[-1], p1) <= 1e-2:
-            pts.append(p0)
+        kind = prim.get("kind")
+        if kind == "line":
+            p0 = (m_to_mm(prim["x1"]), m_to_mm(prim["y1"]))
+            p1 = (m_to_mm(prim["x2"]), m_to_mm(prim["y2"]))
+            if math.dist(p0, p1) <= 1e-9:
+                return None
+            chains.append([p0, p1])
+        elif kind == "arc":
+            cx_mm, cy_mm = m_to_mm(float(prim["cx"])), m_to_mm(float(prim["cy"]))
+            p1 = (m_to_mm(float(prim["x1"])), m_to_mm(float(prim["y1"])))
+            p2 = (m_to_mm(float(prim["x2"])), m_to_mm(float(prim["y2"])))
+            r1 = math.hypot(p1[0] - cx_mm, p1[1] - cy_mm)
+            r2 = math.hypot(p2[0] - cx_mm, p2[1] - cy_mm)
+            if r1 <= 1e-6 or r2 <= 1e-6 or abs(r1 - r2) > max(0.05, 0.01 * max(r1, r2)):
+                return None
+            radius = 0.5 * (r1 + r2)
+            a1 = math.atan2(p1[1] - cy_mm, p1[0] - cx_mm)
+            a2 = math.atan2(p2[1] - cy_mm, p2[0] - cx_mm)
+            direction = int(prim.get("dir", 1))
+            two_pi = 2.0 * math.pi
+            if direction >= 0:
+                sweep = (a2 - a1) % two_pi
+                if sweep <= 1e-9:
+                    sweep = two_pi
+            else:
+                sweep = -((a1 - a2) % two_pi)
+                if abs(sweep) <= 1e-9:
+                    sweep = -two_pi
+            sampled = _sample_arc_points_mm(cx_mm, cy_mm, radius, a1, sweep)
+            if len(sampled) < 2:
+                return None
+            sampled[0] = p1
+            sampled[-1] = p2
+            chains.append(sampled)
+        elif kind == "arc_3point":
+            p1 = (m_to_mm(float(prim["x1"])), m_to_mm(float(prim["y1"])))
+            pm = (m_to_mm(float(prim["xm"])), m_to_mm(float(prim["ym"])))
+            p2 = (m_to_mm(float(prim["x2"])), m_to_mm(float(prim["y2"])))
+            center = _circumcircle_local(p1, pm, p2)
+            if center is None:
+                return None
+            cx_mm, cy_mm = center
+            radius = math.hypot(p1[0] - cx_mm, p1[1] - cy_mm)
+            if not (math.isfinite(radius) and radius > 1e-6):
+                return None
+            a1 = math.atan2(p1[1] - cy_mm, p1[0] - cx_mm)
+            am = math.atan2(pm[1] - cy_mm, pm[0] - cx_mm)
+            a2 = math.atan2(p2[1] - cy_mm, p2[0] - cx_mm)
+            two_pi = 2.0 * math.pi
+            ccw_m = (am - a1) % two_pi
+            ccw_2 = (a2 - a1) % two_pi
+            if ccw_2 <= 1e-9:
+                return None
+            sweep = ccw_2 if ccw_m < ccw_2 else -(two_pi - ccw_2)
+            sampled = _sample_arc_points_mm(cx_mm, cy_mm, radius, a1, sweep)
+            if len(sampled) < 2:
+                return None
+            sampled[0] = p1
+            sampled[-1] = p2
+            chains.append(sampled)
         else:
             return None
-    closed = len(pts) >= 3 and math.dist(pts[0], pts[-1]) <= 1e-2
+    if not chains:
+        return None
+    tol = 1e-2
+    pts: list[tuple[float, float]] = list(chains[0])
+    remaining = list(chains[1:])
+    while remaining:
+        matched_idx: int | None = None
+        reverse_seg = False
+        prepend_seg = False
+        for i, seg in enumerate(remaining):
+            if math.dist(pts[-1], seg[0]) <= tol:
+                matched_idx = i
+                break
+            if math.dist(pts[-1], seg[-1]) <= tol:
+                matched_idx = i
+                reverse_seg = True
+                break
+            if math.dist(pts[0], seg[-1]) <= tol:
+                matched_idx = i
+                prepend_seg = True
+                break
+            if math.dist(pts[0], seg[0]) <= tol:
+                matched_idx = i
+                prepend_seg = True
+                reverse_seg = True
+                break
+        if matched_idx is None:
+            return None
+        seg = remaining.pop(matched_idx)
+        if reverse_seg:
+            seg = list(reversed(seg))
+        if prepend_seg:
+            pts = seg[:-1] + pts
+        else:
+            pts.extend(seg[1:])
+    closed = len(pts) >= 3 and math.dist(pts[0], pts[-1]) <= tol
     if closed:
         pts.pop()
     if len(pts) < 2:
         return None
     return [[p[0], p[1]] for p in pts], closed
+
+
+def _profile_2d_bbox_center_mm(entities: list[dict[str, Any]]) -> tuple[float, float] | None:
+    """Compute a deterministic 2D bounding-box center (mm) for mapped sketch entities."""
+    xs: list[float] = []
+    ys: list[float] = []
+    for ent in entities:
+        if ent.get("construction"):
+            continue
+        etype = ent.get("type")
+        if etype == "circle":
+            cx, cy = float(ent["center"][0]), float(ent["center"][1])
+            r = float(ent["radius"])
+            xs.extend([cx - r, cx + r])
+            ys.extend([cy - r, cy + r])
+        elif etype == "rectangle":
+            xs.extend([float(ent["min"][0]), float(ent["max"][0])])
+            ys.extend([float(ent["min"][1]), float(ent["max"][1])])
+        elif etype == "ellipse":
+            cx, cy = float(ent["center"][0]), float(ent["center"][1])
+            rmax = max(float(ent["x_radius"]), float(ent["y_radius"]))
+            xs.extend([cx - rmax, cx + rmax])
+            ys.extend([cy - rmax, cy + rmax])
+        elif etype == "line":
+            xs.extend([float(ent["start"][0]), float(ent["end"][0])])
+            ys.extend([float(ent["start"][1]), float(ent["end"][1])])
+        elif etype == "arc":
+            for pt in ent.get("three_points") or ():
+                if isinstance(pt, list) and len(pt) >= 2:
+                    xs.append(float(pt[0]))
+                    ys.append(float(pt[1]))
+            if "center" in ent and "radius" in ent:
+                cx, cy = float(ent["center"][0]), float(ent["center"][1])
+                r = float(ent["radius"])
+                xs.extend([cx - r, cx + r])
+                ys.extend([cy - r, cy + r])
+        elif etype == "slot":
+            r = float(ent.get("radius", 0.0))
+            for k in ("start", "end"):
+                xs.extend([float(ent[k][0]) - r, float(ent[k][0]) + r])
+                ys.extend([float(ent[k][1]) - r, float(ent[k][1]) + r])
+        elif etype in ("b_spline", "spline", "polyline"):
+            key = "control_points" if etype == "b_spline" else "points"
+            for pt in ent.get(key) or ():
+                if isinstance(pt, list) and len(pt) >= 2:
+                    xs.append(float(pt[0]))
+                    ys.append(float(pt[1]))
+        else:
+            return None
+    if not xs or not ys:
+        return None
+    return 0.5 * (min(xs) + max(xs)), 0.5 * (min(ys) + max(ys))
 
 
 def _compile_curve_pattern_into(
@@ -1378,7 +1528,10 @@ def _compile_curve_pattern_into(
             node_type="curve_pattern",
             code="GAP_UNSUPPORTED_SUBMODE",
             message="curve_pattern.offset_curve=true is not natively supported by Creo curve_array_extrude.",
-            hint="Disable offset_curve or offset the trajectory sketch explicitly.",
+            hint=(
+                "Disable offset_curve, offset the trajectory sketch explicitly, or use native "
+                "creo_execute_plan(op='curve_array_extrude', plane_mode='planar'|'radial', ...)."
+            ),
         )
         return
     raw_alignment = node.get("alignment")
@@ -1395,17 +1548,54 @@ def _compile_curve_pattern_into(
     _cp_gap_code = (
         "GAP_UNSUPPORTED_SUBMODE" if raw_alignment is not None else "GAP_EXT_PRECONDITION_FAILED"
     )
-    if node.get("features") or node.get("bodies"):
+    raw_features = node.get("features")
+    raw_bodies = node.get("bodies")
+    raw_feature = node.get("feature")
+    if raw_bodies:
         _add_gap(
             gaps,
             node_id=node_id,
             node_type="curve_pattern",
             code=_cp_gap_code,
             message="curve_pattern with multiple features or bodies is not supported in C1.",
-            hint="Use a single feature reference (curve_pattern.feature) to a blind/through_all extrude.",
+            hint=(
+                "Use a single feature reference (curve_pattern.feature or single-element "
+                "curve_pattern.features) to a blind/through_all extrude, or use native "
+                "creo_execute_plan(op='curve_array_extrude', plane_mode='planar'|'radial', ...)."
+            ),
         )
         return
-    feat_id = node.get("feature")
+    feat_id: str | None = raw_feature if isinstance(raw_feature, str) else None
+    if raw_features is not None:
+        if (
+            not isinstance(raw_features, list)
+            or len(raw_features) != 1
+            or not isinstance(raw_features[0], str)
+        ):
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="curve_pattern",
+                code=_cp_gap_code,
+                message="curve_pattern with multiple features or bodies is not supported in C1.",
+                hint=(
+                    "Use a single feature reference (curve_pattern.feature or single-element "
+                    "curve_pattern.features) to a blind/through_all extrude, or use native "
+                    "creo_execute_plan(op='curve_array_extrude', plane_mode='planar'|'radial', ...)."
+                ),
+            )
+            return
+        if feat_id is not None and feat_id != raw_features[0]:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="curve_pattern",
+                code=_cp_gap_code,
+                message="curve_pattern.feature conflicts with curve_pattern.features[0].",
+                hint="Specify only one matching feature reference.",
+            )
+            return
+        feat_id = raw_features[0]
     curve_id = node.get("curve")
     if not isinstance(feat_id, str) or node_types.get(feat_id) != "extrude":
         _add_gap(
@@ -1424,7 +1614,7 @@ def _compile_curve_pattern_into(
             node_type="curve_pattern",
             code=_cp_gap_code,
             message=f"curve_pattern.curve {curve_id!r} must reference an earlier 2D sketch node in C1.",
-            hint="Supply a planar 2D line-chain sketch as curve_pattern.curve.",
+            hint="Supply a planar 2D line/arc chain sketch as curve_pattern.curve.",
         )
         return
 
@@ -1483,8 +1673,11 @@ def _compile_curve_pattern_into(
             node_id=node_id,
             node_type="curve_pattern",
             code="GAP_EXT_PRECONDITION_FAILED",
-            message=f"curve_pattern.curve '{curve_id}' must be a continuous 2D line chain in C1.",
-            hint="Use connected 2D line segments in the curve sketch.",
+            message=f"curve_pattern.curve '{curve_id}' must be a continuous 2D line/arc chain in C1.",
+            hint=(
+                "Use connected 2D line/arc/arc_3point segments in the curve sketch, or use native "
+                "creo_execute_plan(op='curve_array_extrude', plane_mode='planar'|'radial', ...)."
+            ),
         )
         return
     path_points, is_closed = poly_res
@@ -1495,31 +1688,82 @@ def _compile_curve_pattern_into(
         for p in (feat_sk.get("profile") or [])
         if isinstance(p, dict) and not p.get("construction")
     ]
-    if len(real_leader) != 1 or real_leader[0].get("kind") not in ("circle", "rectangle"):
-        _add_gap(
-            gaps,
-            node_id=node_id,
-            node_type="curve_pattern",
-            code="GAP_EXT_PRECONDITION_FAILED",
-            message="curve_pattern leader sketch must be a single circle or rectangle in C1.",
-            hint="Use a single circle or rectangle profile for the leader extrude.",
-        )
-        return
-
-    lp = real_leader[0]
-    lcx_mm = m_to_mm(float(lp.get("cx", 0.0)))
-    lcy_mm = m_to_mm(float(lp.get("cy", 0.0)))
-    if lp["kind"] == "circle":
-        r_mm = (
-            float(lp["diameter"]) * 500.0
-            if lp.get("diameter") is not None
-            else float(lp["radius"]) * 1000.0
-        )
-        station_profile = [{"type": "circle", "name": "c1", "center": [0.0, 0.0], "radius": r_mm}]
+    if len(real_leader) == 1 and real_leader[0].get("kind") in ("circle", "rectangle"):
+        lp = real_leader[0]
+        lcx_mm = m_to_mm(float(lp.get("cx", 0.0)))
+        lcy_mm = m_to_mm(float(lp.get("cy", 0.0)))
+        if lp["kind"] == "circle":
+            r_mm = (
+                float(lp["diameter"]) * 500.0
+                if lp.get("diameter") is not None
+                else float(lp["radius"]) * 1000.0
+            )
+            station_profile = [
+                {"type": "circle", "name": "c1", "center": [0.0, 0.0], "radius": r_mm}
+            ]
+        else:
+            hw = float(lp["width"]) * 500.0
+            hh = float(lp["height"]) * 500.0
+            station_profile = [
+                {"type": "rectangle", "name": "r1", "min": [-hw, -hh], "max": [hw, hh]}
+            ]
     else:
-        hw = float(lp["width"]) * 500.0
-        hh = float(lp["height"]) * 500.0
-        station_profile = [{"type": "rectangle", "name": "r1", "min": [-hw, -hh], "max": [hw, hh]}]
+        curve_f = _sketch_local_frame_mm(curve_sk)
+        leader_f = _sketch_local_frame_mm(feat_sk)
+        if curve_f is not None and leader_f is not None:
+            c_norm = normalize_vec3(vec_cross(curve_f[1], curve_f[2]))
+            l_norm = normalize_vec3(vec_cross(leader_f[1], leader_f[2]))
+            if abs(vec_dot(c_norm, l_norm)) < 0.999:
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type="curve_pattern",
+                    code=_cp_gap_code,
+                    message=(
+                        "curve_pattern leader sketch plane is not parallel to the curve sketch plane in C1."
+                    ),
+                    hint=(
+                        "Use a leader sketch parallel to curve_pattern.curve, or use native "
+                        "creo_execute_plan(op='curve_array_extrude', plane_mode='radial', ...)."
+                    ),
+                )
+                return
+        mapped_ents, sk_gaps, _sk_warns = map_sketch_profile(real_leader, node_id=feat_sk_id)
+        center_mm = (
+            _profile_2d_bbox_center_mm(mapped_ents) if (not sk_gaps and mapped_ents) else None
+        )
+        if center_mm is None:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="curve_pattern",
+                code=_cp_gap_code,
+                message=(
+                    "curve_pattern leader sketch must be a valid closed planar profile (circle, "
+                    "rectangle, or mappable line/arc/slot/spline loop) in C1."
+                ),
+                hint=(
+                    "Use a closed planar leader sketch, or use native "
+                    "creo_execute_plan(op='curve_array_extrude', plane_mode='radial', ...)."
+                ),
+            )
+            return
+        lcx_mm, lcy_mm = center_mm
+        translated = _sweep_profile_entities(mapped_ents, -lcx_mm, -lcy_mm)
+        if not translated:
+            _add_gap(
+                gaps,
+                node_id=node_id,
+                node_type="curve_pattern",
+                code=_cp_gap_code,
+                message="curve_pattern leader sketch contains entities that cannot be centered for arraying.",
+                hint=(
+                    "Use line/arc/circle/rectangle/slot/spline primitives, or use native "
+                    "creo_execute_plan(op='curve_array_extrude', plane_mode='radial', ...)."
+                ),
+            )
+            return
+        station_profile = translated
 
     # Skip station 1 if the leader feature is already located at path_points[0]
     skip_instances = [1] if math.dist((lcx_mm, lcy_mm), tuple(path_points[0])) <= 0.5 else []
@@ -1546,11 +1790,25 @@ def _compile_curve_pattern_into(
     elif node.get("align_to_seed") is True or node.get("tangent_to_curve") is False:
         align_tangent = False
 
+    array_plane = frame_to_analytic_plane(curve_frame)
+    curve_f_mm = _sketch_local_frame_mm(curve_sk)
+    leader_f_mm = _sketch_local_frame_mm(feat_sk)
+    if curve_f_mm is not None and leader_f_mm is not None:
+        c_norm = normalize_vec3(vec_cross(curve_f_mm[1], curve_f_mm[2]))
+        l_norm = normalize_vec3(vec_cross(leader_f_mm[1], leader_f_mm[2]))
+        if abs(vec_dot(c_norm, l_norm)) >= 0.999:
+            delta = [leader_f_mm[0][i] - curve_f_mm[0][i] for i in range(3)]
+            shift_n = vec_dot(delta, c_norm)
+            if abs(shift_n) > 1e-9:
+                array_plane["origin"] = [
+                    array_plane["origin"][i] + shift_n * c_norm[i] for i in range(3)
+                ]
+
     lbl = make_unique_label(node_id, "", used_labels)
     cae_op: dict[str, Any] = {
         "op": "curve_array_extrude",
         "label": lbl,
-        "plane": frame_to_analytic_plane(curve_frame),
+        "plane": array_plane,
         "path_points": path_points,
         "closed": is_closed,
         "align_tangent": align_tangent,
@@ -1805,7 +2063,11 @@ def _compile_sweep_into(
             node_type="sweep",
             code="GAP_UNSUPPORTED_SUBMODE",
             message="Twisted sweep (twist_ctrl/twist_angle/twist_turns) is not natively supported by Creo ProTK.",
-            hint="Use twist_ctrl omitted/'none'/'follow_path' with zero twist_angle/twist_turns.",
+            hint=(
+                "Use twist_ctrl omitted/'none'/'follow_path' with zero twist_angle/twist_turns. "
+                "For helical springs/coils (e.g. SW twist-along-path), use a helix node + "
+                "sweep(path=helix_id) in IR or native creo_execute_plan(op='helical_sweep', ...)."
+            ),
         )
         return
     if twist_turns is not None and (
@@ -1817,7 +2079,11 @@ def _compile_sweep_into(
             node_type="sweep",
             code=_SWEEP_GAP_CODE,
             message="Twisted sweep (twist_turns) is not auto-compiled in B1.",
-            hint="Use twist_ctrl omitted/'none'/'follow_path' with zero twist_turns.",
+            hint=(
+                "Use twist_ctrl omitted/'none'/'follow_path' with zero twist_turns. "
+                "For helical springs/coils (e.g. SW twist-along-path), use a helix node + "
+                "sweep(path=helix_id) in IR or native creo_execute_plan(op='helical_sweep', ...)."
+            ),
         )
         return
     if node.get("guide_curves"):
@@ -3283,13 +3549,15 @@ def _compile_node(
                                 "sketch": node.get("sketch"),
                                 "datum": sk_datum,
                                 "input_reversed": orig_reversed,
+                                "calibrated_reversed": not orig_reversed,
                                 "aligned_direction": "negative" if reversed_flag else "positive",
                                 "message": (
                                     f"Sketch '{node.get('sketch')}' frame normal opposes ref.datum="
                                     f"'{sk_datum}'; explicit reversed={orig_reversed} was flipped to "
                                     f"direction='{'negative' if reversed_flag else 'positive'}' per SW "
-                                    "canonical datum convention. Verify boss/cut direction when source "
-                                    "IR comes from offset-plane exports (e.g. SW 0.26.6 motor.n6)."
+                                    "canonical datum convention. Set extrude_direction_basis='sketch_frame' "
+                                    "on the IR graph or pass datum_frame_policy='as_given' on "
+                                    "creo_execute_ir to keep reversed relative to sketch.frame."
                                 ),
                             }
                         )
@@ -5501,8 +5769,23 @@ def compile_sw_graph(
     source_cad: str | None = None,
     infer_missing_datum_frames: bool = False,
     apply_sketch_intent: bool = True,
+    datum_frame_policy: Literal["auto", "as_given", "sw_canonical"] = "auto",
 ) -> CompiledCrossCAD:
     """Validate and deterministically compile a SW Feature Graph IR to Creo operations."""
+    if datum_frame_policy not in ("auto", "as_given", "sw_canonical"):
+        raise CrossCADCompilationError(
+            f"Invalid datum_frame_policy={datum_frame_policy!r}; expected 'auto', 'as_given', or 'sw_canonical'.",
+            code="IR_INVALID_INPUT",
+            errors=[
+                {
+                    "code": "IR_INVALID_INPUT",
+                    "message": (
+                        f"datum_frame_policy must be 'auto', 'as_given', or 'sw_canonical' "
+                        f"(got {datum_frame_policy!r})."
+                    ),
+                }
+            ],
+        )
     graph = normalize_legacy_back_face(graph)
     profile_report = validate_profile(
         graph,
@@ -5522,11 +5805,16 @@ def compile_sw_graph(
         .strip()
         .lower()
     )
-    skip_sw_datum_flip = (
-        (direction_basis == "sketch_frame")
-        if direction_basis
-        else effective_source_cad in ("creo", "catia")
-    )
+    if datum_frame_policy == "as_given":
+        skip_sw_datum_flip = True
+    elif datum_frame_policy == "sw_canonical":
+        skip_sw_datum_flip = False
+    else:
+        skip_sw_datum_flip = (
+            (direction_basis == "sketch_frame")
+            if direction_basis
+            else effective_source_cad in ("creo", "catia")
+        )
 
     errors = list(profile_report.errors)
     # Keep precise lowering diagnostics first, including for legacy draft inputs.
@@ -5573,13 +5861,20 @@ def compile_sw_graph(
             ):
                 unsupported.append("draft_angle/draft_outward")
             if unsupported:
+                hint = (
+                    "flip_side_to_cut=true is uncalibrated in CrossCAD-IR; do not silently strip "
+                    "it (would invert cut side). Rebuild that cut via native creo_execute_plan "
+                    "extrude(mode='cut', cut_side='outside')."
+                    if "flip_side_to_cut" in unsupported
+                    else "Supply a calibrated profile and explicit draft direction."
+                )
                 _add_gap(
                     gaps,
                     node_id=str(node.get("id")),
                     node_type="extrude",
                     code="GAP_UNSUPPORTED_SUBMODE",
                     message="Unsupported extrusion: " + ", ".join(unsupported),
-                    hint="Supply a calibrated profile and explicit draft direction.",
+                    hint=hint,
                 )
     # FEAT-250: return one concise actionable GAP for pure assembly IR graphs
     # instead of emitting N identical GAP_UNSUPPORTED_NODE_V1 records.

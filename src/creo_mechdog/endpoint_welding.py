@@ -1665,6 +1665,53 @@ def prepare_operations(operations: list[dict[str, Any]]) -> list[dict[str, Any]]
                     }
                 )
                 operation["sketch_warnings"] = warnings
+        if isinstance(entities, list) and entities:
+            micro_upper = (
+                min(float(max_move), 0.05)
+                if max_move is not None and 0.0 < float(max_move) <= 0.05
+                else 0.02
+            )
+            micro_segs: list[tuple[str, float]] = []
+            for ent in entities:
+                if not isinstance(ent, dict) or ent.get("construction"):
+                    continue
+                if ent.get("type") != "line":
+                    continue
+                s_pt, e_pt = ent.get("start"), ent.get("end")
+                if (
+                    not isinstance(s_pt, (list, tuple))
+                    or not isinstance(e_pt, (list, tuple))
+                    or len(s_pt) < 2
+                    or len(e_pt) < 2
+                ):
+                    continue
+                seg_len = math.hypot(
+                    float(e_pt[0]) - float(s_pt[0]), float(e_pt[1]) - float(s_pt[1])
+                )
+                if AUTO_DEGENERATE_SEGMENT_MM < seg_len <= micro_upper:
+                    micro_segs.append((str(ent.get("name") or "?"), seg_len))
+            if micro_segs:
+                warnings = list(operation.get("sketch_warnings") or [])
+                sample_names = ", ".join(name for name, _ in micro_segs[:5])
+                min_len = min(length for _, length in micro_segs)
+                warnings.append(
+                    {
+                        "code": "MICRO_SEGMENT_WARNING",
+                        "severity": "info",
+                        "count": len(micro_segs),
+                        "min_length_mm": round(min_len, 9),
+                        "entities": [name for name, _ in micro_segs[:5]],
+                        "message": (
+                            f"Sketch contains {len(micro_segs)} micro line segment(s) "
+                            f"({AUTO_DEGENERATE_SEGMENT_MM:g} mm < length <= {micro_upper:g} mm, "
+                            f"min={min_len:g} mm: {sample_names}). Near model accuracy or "
+                            "max_endpoint_move_mm, tiny steps can cause Creo regeneration failure; "
+                            "keep if intentional (BUG-420), otherwise clean the source sketch or "
+                            "pass repair_degenerate_segments=true."
+                        ),
+                    }
+                )
+                operation["sketch_warnings"] = warnings
         overrides = _endpoint_overrides(operation)
         normalization = operation.get("arc_endpoint_normalization")
         micro_default = policy == "report" and not snap

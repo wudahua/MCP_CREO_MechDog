@@ -1,6 +1,6 @@
 # CrossCAD-IR 与 Creo 特征互转
 
-[CrossCAD-IR](https://github.com/wudahua/CrossCAD-IR) 是跨 CAD 规范唯一事实源。调用基线 **0.129.0**。先查 `creo_server_info.crosscad`，`conformance_level="L2"` 描述服务离线能力，L3 证据只覆盖实际运行的夹具。
+[CrossCAD-IR](https://github.com/wudahua/CrossCAD-IR) 是跨 CAD 规范唯一事实源。调用基线 **0.160.0**（锁定 `crosscad-ir @ v1.5.0`，支持 `crosscad-ir/1.5`～`1.0` 与 `0.8.0-mechdog-draft`）。先查 `creo_server_info.crosscad`，`conformance_level="L2"` 描述服务离线能力，L3 证据只覆盖实际运行的夹具。
 
 - `crosscad-ir/1.2` 必填 `extrude_direction_basis`，缺失报 `MISSING_EXTRUDE_DIRECTION_BASIS`。新图优先 `sketch_frame`，方向跟随草图。`1.0` / `1.1` 的 `source_cad="catia"` 与 Creo 在省略该字段时采用草图方向。显式 `canonical_datum` 沿用旧基准方向规则。
 - `face_index`、`edge_indices`、`edge_conditions`、`select_all_edges` 均触发 `TOPOLOGY_INDEX_IN_EXCHANGE`。用几何条件定位面或边。
@@ -40,6 +40,25 @@
 1. **特征指纹**：顶层缺失 `units="meters"`；多数 `nodes[]` 元素包含 `ir_category` + 嵌套 `params`，但缺失扁平 `type` 与 2D/3D 草图坐标架（`frame`）及曲线图元定义。
 2. **离线预检与紧凑回执（`0.120.1` `BUG-371`）**：调用 `creo_execute_ir(ir_file=..., dry_run=true, response_detail="compact")`（或 `"summary"`/`"poll"`）不会吐出几百条原始错误导致截断，而是返回 **< 8 KB** 的聚合回执：含 `error_summary`（按错误码计数）、`total_error_count`、`errors` 前 20 条样例 + `truncated_error_count`、`suspected_skeleton_ir: true`、`skeleton_ir_stats` 与明确 `hint`（`response_detail="full"` 仍保留完整明细）。
 3. **止损铁律**：一旦识别为骨架文件，**立即停止建模尝试**，严禁凭空捏造草图几何、严禁导入实体冒充特征互转；保留现场并要求源端补全草图几何、坐标架与扁平节点类型后，输出标准 `crosscad-ir/1.0` 或 `crosscad-ir/1.1`（`units="meters"`）再提交。
+
+### 1.3 IR Layer 1 规范字段 vs Creo 原生计划字段速查（0.160.0 / `BUG-424`）
+
+切勿把 Creo 原生 `creo_execute_plan` 字段直接塞进 Layer 1 IR 节点（会触发 `UNDECLARED_VENDOR_FIELD` 离线拒收）：
+
+| 语义 | CrossCAD-IR Layer 1 规范字段 | Creo 原生 `creo_execute_plan` 字段 | 备注 |
+| --- | --- | --- | --- |
+| 圆角相切传播 | `fillet.propagate_tangent`（bool） | `round.propagate`（`"single"\|"chain"`） | 单边圆角写 `propagate_tangent: false`；`0.153.1`（`BUG-422`）起 C1 默认启用 `prefilter_g1: true` 自动过滤光滑接缝与同链重复边 |
+| 薄壁拉伸方向 | `extrude.thin=true` + `thin_type`（`"one_direction"\|"opposite_direction"\|"mid_plane"\|"two_direction"`）+ `thin_thickness`（m） | `extrude.thin_side`（`"side_one"` 等） | `two_direction` 仅 `crosscad-ir/1.5` 支持 |
+| 切除入料方向 | `extrude.reversed`（bool）+ `extrude_direction_basis` | `extrude.into_material=true` / `direction` | Layer 1 无 `into_material`；若 SW 翻转帧引发 `CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED`，可在 `creo_execute_ir` 传 `datum_frame_policy="as_given"` 保留原 `reversed` |
+| 拔模方向 | `extrude.draft_angle`（rad）+ **必填布尔 `draft_outward`** | `extrude.draft_angle`（deg，正负号编码方向） | `draft_angle > 0` 时不可误删 `draft_outward` |
+| 反转切除侧 | `extrude.flip_side_to_cut=true`（仅 `crosscad-ir/1.5` 标定） | `extrude.cut_side="outside"` | `<1.5` 版本报 `GAP_UNSUPPORTED_SUBMODE`，切勿静默剥离该字段（会反向切除），请改走原生 `extrude` 或升至 `crosscad-ir/1.5` |
+| 几何阵列标志 | 无（属供应商元数据，放 `extensions.<ns>`） | 无原生开关（Fail-Closed） | 若不影响几何可省略 |
+
+### 1.4 0.160.0 曲线阵列、扭转弹簧与圆角容错增补
+
+- **C1 `curve_pattern`（`FEAT-305` + `FEAT-303`）**：现已支持单元素 `features: ["n4"]`、开放或闭合 2D `line`+`arc`+`arc_3point` 连续轮廓链（例如皮带环）、继承种子草图平面偏移及常规闭合平面种子轮廓（与路径平面平行）；`offset_curve=true`、多特征/多体或非平行立齿（如径向履带齿）仍离线 fail-closed 并引导至原生 `creo_execute_plan(op="curve_array_extrude", plane_mode="planar"|"radial", ...)`。
+- **扭转扫描/弹簧（`twist_rad`）**：Creo TOOLKIT 无通用扭转扫描（`twist_ctrl`/`twist_angle`/`twist_turns` 报 GAP）；弹簧/螺旋类请使用 `helix` 节点 + `sweep(path=helix_id)`（IR）或原生 `creo_execute_plan(op="helical_sweep", radius=..., pitch=..., turns=...)`。
+- **圆角 `skip_failed` 与 `prefilter_g1`（`BUG-422` / `BUG-423`）**：`0.153.1` 起导入圆角默认 `prefilter_g1: true`；`0.160.0` 起 `on_reference_failure="skip_failed"` 同时兜底 `geometry_selector` 解析失败/歧义，并在回执 `degraded=true`、`skipped_reference_count` 与 `failed_references[]`（`reason="reference_resolution_failed"`）中如实披露（若全部引用均解析失败则仍失败关闭）。
 
 ## 1.5 `crosscad-package/1` 交换包与 `thicken` 厚度契约（先读，避免盲走 IR 直通）
 

@@ -62,3 +62,13 @@
   1. 装配落位时一步完成：`assemble_component(..., transform_13=..., placement="fixed_with_constraints", constraints=[...])`；
   2. 对已有 `fixed` 组件追加/替换记录性配合：`component_constraints(component=..., preserve_fixed_pose=true, constraints=[...])`；
   3. **全 `fixed` 装配与 `lock` 配合（0.103.0 `FEAT-225`）**：若上游装配表全部组件本就带权威 `transform_13` 且 `fixed=true`，直接 `placement="fixed"` 落位即可保证位姿/质心/包络/干涉全部精确，冗余配合记录属于可选可追溯信息；如需记录 SolidWorks `lock` 配合，`component_constraints` / `fixed_with_constraints` 现已直接接受 `{"type": "lock"}`（或 `"fixed"`，无需面引用），原生自动折叠为 `PRO_ASM_FIX` 并在回执输出 `lock_as_fixed=true` 与 `lock_constraint_count`，同组其余 mate/insert 配合自动标为非求解 `PRO_ASM_CONSTR_ATTR_INACTIVE`。
+
+## 跨软件 SW 配合映射与自动绑定（0.160.0 / `BUG-426`）
+
+- **语义配合映射表**（`AssemblyConstraint` 直接接受以下语义名并归一化为原生类型）：
+  - `concentric` → `insert`（`coaxial="any"`）
+  - `coincident` → `mate`（anti_aligned）/ `align`（aligned）
+  - `distance` → `mate_offset` / `align_offset`（按法向与 `flip` 定号）
+  - `parallel` / `tangent` / `perpendicular` / `lock`（→ `PRO_ASM_FIX`）
+- **自动锚点补全与分阶段配合**：从 SW 分析 JSON 转换装配配合时，可直接使用 `crosscad.enrich_mate_anchors_from_inspections(...)` 补全圆柱/平面配合锚点，再由 `crosscad.compile_assembly_mates(...)` 分阶段输出 `component_constraints` 计划。
+- **整组替换语义提醒**：`component_constraints` 每次调用会**整体替换**目标组件的约束组，而不是追加；分步加配合时须传入累计约束列表（或使用 `placement="fixed_with_constraints"` / `preserve_fixed_pose=true` 保护已校准的 `transform_13` 位姿不被拉偏）。

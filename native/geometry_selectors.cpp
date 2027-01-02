@@ -1580,6 +1580,14 @@ static GeometrySelectorOutcome match_geometry_surface_selector(const J &selector
         }
     }
     if (!matches.empty()) {
+        bool has_plane = false;
+        bool has_cyl = false;
+        for (int t : match_types) {
+            if (t == PRO_SRF_PLANE)
+                has_plane = true;
+            else if (t == PRO_SRF_CYL)
+                has_cyl = true;
+        }
         outcome.error =
             "geometry_selector surface filters matched " + std::to_string(matches.size()) +
             " faces (ids " + selector_surface_list(matches, match_types) +
@@ -1588,6 +1596,11 @@ static GeometrySelectorOutcome match_geometry_surface_selector(const J &selector
             "exactly one piece's bbox, use {kind:'surface',id:N}, or (insert/concentric only) "
             "set coaxial:'any'. radius_mm filters a cylinder's radius; it is not a surface-type "
             "filter.";
+        if (has_plane && has_cyl) {
+            outcome.error +=
+                " Matched faces mix plane and cylinder types; pass 'axis' or move 'points_mm' "
+                "away from the shared boundary curve.";
+        }
         return outcome;
     }
     if (!rejected.empty()) {
@@ -1632,6 +1645,45 @@ static GeometrySelectorOutcome match_geometry_surface_selector(const J &selector
             " Closest candidate: {kind:'surface',id:" + std::to_string(top["id"].get<int>()) +
             "} (" + top.value("type", "surface") +
             ", error_mm=" + std::to_string(top.value("error_mm", 0.0)) + ").";
+    }
+    if (selector.contains("points_mm") && selector["points_mm"].is_array()) {
+        double max_abs_pt = 0.0;
+        for (const auto &pt_j : selector["points_mm"]) {
+            if (!pt_j.is_array())
+                continue;
+            for (const auto &c : pt_j)
+                if (c.is_number())
+                    max_abs_pt = std::max(max_abs_pt, fabs(c.get<double>()));
+        }
+        if (max_abs_pt > 10000.0) {
+            double max_model_coord = 0.0;
+            bool saw_model_coord = false;
+            for (const auto &surf : state.value("surfaces", J::array())) {
+                if (surf.contains("origin") && surf["origin"].is_array()) {
+                    for (const auto &c : surf["origin"])
+                        if (c.is_number()) {
+                            max_model_coord =
+                                std::max(max_model_coord, fabs(c.get<double>() * mm_scale));
+                            saw_model_coord = true;
+                        }
+                }
+                if (surf.contains("bbox") && surf["bbox"].is_array()) {
+                    for (const auto &corner : surf["bbox"])
+                        if (corner.is_array())
+                            for (const auto &c : corner)
+                                if (c.is_number()) {
+                                    max_model_coord =
+                                        std::max(max_model_coord, fabs(c.get<double>() * mm_scale));
+                                    saw_model_coord = true;
+                                }
+                }
+            }
+            if (saw_model_coord && max_model_coord < 5000.0) {
+                outcome.error +=
+                    " Note: points_mm contains coordinates > 10000 mm; verify mm values were not "
+                    "passed into a meter-based CrossCAD-IR anchor (which multiplies by 1000).";
+            }
+        }
     }
     return outcome;
 }
