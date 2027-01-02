@@ -203,10 +203,11 @@ def service_families() -> dict:
             "tool": "creo_inspect_stl",
             "scope": (
                 "Local binary or single-solid ASCII STL, raw bounds and triangle pages. "
+                "Optional diagnose_mesh for incidence and boundary diagnostics, no repair. "
                 "Optional recognize_geometry for <=50000 facets: planes, round walls, "
                 "bores and circular pattern candidates. Confirm length_unit for mm."
             ),
-            "limits": "128 MiB, 2M facets, 64 triangles per page. No import or session association.",
+            "limits": "128 MiB, 2M facets, 64 triangles per page. Diagnostics only: 1M faces, 750k vertices, 1.6M edges. No import or session association.",
         },
         "session_models": {
             "enabled": True,

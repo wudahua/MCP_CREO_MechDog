@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
 
+from .stl_diagnostics import MeshDiagnostics
 from .stl_recognition import MAX_RECOGNITION_FACETS, recognize
 
 MAX_BYTES = 128 * 1024 * 1024
@@ -55,7 +56,9 @@ def _signature(info: os.stat_result) -> tuple[int, ...]:
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
-def _read_mesh(stream: BinaryIO, size: int, offset: int, limit: int, mesh=None) -> dict:
+def _read_mesh(
+    stream: BinaryIO, size: int, offset: int, limit: int, mesh=None, diagnostics=None
+) -> dict:
     head = stream.read(84)
     n = struct.unpack_from("<I", head, 80)[0] if len(head) == 84 else 0
     binary = size == 84 + n * FACET.size and len(head) == 84
@@ -96,6 +99,8 @@ def _read_mesh(stream: BinaryIO, size: int, offset: int, limit: int, mesh=None) 
             raise ValueError("STL exceeds facet limit")
         if not all(map(math.isfinite, face)):
             raise ValueError("Non-finite STL coordinate or normal")
+        if diagnostics is not None:
+            diagnostics.add(face)
         if mesh is not None:
             if total >= MAX_RECOGNITION_FACETS:
                 raise ValueError(
@@ -140,12 +145,17 @@ def inspect_stl(
     expected_sha256: str | None = None,
     recognize_geometry: bool = False,
     length_unit: str | None = None,
+    diagnose_mesh: bool = False,
 ) -> dict:
     """Rescan a regular file on each request, pinning subsequent pages to its bytes."""
     if type(limit) is not int or not 0 <= limit <= 64 or type(offset) is not int or offset < 0:
         raise ValueError("Expected nonnegative offset and limit 0..64")
     if offset and (not limit or not expected_sha256):
         raise ValueError("Nonzero offset requires limit and expected_sha256 from the first page")
+    if type(diagnose_mesh) is not bool or (
+        diagnose_mesh and (offset or limit or recognize_geometry)
+    ):
+        raise ValueError("Use boolean diagnose_mesh alone on the complete mesh without paging")
     if type(recognize_geometry) is not bool or length_unit not in (None, "mm", "cm", "m", "in"):
         raise ValueError("Expected boolean recognize_geometry and optional length_unit mm/cm/m/in")
     if length_unit is not None and not recognize_geometry:
@@ -153,6 +163,7 @@ def inspect_stl(
     if recognize_geometry and (offset or limit):
         raise ValueError("Use recognition on the complete mesh with offset=limit=0")
     mesh = [] if recognize_geometry else None
+    diagnostics = MeshDiagnostics() if diagnose_mesh else None
     if expected_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
         raise ValueError("Invalid expected_sha256")
     path = Path(file_path)
@@ -182,7 +193,7 @@ def inspect_stl(
         with resolved.open("rb") as stream:
             if _signature(os.fstat(stream.fileno())) != _signature(info):
                 raise ValueError("STL changed before inspection")
-            result = _read_mesh(stream, info.st_size, offset, limit, mesh)
+            result = _read_mesh(stream, info.st_size, offset, limit, mesh, diagnostics)
             if _signature(os.fstat(stream.fileno())) != _signature(info) or _signature(
                 path.stat()
             ) != _signature(info):
@@ -193,4 +204,6 @@ def inspect_stl(
         raise ValueError("STL digest mismatch; restart from offset 0")
     if mesh is not None:
         result["recognition"] = recognize(mesh, length_unit)
+    if diagnostics is not None:
+        result["mesh_diagnostics"] = diagnostics.summary()
     return result
