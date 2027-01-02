@@ -146,9 +146,13 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 
 ## 5. 曲面、放样与种子库
 
+[FEAT-301](work-items/FEAT-301_V8_THIN_WALL_ENCLOSURE_AND_DPAD.md)（v0.155.0）新增薄壁分壳与方向键助手 [enclosure_helpers.py](../src/creo_mechdog/enclosure_helpers.py)（双向螺柱/导向孔/加强筋、尖头五边形方向键与精确同形异形孔、C2 双色方向标识及 Z 向爆炸装配位姿），同步更新[薄壁外壳配方](../src/creo_mechdog/recipes/thin_wall_housing.md)第 4 节。
+
+[FEAT-300](work-items/FEAT-300_V7_TRUE_DUALSENSE_AND_VAR_ROUND.md)（v0.155.0）修复 `round(variable_radii=...)` 多边独立控制点求值（每条匹配边各自绑定 `PRO_E_STD_POINT_COLLECTION_APPL`，配合顶层 `propagate="chain"` 可作用于对称自由曲面相切链），并新增离线分壳与共形雕塑助手 [parting_helpers.py](../src/creo_mechdog/parting_helpers.py)（弯曲 U/V 分色偏移、向心球面内凹刀具、48 边高密圆环）。
+
 [FEAT-284](work-items/FEAT-284_SURFACE_DETAIL_AND_PS5_V61.md)（v0.154.0）支持把单曲线草图投到一张实体面。投影和零件光学着色共用[快照选面](reference/surface_and_quilt.md)，零命中或歧义拒绝执行。
 
-- **FEAT-271 Task 1.1C（开发分支，未发版）**：[合并面组中缝测量](reference/surface_and_quilt.md#合并面组中缝测量)。`creo_inspect_surface_quality` 支持单条 `shared_edge` 或 `seam_plane` 加 `seam_faces` / `seam_quilt`。单面要求唯一开放截线，双面要求唯一位于截面内的共享边。位置、夹角、曲率和两侧有效站数分别报告。回归见 [Creo 10 驱动](../tools/live_tests/test_feat271_task11c_merged_seam_live.py)。
+- **FEAT-271 Task 1.1C（v0.155.0）**：[合并面组中缝测量](reference/surface_and_quilt.md#合并面组中缝测量)。`creo_inspect_surface_quality` 支持单条 `shared_edge` 或 `seam_plane` 加 `seam_faces` / `seam_quilt`。单面要求唯一开放截线，双面要求唯一位于截面内的共享边。位置、夹角、曲率和两侧有效站数分别报告。回归见 [Creo 10 驱动](../tools/live_tests/test_feat271_task11c_merged_seam_live.py)。
 
 - BUG-397：原生准入阶段拒绝且未派发、未修改时，按作业和随机令牌释放本次放样面板保护。模型基线冲突仍须对账。compact 已提供 `creo_reconcile_model`，先使用 `mode="inspect", live=false` 检查证据。
 

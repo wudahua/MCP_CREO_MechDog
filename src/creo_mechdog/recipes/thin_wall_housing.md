@@ -82,3 +82,14 @@
   - 圆角 `radius_too_large`：读 `max_feasible_size_mm`，降到可行值或按边分组；
   - 圆角后体积反而变大：选中了相切边（G1 边不是棱边），给 `edge_filter` 加 `exclude_tangent_edges: true` 或 `min_dihedral_deg: 5`；
   - 两个贴合薄壁倒圆报 `degenerate_full_round`：按相邻面拆两次 `round` 调用。
+
+## 4. 可拆上下壳、内构螺柱/PCB/电池与爆炸图（FEAT-301）
+
+面向消费电子分壳工程验收，可直接复用 `creo_mechdog.enclosure_helpers`（零硬编码拓扑 ID）：
+
+- **内构螺柱与加强筋**：`screw_boss_ops(prefix, positions_xy, base_z=..., top_z=..., outer_radius_mm=..., pilot_radius_mm=..., gusset_count=...)`；生成前先用 `creo_probe_points` 实测目标 XY 处的壳体内壁 Z 坐标，避免螺柱穿破 A 面或与 PCB 干涉。
+- **贴合方向键与异形键孔**：`directional_arrow_key_ops`、`directional_arrow_pocket_entities` 与 `directional_arrow_finish_op` 生成带内凹拇指弧面、浅刻方向三角（`dp_sym_cut`）与 C2 双色材质的尖头五边形方向键及同形偏移孔位。
+- **分壳壁厚与拔模 DFM 验收**：
+  - 若自由曲面握把尖端令原生 `shell` 报错（最多试 2 次），切回 `inset_mm=壁厚` 的内腔减去法，并用 `creo_probe_points(..., direction=...)` 实测内腔 `inside_solid=false` 与多点壁厚区间；
+  - 对上下壳分批（每次 ≤8 面）调用 `creo_inspect_surface_quality(pull_direction=[0,0,1] / [0,0,-1], draft_tolerance_deg=1.0, wall_thickness_mm=2.0)`，诚实汇报覆盖率、负角样点数与最差坐标（曲面握把出现倒扣属真实几何事实，不得宣称量产免侧抽芯）。
+- **爆炸装配图**：`exploded_assembly_ops(ops, z_offsets_by_label)` 在不改动源零件与旋转标架的前提下按 Z 层级拉开上下壳、PCB、电池与按键，并在 `recolor_assembly` 之后再装入 C2 双色键帽以保留面级材质。
