@@ -13,11 +13,12 @@
 struct EdgeDihedralInfo {
     bool valid = false;
     double dihedral_deg = 0.0;
+    double normal_dot = 0.0;
     bool both_planar = false;
     std::string convexity = "unknown";
 };
 
-static EdgeDihedralInfo eval_edge_dihedral_info(int edge_id) {
+static EdgeDihedralInfo eval_edge_dihedral_info(int edge_id, double parameter = 0.5) {
     EdgeDihedralInfo info;
     ProEdge eh = nullptr;
     if (ProEdgeInit((ProSolid)board, edge_id, &eh) != PRO_TK_NO_ERROR || !eh)
@@ -31,7 +32,7 @@ static EdgeDihedralInfo eval_edge_dihedral_info(int edge_id) {
     ProSurfaceTypeGet(s2, &t2);
     info.both_planar = (t1 == PRO_SRF_PLANE && t2 == PRO_SRF_PLANE);
     ProVector pt = {}, d1 = {}, d2 = {}, dir = {};
-    if (ProEdgeXyzdataEval(eh, 0.5, pt, d1, d2, dir) != PRO_TK_NO_ERROR)
+    if (ProEdgeXyzdataEval(eh, parameter, pt, d1, d2, dir) != PRO_TK_NO_ERROR)
         return info;
     ProUvParam uv1 = {}, uv2 = {};
     ProVector xyz1 = {}, du1[2] = {}, dv1[3] = {}, norm1 = {};
@@ -48,7 +49,8 @@ static EdgeDihedralInfo eval_edge_dihedral_info(int edge_id) {
         return info;
     const double u1[3] = {norm1[0] / l1, norm1[1] / l1, norm1[2] / l1};
     const double u2[3] = {norm2[0] / l2, norm2[1] / l2, norm2[2] / l2};
-    double cos_a = std::fabs(u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2]);
+    info.normal_dot = u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2];
+    double cos_a = std::fabs(info.normal_dot);
     cos_a = std::min(1.0, std::max(0.0, cos_a));
     constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
     info.dihedral_deg = std::acos(cos_a) * kRadToDeg;

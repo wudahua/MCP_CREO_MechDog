@@ -1,5 +1,7 @@
 # 统一开发台账（按功能域）
 
+- `BUG-422`（分支验证）[CrossCAD-IR #124](https://github.com/wudahua/CrossCAD-IR/issues/124#issuecomment-8293370394) 升锁 v1.4.5。Creo 10 复测历史 link 的 16 条引用，4 条光滑缝和 6 条同链引用单列，6 条有效引用全部成功。原包未声明的 `fillet_policy` 仍拒收，复测副本仅去掉该字段。
+
 历史版本 **0.140.0**（2026-12-31 MINOR，公开工具 130 / 默认 compact 21，内置种子 12 枚，内置工程配方 15 篇）。纯 Python / 示例 / 单测 / 文档变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。正式收口并归档 `FEAT-271`（阶段 5 PS5 DualSense Benchmark V1 单色流线白模、V2 双色总装与 12° 触摸板、V3 按键/火山口/分型/DFM/七参摄动及 V3.1 流线曲面融合总装与整壳七参联动全通），当前开放台账降至 **3** 项。
 
 历史版本 **0.134.0**（2026-12-29 MINOR）。交付 `FEAT-270`。钣金折边偏移由 `SMT_THICKNESS` 驱动。开放矩形平面偏置通过草图尺寸关系式跟随源宽度，仍使用替代特征 `RELATION_LINKED_PLANAR_OFFSET`，不覆盖任意曲面。须重编 `creo_worker.exe`。

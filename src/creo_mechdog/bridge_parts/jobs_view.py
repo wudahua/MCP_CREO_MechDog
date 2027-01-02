@@ -242,6 +242,16 @@ def _outcome_fields(manifest: dict) -> dict:
     for op in result.get("operations") or []:
         if not isinstance(op, dict) or op.get("op") not in ("round", "chamfer"):
             continue
+        prefilter = op.get("g1_prefilter")
+        if isinstance(prefilter, dict) and prefilter:
+            fields.setdefault("g1_prefilter", []).append(
+                {
+                    "code": "ROUND_G1_PREFILTER",
+                    "severity": "info",
+                    "label": op.get("label"),
+                    **prefilter,
+                }
+            )
         detail = op.get("round_degradation") or op
         statuses = [
             item.get("status") for item in detail.get("per_edge") or [] if isinstance(item, dict)

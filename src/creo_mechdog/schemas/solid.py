@@ -828,6 +828,7 @@ class RoundOp(StrictModel):
             ),
         ),
     ] = None
+    prefilter_g1: bool | None = None
     deduplicate_same_circle: Annotated[
         StrictBool | None,
         Field(

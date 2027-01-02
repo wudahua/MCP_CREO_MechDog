@@ -170,6 +170,8 @@ class ProfileValidatorTests(unittest.TestCase):
             "radius": 0.002,
             "edges": [{"near": [0.0, 0.0, 0.0], "origin_anchor_verified": True}],
         }
+        self.assertFalse(validate_profile(_wrap([base, fil_ok_origin])).ok)
+        fil_ok_origin["edges"][0]["kind"] = "line"
         self.assertTrue(validate_profile(_wrap([base, fil_ok_origin])).ok)
 
         fil_unresolved = {

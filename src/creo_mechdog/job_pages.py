@@ -136,6 +136,7 @@ def _summary(manifest: dict[str, Any]) -> dict[str, Any]:
         "succeeded_edges",
         "skipped_edges",
         "edge_warning",
+        "g1_prefilter",
         "baseline_verdict",
     ):
         if key in manifest:

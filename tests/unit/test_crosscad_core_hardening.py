@@ -110,6 +110,41 @@ class Phase85Checks(unittest.TestCase):
         ):
             self.assertIn(guard, native)
 
+    def test_g1_screening_preserves_chain_policy_and_real_failures(self):
+        from creo_mechdog.bridge_parts.jobs_view import _outcome_fields
+
+        for propagate in (True, False):
+            graph = _graph()
+            graph["nodes"] = graph["nodes"][:2] + [
+                dict(
+                    type="fillet",
+                    id="rim",
+                    radius=0.001,
+                    edges=[{"near": [0, 0.03, 0]}],
+                    propagate_tangent=propagate,
+                )
+            ]
+            op = compile_sw_graph(graph).operations[-1]
+            self.assertTrue(op["prefilter_g1"])
+            self.assertEqual(op["propagate"], "chain" if propagate else "single")
+
+        report = {
+            "smooth_seam_ids": [88, 90, 92, 86],
+            "tangent_chain_duplicates": [{"edge_id": 75, "representative": 76}],
+            "remaining_count": 2,
+        }
+        result = dict(op="round", label="rim", g1_prefilter=report)
+        manifest = {"result": {"operations": [result]}}
+        fields = _outcome_fields(manifest)
+        self.assertEqual(fields["g1_prefilter"][0]["severity"], "info")
+        self.assertNotIn("degraded", fields)
+        self.assertNotIn("skipped_edges", fields)
+        result["round_degradation"] = dict(created_reference_count=1, skipped_reference_count=1)
+        fields = _outcome_fields(manifest)
+        self.assertFalse(fields["ok"])
+        self.assertEqual((fields["attempted_edges"], fields["skipped_edges"]), (2, 1))
+        self.assertEqual(fields["g1_prefilter"][0]["smooth_seam_ids"], [88, 90, 92, 86])
+
     def test_partial_edge_and_baseline_outcomes(self):
         from creo_mechdog.bridge_parts.jobs_view import _outcome_fields
 
@@ -197,6 +232,9 @@ class CoreChecks(unittest.TestCase):
         with self.assertRaisesRegex(CrossCADCompilationError, "FAKE_ZERO_ANCHOR"):
             compile_sw_graph(g)
         face["origin_anchor_verified"] = True
+        with self.assertRaisesRegex(CrossCADCompilationError, "kind"):
+            compile_sw_graph(g)
+        face["kind"] = "plane"
         self.assertEqual(compile_sw_graph(g).raw_operations[-1]["depth_type"], "to_surface")
 
     def test_explicit_cut_inside_prism(self):

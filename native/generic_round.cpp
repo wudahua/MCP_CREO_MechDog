@@ -7,6 +7,7 @@
 #include "generic_internal.h"
 #include "round_preview.h"
 #include "round_per_edge.h"
+#include "round_g1.h"
 
 static ProError count_tree_elements(ProElement tree, int target_id, int *count) {
     struct CountState {
@@ -181,6 +182,7 @@ J generic_round(const J &op, bool chamfer) {
                                  on_ref_fail + "')");
     const bool skip_failed = on_ref_fail == "skip_failed";
     int skipped_empty_filters = 0;
+    J g1_report;
     J resolved_refs = J::array();
     J edge_filter_receipts = J::array();
     {
@@ -411,6 +413,12 @@ J generic_round(const J &op, bool chamfer) {
             }
             resolved_refs.push_back(std::move(item));
         }
+        if (!chamfer && op.value("prefilter_g1", false) && !resolved_refs.empty()) {
+            g1_report = prefilter_round_g1(resolved_refs, op.value("propagate", "") == "chain",
+                                           filter_mm_scale);
+            if (resolved_refs.empty() && !skipped_empty_filters)
+                return {{"g1_prefilter", g1_report}, {"executed_reference_count", 0}};
+        }
         sel_cache.clear();
     }
     if (!edge_filter_receipts.empty())
@@ -418,8 +426,12 @@ J generic_round(const J &op, bool chamfer) {
     J resolved_op = op;
     resolved_op["references"] = resolved_refs;
     // FEAT-142: read-only preview mode (dry_run=true).
-    if (op.value("dry_run", false))
-        return build_round_dry_run_preview(op, resolved_refs, edge_filter_receipts, chamfer);
+    if (op.value("dry_run", false)) {
+        J preview = build_round_dry_run_preview(op, resolved_refs, edge_filter_receipts, chamfer);
+        if (!g1_report.empty())
+            preview["g1_prefilter"] = g1_report;
+        return preview;
+    }
     // BUG-267: a full round is a single set (edge pair or surface triplet); the
     // radius is implicit and reference_mode does not apply. Refuse malformed
     // or multi-set requests before any feature tree is built.
@@ -482,6 +494,8 @@ J generic_round(const J &op, bool chamfer) {
         J skipped = round_preview::build_empty_filter_skip_result(edge_filter_receipts,
                                                                   skipped_empty_filters);
         stage_operation_result({{"round_degradation", skipped}});
+        if (!g1_report.empty())
+            skipped["g1_prefilter"] = g1_report;
         return skipped;
     }
     const std::string reference_mode = op.value("reference_mode", std::string("single_feature"));
@@ -983,6 +997,8 @@ J generic_round(const J &op, bool chamfer) {
             details["curvature_continuous"] = true;
         if (!dedup_receipt.empty())
             details["deduplicated_same_circle_refs"] = dedup_receipt;
+        if (!g1_report.empty())
+            details["g1_prefilter"] = g1_report;
         return details;
     }
     ProElement root = build_round_tree(op.at("label").get<std::string>(), resolved_refs);
@@ -1112,6 +1128,8 @@ J generic_round(const J &op, bool chamfer) {
             if (curvature_continuous)
                 details["curvature_continuous"] = true;
             stage_operation_result({{"round_degradation", std::move(deg)}});
+            if (!g1_report.empty())
+                details["g1_prefilter"] = g1_report;
             return details;
         }
         // Nothing survived: fall through to the full failure classification below with
@@ -1443,5 +1461,7 @@ J generic_round(const J &op, bool chamfer) {
     details["reference_application"] = round_reference_application(f, (int)resolved_refs.size());
     if (!dedup_receipt.empty())
         details["deduplicated_same_circle_refs"] = dedup_receipt;
+    if (!g1_report.empty())
+        details["g1_prefilter"] = g1_report;
     return details;
 }

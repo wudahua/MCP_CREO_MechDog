@@ -331,8 +331,8 @@ class CrossCADSweepCompileTests(unittest.TestCase):
 
     def test_sweep_advanced_options_fail_closed(self) -> None:
         for extra, code in [
-            ({"twist_ctrl": "twist_along_path"}, "GAP_EXT_PRECONDITION_FAILED"),
-            ({"twist_angle": 1.5707963}, "GAP_EXT_PRECONDITION_FAILED"),
+            ({"twist_ctrl": "twist_along_path"}, "GAP_UNSUPPORTED_SUBMODE"),
+            ({"twist_angle": 1.5707963}, "GAP_UNSUPPORTED_SUBMODE"),
             ({"twist_turns": 2}, "GAP_EXT_PRECONDITION_FAILED"),
             ({"guide_curves": ["g1"]}, "GAP_EXT_PRECONDITION_FAILED"),
             ({"thin": True, "thin_thickness": 0.001}, "GAP_UNSUPPORTED_SUBMODE"),

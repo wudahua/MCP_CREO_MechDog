@@ -387,7 +387,7 @@ def build_negative_gap_cases() -> list[dict[str, Any]]:
         {
             "key": "neg_sweep_twist_angle",
             "graph": sweep_twist,
-            "expected_code": "GAP_EXT_PRECONDITION_FAILED",
+            "expected_code": "GAP_UNSUPPORTED_SUBMODE",
         },
         {
             "key": "neg_loft_cut_operation",

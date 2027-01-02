@@ -3584,6 +3584,7 @@ def _compile_node(
             "label": node_id,
             "size": m_to_mm(node["radius"]),
             "references": refs,
+            "prefilter_g1": True,
         }
         if conic_rho_val is not None:
             op_dict["conic_rho"] = conic_rho_val

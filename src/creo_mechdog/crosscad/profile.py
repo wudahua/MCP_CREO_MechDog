@@ -1448,7 +1448,9 @@ def normalize_legacy_back_face(graph: dict[str, Any]) -> dict[str, Any]:
     if not _base_origin_is_interior(nodes, face):
         return graph
     normalized = nodes.copy()
-    normalized[3] = dict(target, up_to=dict(up_to, face=dict(face, origin_anchor_verified=True)))
+    normalized[3] = dict(
+        target, up_to=dict(up_to, face=dict(face, kind="plane", origin_anchor_verified=True))
+    )
     return dict(graph, nodes=normalized)
 
 

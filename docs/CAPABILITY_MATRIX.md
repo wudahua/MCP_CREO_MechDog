@@ -1,6 +1,8 @@
 # MCP_CREO_MechDog 功能能力地图（Capability Matrix）
 
-**BUG-421 · Phase 8.5**　CrossCAD-IR v1.4.4。未声明字段、外侧切除、选区锚点和方向不明确的拔模在编译时拒收。圆周阵列可跨依赖草图分组。多边圆角先合批，降级时作业顶层返回 `degraded`、`attempted_edges`、`succeeded_edges`、`skipped_edges` 和高优先级 `edge_warning`，计数限于降级操作的引用。保存成功与几何验收分开记录，`FAIL`、`UNKNOWN` 和降级均返回 `ok=false`。会话状态并发读共享一次探测，启动时提交前最多等待 2 秒，已占用的任务通道仍立即拒绝。
+**BUG-422 · CrossCAD-IR v1.4.5**　导入普通边圆角时，Creo 在边的 25%、50%、75% 参数位置检查两侧外法向。三处夹角均不超过 1° 的光滑缝不参与倒圆。启用相切传播时，共享相邻面且两侧成直角的相切直线和圆弧只保留代表边。作业的 `g1_prefilter` 分列光滑缝和同链重复引用，二者均不计入失败。须重编 `creo_worker.exe`。
+
+**BUG-421 · Phase 8.5**　未声明字段、外侧切除、选区锚点和方向不明确的拔模在编译时拒收。圆周阵列可跨依赖草图分组。多边圆角先合批，降级时作业顶层返回 `degraded`、`attempted_edges`、`succeeded_edges`、`skipped_edges` 和高优先级 `edge_warning`，计数限于降级操作的引用。保存成功与几何验收分开记录，`FAIL`、`UNKNOWN` 和降级均返回 `ok=false`。会话状态并发读共享一次探测，启动时提交前最多等待 2 秒，已占用的任务通道仍立即拒绝。
 
 ### [FEAT-282 曲面求值、间隙与取景](work-items/FEAT-282_SURFACE_EVAL_CLEARANCE_AND_FOCUS.md)（已交付 0.144.0）
 
