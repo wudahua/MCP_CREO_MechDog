@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from creo_mechdog.crosscad.profile import (
     NEW_SURFACES,
     PROFILE_130_SCHEMA,
+    PROFILE_150_SCHEMA,
     SURFACE_PRODUCERS,
     infer_datum_frame,
     load_mapping_matrix,
@@ -106,6 +107,7 @@ _CORE_COMPILED_NODES = frozenset(
         "helix",
         "curve_pattern",
         "cosmetic_thread",
+        "base_brep",
     }
 )
 
@@ -1369,12 +1371,36 @@ def _compile_curve_pattern_into(
     used_labels: set[str],
 ) -> None:
     """Compile a planar 2D curve_pattern of a blind/through_all extrude into curve_array_extrude."""
+    if node.get("offset_curve") is True:
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_UNSUPPORTED_SUBMODE",
+            message="curve_pattern.offset_curve=true is not natively supported by Creo curve_array_extrude.",
+            hint="Disable offset_curve or offset the trajectory sketch explicitly.",
+        )
+        return
+    raw_alignment = node.get("alignment")
+    if raw_alignment is not None and raw_alignment not in ("parallel", "tangent_to_curve"):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="curve_pattern",
+            code="GAP_UNSUPPORTED_SUBMODE",
+            message=f"Unsupported curve_pattern.alignment {raw_alignment!r}.",
+            hint="Use 'parallel' or 'tangent_to_curve'.",
+        )
+        return
+    _cp_gap_code = (
+        "GAP_UNSUPPORTED_SUBMODE" if raw_alignment is not None else "GAP_EXT_PRECONDITION_FAILED"
+    )
     if node.get("features") or node.get("bodies"):
         _add_gap(
             gaps,
             node_id=node_id,
             node_type="curve_pattern",
-            code="GAP_EXT_PRECONDITION_FAILED",
+            code=_cp_gap_code,
             message="curve_pattern with multiple features or bodies is not supported in C1.",
             hint="Use a single feature reference (curve_pattern.feature) to a blind/through_all extrude.",
         )
@@ -1386,7 +1412,7 @@ def _compile_curve_pattern_into(
             gaps,
             node_id=node_id,
             node_type="curve_pattern",
-            code="GAP_EXT_PRECONDITION_FAILED",
+            code=_cp_gap_code,
             message=f"curve_pattern.feature {feat_id!r} must reference an earlier extrude node.",
             hint="Reference a single earlier extrude node in curve_pattern.feature.",
         )
@@ -1396,7 +1422,7 @@ def _compile_curve_pattern_into(
             gaps,
             node_id=node_id,
             node_type="curve_pattern",
-            code="GAP_EXT_PRECONDITION_FAILED",
+            code=_cp_gap_code,
             message=f"curve_pattern.curve {curve_id!r} must reference an earlier 2D sketch node in C1.",
             hint="Supply a planar 2D line-chain sketch as curve_pattern.curve.",
         )
@@ -1513,7 +1539,11 @@ def _compile_curve_pattern_into(
         depth_mm = m_to_mm(float(feat_node["depth"]))
 
     align_tangent = True
-    if node.get("align_to_seed") is True or node.get("tangent_to_curve") is False:
+    if raw_alignment == "parallel":
+        align_tangent = False
+    elif raw_alignment == "tangent_to_curve":
+        align_tangent = True
+    elif node.get("align_to_seed") is True or node.get("tangent_to_curve") is False:
         align_tangent = False
 
     lbl = make_unique_label(node_id, "", used_labels)
@@ -1765,24 +1795,29 @@ def _compile_sweep_into(
     twist_ctrl = node.get("twist_ctrl")
     twist_angle = node.get("twist_angle")
     twist_turns = node.get("twist_turns")
-    if (
-        twist_ctrl not in (None, "none", "follow_path")
-        or (
-            twist_angle is not None
-            and (not is_finite_number(twist_angle) or abs(float(twist_angle)) > 1e-12)
+    if twist_ctrl not in (None, "none", "follow_path") or (
+        twist_angle is not None
+        and (not is_finite_number(twist_angle) or abs(float(twist_angle)) > 1e-12)
+    ):
+        _add_gap(
+            gaps,
+            node_id=node_id,
+            node_type="sweep",
+            code="GAP_UNSUPPORTED_SUBMODE",
+            message="Twisted sweep (twist_ctrl/twist_angle/twist_turns) is not natively supported by Creo ProTK.",
+            hint="Use twist_ctrl omitted/'none'/'follow_path' with zero twist_angle/twist_turns.",
         )
-        or (
-            twist_turns is not None
-            and (not is_finite_number(twist_turns) or abs(float(twist_turns)) > 1e-12)
-        )
+        return
+    if twist_turns is not None and (
+        not is_finite_number(twist_turns) or abs(float(twist_turns)) > 1e-12
     ):
         _add_gap(
             gaps,
             node_id=node_id,
             node_type="sweep",
             code=_SWEEP_GAP_CODE,
-            message="Twisted sweep (twist_ctrl/twist_angle/twist_turns) is not auto-compiled in B1.",
-            hint="Use twist_ctrl omitted/'none'/'follow_path' with zero twist_angle/twist_turns.",
+            message="Twisted sweep (twist_turns) is not auto-compiled in B1.",
+            hint="Use twist_ctrl omitted/'none'/'follow_path' with zero twist_turns.",
         )
         return
     if node.get("guide_curves"):
@@ -3399,30 +3434,128 @@ def _compile_node(
                     op_dict["direction"] = direction
                 op_dict["depth"] = m_to_mm(node["depth"])
 
-        if node.get("depth2") is not None:
-            op_dict["depth2"] = m_to_mm(node["depth2"])
+        if node.get("depth2") is not None or node.get("end2") is not None:
+            end2 = node.get("end2")
+            if end2 in (None, "blind"):
+                if is_positive_number(node.get("depth2")):
+                    op_dict["depth2"] = m_to_mm(node["depth2"])
+                    if end2 == "blind":
+                        op_dict["depth2_type"] = "blind"
+                elif end2 == "blind":
+                    _add_gap(
+                        gaps,
+                        node_id=node_id,
+                        node_type=ntype,
+                        code="GAP_UNSUPPORTED_SUBMODE",
+                        message="extrude end2='blind' requires positive finite depth2 (meters).",
+                        hint="Provide positive depth2 or change end2.",
+                    )
+                    return ops, op_nodes, produced
+            elif end2 == "up_to_next":
+                op_dict["depth2_type"] = "to_next"
+            elif end2 == "up_to_surface":
+                up_to2 = node.get("up_to2") if isinstance(node.get("up_to2"), dict) else {}
+                face2 = up_to2.get("face")
+                if not isinstance(face2, dict) or not is_vec3(face2.get("near")):
+                    _add_gap(
+                        gaps,
+                        node_id=node_id,
+                        node_type=ntype,
+                        code="GAP_UNSUPPORTED_SUBMODE",
+                        message="extrude end2='up_to_surface' requires a resolved face anchor.",
+                        hint="Provide up_to2.face.near or convert end2 to 'blind' with depth2.",
+                    )
+                    return ops, op_nodes, produced
+                op_dict["depth2_type"] = "to_surface"
+                op_dict["depth2_surface_ref"] = surface_anchor_to_ref(face2)
+            else:
+                _add_gap(
+                    gaps,
+                    node_id=node_id,
+                    node_type=ntype,
+                    code="GAP_UNSUPPORTED_SUBMODE",
+                    message=f"extrude end2={end2!r} is not natively supported in Creo.",
+                    hint="Use end2='blind', 'up_to_next', or 'up_to_surface'.",
+                )
+                return ops, op_nodes, produced
         if node.get("from_offset") is not None:
             sign = -1.0 if node.get("from_offset_reverse") else 1.0
             op_dict["start_offset"] = sign * m_to_mm(node["from_offset"])
         if node.get("flip_side_to_cut") is True:
             op_dict["cut_side"] = "outside"
         if node.get("draft_angle") is not None and float(node["draft_angle"]) > 0.0:
-            deg = rad_to_deg(node["draft_angle"])
-            op_dict["draft_angle"] = deg if node.get("draft_outward") else -deg
-        if node.get("thin") is True:
-            thin_side, err_msg = _thin_side_map(node.get("thin_type"))
-            if err_msg is not None:
+            if node.get("thin") is True:
                 _add_gap(
                     gaps,
                     node_id=node_id,
                     node_type=ntype,
                     code="GAP_UNSUPPORTED_SUBMODE",
-                    message=err_msg,
-                    hint="Use one_direction, opposite_direction, or mid_plane thin extrude.",
+                    message="Creo extrude cannot combine draft_angle with thin wall.",
+                    hint="Apply draft as a separate feature after the thin extrude.",
                 )
                 return ops, op_nodes, produced
-            op_dict["thin"] = m_to_mm(node["thin_thickness"])
-            op_dict["thin_side"] = thin_side
+            deg = rad_to_deg(node["draft_angle"])
+            op_dict["draft_angle"] = deg if node.get("draft_outward") else -deg
+        if node.get("thin") is True:
+            thin_type = node.get("thin_type")
+            t1_mm = m_to_mm(node["thin_thickness"])
+            if thin_type == "two_direction":
+                t2_mm = m_to_mm(node["thin_thickness2"])
+                if abs(t1_mm - t2_mm) <= 1e-6:
+                    op_dict["thin"] = t1_mm + t2_mm
+                    op_dict["thin_side"] = "both"
+                else:
+                    # RFC-004 P0-1b: declarative dual one-sided thin extrude lowering
+                    # for asymmetric two_direction wall thicknesses (t1 != t2).
+                    # Live-calibrated on Creo 10.0.0.0 (P0-1b): for a CCW closed profile,
+                    # side_two offsets outward (+t1) and side_one offsets inward (-t2).
+                    first_lbl = make_unique_label(node_id, "_t1", used_labels)
+                    op1 = copy.deepcopy(op_dict)
+                    op1["label"] = first_lbl
+                    op1["thin"] = t1_mm
+                    op1["thin_side"] = "side_two"
+                    if mode == "add" and (
+                        node.get("merge_result") is False or node.get("new_body") is True
+                    ):
+                        op1["new_body"] = True
+                    op2 = copy.deepcopy(op_dict)
+                    op2["label"] = node_id
+                    op2["thin"] = t2_mm
+                    op2["thin_side"] = "side_one"
+                    warnings.append(
+                        {
+                            "code": "CROSSCAD_TWO_DIRECTION_THIN_LOWERED",
+                            "node_id": node_id,
+                            "thin_thickness1_mm": t1_mm,
+                            "thin_thickness2_mm": t2_mm,
+                            "lowered_labels": [first_lbl, node_id],
+                            "message": (
+                                f"Asymmetric two_direction thin extrude '{node_id}' "
+                                f"({t1_mm:g}/{t2_mm:g} mm) lowered declaratively into two "
+                                f"opposite single-sided thin extrudes ({first_lbl}, {node_id})."
+                            ),
+                        }
+                    )
+                    ops.extend([op1, op2])
+                    op_nodes.extend([node_id, node_id])
+                    produced.extend([first_lbl, node_id])
+                    used_labels.add(first_lbl)
+                    used_labels.add(node_id)
+                    return ops, op_nodes, produced
+            else:
+                thin_side, err_msg = _thin_side_map(thin_type)
+                if err_msg is not None:
+                    _add_gap(
+                        gaps,
+                        node_id=node_id,
+                        node_type=ntype,
+                        code="GAP_UNSUPPORTED_SUBMODE",
+                        message=err_msg,
+                        hint="Use one_direction, opposite_direction, mid_plane, or two_direction thin extrude.",
+                    )
+                    return ops, op_nodes, produced
+                op_dict["thin"] = t1_mm
+                op_dict["thin_side"] = thin_side
         if mode == "add" and (node.get("merge_result") is False or node.get("new_body") is True):
             op_dict["new_body"] = True
 
@@ -4809,7 +4942,7 @@ def _compile_node(
                 gaps,
                 node_id=node_id,
                 node_type=ntype,
-                code="GAP_EXT_PRECONDITION_FAILED",
+                code=getattr(exc, "code", "GAP_EXT_PRECONDITION_FAILED"),
                 message=str(exc),
                 hint=exc.hint,
             )
@@ -4872,7 +5005,7 @@ def _compile_node(
                 gaps,
                 node_id=node_id,
                 node_type=ntype,
-                code="GAP_EXT_PRECONDITION_FAILED",
+                code=getattr(exc, "code", "GAP_EXT_PRECONDITION_FAILED"),
                 message=str(exc),
                 hint=exc.hint,
             )
@@ -5266,6 +5399,25 @@ def _compile_node(
             produced=produced,
             used_labels=used_labels,
         )
+    elif ntype == "base_brep":
+        # RFC-004 P1-3: hybrid STEP base body -> in-part import_geometry(mode='add')
+        import_op: dict[str, Any] = {
+            "op": "import_geometry",
+            "label": node_id,
+            "file": str(node["step_file"]).strip(),
+            "format": "step",
+            "mode": "add",
+            "file_sha256": str(node["step_sha256"]).lower(),
+            "step_units": str(node["step_units"]),
+            "deferred_package_path": True,
+        }
+        if isinstance(node.get("frame_anchor"), dict):
+            import_op["frame_anchor"] = copy.deepcopy(node["frame_anchor"])
+        ops.append(import_op)
+        op_nodes.append(node_id)
+        produced.append(node_id)
+        used_labels.add(node_id)
+
     elif ntype == "cosmetic_thread":
         # RFC-003 P0-A2: node #40 cosmetic_thread -> native ProThread.h cosmetic_thread
         placement = str(node.get("placement") or "external")
@@ -5401,6 +5553,7 @@ def compile_sw_graph(
                     if inferred is not None:
                         node["frame"] = inferred
 
+    is_v15 = profile_report.schema_version == PROFILE_150_SCHEMA
     nodes = graph.get("nodes") if isinstance(graph, dict) else None
     if isinstance(nodes, list):
         for node in nodes:
@@ -5408,10 +5561,11 @@ def compile_sw_graph(
                 continue
             angle = node.get("draft_angle")
             unsupported = []
-            if node.get("flip_side_to_cut") is True:
-                unsupported.append("flip_side_to_cut")
-            if "region_anchors" in node:
-                unsupported.append("region_anchors")
+            if not is_v15:
+                if node.get("flip_side_to_cut") is True:
+                    unsupported.append("flip_side_to_cut")
+                if "region_anchors" in node:
+                    unsupported.append("region_anchors")
             if "draft_angle" in node and (
                 not isinstance(node.get("draft_outward"), bool)
                 or type(angle) not in (int, float)
@@ -5660,6 +5814,9 @@ def compile_sw_graph(
                     solid_body_labels.add(op_lbl)
                 elif op_item.get("new_body") is True:
                     solid_body_labels.add(op_lbl)
+        elif op_name == "import_geometry" and isinstance(op_lbl, str):
+            first_solid_seen = True
+            solid_body_labels.add(op_lbl)
         elif op_name == "geometry_transform" and isinstance(op_lbl, str):
             solid_body_labels.add(op_lbl)
         elif op_name == "boolean_bodies":

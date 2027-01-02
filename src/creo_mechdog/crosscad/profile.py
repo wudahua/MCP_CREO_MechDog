@@ -33,6 +33,8 @@ PROFILE_130_SCHEMA = "crosscad-ir/1.3"
 PROFILE_130 = "1.3.0"
 PROFILE_140_SCHEMA = "crosscad-ir/1.4"
 PROFILE_140 = "1.4.0"
+PROFILE_150_SCHEMA = "crosscad-ir/1.5"
+PROFILE_150 = "1.5.0"
 PROFILE_120_SCHEMA = "crosscad-ir/1.2"
 ALLOWED_SCHEMA_VERSIONS = frozenset(
     {
@@ -42,17 +44,30 @@ ALLOWED_SCHEMA_VERSIONS = frozenset(
         PROFILE_120_SCHEMA,
         PROFILE_130_SCHEMA,
         PROFILE_140_SCHEMA,
+        PROFILE_150_SCHEMA,
     }
 )
 PROFILE_VERSION = "1.2.0"
 PROFILE_110 = "1.1.0"
 LEGACY_PROFILE = "1.0.0"
 ALLOWED_PROFILE_VERSIONS = frozenset(
-    {LEGACY_PROFILE, PROFILE_110, PROFILE_VERSION, PROFILE_130, PROFILE_140}
+    {LEGACY_PROFILE, PROFILE_110, PROFILE_VERSION, PROFILE_130, PROFILE_140, PROFILE_150}
 )
 NEW_SURFACES = frozenset({"surface_revolve", "surface_sweep", "surface_offset", "surface_fill"})
 NEW_PROFILE_120 = frozenset({"surface_cut", "var_fillet"})
 NEW_PROFILE_140 = frozenset({"cosmetic_thread"})
+NEW_PROFILE_150 = frozenset({"base_brep"})
+EXTRUDE_END2_VALUES = frozenset(
+    {
+        "blind",
+        "through_all",
+        "up_to_surface",
+        "offset_from_surface",
+        "up_to_body",
+        "up_to_next",
+    }
+)
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 MAX_IR_FILE_BYTES = 16 * 1024 * 1024
 
 NODE_ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,27}$")
@@ -119,7 +134,7 @@ ADJACENT_SKETCH_CONSUMERS = frozenset(
         "surface_extrude",
     }
 )
-BODY_PRODUCERS = frozenset({"box", "extrude", "revolve", "sweep", "move_copy_body"})
+BODY_PRODUCERS = frozenset({"box", "extrude", "revolve", "sweep", "move_copy_body", "base_brep"})
 SURFACE_PRODUCERS = frozenset(
     {
         *NEW_SURFACES,
@@ -165,6 +180,7 @@ FEATURE_PRODUCERS = frozenset(
         "surface_cut",
         "var_fillet",
         "cosmetic_thread",
+        "base_brep",
     }
 )
 SOLID_OR_SURFACE_PRODUCERS = (
@@ -184,6 +200,8 @@ def supports_profile(key: str) -> bool:
 
 
 def _select_crosscad_ir_profile(schema_version: str | None, profile_version: str) -> str:
+    if schema_version == PROFILE_150_SCHEMA:
+        return "1.5"
     if schema_version == PROFILE_140_SCHEMA:
         return "1.4"
     if schema_version == PROFILE_130_SCHEMA:
@@ -375,6 +393,8 @@ def _merge_crosscad_ir_contract_checks(
 
 
 def default_profile_version(schema_version: str | None) -> str:
+    if schema_version == PROFILE_150_SCHEMA:
+        return PROFILE_150
     if schema_version == PROFILE_140_SCHEMA:
         return PROFILE_140
     if schema_version == PROFILE_130_SCHEMA:
@@ -874,7 +894,12 @@ def _check_extensions(
             )
             continue
         if ns not in used_set:
-            if schema_version in (PROFILE_120_SCHEMA, PROFILE_130_SCHEMA, PROFILE_140_SCHEMA):
+            if schema_version in (
+                PROFILE_120_SCHEMA,
+                PROFILE_130_SCHEMA,
+                PROFILE_140_SCHEMA,
+                PROFILE_150_SCHEMA,
+            ):
                 _issue(
                     errors,
                     code="EXTENSION_UNDECLARED",
@@ -1543,13 +1568,20 @@ def validate_profile(
     """Validate a SW Feature Graph IR document against the MechDog Exchange Profile."""
     matrix = load_mapping_matrix()
     by_type: dict[str, dict[str, Any]] = matrix["by_type"]
+    is_v15 = isinstance(graph, dict) and graph.get("schema_version") == PROFILE_150_SCHEMA
     if isinstance(graph, dict) and graph.get("schema_version") in (
         PROFILE_130_SCHEMA,
         PROFILE_140_SCHEMA,
+        PROFILE_150_SCHEMA,
     ):
         by_type = {**by_type, "draft": {"tier": "Core"}}
+    if is_v15:
+        by_type = {**by_type, "base_brep": {"tier": "Ext"}}
     registered_types = frozenset(by_type.keys())
-    if not (isinstance(graph, dict) and graph.get("schema_version") == PROFILE_140_SCHEMA):
+    if not (
+        isinstance(graph, dict)
+        and graph.get("schema_version") in (PROFILE_140_SCHEMA, PROFILE_150_SCHEMA)
+    ):
         registered_types = registered_types - NEW_PROFILE_140
 
     errors: list[dict[str, Any]] = []
@@ -1594,7 +1626,9 @@ def validate_profile(
     pv = graph.get("profile_version", default_profile_version(schema_version))
     invalid_pv = (
         (
-            pv != PROFILE_140
+            pv != PROFILE_150
+            if schema_version == PROFILE_150_SCHEMA
+            else pv != PROFILE_140
             if schema_version == PROFILE_140_SCHEMA
             else pv != PROFILE_130
             if schema_version == PROFILE_130_SCHEMA
@@ -1609,8 +1643,10 @@ def validate_profile(
             code="INVALID_PROFILE_VERSION",
             path="$.profile_version",
             message=(
-                "Use Profile 1.0.0, 1.1.0, 1.2.0, 1.3.0 or 1.4.0. crosscad-ir/1.1 requires 1.1.0/1.2.0; "
-                "crosscad-ir/1.2 requires 1.2.0, crosscad-ir/1.3 requires 1.3.0, and crosscad-ir/1.4 requires 1.4.0."
+                "Use Profile 1.0.0, 1.1.0, 1.2.0, 1.3.0, 1.4.0 or 1.5.0. "
+                "crosscad-ir/1.1 requires 1.1.0/1.2.0; crosscad-ir/1.2 requires 1.2.0, "
+                "crosscad-ir/1.3 requires 1.3.0, crosscad-ir/1.4 requires 1.4.0, "
+                "and crosscad-ir/1.5 requires 1.5.0."
             ),
         )
     profile_version = pv if isinstance(pv, str) else default_profile_version(schema_version)
@@ -1666,6 +1702,7 @@ def validate_profile(
         PROFILE_120_SCHEMA,
         PROFILE_130_SCHEMA,
         PROFILE_140_SCHEMA,
+        PROFILE_150_SCHEMA,
     ):
         _issue(
             errors,
@@ -1902,13 +1939,56 @@ def validate_profile(
                     ),
                 )
             elif _check_frame(frame, path=f"{npath}.frame", node_id=nid_key, errors=errors):
-                _check_frame_ref_consistency(
-                    frame,
-                    node.get("ref"),
-                    path=f"{npath}.frame",
-                    node_id=nid_key,
-                    warnings=warnings,
-                )
+                if (
+                    is_v15
+                    and isinstance(node.get("ref"), dict)
+                    and node["ref"].get("datum") in CANONICAL_DATUMS
+                ):
+                    expected_normals = {
+                        "front": [0.0, 0.0, 1.0],
+                        "top": [0.0, 1.0, 0.0],
+                        "right": [1.0, 0.0, 0.0],
+                    }
+                    xd, yd = frame["xdir"], frame["ydir"]
+                    sn = [
+                        xd[1] * yd[2] - xd[2] * yd[1],
+                        xd[2] * yd[0] - xd[0] * yd[2],
+                        xd[0] * yd[1] - xd[1] * yd[0],
+                    ]
+                    dn = expected_normals[node["ref"]["datum"]]
+                    cross_nd = [
+                        sn[1] * dn[2] - sn[2] * dn[1],
+                        sn[2] * dn[0] - sn[0] * dn[2],
+                        sn[0] * dn[1] - sn[1] * dn[0],
+                    ]
+                    if vec_norm(cross_nd) > 1e-4:
+                        _issue(
+                            errors,
+                            code="CROSSCAD_PROFILE_INVALID",
+                            path=f"{npath}.ref.datum",
+                            node_id=nid_key,
+                            message=(
+                                f"Profile 1.5 sketch frame is tilted relative to ref.datum="
+                                f"{node['ref']['datum']!r} (|cross|={vec_norm(cross_nd):.6e} > 1e-4); "
+                                "use ref.face or ref.plane instead of folding to datum."
+                            ),
+                        )
+                    else:
+                        _check_frame_ref_consistency(
+                            frame,
+                            node.get("ref"),
+                            path=f"{npath}.frame",
+                            node_id=nid_key,
+                            warnings=warnings,
+                        )
+                else:
+                    _check_frame_ref_consistency(
+                        frame,
+                        node.get("ref"),
+                        path=f"{npath}.frame",
+                        node_id=nid_key,
+                        warnings=warnings,
+                    )
             if isinstance(node.get("ref"), dict) and node["ref"].get("face") is not None:
                 _check_anchor(
                     node["ref"]["face"],
@@ -2030,13 +2110,13 @@ def validate_profile(
             legacy_end = node.get("end_condition")
             if legacy_end is not None:
                 legacy_path = f"{npath}.end_condition"
-                if sv in (PROFILE_130_SCHEMA, PROFILE_140_SCHEMA):
+                if sv in (PROFILE_130_SCHEMA, PROFILE_140_SCHEMA, PROFILE_150_SCHEMA):
                     _issue(
                         errors,
                         code="CROSSCAD_PROFILE_INVALID",
                         path=legacy_path,
                         node_id=nid_key,
-                        message="Profile 1.3/1.4 extrude forbids legacy alias 'end_condition'; use canonical 'end' (or run crosscad-ir normalize --target 1.3).",
+                        message="Profile 1.3/1.4/1.5 extrude forbids legacy alias 'end_condition'; use canonical 'end' (or run crosscad-ir normalize --target 1.3).",
                     )
                 if legacy_end not in EXTRUDE_ENDS:
                     _issue(
@@ -2054,7 +2134,11 @@ def validate_profile(
                         node_id=nid_key,
                         message=f"Conflicting extrude termination keys: end={end!r} disagrees with legacy end_condition={legacy_end!r}.",
                     )
-                elif end is None and sv not in (PROFILE_130_SCHEMA, PROFILE_140_SCHEMA):
+                elif end is None and sv not in (
+                    PROFILE_130_SCHEMA,
+                    PROFILE_140_SCHEMA,
+                    PROFILE_150_SCHEMA,
+                ):
                     end = legacy_end
             if end == "mid_plane" and not is_positive_number(node.get("depth")):
                 _issue(
@@ -2086,6 +2170,58 @@ def validate_profile(
                     node_id=nid_key,
                     message="draft_angle must be in [0, pi/2) radians.",
                 )
+            elif is_v15 and da is not None and float(da) > 0.0:
+                if not isinstance(node.get("draft_outward"), bool):
+                    _issue(
+                        errors,
+                        code="CROSSCAD_PROFILE_INVALID",
+                        path=f"{npath}.draft_outward",
+                        node_id=nid_key,
+                        message="Profile 1.5 extrude with draft_angle > 0 requires explicit boolean draft_outward.",
+                    )
+            if is_v15 and node.get("flip_side_to_cut") is True and op != "cut":
+                _issue(
+                    errors,
+                    code="CROSSCAD_PROFILE_INVALID",
+                    path=f"{npath}.flip_side_to_cut",
+                    node_id=nid_key,
+                    message="extrude.flip_side_to_cut=true is only allowed when operation='cut'.",
+                )
+            if is_v15:
+                end2 = node.get("end2")
+                if end2 is not None:
+                    if end2 not in EXTRUDE_END2_VALUES:
+                        _issue(
+                            errors,
+                            code="CROSSCAD_PROFILE_INVALID",
+                            path=f"{npath}.end2",
+                            node_id=nid_key,
+                            message=f"Unsupported extrude.end2 {end2!r}.",
+                        )
+                    elif end in ("mid_plane", "through_all_both") or node.get("both_sides") is True:
+                        _issue(
+                            errors,
+                            code="CROSSCAD_PROFILE_INVALID",
+                            path=f"{npath}.end2",
+                            node_id=nid_key,
+                            message="extrude.end2 cannot be combined with mid_plane, through_all_both, or both_sides=true.",
+                        )
+                    elif end2 == "blind" and not is_positive_number(node.get("depth2")):
+                        _issue(
+                            errors,
+                            code="CROSSCAD_PROFILE_INVALID",
+                            path=f"{npath}.depth2",
+                            node_id=nid_key,
+                            message="extrude.end2='blind' requires positive finite depth2 (meters).",
+                        )
+                if node.get("thin") is True and node.get("thin_type") not in THIN_TYPES:
+                    _issue(
+                        errors,
+                        code="CROSSCAD_PROFILE_INVALID",
+                        path=f"{npath}.thin_type",
+                        node_id=nid_key,
+                        message="Profile 1.5 extrude with thin=true requires explicit thin_type.",
+                    )
             if isinstance(node.get("up_to"), dict) and node["up_to"].get("face") is not None:
                 face = node["up_to"]["face"]
                 _check_anchor(
@@ -2114,6 +2250,57 @@ def validate_profile(
                         or "near" in ra
                         and not ("center" in ra and "edge_count" in ra and "perimeter" in ra)
                     )
+                    if is_v15 and ra.get("anchor_unresolved") is not True:
+                        ip = ra.get("interior_point")
+                        p2 = ra.get("point_2d")
+                        valid_ip = (
+                            isinstance(ip, list)
+                            and len(ip) == 2
+                            and is_finite_number(ip[0])
+                            and is_finite_number(ip[1])
+                        )
+                        valid_p2 = (
+                            isinstance(p2, list)
+                            and len(p2) == 2
+                            and is_finite_number(p2[0])
+                            and is_finite_number(p2[1])
+                        )
+                        if not (valid_ip or valid_p2):
+                            _issue(
+                                errors,
+                                code="CROSSCAD_PROFILE_INVALID",
+                                path=f"{npath}.region_anchors[{ai}]",
+                                node_id=nid_key,
+                                message=(
+                                    "Profile 1.5 region_anchors entry requires pure local 2D "
+                                    "interior_point or point_2d."
+                                ),
+                            )
+                        ex_pts = ra.get("excluded_points")
+                        if ex_pts is not None:
+                            if not isinstance(ex_pts, list) or not all(
+                                isinstance(ep, list)
+                                and len(ep) == 2
+                                and is_finite_number(ep[0])
+                                and is_finite_number(ep[1])
+                                for ep in ex_pts
+                            ):
+                                _issue(
+                                    errors,
+                                    code="CROSSCAD_PROFILE_INVALID",
+                                    path=f"{npath}.region_anchors[{ai}].excluded_points",
+                                    node_id=nid_key,
+                                    message="region_anchors.excluded_points must be an array of 2D [u, v] meter points.",
+                                )
+                        exp_area = ra.get("expected_area_m2")
+                        if exp_area is not None and not is_positive_number(exp_area):
+                            _issue(
+                                errors,
+                                code="INVALID_NUMBER",
+                                path=f"{npath}.region_anchors[{ai}].expected_area_m2",
+                                node_id=nid_key,
+                                message="region_anchors.expected_area_m2 must be > 0 (m^2).",
+                            )
                     if is_interior:
                         if "point_2d" in ra and ra["point_2d"] is not None:
                             p2 = ra["point_2d"]
@@ -2485,6 +2672,77 @@ def validate_profile(
                     path=npath,
                     node_id=nid_key,
                     message="hole requires point, points, on, or ref.",
+                )
+
+        elif ntype == "base_brep":
+            if pos != 0:
+                _issue(
+                    errors,
+                    code="CROSSCAD_PROFILE_INVALID",
+                    path=npath,
+                    node_id=nid_key,
+                    message="base_brep must appear strictly at nodes[0].",
+                )
+            if graph.get("transfer_tier") != "hybrid_brep":
+                _issue(
+                    errors,
+                    code="CROSSCAD_PROFILE_INVALID",
+                    path="$.transfer_tier",
+                    node_id=nid_key,
+                    message="Graphs containing base_brep must declare transfer_tier='hybrid_brep'.",
+                )
+            sfile = node.get("step_file")
+            if (
+                not isinstance(sfile, str)
+                or not sfile.strip()
+                or "\\" in sfile
+                or ":" in sfile
+                or sfile.startswith("/")
+                or ".." in sfile.split("/")
+                or not sfile.lower().endswith((".step", ".stp"))
+            ):
+                _issue(
+                    errors,
+                    code="CROSSCAD_PROFILE_INVALID",
+                    path=f"{npath}.step_file",
+                    node_id=nid_key,
+                    message="base_brep.step_file must be a safe relative .step/.stp path.",
+                )
+            ssha = node.get("step_sha256")
+            if not isinstance(ssha, str) or not _SHA256_HEX_RE.match(ssha):
+                _issue(
+                    errors,
+                    code="CROSSCAD_PROFILE_INVALID",
+                    path=f"{npath}.step_sha256",
+                    node_id=nid_key,
+                    message="base_brep.step_sha256 must be a 64-character hex SHA-256 digest.",
+                )
+            sunits = node.get("step_units")
+            if sunits not in ("meters", "millimeters"):
+                _issue(
+                    errors,
+                    code="CROSSCAD_PROFILE_INVALID",
+                    path=f"{npath}.step_units",
+                    node_id=nid_key,
+                    message="base_brep.step_units must be 'meters' or 'millimeters'.",
+                )
+            bcount = node.get("body_count")
+            if bcount is not None and (
+                isinstance(bcount, bool) or not isinstance(bcount, int) or bcount < 1
+            ):
+                _issue(
+                    errors,
+                    code="CROSSCAD_PROFILE_INVALID",
+                    path=f"{npath}.body_count",
+                    node_id=nid_key,
+                    message="base_brep.body_count must be an integer >= 1.",
+                )
+            if node.get("frame_anchor") is not None:
+                _check_frame(
+                    node["frame_anchor"],
+                    path=f"{npath}.frame_anchor",
+                    node_id=nid_key,
+                    errors=errors,
                 )
 
         elif ntype == "cosmetic_thread":
@@ -2881,13 +3139,17 @@ def validate_profile(
             elif ntype == "surface_revolve":
                 angle = node.get("angle", math.tau)
                 axis = node.get("axis")
-                if axis is None and sv in (PROFILE_130_SCHEMA, PROFILE_140_SCHEMA):
+                if axis is None and sv in (
+                    PROFILE_130_SCHEMA,
+                    PROFILE_140_SCHEMA,
+                    PROFILE_150_SCHEMA,
+                ):
                     _issue(
                         errors,
                         code="CROSSCAD_PROFILE_INVALID",
                         path=f"{npath}.axis",
                         node_id=nid_key,
-                        message="Profile 1.3 surface_revolve requires explicit 2D 'axis' {x1, y1, x2, y2}.",
+                        message="Profile 1.3+ surface_revolve requires explicit 2D 'axis' {x1, y1, x2, y2}.",
                     )
                 elif not is_positive_number(angle) or angle > math.tau:
                     problem = "Use an angle in (0,2*pi] radians."

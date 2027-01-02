@@ -280,6 +280,9 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
         }
         if (!edge_matches_adjacent_surface_types(edge, wanted_adj_types, surface_type_by_id))
             continue;
+        if (!selector_edge_matches_adjacent_normals(filter, edge, state,
+                                                    has_near ? &near_point : nullptr, mm_scale))
+            continue;
         const bool is_arc = edge.contains("arc") && edge.at("arc").is_object();
         const bool has_start_end = edge.contains("start") && edge.contains("end") &&
                                    edge.at("start").is_array() && edge.at("end").is_array();

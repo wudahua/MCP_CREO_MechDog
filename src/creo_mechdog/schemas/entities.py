@@ -58,6 +58,24 @@ class Line(StrictModel):
         return self
 
 
+class SketchPoint(StrictModel):
+    """2D sketch construction/virtual-sharp point (PRO_2D_POINT, RFC-004 P0-3)."""
+
+    type: Literal["point"]
+    name: Label
+    position: Point2
+    construction: bool = True
+    virtual_sharp_parents: Annotated[list[Label], Field(min_length=2, max_length=2)] | None = None
+
+    @model_validator(mode="after")
+    def distinct_parents(self):
+        if self.virtual_sharp_parents is not None and (
+            self.virtual_sharp_parents[0] == self.virtual_sharp_parents[1]
+        ):
+            raise ValueError("virtual_sharp_parents must name two distinct entities")
+        return self
+
+
 class Circle(StrictModel):
     type: Literal["circle"]
     name: Label
@@ -1110,6 +1128,7 @@ class ArcSlot(StrictModel):
 Entity = Annotated[
     Union[
         Line,
+        SketchPoint,
         Circle,
         Arc,
         Polyline,

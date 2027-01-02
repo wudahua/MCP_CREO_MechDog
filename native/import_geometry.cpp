@@ -278,6 +278,15 @@ void generic_import_geometry(const J &op) {
         if (!std::filesystem::is_regular_file(file_path))
             throw std::runtime_error("import_geometry file does not exist at execution time: " +
                                      file);
+        const std::string declared_file = op.value("file_sha256", "");
+        if (!declared_file.empty()) {
+            const std::string file_digest = mechdog_callback::sha256(file_path);
+            if (file_digest != declared_file)
+                throw std::runtime_error(
+                    "IMPORT_GEOMETRY_INPUT_CHANGED: the import file changed after the plan "
+                    "was validated (got " +
+                    file_digest + ", expected " + declared_file + "); nothing was imported");
+        }
         ProPath import_file = {};
         path(import_file, wide(file));
         ProIntfType intf_type = (format == "iges") ? PRO_INTF_IGES : PRO_INTF_STEP;
@@ -301,6 +310,9 @@ void generic_import_geometry(const J &op) {
                 "import_geometry(mode=" + mode + ") failed: ProImportfeatCreate returned " +
                 std::to_string((int)code) + " (" + import_geometry_error_label(code) + ")");
         CK(ProSolidRegenerate((ProSolid)board, PRO_REGEN_NO_FLAGS));
+        if (op.contains("label") && op["label"].is_string() &&
+            !op["label"].get<std::string>().empty())
+            remember(op, feat, {{"mode", mode}, {"format", format}});
         stage_operation_result({{"op", "import_geometry"},
                                 {"mode", mode},
                                 {"format", format},

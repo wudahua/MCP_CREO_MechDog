@@ -145,6 +145,104 @@ static std::string selector_edge_error(const std::string &form, const std::vecto
            "); use a smaller tolerance_mm or an anchor that belongs to exactly one edge";
 }
 
+// RFC-004 P0-4: match optional adjacent_normals (1..2 unit 3D outward normals)
+// against an edge's adjacent planar/cylindrical surfaces using multiset matching.
+bool selector_edge_matches_adjacent_normals(const J &spec, const J &edge, const J &state,
+                                            const V *probe_pt_mm, double mm_scale) {
+    if (!spec.contains("adjacent_normals") || !spec.at("adjacent_normals").is_array() ||
+        spec.at("adjacent_normals").empty())
+        return true;
+    if (!edge.contains("adjacent_surfaces") || !edge.at("adjacent_surfaces").is_array() ||
+        !state.contains("surfaces") || !state.at("surfaces").is_array())
+        return false;
+
+    const double tol_deg = spec.value("axis_tolerance_deg", 5.0);
+    const double cos_min = std::cos(tol_deg * 3.14159265358979323846 / 180.0);
+
+    V ref_pt_mm = {0.0, 0.0, 0.0};
+    bool has_ref_pt = false;
+    if (probe_pt_mm != nullptr) {
+        ref_pt_mm = *probe_pt_mm;
+        has_ref_pt = true;
+    } else if (edge.contains("start") && edge.contains("end") && edge.at("start").is_array() &&
+               edge.at("end").is_array()) {
+        const V a = scale(vec(edge["start"]), mm_scale);
+        const V b = scale(vec(edge["end"]), mm_scale);
+        ref_pt_mm = {0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.5 * (a[2] + b[2])};
+        has_ref_pt = true;
+    } else if (edge.contains("arc") && edge.at("arc").is_object()) {
+        const J &arc = edge.at("arc");
+        const V c = scale(vec(arc.at("origin")), mm_scale);
+        const V u = normalized(vec(arc.at("v1")));
+        const V v = normalized(vec(arc.at("v2")));
+        const double r = arc.at("radius").get<double>() * mm_scale;
+        const double mid = 0.5 * (arc.value("start_angle", 0.0) + arc.value("end_angle", 0.0));
+        ref_pt_mm = {c[0] + r * (u[0] * std::cos(mid) + v[0] * std::sin(mid)),
+                     c[1] + r * (u[1] * std::cos(mid) + v[1] * std::sin(mid)),
+                     c[2] + r * (u[2] * std::cos(mid) + v[2] * std::sin(mid))};
+        has_ref_pt = true;
+    }
+
+    struct FaceNormal {
+        V unit;
+        bool is_cylinder;
+    };
+    std::vector<FaceNormal> actual;
+    for (const auto &sid_j : edge.at("adjacent_surfaces")) {
+        if (!sid_j.is_number_integer())
+            continue;
+        const int sid = sid_j.get<int>();
+        for (const auto &surf : state.at("surfaces")) {
+            if (surf.value("id", -1) != sid)
+                continue;
+            const int stype = surf.value("type", -1);
+            if (stype == PRO_SRF_PLANE && surf.contains("normal") && surf.at("normal").is_array()) {
+                const V n = vec(surf.at("normal"));
+                if (selector_vector_norm(n) > 1e-12)
+                    actual.push_back({normalized(n), false});
+            } else if (stype == PRO_SRF_CYL && has_ref_pt && surf.contains("origin") &&
+                       surf.contains("axis")) {
+                const V orig = scale(vec(surf.at("origin")), mm_scale);
+                const V ax = normalized(vec(surf.at("axis")));
+                const V d = {ref_pt_mm[0] - orig[0], ref_pt_mm[1] - orig[1],
+                             ref_pt_mm[2] - orig[2]};
+                const double along = dot(d, ax);
+                const V radial = {d[0] - ax[0] * along, d[1] - ax[1] * along, d[2] - ax[2] * along};
+                if (selector_vector_norm(radial) > 1e-9)
+                    actual.push_back({normalized(radial), true});
+            }
+            break;
+        }
+    }
+
+    std::vector<bool> used(actual.size(), false);
+    for (const auto &want_j : spec.at("adjacent_normals")) {
+        if (!want_j.is_array() || want_j.size() != 3)
+            return false;
+        const V raw_w = vec(want_j);
+        if (selector_vector_norm(raw_w) <= 1e-12)
+            return false;
+        const V w = normalized(raw_w);
+        bool matched_one = false;
+        for (size_t i = 0; i < actual.size(); ++i) {
+            if (used[i])
+                continue;
+            const double d = dot(actual[i].unit, w);
+            // Directed match on cylinder radial distinguishes +/- sides of a 180-deg seam;
+            // undirected match on plane handles opposite SDK plane orientation conventions.
+            const bool ok = actual[i].is_cylinder ? (d >= cos_min) : (std::fabs(d) >= cos_min);
+            if (ok) {
+                used[i] = true;
+                matched_one = true;
+                break;
+            }
+        }
+        if (!matched_one)
+            return false;
+    }
+    return true;
+}
+
 // FEAT-097: an edge adjacent to both named faces is their shared edge
 // (intersection line). A face is reported in an edge's adjacent_surfaces exactly
 // when the edge lies on that face's boundary.
@@ -620,6 +718,13 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
                 if (!selector_point_on_arc(arc, point, mm_scale, tolerance))
                     continue;
             }
+            {
+                const V probe_pt = selector.contains("point_mm") ? vec(selector["point_mm"]) : V{};
+                if (!selector_edge_matches_adjacent_normals(
+                        selector, edge, state, selector.contains("point_mm") ? &probe_pt : nullptr,
+                        mm_scale))
+                    continue;
+            }
             const double pi = 3.14159265358979323846;
             const double start_angle = arc.value("start_angle", 0.0);
             const double end_angle = arc.value("end_angle", 0.0);
@@ -647,6 +752,13 @@ static GeometrySelectorOutcome match_geometry_edge_selector(const J &selector, c
         for (const auto &edge : state.value("edges", J::array())) {
             if (!selector_edge_on_face(selector, edge))
                 continue;
+            if (!selector.contains("endpoints_mm")) {
+                const V adj_probe = selector.contains("point_mm") ? vec(selector["point_mm"]) : V{};
+                if (!selector_edge_matches_adjacent_normals(
+                        selector, edge, state, selector.contains("point_mm") ? &adj_probe : nullptr,
+                        mm_scale))
+                    continue;
+            }
             if (edge.contains("start") && edge.contains("end")) {
                 candidates++;
                 V first = scale(vec(edge["start"]), mm_scale);

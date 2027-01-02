@@ -113,6 +113,10 @@ J coordinate_dimensions(ProSection section, int origin, const std::map<std::stri
     for (auto item : entities) {
         Pro2dEntdef *def = nullptr;
         CK(ProSectionEntityGet(section, item.second, &def));
+        // RFC-004 P0-3: virtual_sharp construction points are auxiliary anchors,
+        // never curve targets (and may be deleted during rollback cleanup).
+        if (def->type == PRO_2D_POINT)
+            continue;
         J row = {{"name", item.first}, {"id", item.second}, {"type", (int)def->type}};
         // BUG-188: construction geometry is part of the solved section but not of
         // the profile. Keep it in the snapshot and mark it so callers can tell it
@@ -682,6 +686,10 @@ J section_target_snapshot(ProSection section, const std::map<std::string, int> &
     for (auto item : entities) {
         Pro2dEntdef *def = nullptr;
         CK(ProSectionEntityGet(section, item.second, &def));
+        // RFC-004 P0-3: virtual_sharp construction points are auxiliary anchors,
+        // never curve targets (and may be deleted during rollback cleanup).
+        if (def->type == PRO_2D_POINT)
+            continue;
         J row = {{"name", item.first}, {"id", item.second}, {"type", (int)def->type}};
         // BUG-188: construction geometry is part of the solved section but not of
         // the profile. Keep it in the snapshot and mark it so callers can tell it

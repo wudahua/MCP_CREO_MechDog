@@ -472,6 +472,11 @@ ProSelection selected(ProSection section, int id, ProSectionPointType type) {
         p[0] = 0.0;
         p[1] = 0.0;
         have = true;
+    } else if (def->type == PRO_2D_POINT) {
+        auto pt = (Pro2dPointdef *)def;
+        p[0] = pt->pnt[0];
+        p[1] = pt->pnt[1];
+        have = true;
     } else if (def->type == PRO_2D_CIRCLE) {
         auto circle = (Pro2dCircledef *)def;
         if (type == PRO_ENT_CENTER) {
@@ -1093,6 +1098,11 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 project(e["center"], c.center);
                 c.radius = e["radius"];
                 CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&c, &id));
+            } else if (type == "point") {
+                Pro2dPointdef pt = {};
+                pt.type = PRO_2D_POINT;
+                project(e["position"], pt.pnt);
+                CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&pt, &id));
             } else if (type == "arc") {
                 Pro2dArcdef a = {};
                 a.type = PRO_2D_ARC;
@@ -1152,8 +1162,9 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&ell, &id));
             } else
                 throw std::runtime_error("Unknown sketch entity type");
-            CK(ProSectionEntityConstructionSet(section, id,
-                                               construction ? PRO_B_TRUE : PRO_B_FALSE));
+            if (type != "point")
+                CK(ProSectionEntityConstructionSet(section, id,
+                                                   construction ? PRO_B_TRUE : PRO_B_FALSE));
             entities[name] = id;
         }
         const bool intent_sandbox = op.contains("intent_sandbox") &&

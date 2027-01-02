@@ -265,7 +265,27 @@ def _edge(p: dict[str, Any]) -> Edge:
 def _split_with_flags(profile: list[dict[str, Any]]) -> tuple[list[Edge], bool]:
     if len(profile) > 96:
         raise ValueError("region complexity limit exceeded")
-    curves = [_edge(p) for p in profile if not p.get("construction")]
+    expanded: list[dict[str, Any]] = []
+    for p in profile:
+        if p.get("construction"):
+            continue
+        if p.get("kind") == "rectangle":
+            cx = float(p.get("cx", 0.0))
+            cy = float(p.get("cy", 0.0))
+            hw = float(p["width"]) * 0.5
+            hh = float(p["height"]) * 0.5
+            x0, y0, x1, y1 = cx - hw, cy - hh, cx + hw, cy + hh
+            expanded.extend(
+                [
+                    {"kind": "line", "x1": x0, "y1": y0, "x2": x1, "y2": y0},
+                    {"kind": "line", "x1": x1, "y1": y0, "x2": x1, "y2": y1},
+                    {"kind": "line", "x1": x1, "y1": y1, "x2": x0, "y2": y1},
+                    {"kind": "line", "x1": x0, "y1": y1, "x2": x0, "y2": y0},
+                ]
+            )
+        else:
+            expanded.append(p)
+    curves = [_edge(p) for p in expanded]
     vertices: list[complex] = []
 
     def vertex(z: complex) -> complex:
@@ -603,6 +623,26 @@ def select_regions(
                 or min_d + BOUNDARY_EPS < clearance * 1000
             ):
                 raise ValueError("invalid or insufficient region clearance")
+            if "excluded_points" in anchor and anchor["excluded_points"] is not None:
+                ep_list = anchor["excluded_points"]
+                if not isinstance(ep_list, list):
+                    raise ValueError("excluded_points must be an array")
+                for ep in ep_list:
+                    if (
+                        not isinstance(ep, list)
+                        or len(ep) != 2
+                        or not is_finite_number(ep[0])
+                        or not is_finite_number(ep[1])
+                    ):
+                        raise ValueError("excluded_points entries must be 2D [u, v] in meters")
+                    ez = complex(float(ep[0]) * 1000.0, float(ep[1]) * 1000.0)
+                    emin_d = min(_cell_min_boundary_distance(ez, c) for c in cells)
+                    if emin_d <= BOUNDARY_EPS:
+                        raise ValueError("excluded region point lies on sketch boundary")
+                    ehits = [i for i, c in enumerate(cells) if _cell_contains_strictly(ez, c)]
+                    if len(ehits) != 1:
+                        raise ValueError("excluded region point matched zero or multiple regions")
+                    excluded_ids.add(ehits[0])
             if "excluded_regions" in anchor and not isinstance(anchor["excluded_regions"], list):
                 raise ValueError("excluded_regions must be an array")
             hits = [i for i, c in enumerate(cells) if _cell_contains_strictly(z, c)]
@@ -612,6 +652,18 @@ def select_regions(
             if cid in taken:
                 raise ValueError("repeated region anchor")
             taken.add(cid)
+            exp_area = anchor.get("expected_area_m2")
+            if exp_area is not None:
+                if not is_positive_number(exp_area):
+                    raise ValueError("expected_area_m2 must be > 0")
+                actual_area_m2 = cells[cid].area_mm2 * 1e-6
+                abs_err = abs(actual_area_m2 - float(exp_area))
+                rel_err = abs_err / max(float(exp_area), 1e-12)
+                if rel_err > 1e-4 and abs_err > 1e-10:
+                    raise ValueError(
+                        f"region expected_area_m2 mismatch: analytic={actual_area_m2:.12g}, "
+                        f"expected={float(exp_area):.12g} (rel_err={rel_err:.3e} > 1e-4)"
+                    )
 
             excl_list = anchor.get("excluded_regions")
             if isinstance(excl_list, list):

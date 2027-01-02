@@ -46,9 +46,10 @@ _TRIM_SHEET_PRODUCERS = frozenset(
 
 
 class SurfaceGap(ValueError):
-    def __init__(self, reason: str, hint: str):
+    def __init__(self, reason: str, hint: str, code: str = "GAP_EXT_PRECONDITION_FAILED"):
         super().__init__(reason)
         self.hint = hint
+        self.code = code
 
 
 def _fields(obj: Node, *allowed: str) -> None:
@@ -1193,6 +1194,17 @@ def _sweep_open_section(node: Node, sketches: dict[str, Node]) -> Node:
 
 
 def _sweep(node: Node, sketches: dict[str, Node]) -> tuple[Node, str]:
+    twist_ctrl = node.get("twist_ctrl")
+    twist_angle = node.get("twist_angle")
+    if twist_ctrl not in (None, "none", "follow_path", "constant_normal") or (
+        twist_angle is not None
+        and (not is_finite_number(twist_angle) or abs(float(twist_angle)) > 1e-12)
+    ):
+        raise SurfaceGap(
+            "Twisted surface_sweep (twist_ctrl/twist_angle) is not natively supported in Creo ProTK.",
+            "Remove twist_ctrl/twist_angle or rebuild with an explicit multi-section blend.",
+            code="GAP_UNSUPPORTED_SUBMODE",
+        )
     _fields(node, "type", "id", "sketch", "path")
     prof_sk = sketches.get(node["sketch"]) if isinstance(node["sketch"], str) else None
     real = _real_profile(prof_sk.get("profile")) if isinstance(prof_sk, dict) else []
