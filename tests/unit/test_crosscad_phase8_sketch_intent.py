@@ -314,7 +314,7 @@ def _raw_creo_sketch_source(
 
 class Phase8SketchIntentTests(unittest.TestCase):
     def test_dependency_locked_to_v144(self) -> None:
-        self.assertEqual(crosscad_ir.__version__, "1.4.6")
+        self.assertEqual(crosscad_ir.__version__, "1.5.0")
 
     def test_exporter_emits_hybrid_origin_intent_summary_and_full_verify_export(self) -> None:
         raw = _raw_creo_sketch_source()
