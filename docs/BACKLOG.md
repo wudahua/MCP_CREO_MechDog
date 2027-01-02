@@ -74,6 +74,8 @@
 ## 近期动态
 
 
+- 2027-01-02（本地分支 `codex/feat-306-ps5-v92-realism`，未合入/未发版）完成 `FEAT-306`（PS5 DualSense V9.2 中近景产品质感精修 + 通用矢量徽标/防漏光助手）：新增纯 Python `src/creo_mechdog/emblem_helpers.py`（`vector_emblem_loops_entities` / `staggered_micro_hole_array_entities` / `light_blocker_baffle_ops`），更新消费电子装配配方第 7 节，新增 `examples/ps5_dualsense/v92_parts.py` 与 `tests/unit/test_feat306_v92_realism.py`；Creo 10.0.0.0 实机闭环通过 27/27 零件校验、A1 `10/10`、`ProFit` 0 干涉、38/38 间隙全 `ok`、STEP `3,071,370 B`（27 `MANIFOLD_SOLID_BREP`）及 7 视角 `1920×1080` 目视验收（纯 Python 改动，开放台账维持 **4** 项）。
+
 - 2027-01-02（v0.160.0）交付并归档 `FEAT-305`、`BUG-423`、`BUG-424`、`BUG-425`、`BUG-426`：修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。。含 C++ 原生变更（native/generic_round.cpp、native/geometry_selectors.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **4** 项。
 
 - 2027-01-02（v0.159.0）交付并归档 `FEAT-304`：交付并归档 FEAT-304：扩展 parting_helpers.py（多顶点圆角轮廓 rounded_polygon_entities、同源互补双色分壳切除 complementary_dual_tone_cut_ops、共形槽帽 conformal_bay_and_cap_entities），更新消费电子装配配方第 6 节，并完成 PS5 DualSense V9.1 26 件流线轮廓与贯通式黑白夹心分色总装（Creo 10.0.0.0 实机 26/26 保存重载、A1 10/10、ProFit 精确干涉 0 对、33/33 间隙全 ok、肩键 4 站突出量 3.18–3.63 mm、2.89 MB STEP 与 6 视角目视验收）。。纯 Python、配方、示例、单测与文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **4** 项。

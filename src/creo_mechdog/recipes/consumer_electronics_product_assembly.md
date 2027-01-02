@@ -85,3 +85,38 @@ Four additional rules for eliminating the remaining "CAD-assembled" cues on flag
    Reject self-crossings, reversed edges, collapsed radii and overlapping tangent lengths.
 5. Run the resulting stages via `creo_execute_plan` with final reload, then check front
    and rear seam continuity, shoulder projection and a focused touchpad view.
+
+## 7. Crystal Fine-Line Keycaps, Multi-Loop Vector Emblems, Staggered Micro-Holes & Light Blockers (FEAT-306)
+
+Use `creo_mechdog.emblem_helpers` when upgrading consumer-electronics assemblies from silhouette
+validation to mid/close-up product realism without introducing hardcoded surface or edge IDs:
+
+1. **Glossy crystal keycaps with fine-line engraved icons**:
+   - For pearl-white crystal action keycaps, avoid the dark-tuned `"gloss"` preset
+     (`ambient=0.22, diffuse=0.48`, which turns white caps medium gray under Creo studio lighting).
+     Use `"satin"` (`ambient=0.40, diffuse=0.75`, e.g., `rgb=[0.94, 0.955, 0.98]`) so caps stay
+     luminous pearl-white alongside the enclosure without triggering appearance readback mismatches.
+   - Narrow double-loop engraved icon strokes (e.g., `1.12 / 0.86` outer/inner scale for triangles
+     and squares, matched arm width for crosses, `segments=48` for rings) via
+     `vector_emblem_loops_entities` and `high_density_circle_ring_entities`.
+   - Color both the engraving feature (`target={"kind": "feature", "label": "sym_cut"}`) and its
+     floor face (`surface_selector`) in cool `matte` gray (`rgb=[0.28, 0.31, 0.36]`) so oblique
+     close-ups stay crisp without side-wall glare.
+2. **Multi-loop 3D vector emblems (`vector_emblem_loops_entities`)**:
+   - Pass disjoint islands and nested holes (e.g., a raised `P` outer + inner hole + split `S`
+     wings) as separate 2D closed point loops. The helper enforces non-zero area, `min_edge_mm`,
+     optional corner filleting, and cross-loop non-intersection via `validate_solid_profile`.
+   - Use `recolor_part` with `target={"kind": "feature", "label": "<emblem_add>"}` for contrasting
+     bi-color emblems (`surface_selector` requires exactly one face, whereas `kind="feature"`
+     reliably paints multi-island 3D reliefs with zero hardcoded IDs).
+3. **Centered staggered micro-hole arrays (`staggered_micro_hole_array_entities`)**:
+   - Replace plain rectangular hole grids with centered staggered rows (e.g., `[(5, 2.4), (4, 0.2)]`)
+     sized to stay clearly readable in front product renders (`Ø1.1–1.2 mm`). Pairwise spacing is
+     checked against `2 * radius_mm + min_web_mm` before any native sketch solve.
+4. **Internal matte-black light-blocker baffles (`light_blocker_baffle_ops`)**:
+   - When button wells, speaker grilles, joystick bores, or touchpad seams expose green PCB
+     reflections inside the enclosure, add a dedicated `0.7–0.8 mm` matte-black baffle plate
+     positioned strictly above PCB components (`Z > pot/connector height`) and below the inner
+     core/shell clearance envelope. Cut circular boss keep-outs cleanly around coaxial screw
+     standoffs, then verify both `ProFit` exact zero interference and paired clearances against
+     the PCB, inner core, upper shell, and joystick dust skirts.
