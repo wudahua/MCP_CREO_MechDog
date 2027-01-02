@@ -212,7 +212,7 @@
       "schema_sha256": "60cd65ad0e7ad3de7d56ecc5e32936de747909aea08d25c783d1bf7bfad07877"
     },
     {
-      "description_sha256": "72c492400f13e4118623e067817a5c8a03abbce7d1b25946b640b1b4cc7e07ae",
+      "description_sha256": "313a2a5ae2e1ff15e2ba8d065f391a96dcadf9560d3b8dfaabc7819435dd95fa",
       "name": "creo_execute_ir",
       "property_names": [
         "ir",
@@ -228,9 +228,10 @@
         "model_name",
         "infer_missing_datum_frames",
         "dry_run",
-        "apply_sketch_intent"
+        "apply_sketch_intent",
+        "datum_frame_policy"
       ],
-      "schema_sha256": "2380ffca0863e8fadd31a8403a02060b82c685c65e4671b121778e7138642c33"
+      "schema_sha256": "3aa60998cf7bd994aadb0cf4d0e6bbf803aac5c81b559df87971a60092abc71e"
     },
     {
       "description_sha256": "3a1406b5e2d77280cb1e3c1eed0bde74a11f87626cf7d2285a325cc8618fe7e2",

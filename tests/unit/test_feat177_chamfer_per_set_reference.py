@@ -220,8 +220,9 @@ class NativeTreeContractTests(unittest.TestCase):
             'expanded["reference_surface"] = source_set.at("reference_surface");', self.full_source
         )
         self.assertIn("resolved_refs.push_back(expanded_edge_set(refs, eid));", self.source)
+        compact_source = "".join(self.source.split())
         self.assertIn(
-            "resolved_refs.push_back(expanded_edge_set(refs, mid.get<int>()));", self.source
+            "resolved_refs.push_back(expanded_edge_set(refs,mid.get<int>()));", compact_source
         )
 
 
