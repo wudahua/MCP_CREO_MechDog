@@ -13,7 +13,7 @@
 本规划基于仓库 `v0.154.1`（commit `6af0d563`）源码底座，吸收参数化 CAD 前沿范式（约束意图树、父子依赖与显式引用、语义特征级编辑、原生特征树操作），拆分为 **4 个独立可验收、可单独发版** 的阶段。
 
 > [!NOTE]
-> 本文档中的所有新模块名、虚拟 `section` 名、JSON 字段名与报告名均为**待实施规划设计**，当前 `v0.154.1` 尚未实现或注册。
+> 本文档规划的 Phase 1–4B 已全部实施并通过 Creo 10.0.0.0 实机闭环验收，于 `v0.156.0` 正式交付归档，详见 [RELEASE-0.156.0.md](../validation/RELEASE-0.156.0.md) 与 [BACKLOG_COMPLETED.md](../BACKLOG_COMPLETED.md)。
 
 ---
 
@@ -183,14 +183,3 @@ flowchart TB
    - **Phase 2B**：在含 `set_relations` 与草图约束的真实零件上核对 `relations` 与约束计数回读；
    - **Phase 3**：正例（全约束联动件）+ 反例（欠约束/改参必撞件）各 1 例，验证沙箱精准区分且回滚后原模型零残留；
    - **Phase 4**：导入无参 STEP 零件，验证孔系/同轴/对称推断及 `source="inferred"` 标注准确。
-
----
-
-## 新环境开工检查清单
-
-1. 拉取最新 `main`，确认存在本卡且工作区干净。
-2. 确认 Python 3.12 开发环境已安装 `requirements-dev.txt`（含 `crosscad-ir`、`ruff`、`clang-format` 与 editable 指向当前主检出）。
-3. 从 `main` 切出阶段短分支（例如 `codex/feat-299-phase1-design-intent`）启动 **Phase 1**：
-   - 先读 `src/creo_mechdog/results/model_summary.py`、`src/creo_mechdog/model_queries.py` 与 `native/generic_inspection.cpp`（L310–L440）核对真实字段结构；
-   - 保持 `compact` 工具总数不变，遵守 32 KiB 预算与 Fail-Closed 口径。
-4. 按 `docs/DEVELOPMENT.md` 与 `docs/development/RELEASING.md` 完成单测、实机验收与阶段发版。
