@@ -1,6 +1,6 @@
 # FEAT-306 · DualSense V9.2 中近景产品质感精修与矢量徽标/防漏光助手
 
-基线 `ed3b06eb80e83fb30767cdf9ea8362024e43577c`（`v0.160.0`）。独立工作树 `D:/my/mcp-worktrees/feat-306-ps5-v92` / 本地分支 `codex/feat-306-ps5-v92-realism`，未推送远端、未合并 `main`、未改版本号、未发版。
+基线 `ed3b06eb80e83fb30767cdf9ea8362024e43577c`（`v0.160.0`）。已合并至 `main` 并随 `v0.161.0` 发布归档（原始实机开发与 7 视角渲染归档于独立工作树 `D:/my/mcp-worktrees/feat-306-ps5-v92` / 分支 `codex/feat-306-ps5-v92-realism`）。
 
 ## 交付范围（严格纯 Python + 配方 + 单测 + 文档）
 
