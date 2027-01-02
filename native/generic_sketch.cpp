@@ -472,6 +472,11 @@ ProSelection selected(ProSection section, int id, ProSectionPointType type) {
         p[0] = 0.0;
         p[1] = 0.0;
         have = true;
+    } else if (def->type == PRO_2D_POINT) {
+        auto pt = (Pro2dPointdef *)def;
+        p[0] = pt->pnt[0];
+        p[1] = pt->pnt[1];
+        have = true;
     } else if (def->type == PRO_2D_CIRCLE) {
         auto circle = (Pro2dCircledef *)def;
         if (type == PRO_ENT_CENTER) {
@@ -1093,6 +1098,11 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 project(e["center"], c.center);
                 c.radius = e["radius"];
                 CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&c, &id));
+            } else if (type == "point") {
+                Pro2dPointdef pt = {};
+                pt.type = PRO_2D_POINT;
+                project(e["position"], pt.pnt);
+                CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&pt, &id));
             } else if (type == "arc") {
                 Pro2dArcdef a = {};
                 a.type = PRO_2D_ARC;

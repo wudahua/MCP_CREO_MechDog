@@ -547,6 +547,10 @@ def _entity_anchor_mm(ent: dict[str, Any] | None, role: str) -> tuple[float, flo
         c = ent.get("center")
         if isinstance(c, list) and len(c) == 2:
             return (float(c[0]), float(c[1]))
+    elif etype == "point":
+        pos = ent.get("position")
+        if isinstance(pos, list) and len(pos) == 2:
+            return (float(pos[0]), float(pos[1]))
     return None
 
 
@@ -614,14 +618,127 @@ def map_sketch_intent(
         if ent_type in ("rectangle", "slot", "arc_slot", "polyline"):
             compound_names.add(ename)
 
+    # RFC-004 P0-3: materialize virtual_sharp intersections as construction points (PRO_2D_POINT)
+    virtual_sharp_by_pair: dict[frozenset[str], str] = {}
+    virtual_sharp_failed_pairs: set[frozenset[str]] = set()
+    used_entity_names: set[str] = set(entities_by_name.keys())
+
+    def _resolve_virtual_sharp_ref(vs_obj: Any, *, item_label: str) -> str | None:
+        if not isinstance(vs_obj, dict):
+            return None
+        eid1 = vs_obj.get("eid1")
+        eid2 = vs_obj.get("eid2")
+        if (
+            not isinstance(eid1, str)
+            or not isinstance(eid2, str)
+            or eid1 == eid2
+            or eid1 not in eid_to_name
+            or eid2 not in eid_to_name
+        ):
+            warnings.append(
+                {
+                    "code": "SKETCH_INTENT_VIRTUAL_SHARP_INVALID",
+                    "node_id": node_id,
+                    "message": f"Rejected virtual_sharp in {item_label}: requires two distinct valid line eids.",
+                }
+            )
+            return None
+        n1 = eid_to_name[eid1]
+        n2 = eid_to_name[eid2]
+        if n1 == n2:
+            return None
+        pair_key = frozenset((n1, n2))
+        if pair_key in virtual_sharp_by_pair:
+            return virtual_sharp_by_pair[pair_key]
+        if pair_key in virtual_sharp_failed_pairs:
+            return None
+        e1 = entities_by_name.get(n1, {})
+        e2 = entities_by_name.get(n2, {})
+        if e1.get("type") != "line" or e2.get("type") != "line":
+            virtual_sharp_failed_pairs.add(pair_key)
+            warnings.append(
+                {
+                    "code": "SKETCH_INTENT_VIRTUAL_SHARP_INVALID",
+                    "node_id": node_id,
+                    "message": f"Rejected virtual_sharp ({eid1}, {eid2}) in {item_label}: both entities must be lines.",
+                }
+            )
+            return None
+        s1, t1 = e1["start"], e1["end"]
+        s2, t2 = e2["start"], e2["end"]
+        dx1, dy1 = float(t1[0]) - float(s1[0]), float(t1[1]) - float(s1[1])
+        dx2, dy2 = float(t2[0]) - float(s2[0]), float(t2[1]) - float(s2[1])
+        len1 = math.hypot(dx1, dy1)
+        len2 = math.hypot(dx2, dy2)
+        if len1 <= 1e-9 or len2 <= 1e-9:
+            virtual_sharp_failed_pairs.add(pair_key)
+            warnings.append(
+                {
+                    "code": "SKETCH_INTENT_VIRTUAL_SHARP_INVALID",
+                    "node_id": node_id,
+                    "message": f"Rejected virtual_sharp ({eid1}, {eid2}) in {item_label}: degenerate line.",
+                }
+            )
+            return None
+        u1x, u1y = dx1 / len1, dy1 / len1
+        u2x, u2y = dx2 / len2, dy2 / len2
+        sin_theta = abs(u1x * u2y - u1y * u2x)
+        if sin_theta <= 1e-4:
+            virtual_sharp_failed_pairs.add(pair_key)
+            warnings.append(
+                {
+                    "code": "SKETCH_INTENT_VIRTUAL_SHARP_PARALLEL",
+                    "node_id": node_id,
+                    "message": (
+                        f"Rejected virtual_sharp ({eid1}, {eid2}) in {item_label}: "
+                        f"lines are parallel/collinear (|sin theta|={sin_theta:.3e} <= 1e-4)."
+                    ),
+                }
+            )
+            return None
+        det = dx1 * dy2 - dy1 * dx2
+        rx, ry = float(s2[0]) - float(s1[0]), float(s2[1]) - float(s1[1])
+        t_param = (rx * dy2 - ry * dx2) / det
+        ix = float(s1[0]) + t_param * dx1
+        iy = float(s1[1]) + t_param * dy1
+        if not (math.isfinite(ix) and math.isfinite(iy)):
+            virtual_sharp_failed_pairs.add(pair_key)
+            return None
+        vs_idx = 1
+        while f"vs_{vs_idx}" in used_entity_names:
+            vs_idx += 1
+        vs_name = f"vs_{vs_idx}"
+        used_entity_names.add(vs_name)
+        vs_ent: dict[str, Any] = {
+            "type": "point",
+            "name": vs_name,
+            "position": [ix, iy],
+            "construction": True,
+            "virtual_sharp_parents": [n1, n2],
+        }
+        entities.append(vs_ent)
+        entities_by_name[vs_name] = vs_ent
+        virtual_sharp_by_pair[pair_key] = vs_name
+        return vs_name
+
     def _resolve_item_refs(
-        item: dict[str, Any], *, is_constraint: bool
+        item: dict[str, Any], *, is_constraint: bool, item_label: str = ""
     ) -> list[dict[str, str]] | None:
         raw_refs = item.get("refs")
         if isinstance(raw_refs, list) and raw_refs:
             out_refs: list[dict[str, str]] = []
             for r in raw_refs:
-                if not isinstance(r, dict) or not isinstance(r.get("eid"), str):
+                if not isinstance(r, dict):
+                    return None
+                if "virtual_sharp" in r:
+                    if "eid" in r:
+                        return None
+                    vs_name = _resolve_virtual_sharp_ref(r["virtual_sharp"], item_label=item_label)
+                    if vs_name is None:
+                        return None
+                    out_refs.append({"entity": vs_name, "point": "whole"})
+                    continue
+                if not isinstance(r.get("eid"), str):
                     return None
                 reid = r["eid"]
                 role = str(r.get("point", "whole"))
@@ -664,7 +781,9 @@ def map_sketch_intent(
         if prio is None:
             constraints_skipped += 1
             continue
-        refs = _resolve_item_refs(con, is_constraint=True)
+        refs = _resolve_item_refs(
+            con, is_constraint=True, item_label=f"constraint '{ctype}'[{c_idx}]"
+        )
         if not refs:
             constraints_skipped += 1
             warnings.append(
@@ -718,7 +837,9 @@ def map_sketch_intent(
         if creo_dtype is None or not is_finite_number(raw_val) or float(raw_val) <= 0.0:
             dimensions_skipped += 1
             continue
-        refs = _resolve_item_refs(dim, is_constraint=False)
+        refs = _resolve_item_refs(
+            dim, is_constraint=False, item_label=f"dimension '{dtype}'[{d_idx}]"
+        )
         if not refs:
             dimensions_skipped += 1
             warnings.append(
@@ -757,6 +878,20 @@ def map_sketch_intent(
             }
         )
 
+    # Remove any virtual_sharp construction points orphaned because all referencing
+    # constraints/dimensions were skipped during compilation (e.g. driven dims).
+    referenced_entities: set[str] = {
+        r["entity"]
+        for item in (*creo_constraints, *creo_dimensions)
+        for r in item.get("refs", ())
+        if isinstance(r, dict) and isinstance(r.get("entity"), str)
+    }
+    orphan_vs = {name for name in virtual_sharp_by_pair.values() if name not in referenced_entities}
+    if orphan_vs:
+        entities[:] = [e for e in entities if e.get("name") not in orphan_vs]
+        for name in orphan_vs:
+            entities_by_name.pop(name, None)
+    virtual_sharp_count = len(virtual_sharp_by_pair) - len(orphan_vs)
     summary = node.get("intent_summary") if isinstance(node.get("intent_summary"), dict) else {}
     intent_meta = {
         "node_id": node_id,
@@ -770,6 +905,11 @@ def map_sketch_intent(
         "dimensions_skipped": dimensions_skipped,
         "dropped_external_relations": int(summary.get("dropped_external_relations", 0)),
         "dropped_unsupported_anchors": int(summary.get("dropped_unsupported_anchors", 0)),
+        "virtual_sharp_count": virtual_sharp_count,
+        "auxiliary_added": max(
+            int(summary.get("auxiliary_added", 0)),
+            3 * virtual_sharp_count,
+        ),
     }
     return creo_constraints, creo_dimensions, intent_meta
 
@@ -870,6 +1010,16 @@ def aggregate_design_intent_metrics(
                 continue
             constraints_rolled_back += int(meta.get("constraints_skipped", 0))
             dimensions_rolled_back += int(meta.get("dimensions_skipped", 0))
+    elif sketch_intent_metas:
+        auxiliary_added = sum(int(meta.get("auxiliary_added", 0)) for meta in sketch_intent_metas)
+    elif isinstance(ir_doc, dict) and isinstance(ir_doc.get("nodes"), list):
+        auxiliary_added = sum(
+            int((n.get("intent_summary") or {}).get("auxiliary_added", 0))
+            for n in ir_doc["nodes"]
+            if isinstance(n, dict)
+            and n.get("type") == "sketch"
+            and isinstance(n.get("intent_summary"), dict)
+        )
 
     return {
         "sketches_total": sketches_total,

@@ -130,11 +130,25 @@ def normal_to_analytic_plane(origin_m: list[float], axis: list[float]) -> dict[s
     }
 
 
+def _normalize_adjacent_normals(anchor: dict[str, Any]) -> list[list[float]] | None:
+    raw = anchor.get("adjacent_normals")
+    if not isinstance(raw, (list, tuple)) or not 1 <= len(raw) <= 2:
+        return None
+    out: list[list[float]] = []
+    for item in raw:
+        if not is_vec3(item) or vec_norm(item) <= 1e-12:
+            return None
+        out.append(normalize_vec3(item))
+    return out
+
+
 def edge_anchor_to_ref(anchor: dict[str, Any]) -> dict[str, Any]:
     """Map an exchange-profile edge anchor to a Creo geometry_selector (point or circle)."""
     tol_mm = m_to_mm(anchor["snap_tol"]) if is_positive_number(anchor.get("snap_tol")) else None
     if tol_mm is None or tol_mm <= 0.0:
         tol_mm = DEFAULT_EDGE_TOL_MM
+    full_loop = anchor.get("full_loop") is True
+    adj_normals = _normalize_adjacent_normals(anchor)
     if is_vec3(anchor.get("center_mm")) or is_vec3(anchor.get("center")):
         center_mm = (
             [float(v) for v in anchor["center_mm"]]
@@ -156,35 +170,46 @@ def edge_anchor_to_ref(anchor: dict[str, Any]) -> dict[str, Any]:
             selector["axis"] = normalize_vec3(axis)
         if isinstance(anchor.get("full_circle"), bool):
             selector["full_circle"] = anchor["full_circle"]
-        elif anchor.get("kind") == "circle":
+        elif full_loop or anchor.get("kind") == "circle":
             selector["full_circle"] = True
         policy = anchor.get("circle_policy")
         if policy in ("all_matching", "single", "nearest"):
             selector["circle_policy"] = policy
+        if adj_normals is not None:
+            selector["adjacent_normals"] = adj_normals
         return {"edge": selector}
-    if anchor.get("kind") == "circle":
-        # BUG-391: revolved seam vertices meet 2 half-circle arcs + 1 straight seam line;
-        # filter to curve_type='circle' and merge complementary half-arcs deterministically.
-        return {
-            "edge": {
-                "kind": "edge_filter",
-                "curve_type": "circle",
-                "near_point_mm": pt3_m_to_mm(anchor["near"]),
-                "tolerance_mm": tol_mm,
-                "expected_count": 1,
-                "expected_count_mode": "closest",
-                "merge_same_circle": True,
-            }
-        }
-    return {
-        "edge": {
-            "kind": "geometry_selector",
-            "target": "edge",
-            "point_mm": pt3_m_to_mm(anchor["near"]),
+    if anchor.get("kind") == "circle" or full_loop:
+        # BUG-391 / RFC-004 P0-4: revolved seam vertices meet 2 half-circle arcs + 1 straight
+        # seam line; filter to curve_type='circle' when kind=='circle' and merge complementary
+        # half-arcs deterministically (propagating tangent chains when full_loop=true).
+        ef: dict[str, Any] = {
+            "kind": "edge_filter",
+            "curve_type": "circle" if anchor.get("kind") == "circle" else "any",
+            "near_point_mm": pt3_m_to_mm(anchor["near"]),
             "tolerance_mm": tol_mm,
-            "ambiguity": "nearest",
+            "expected_count": 1,
+            "expected_count_mode": "closest",
+            "merge_same_circle": True,
         }
+        if is_positive_number(anchor.get("radius_mm")):
+            ef["circle_radius_mm"] = float(anchor["radius_mm"])
+        elif is_positive_number(anchor.get("radius")):
+            ef["circle_radius_mm"] = m_to_mm(anchor["radius"])
+        if full_loop:
+            ef["propagate_tangent_chain"] = True
+        if adj_normals is not None:
+            ef["adjacent_normals"] = adj_normals
+        return {"edge": ef}
+    selector_pt: dict[str, Any] = {
+        "kind": "geometry_selector",
+        "target": "edge",
+        "point_mm": pt3_m_to_mm(anchor["near"]),
+        "tolerance_mm": tol_mm,
+        "ambiguity": "nearest",
     }
+    if adj_normals is not None:
+        selector_pt["adjacent_normals"] = adj_normals
+    return {"edge": selector_pt}
 
 
 def surface_anchor_to_ref(anchor: dict[str, Any]) -> dict[str, Any]:

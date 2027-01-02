@@ -183,6 +183,8 @@ std::vector<int> expand_edge_filter_ids(const J &filter, const J &state, double 
 J selector_to_component_model(const J &selector, const ProMatrix &position);
 J model_point_to_assembly(const J &item, const ProMatrix &position);
 J model_vector_to_assembly(const J &item, const ProMatrix &position);
+bool selector_edge_matches_adjacent_normals(const J &spec, const J &edge, const J &state,
+                                            const V *probe_pt_mm, double mm_scale);
 
 // --- sketch_coordinates.cpp -------------------------------------------------
 extern J last_sketch_reference_info;

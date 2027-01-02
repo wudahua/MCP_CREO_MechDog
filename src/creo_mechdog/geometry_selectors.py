@@ -131,6 +131,7 @@ _EDGE_FILTER_KEYS = frozenset(
         "near_point_mm",
         "tolerance_mm",
         "merge_same_circle",
+        "adjacent_normals",
         "exclude_tangent_edges",
         "exclude_coplanar_edges",
         "propagate_tangent_chain",
@@ -174,6 +175,7 @@ _ALLOWED_KEYS = frozenset(
         "coaxial",
         "full_circle",
         "circle_policy",
+        "adjacent_normals",
         "feature",
         "on_face",
         "on_faces",
@@ -609,6 +611,15 @@ def validate_edge_filter(value: Any, path: str = "edge_filter") -> dict[str, Any
             raise ValueError(f"{path}.merge_same_circle must be a boolean")
         normalized["merge_same_circle"] = msc
 
+    if "adjacent_normals" in value and value["adjacent_normals"] is not None:
+        adj = value["adjacent_normals"]
+        if not isinstance(adj, (list, tuple)) or not 1 <= len(adj) <= 2:
+            raise ValueError(f"{path}.adjacent_normals must list 1..2 unit 3D normal vectors")
+        normalized["adjacent_normals"] = [
+            _unit_vector(item, f"{path}.adjacent_normals[{i}]") for i, item in enumerate(adj)
+        ]
+        has_criterion = True
+
     if "exclude_tangent_edges" in value and value["exclude_tangent_edges"] is not None:
         ete = value["exclude_tangent_edges"]
         if not isinstance(ete, bool):
@@ -724,6 +735,8 @@ def validate_geometry_selector(value: Any, path: str = "selector") -> dict[str, 
         raise ValueError(
             f"{path}.full_circle is only valid on a circular edge selector (center_mm+radius_mm)"
         )
+    if "adjacent_normals" in value and target != "edge":
+        raise ValueError(f"{path}.adjacent_normals is only valid on an edge selector")
     if "on_faces" in value and target != "edge":
         raise ValueError(f"{path}.on_faces requires an edge selector")
     if "length_range_mm" in value and target != "edge":
@@ -805,6 +818,13 @@ def validate_geometry_selector(value: Any, path: str = "selector") -> dict[str, 
         normalized["ambiguity"] = "nearest"
 
     if target == "edge":
+        if "adjacent_normals" in value and value["adjacent_normals"] is not None:
+            adj = value["adjacent_normals"]
+            if not isinstance(adj, (list, tuple)) or not 1 <= len(adj) <= 2:
+                raise ValueError(f"{path}.adjacent_normals must list 1..2 unit 3D normal vectors")
+            normalized["adjacent_normals"] = [
+                _unit_vector(item, f"{path}.adjacent_normals[{i}]") for i, item in enumerate(adj)
+            ]
         if "points_mm" in value:
             raise ValueError(
                 f"{path}.points_mm is a surface filter; an edge selector uses endpoints_mm, "

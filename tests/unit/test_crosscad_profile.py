@@ -69,6 +69,7 @@ class ProfileValidatorTests(unittest.TestCase):
                 "crosscad-ir/1.2",
                 "crosscad-ir/1.3",
                 "crosscad-ir/1.4",
+                "crosscad-ir/1.5",
             },
         )
         box = {"id": "b1", "type": "box", "width": 0.05, "depth": 0.04, "height": 0.02}

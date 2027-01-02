@@ -32,6 +32,7 @@ from creo_mechdog.crosscad.baseline import (
 from creo_mechdog.crosscad.profile import (
     ALLOWED_SCHEMA_VERSIONS,
     PROFILE_120_SCHEMA,
+    PROFILE_150_SCHEMA,
     default_profile_version,
 )
 from creo_mechdog.crosscad.units import (
@@ -135,14 +136,15 @@ def _self_check_exported_graph(
 ) -> dict[str, Any] | None:
     """AG-01 Rule 3 / Phase 8: full-featured ``crosscad_ir.verify_export()`` gate before write.
 
-    Always passes ``profile="1.4"``, ``source_summary``, and ``strict_intent=True``
-    (bare ``verify_export(graph)`` is forbidden).
+    Always passes explicit ``profile`` (``"1.5"`` for ``crosscad-ir/1.5``, else ``"1.4"``),
+    ``source_summary``, and ``strict_intent=True`` (bare ``verify_export(graph)`` is forbidden).
     """
     if gaps:
         return None
+    target_profile = "1.5" if graph.get("schema_version") == PROFILE_150_SCHEMA else "1.4"
     verify_res = crosscad_ir.verify_export(
         graph,
-        profile="1.4",
+        profile=target_profile,
         source_summary=source_summary,
         strict_intent=True,
         strict_fields=True,
@@ -2314,7 +2316,7 @@ def normalize_creo_ir_source(
             "units": "meters",
             "nodes": nodes_a,
         }
-        if sv == PROFILE_120_SCHEMA:
+        if sv in (PROFILE_120_SCHEMA, PROFILE_150_SCHEMA):
             graph_a["document_type"] = "assembly"
             graph_a = _positive_zeros(graph_a)
             graph_a["extrude_direction_basis"] = "sketch_frame"
@@ -2756,14 +2758,46 @@ def normalize_creo_ir_source(
                     for ra in raw_reg_anchors:
                         if not isinstance(ra, dict):
                             continue
-                        item: dict[str, Any] = {}
                         p2_mm = ra.get("point_2d_mm")
-                        if (
+                        has_p2 = (
                             isinstance(p2_mm, list)
                             and len(p2_mm) == 2
                             and is_finite_number(p2_mm[0])
                             and is_finite_number(p2_mm[1])
-                        ):
+                        )
+                        if sv == PROFILE_150_SCHEMA:
+                            if not has_p2:
+                                continue
+                            item: dict[str, Any] = {
+                                "interior_point": [
+                                    _mm_to_m(float(p2_mm[0])),
+                                    _mm_to_m(float(p2_mm[1])),
+                                ]
+                            }
+                            if is_finite_number(ra.get("area_mm2")) and float(ra["area_mm2"]) > 0.0:
+                                item["expected_area_m2"] = float(ra["area_mm2"]) * 1e-6
+                            excl_raw = ra.get("excluded_regions")
+                            if isinstance(excl_raw, list) and excl_raw:
+                                excl_pts: list[list[float]] = []
+                                for ex in excl_raw:
+                                    if not isinstance(ex, dict):
+                                        continue
+                                    ep2 = ex.get("point_2d_mm")
+                                    if (
+                                        isinstance(ep2, list)
+                                        and len(ep2) == 2
+                                        and is_finite_number(ep2[0])
+                                        and is_finite_number(ep2[1])
+                                    ):
+                                        excl_pts.append(
+                                            [_mm_to_m(float(ep2[0])), _mm_to_m(float(ep2[1]))]
+                                        )
+                                if excl_pts:
+                                    item["excluded_points"] = excl_pts
+                            conv_anchors.append(item)
+                            continue
+                        item = {}
+                        if has_p2:
                             item["point_2d"] = [
                                 _mm_to_m(float(p2_mm[0])),
                                 _mm_to_m(float(p2_mm[1])),
@@ -2854,7 +2888,20 @@ def normalize_creo_ir_source(
                         continue
                     ext_node["depth"] = depth_m
                     if end == "blind" and depth2_m is not None and depth2_m > 0.0:
+                        if sv == PROFILE_150_SCHEMA:
+                            ext_node["end2"] = "blind"
                         ext_node["depth2"] = depth2_m
+                if sv == PROFILE_150_SCHEMA and is_cut and ext.get("cut_side") == "outside":
+                    ext_node["flip_side_to_cut"] = True
+                if sv == PROFILE_150_SCHEMA and ext.get("thin") is True:
+                    ext_node["thin"] = True
+                    ext_node["thin_type"] = {
+                        "side_one": "one_direction",
+                        "side_two": "opposite_direction",
+                        "both": "mid_plane",
+                    }.get(str(ext.get("thin_side") or "both"), "mid_plane")
+                    if is_finite_number(ext.get("thin_thickness_mm")):
+                        ext_node["thin_thickness"] = _mm_to_m(float(ext["thin_thickness_mm"]))
                 if reversed_flag is not None and end not in ("mid_plane", "through_all_both"):
                     ext_node["reversed"] = reversed_flag
                 draft_deg = ext.get("draft_angle_deg")
@@ -3580,7 +3627,7 @@ def normalize_creo_ir_source(
             ext_payload["omitted_features"] = omitted
         graph["extensions"] = {"creo": ext_payload}
     _finalize_exported_extensions(graph)
-    if sv == PROFILE_120_SCHEMA:
+    if sv in (PROFILE_120_SCHEMA, PROFILE_150_SCHEMA):
         graph = _positive_zeros(graph)
     part_source_roots: list[str] = []
     # Positive pattern direction is the default. Negative directions remain

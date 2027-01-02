@@ -392,6 +392,12 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
             oy = a->center[1];
             return true;
         }
+        if (def->type == PRO_2D_POINT) {
+            auto *pt = (Pro2dPointdef *)def;
+            ox = pt->pnt[0];
+            oy = pt->pnt[1];
+            return true;
+        }
         return false;
     };
     std::map<int, std::array<double, 2>> initial_anchors;
@@ -470,6 +476,80 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
     Precision linear(L"default_dec_places");
     Precision angular(L"default_ang_dec_places");
     CK(ProSectionIntentManagerModeSet(section, PRO_B_TRUE));
+    // RFC-004 P0-3: pin virtual_sharp construction points (PRO_2D_POINT) to both parent
+    // lines with PRO_CONSTRAINT_PNT_ON_ENT (1 point + 2 constraints -> auxiliary_added += 3).
+    // Any failure or drift > rollback_tol_mm deletes both constraints and the dangling point.
+    struct ActiveVirtualSharp {
+        int eid = -1;
+        std::vector<int> cids;
+    };
+    std::map<std::string, ActiveVirtualSharp> active_virtual_sharps;
+    std::set<std::string> deleted_virtual_sharps;
+    std::set<std::string> used_virtual_sharps;
+    auto delete_virtual_sharp = [&](const std::string &vs_name, ActiveVirtualSharp &vs,
+                                    const char *reason, double disp_mm) {
+        for (int cid_del : vs.cids)
+            ProSectionConstraintDelete(section, cid_del);
+        ProSectionEntityDelete(section, vs.eid);
+        restore_entities_to_baseline();
+        deleted_virtual_sharps.insert(vs_name);
+        if (rollback_events.size() < 32) {
+            J ev = {{"kind", "virtual_sharp"}, {"entity", vs_name}, {"reason", reason}};
+            if (disp_mm >= 0.0)
+                ev["max_displacement_mm"] = disp_mm;
+            rollback_events.push_back(std::move(ev));
+        }
+    };
+    for (const auto &ent_spec : op.value("entities", J::array())) {
+        if (!ent_spec.is_object() || ent_spec.value("type", "") != "point" ||
+            !ent_spec.contains("virtual_sharp_parents") ||
+            !ent_spec["virtual_sharp_parents"].is_array() ||
+            ent_spec["virtual_sharp_parents"].size() != 2)
+            continue;
+        const std::string vs_name = ent_spec.value("name", "");
+        if (vs_name.empty() || !entities.count(vs_name))
+            continue;
+        const std::string p1_name = ent_spec["virtual_sharp_parents"][0].get<std::string>();
+        const std::string p2_name = ent_spec["virtual_sharp_parents"][1].get<std::string>();
+        ActiveVirtualSharp vs;
+        vs.eid = entities.at(vs_name);
+        if (!entities.count(p1_name) || !entities.count(p2_name)) {
+            delete_virtual_sharp(vs_name, vs, "missing_parent_entity", -1.0);
+            continue;
+        }
+        bool ok = true;
+        double bad_disp = -1.0;
+        const char *fail_reason = "create_failed";
+        for (const std::string &pname : {p1_name, p2_name}) {
+            ProSelection vrefs[2] = {selected(section, vs.eid, PRO_ENT_WHOLE),
+                                     selected(section, entities.at(pname), PRO_ENT_WHOLE)};
+            int cid_vs = -1;
+            ProError err_vs =
+                ProSectionConstraintCreate(section, vrefs, 2, PRO_CONSTRAINT_PNT_ON_ENT, &cid_vs);
+            ProSelectionFree(&vrefs[0]);
+            ProSelectionFree(&vrefs[1]);
+            if (err_vs == PRO_TK_NO_ERROR) {
+                vs.cids.push_back(cid_vs);
+            } else if (err_vs != PRO_TK_E_FOUND) {
+                ok = false;
+                fail_reason = "pnt_on_ent_create_failed";
+                break;
+            }
+            const double disp_mm = measure_disp_mm();
+            if (disp_mm > rollback_tol_mm) {
+                ok = false;
+                bad_disp = disp_mm;
+                fail_reason = "displacement_exceeded";
+                break;
+            }
+        }
+        if (!ok) {
+            delete_virtual_sharp(vs_name, vs, fail_reason, bad_disp);
+            continue;
+        }
+        active_virtual_sharps[vs_name] = vs;
+        auxiliary_added += 3;
+    }
     const J raw_cs = op.value("constraints", J::array());
     for (size_t ci = 0; ci < raw_cs.size(); ++ci) {
         const auto &c = raw_cs[ci];
@@ -485,10 +565,18 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
             continue;
         }
         std::vector<ProSelection> refs;
+        std::vector<std::string> vs_refs_this;
         bool ref_ok = true;
         try {
             for (const auto &r : c["refs"]) {
-                int eid = resolve_entity_id(r["entity"].get<std::string>());
+                const std::string ename = r["entity"].get<std::string>();
+                if (deleted_virtual_sharps.count(ename)) {
+                    ref_ok = false;
+                    break;
+                }
+                if (active_virtual_sharps.count(ename))
+                    vs_refs_this.push_back(ename);
+                int eid = resolve_entity_id(ename);
                 refs.push_back(selected(section, eid, point_type(r.value("point", "whole"))));
             }
         } catch (...) {
@@ -538,6 +626,7 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
             ProSelectionFree(&s);
         if (err == PRO_TK_E_FOUND) {
             constraints_retained++;
+            used_virtual_sharps.insert(vs_refs_this.begin(), vs_refs_this.end());
             continue;
         }
         if (err != PRO_TK_NO_ERROR) {
@@ -563,6 +652,7 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
                                            {"max_displacement_mm", disp_mm}});
         } else {
             constraints_retained++;
+            used_virtual_sharps.insert(vs_refs_this.begin(), vs_refs_this.end());
         }
     }
 
@@ -582,10 +672,18 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
         }
         std::vector<int> dids;
         std::vector<ProSectionPointType> senses;
+        std::vector<std::string> vs_refs_this;
         bool ref_ok = true;
         try {
             for (const auto &r : d["refs"]) {
-                int eid = resolve_entity_id(r["entity"].get<std::string>());
+                const std::string ename = r["entity"].get<std::string>();
+                if (deleted_virtual_sharps.count(ename)) {
+                    ref_ok = false;
+                    break;
+                }
+                if (active_virtual_sharps.count(ename))
+                    vs_refs_this.push_back(ename);
+                int eid = resolve_entity_id(ename);
                 dids.push_back(eid);
                 senses.push_back(logical_point(eid, point_type(r.value("point", "whole"))));
             }
@@ -658,7 +756,16 @@ J run_sketch_intent_sandbox(ProSection section, int csid, const J &op,
         } else {
             dimensions_retained++;
             dims[dname] = did;
+            used_virtual_sharps.insert(vs_refs_this.begin(), vs_refs_this.end());
         }
+    }
+    // Remove dangling virtual_sharp construction points whose referencing constraints/dimensions
+    // were all rolled back.
+    for (auto &kv : active_virtual_sharps) {
+        if (used_virtual_sharps.count(kv.first))
+            continue;
+        delete_virtual_sharp(kv.first, kv.second, "virtual_sharp_cleanup", -1.0);
+        auxiliary_added = std::max(0, auxiliary_added - 3);
     }
     J auxiliary = J::array();
     if (raw_ds.size() == 1 && raw_ds[0].at("type") == "radius" && dimensions_retained == 1) {

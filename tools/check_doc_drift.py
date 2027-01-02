@@ -43,7 +43,7 @@ _CROSSCAD_IR_REDIRECT_DOCS = (
     "docs/interop/MATE_ALIGNMENT_CALIBRATION.md",
 )
 _CROSSCAD_IR_PIN_RE = re.compile(
-    r"^\s*crosscad-ir\s*@\s*git\+https://github\.com/wudahua/CrossCAD-IR@v(\d+\.\d+\.\d+)\s*$",
+    r"^\s*crosscad-ir\s*@\s*git\+https://github\.com/wudahua/CrossCAD-IR@(?:v(\d+\.\d+\.\d+)|([0-9a-f]{7,40}))\s*$",
     re.MULTILINE,
 )
 
@@ -66,21 +66,28 @@ def _check_crosscad_ir_doc_alignment(root: Path) -> list[dict]:
             )
 
     req_pins: dict[str, str | None] = {}
+    pin_is_tag: dict[str, bool] = {}
     for req_rel in ("requirements.txt", "requirements.lock.txt"):
         req_path = root / req_rel
         if not req_path.is_file():
             continue
         req_text = req_path.read_text(encoding="utf-8", errors="replace")
         match = _CROSSCAD_IR_PIN_RE.search(req_text)
-        req_pins[req_rel] = match.group(1) if match else None
         if match is None:
+            req_pins[req_rel] = None
             findings.append(
                 {
                     "file": req_rel,
                     "issue": "missing_or_unpinned_crosscad_ir_tag",
-                    "expected": "crosscad-ir @ git+https://github.com/wudahua/CrossCAD-IR@vX.Y.Z",
+                    "expected": "crosscad-ir @ git+https://github.com/wudahua/CrossCAD-IR@vX.Y.Z or @<7-40 hex sha>",
                 }
             )
+        elif match.group(1) is not None:
+            req_pins[req_rel] = match.group(1)
+            pin_is_tag[req_rel] = True
+        else:
+            req_pins[req_rel] = match.group(2)
+            pin_is_tag[req_rel] = False
 
     pinned_versions = {v for v in req_pins.values() if v is not None}
     if len(pinned_versions) > 1:
@@ -91,7 +98,7 @@ def _check_crosscad_ir_doc_alignment(root: Path) -> list[dict]:
                 "pins": req_pins,
             }
         )
-    elif len(pinned_versions) == 1:
+    elif len(pinned_versions) == 1 and all(pin_is_tag.values()):
         expected_ver = next(iter(pinned_versions))
         try:
             import crosscad_ir  # type: ignore[import-not-found]

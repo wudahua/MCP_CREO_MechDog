@@ -435,7 +435,7 @@ class CrossCadM2Profile12AndExtensionsTests(unittest.TestCase):
         cc = info["crosscad"]
         self.assertEqual(cc["package_version"], crosscad_ir_contract_version())
         self.assertEqual(cc["package_version"], "1.4.6")
-        self.assertEqual(cc["profiles_supported"], ["1.4", "1.3", "1.2", "1.1", "1.0"])
+        self.assertEqual(cc["profiles_supported"], ["1.5", "1.4", "1.3", "1.2", "1.1", "1.0"])
         self.assertEqual(cc["export_default"], "1.0")
         self.assertEqual(cc["extensions_namespace"], "creo")
         self.assertEqual(cc["conformance_level"], "L2")

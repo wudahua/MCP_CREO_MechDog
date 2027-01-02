@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BeforeValidator, Field, field_validator, model_validator
 
-from creo_mechdog.schema_base import StrictModel
+from creo_mechdog.schema_base import Label, StrictModel
 
 
 def _stl_chord_height(value: Any) -> float:
@@ -215,17 +215,21 @@ class ImportGeometryOp(StrictModel):
     silently.
     """
 
+    label: Label | None = None
     op: Literal["import_geometry"]
     file: Annotated[str, Field(min_length=1, max_length=220)]
     profile: Annotated[str, Field(min_length=1, max_length=220)] | None = None
     format: Literal["step", "iges"]
     mode: Literal["new_part", "add", "cut", "new_body"] = "new_part"
+    step_units: Literal["meters", "millimeters"] | None = None
+    frame_anchor: dict[str, Any] | None = None
+    deferred_package_path: bool = False
     file_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
     profile_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
 
-    @field_validator("file", "profile", mode="before")
+    @field_validator("profile", mode="before")
     @classmethod
-    def _absolute_existing_file(cls, value: str | None) -> str | None:
+    def _absolute_existing_profile(cls, value: str | None) -> str | None:
         if value is None:
             return None
         if not isinstance(value, str) or not value.strip():
@@ -238,6 +242,43 @@ class ImportGeometryOp(StrictModel):
 
     @model_validator(mode="after")
     def _format_matches_file_and_digests_are_real(self):
+        if not isinstance(self.file, str) or not self.file.strip():
+            raise ValueError("import_geometry file/profile must be a non-empty path")
+        if self.deferred_package_path:
+            raw_file = self.file.strip()
+            if (
+                "\\" in raw_file
+                or ":" in raw_file
+                or raw_file.startswith("/")
+                or ".." in raw_file.split("/")
+            ):
+                raise ValueError(
+                    "import_geometry deferred_package_path requires a safe relative POSIX path"
+                )
+            suffixes = IMPORT_GEOMETRY_SUFFIXES[self.format]
+            actual_suffix = Path(raw_file).suffix.lower()
+            if actual_suffix not in suffixes:
+                raise ValueError(
+                    f"import_geometry format={self.format} needs a {' or '.join(suffixes)} file, "
+                    f"but file ends with {actual_suffix or 'no suffix'}"
+                )
+            if self.file_sha256 is None:
+                raise ValueError(
+                    "import_geometry deferred_package_path requires an explicit 64-hex file_sha256"
+                )
+            if self.profile is not None:
+                raise ValueError(
+                    "import_geometry deferred_package_path does not accept an inline profile path"
+                )
+            if self.profile_sha256 is not None:
+                raise ValueError("import_geometry profile_sha256 was given without a profile")
+            self.file = raw_file
+            return self
+        candidate = Path(self.file).expanduser()
+        resolved = (candidate if candidate.is_absolute() else Path.cwd() / candidate).resolve()
+        if not resolved.is_file():
+            raise ValueError(f"import_geometry path does not exist: {resolved}")
+        self.file = str(resolved)
         suffixes = IMPORT_GEOMETRY_SUFFIXES[self.format]
         actual_suffix = Path(self.file).suffix.lower()
         if actual_suffix not in suffixes:
