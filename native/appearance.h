@@ -194,7 +194,21 @@ inline J g_recolor_admission_components = J::array();
 inline std::string g_recolor_baseline_source;
 inline bool g_recolor_readonly = false;
 
+// Last assignment wins when a local finish overlays the part finish.
+inline std::map<int, std::pair<int, ProSurfaceAppearanceProps>> part_finishes;
+static J part_finish_values(const ProSurfaceAppearanceProps &p) {
+    return {{"rgb", {p.color_rgb[0], p.color_rgb[1], p.color_rgb[2]}},
+            {"optical",
+             {{"ambient", p.ambient},
+              {"diffuse", p.diffuse},
+              {"highlite", p.highlite},
+              {"shininess", p.shininess},
+              {"transparency", p.transparency},
+              {"reflection", p.reflection}}}};
+}
+
 static void recolor_reset() {
+    part_finishes.clear();
     g_recolor = RecolorState{};
     g_recolor_admission = J::object();
     g_recolor_admission_components = J::array();
@@ -542,6 +556,33 @@ static void recolor_publish(J &report) {
 // back from the reloaded inspection and extend the recolor block. Runs before
 // verify_saved so the evidence exists even when the comparison throws.
 static void recolor_after_reload(const J &state, J &report) {
+    if (!part_finishes.empty()) {
+        ProIdTable ids = {};
+        ProAsmcomppath path;
+        CK(ProAsmcomppathInit((ProSolid)board, ids, 0, &path));
+        ProName name = L"";
+        J entries = J::array();
+        for (const auto &[sid, finish] : part_finishes) {
+            ProAsmitem item = {};
+            CK(ProAsmcompAsmitemInit(board, sid, PRO_SURFACE, name, &path, &item));
+            ProSurfaceAppearanceProps actual = {};
+            CK(ProMdlVisibleSideAppearancepropsGet(&item, finish.first, &actual));
+            J row = part_finish_values(actual);
+            J expected = part_finish_values(finish.second);
+            double err = 0;
+            for (int c = 0; c < 3; ++c)
+                err = std::max(err, fabs(actual.color_rgb[c] - finish.second.color_rgb[c]));
+            for (const auto &[key, value] : expected["optical"].items())
+                err = std::max(err, fabs(row["optical"][key].get<double>() - value.get<double>()));
+            row["surface_id"] = sid;
+            row["max_error"] = err;
+            entries.push_back(row);
+            if (!(err <= kAppearanceReadbackTolerance))
+                throw std::runtime_error("recolor_part persisted RGB/optical mismatch on surface " +
+                                         std::to_string(sid) + ": " + row.dump());
+        }
+        report["part_appearance_after_reload"] = entries;
+    }
     if (!g_recolor.active || g_recolor.block.is_null())
         return;
     std::map<int, const J *> components;
@@ -826,6 +867,7 @@ static void recolor_part(const J &op) {
             }
             for (int c = 0; c < 3; c++)
                 max_err = std::max(max_err, fabs(readback.color_rgb[c] - props.color_rgb[c]));
+            part_finishes[sid] = {used_side, props};
             painted_here++;
         }
         bool within = max_err <= kAppearanceReadbackTolerance;

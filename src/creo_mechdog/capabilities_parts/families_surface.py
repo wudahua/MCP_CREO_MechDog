@@ -7,6 +7,13 @@ from creo_mechdog.capabilities_parts.data import UNAVAILABLE_FIELDS
 
 def surface_families() -> dict:
     return {
+        "project_curve": {
+            "enabled": True,
+            "scope": "One quilt or kind=surface with surface_selector {feature?,surface_filter}. "
+            "Source is a curve ID or a single-curve sketch label (kind=sketch).",
+            "limits": "One verified face, one simple result. Direction parallel to sketch normal.",
+            "native_test": "Creo 10 freeform bumper, 11.963093 mm, endpoints and reload verified.",
+        },
         "boolean_bodies": {
             "enabled": True,
             "scope": (

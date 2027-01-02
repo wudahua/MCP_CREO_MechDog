@@ -435,9 +435,10 @@ async def creo_project_curve(
     direction_ref: dict[str, Any],
     side: Literal["positive", "negative"] = "positive",
 ) -> dict[str, Any]:
-    """Project one curve onto one quilt along an explicit direction.
+    """Project one curve onto a quilt or one verified solid face.
 
-    target is one quilt, source is one curve id ({kind:'curve',id:...}) and
+    target also accepts {kind:'surface',surface_selector:{feature:'cap',surface_filter:{type:44}}}.
+    source accepts {kind:'curve',id:...} or a single-curve {kind:'sketch',label:...}.
     direction_ref must read a real vector: {kind:'datum_feature',label:...},
     {kind:'datum_axis_feature',label:...} or a straight {kind:'curve',id:...}.
     side flips that direction and is named after the measured basis, not a GUI

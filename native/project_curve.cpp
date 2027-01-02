@@ -5,7 +5,7 @@
 #include "surface_measure.h"
 #include "quilt_query.h"
 #include "axis_geometry.h"
-// project_curve.cpp — FEAT-039/S04: project one curve onto one quilt.
+// project_curve.cpp — FEAT-039/S04: project one curve onto one quilt or solid face.
 //
 // Route evidence (live, 2026-11-04): the local SDK documents no parent-child
 // tree for either projection family. The five PRO_E_COPYTRIM_* elements and the
@@ -20,11 +20,11 @@
 //
 //   1. sweep the source curve's own sketch along the requested direction as a
 //      datum surface (ProExtrude.h tree, symmetric blind depth);
-//   2. intersect that surface with the target quilt (ProDtmCrv.h INTERSECT).
+//   2. intersect that surface with the target surface or quilt (ProDtmCrv.h INTERSECT).
 //
 // The result is the true projection of the source curve along the direction:
 // the swept surface contains every point of the curve translated along the
-// direction, so its intersection with the quilt is exactly the projected curve.
+// direction, so its intersection with the target is exactly the projected curve.
 // The helper surface is a real, reported feature and stays in the model,
 // because deleting it would delete the curve that depends on it.
 //
@@ -117,12 +117,13 @@ struct ProjectBounds {
     ProVector min{}, max{};
     ProError code = PRO_TK_NO_ERROR;
 };
-static ProjectBounds project_target_bounds(ProQuilt quilt) {
+static ProjectBounds project_target_bounds(ProQuilt quilt, ProSurface face = nullptr) {
     ProjectBounds bounds;
     J surface_ids = J::array();
     QuiltFaceAccumulator faces;
     faces.surface_ids = &surface_ids;
-    ProError code = ProQuiltSurfaceVisit(quilt, quilt_face_cb, nullptr, &faces);
+    ProError code = face ? quilt_face_cb(face, PRO_TK_NO_ERROR, &faces)
+                         : ProQuiltSurfaceVisit(quilt, quilt_face_cb, nullptr, &faces);
     bounds.code = code ? code : (faces.bbox_ok ? PRO_TK_NO_ERROR : faces.bbox_code);
     bounds.known = !bounds.code && faces.face_count > 0 && faces.bbox_ok;
     for (int i = 0; i < 3; i++) {
@@ -206,23 +207,61 @@ static ProFeature project_intersect_curve(const J &op, const J &swept_faces, Pro
         ProElementFree(&root);
         throw std::runtime_error(
             std::string("project_curve step 2 of 2 (ProDtmCrv INTERSECT of the swept surface "
-                        "with the target quilt) was refused: ") +
-            error.what() +
-            "; the swept surface and the target may not intersect, or the target quilt is not "
-            "readable as a whole-quilt reference");
+                        "with the target surface or quilt) was refused: ") +
+            error.what() + "; check that the sweep intersects the selected surface or quilt");
     }
     ProElementFree(&root);
     return curve;
+}
+
+// The helper sweeps the whole section. A numeric curve in a multi-entity
+// sketch must not implicitly project its siblings onto a solid face.
+static int single_projection_curve(ProFeature sketch) {
+    int source_id = -1;
+    J items = J::array();
+    CK(ProFeatureGeomitemVisit(&sketch, PRO_CURVE, collect_geom_ids, nullptr, &items));
+    for (const auto &item : items) {
+        ProCurve crv = nullptr;
+        ProEnttype type;
+        CK(ProCurveInit((ProSolid)board, item.at("id").get<int>(), &crv));
+        CK(ProCurveTypeGet(crv, &type));
+        if (type == PRO_ENT_CMP_CRV)
+            continue;
+        if (source_id >= 0)
+            throw std::runtime_error("project_curve requires a single sketch curve");
+        source_id = item.at("id").get<int>();
+    }
+    if (source_id < 0)
+        throw std::runtime_error("project_curve found no simple sketch curve");
+    return source_id;
 }
 
 void generic_project_curve(const J &op) {
     auto units = inspect_length_units(board);
     auto scale = length_scale_to_mm(board, units);
 
-    // Exactly one quilt target, exactly one curve source (schema-enforced).
-    ProSelection target = resolve_quilt_reference(op.at("target"), (ProSolid)board, units, scale);
-    int target_id = quilt_selection_id(target);
-    int source_id = op.at("source").at("id").get<int>();
+    const J &spec = op.at("target");
+    const bool solid_face = spec.value("kind", "") == "surface";
+    const J &src = op.at("source");
+    int source_id = -1;
+    if (src.value("kind", "") == "sketch") {
+        ProFeature sketch = {};
+        CK(ProFeatureInit((ProSolid)board, feature_id(src.at("label")), &sketch));
+        source_id = single_projection_curve(sketch);
+    } else {
+        source_id = src.at("id").get<int>();
+        if (solid_face) {
+            ProModelitem item = {};
+            ProFeature owner = {};
+            CK(ProModelitemInit(board, source_id, PRO_CURVE, &item));
+            CK(ProGeomitemFeatureGet((ProGeomitem *)&item, &owner));
+            if (single_projection_curve(owner) != source_id)
+                throw std::runtime_error("project_curve requires the simple sketch curve id");
+        }
+    }
+    ProSelection target = solid_face ? selection(spec.at("id").get<int>(), PRO_SURFACE)
+                                     : resolve_quilt_reference(spec, (ProSolid)board, units, scale);
+    int target_id = solid_face ? spec.at("id").get<int>() : quilt_selection_id(target);
     ProSelection source = selection(source_id, PRO_CURVE);
     ProModelitem source_item = {};
     CK(ProSelectionModelitemGet(source, &source_item));
@@ -247,11 +286,19 @@ void generic_project_curve(const J &op) {
             component = -component;
 
     // §3.2: the target must really lie on the requested side. The signed
-    // distance of the quilt corners along the direction is measured, not
+    // distance of the target box corners along the direction is measured, not
     // assumed, and a target entirely behind the source fails.
     ProQuilt target_quilt = nullptr;
     ProjectBounds bounds;
-    if (ProQuiltInit((ProSolid)board, target_id, &target_quilt))
+    if (solid_face) {
+        ProModelitem item = {};
+        ProSolidBody body = {};
+        ProSurface face = nullptr;
+        CK(ProSelectionModelitemGet(target, &item));
+        CK(ProGeomitemBodyGet((ProGeomitem *)&item, &body));
+        CK(ProSurfaceInit((ProSolid)board, target_id, &face));
+        bounds = project_target_bounds(nullptr, face);
+    } else if (ProQuiltInit((ProSolid)board, target_id, &target_quilt))
         bounds.code = PRO_TK_E_NOT_FOUND;
     else
         bounds = project_target_bounds(target_quilt);
@@ -274,7 +321,7 @@ void generic_project_curve(const J &op) {
                                           ? J(source_length.value * scale.scale)
                                           : J(nullptr)},
                  {"source_length_status", measurement_status_json(source_length, units, scale)},
-                 {"target_quilt_id", target_id},
+                 {solid_face ? "target_surface_id" : "target_quilt_id", target_id},
                  {"side", side},
                  {"direction", {direction.vector[0], direction.vector[1], direction.vector[2]}},
                  {"direction_basis", direction.basis},
@@ -290,10 +337,13 @@ void generic_project_curve(const J &op) {
         ProSelectionFree(&source);
         ProSelectionFree(&target);
         throw std::runtime_error(
-            !bounds.known ? "project_curve cannot measure the target quilt bounds (code " +
-                                std::to_string((int)bounds.code) + "); no projection was attempted"
-                          : "project_curve target quilt lies behind the source curve for side '" +
-                                side + "'; the requested direction does not reach it");
+            !bounds.known
+                ? "project_curve cannot measure the target surface or quilt bounds (code " +
+                      std::to_string((int)bounds.code) + "); no projection was attempted"
+                : std::string(solid_face ? "project_curve target surface lies behind"
+                                         : "project_curve target quilt lies behind") +
+                      " the source curve for side '" + side +
+                      "'; the requested direction does not reach it");
     }
 
     // The documented extrude tree sweeps along the source sketch normal only.
@@ -404,7 +454,8 @@ void generic_project_curve(const J &op) {
         throw std::runtime_error(
             "Projection curve regeneration failed (feature_status=" + std::to_string((int)status) +
             ", feature_id=" + std::to_string((int)curve_feature.id) +
-            "); the swept surface does not intersect the target quilt along the direction");
+            "); the swept surface does not intersect the target surface or quilt along the "
+            "direction");
     }
     if (visit_code || curve_ids.empty()) {
         details["curve_count"] = (int)curve_ids.size();
@@ -482,7 +533,7 @@ void generic_project_curve(const J &op) {
     details["endpoints_status"] = ends["endpoints_status"];
     stage_operation_result(details);
 
-    if (!result.length.available)
+    if (!result.length.available || !(result.length.value > 0))
         throw std::runtime_error(std::string("Projection curve is not measurable") +
                                  (result.length.reason ? ": " : "") +
                                  (result.length.reason ? result.length.reason : ""));

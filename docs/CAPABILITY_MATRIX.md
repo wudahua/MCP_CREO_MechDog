@@ -146,6 +146,8 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 
 ## 5. 曲面、放样与种子库
 
+[FEAT-284](work-items/FEAT-284_SURFACE_DETAIL_AND_PS5_V61.md) 开发分支支持把单曲线草图投到一张实体面。投影和零件光学着色共用[快照选面](reference/surface_and_quilt.md)，零命中或歧义拒绝执行。
+
 - **FEAT-271 Task 1.1C（开发分支，未发版）**：[合并面组中缝测量](reference/surface_and_quilt.md#合并面组中缝测量)。`creo_inspect_surface_quality` 支持单条 `shared_edge` 或 `seam_plane` 加 `seam_faces` / `seam_quilt`。单面要求唯一开放截线，双面要求唯一位于截面内的共享边。位置、夹角、曲率和两侧有效站数分别报告。回归见 [Creo 10 驱动](../tools/live_tests/test_feat271_task11c_merged_seam_live.py)。
 
 - BUG-397：原生准入阶段拒绝且未派发、未修改时，按作业和随机令牌释放本次放样面板保护。模型基线冲突仍须对账。compact 已提供 `creo_reconcile_model`，先使用 `mode="inspect", live=false` 检查证据。

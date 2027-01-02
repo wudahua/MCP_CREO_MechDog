@@ -875,7 +875,9 @@ def submit(
         validate_source_bindings(operations, models_root=MODELS)
         aliases = model_registry.aliases_of(model) if not new else {}
         from creo_mechdog import geometry_selectors as _geometry_selectors
+        from creo_mechdog.surface_targets import resolve_surface_targets
 
+        face_audit = resolve_surface_targets(operations, None if new else model, aliases)
         semantic_edge_selector_resolutions: list[dict[str, Any]] = []
         if _geometry_selectors.has_semantic_edge_selectors(operations):
             if new:
@@ -1204,6 +1206,8 @@ def submit(
             request["expansion_map"] = _symmetric_draft_adaptation
         if quilt_alias_plan:
             request["quilt_alias_plan"] = quilt_alias_plan
+        if face_audit:
+            request["surface_selector_resolutions"] = face_audit
         if semantic_edge_selector_resolutions:
             request["semantic_edge_selector_resolutions"] = semantic_edge_selector_resolutions
         if panel_admission:
@@ -1265,6 +1269,8 @@ def submit(
             manifest["expansion_map"] = _symmetric_draft_adaptation
         if quilt_alias_plan:
             manifest["quilt_alias_plan"] = quilt_alias_plan
+        if face_audit:
+            manifest["surface_selector_resolutions"] = face_audit
         if semantic_edge_selector_resolutions:
             manifest["semantic_edge_selector_resolutions"] = semantic_edge_selector_resolutions
         plan_warnings: list[dict] = []

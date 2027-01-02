@@ -1054,6 +1054,18 @@ def validate_operations(operations: list[dict]) -> list[dict]:
                         )
                     raise ValueError(f"Unsupported model reference kind: {k}")
             for key, v in x.items():
+                # These slots have their own strict schema and resolve against the
+                # locked snapshot or native sketch instead of a numeric item id.
+                if x.get("op") == "project_curve" and (
+                    (key == "source" and v.get("kind") == "sketch")
+                    or (key == "target" and "surface_selector" in v)
+                ):
+                    continue
+                if x.get("op") == "recolor_part" and key == "assignments":
+                    for slot, assignment in enumerate(v):
+                        if not assignment["target"].get("surface_selector"):
+                            references(assignment, f"{path}.assignments[{slot}]")
+                    continue
                 references(v, f"{path}.{key}")
 
     def coaxial_outside_constraints(value: Any, path: str) -> None:
