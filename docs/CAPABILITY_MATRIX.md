@@ -185,6 +185,11 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 
 ## 7. 装配与干涉
 
+**MD07 第四阶段 · 分段放样装配（送审）**　[只读 Python 规划器](../src/creo_mechdog/stl_assembly.py) `plan_segment_assembly(regions)` 接受按连续区间分组的零件记录列表，总计最多 32 件。每条记录提供 `model_id`、`revision`、`part_sha256`、`base_z_mm` 与对应的原始 `sections`。有后继零件时，用末截面偏置尺寸的归属特征号匹配同版 `datum_planes[].feature_id`，核对唯一平面的法向与高度，再将其几何号 `id` 传入 `end_plane_id`，防止误选等高基准面。调用方需先验证零件和截面对应关系，采用同一坐标系、局部 XY 直线轮廓及从零向 +Z 递增的偏置。
+
+- 每区首件固定。相邻件须共享相同高度及同起点、同向的完整端环，使用上游 X/Y 零位和末截面 Z 基准平面作三组对齐约束。独立区间要求轴向分离。用新模型名和 `assembly_args` 显式调用 `creo_execute_plan`，装配准入复查绑定的源件版本与摘要。
+- 源件编辑后，须显式执行 `creo_regenerate(reload_components=true)` 刷新装配快照。核对重载后的组件版本、变换及约束，再用 `joint_pairs` 调用 `creo_check_interference` 检查间距和精确干涉。仅匹配输入端环不能证明实际接缝连续，仍须复核真实端面。未保证切向、曲率连续或自动合并实体。
+
 - **核心能力与代表工具**：`creo_new_assembly`、`creo_assemble_component`（`default` 禁止非零平移准入，`packaged` 零约束位姿与旋转矩阵正交化 `orthonormalize`，`reuse_snapshot=true` 多实例同源零件冻结快照缓存复用与去重 `reload_components` 零漂移校验）、`creo_remove_component`、`creo_replace_component`、`creo_list_components`、`creo_recolor_assembly`、`creo_check_interference`（直接返回组件业务身份）、`creo_set_model_archived`。
 - **已知边界**：组件列表大数据自动走分页；跨会话复用以 `(source_model_id, revision)` 强绑定，修改源零件后通过 `reload_components` 去重重载同步。
 - **黑盒回归（`s22`、`s23`、`s52`、`s53`）**：
