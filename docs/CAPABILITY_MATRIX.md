@@ -151,6 +151,11 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 - 空层、多路径、开链、无效环及孤立层记录在 `skipped`。按逆时针统一绕向，循环移动起点以最小化最大对应点位移。层距超限、采样数变化、位移超限或中间层抽查异常时断开，在 `breaks` 记录断开后的首层。索引从 0 开始，首尾均包含。
 - `regions` 内按区间数均衡拆段，每段 2–6 层。相邻段共用完整端环。每段单独使用新模型名与 `loft_args` 显式调用 `creo_new_loft_part`，按 `base_z_mm` 放回公共坐标。结果为独立封端实体，未自动装配、布尔合并或保证切向连续。抽查不能证明连续曲面无自交，须另行复核导出几何及实际接缝。
 
+**MD07 第六阶段 · 自适应选层与分区误差核验（送审）**　[只读 Python 助手](../src/creo_mechdog/stl_adaptive.py)面向已确认允许平滑的单个连续区域。在同一毫米坐标系中提供 3–256 层与 FEAT-302 同格式的单环截面。断层、多路径或无法对应时拒绝跨接。
+
+- `plan_adaptive_lofts(levels, max_gap_mm=..., max_shift_mm=..., tolerance_mm=..., max_sections=6, required_indices=())` 保留首尾、靠近中间高度的一层和指定索引，再按实际层高逐段插入对应点线性预测偏差最大的超限层。层距限制用于原序列，点位移限制同时用于保留层。每件预算可设 4–6 层，均衡分段后每件至少 3 层。相邻件复用同一轮廓及点序。各段的 `loft_args` 配新模型名交给 `creo_new_loft_part`，按 `base_z_mm` 还原轴向位置。各件有人工端盖，未创建装配或跨件相切约束。
+- `linear_peak_mm` 只反映输入层的线性估算。另排包含留出层的测量表，在重载后验证零件版本及切片位置，逐层测双向轮廓偏差。用 `check_section_errors(expected_z_mm, measurements, tolerance_mm=...)` 核验整张表。预定高度递增，分界高度写两次，实测项按顺序传入 `(从零起算的段号, 名义高度, 最大偏差)`。缺项、错序或重复同侧均拒绝。返回峰值及超限行号，行号对应测量表，须按高度映射回候选层，必要时补切后再通过 `required_indices` 指定。测量表通过只覆盖已查样点，不保证全曲面公差或 G1。
+
 [FEAT-306](work-items/FEAT-306_PS5_V92_REALISM_AND_EMBLEM.md)（v0.161.0）新增纯 Python 通用助手 [emblem_helpers.py](../src/creo_mechdog/emblem_helpers.py)（多闭合轮廓矢量徽标 `vector_emblem_loops_entities`、居中错排微孔阵 `staggered_micro_hole_array_entities`、内部防漏光遮挡板 `light_blocker_baffle_ops`），更新消费电子装配配方第 7 节，并完成 PS5 DualSense V9.2 27 件中近景精修实机闭环（Creo 10 `ProFit` 0 干涉、38/38 间隙全 ok、27 BREP STEP、7 视角目视通过）。
 
 [FEAT-304](work-items/FEAT-304_PS5_V91_TRUE_SILHOUETTE.md)（v0.159.0）扩展 [parting_helpers.py](../src/creo_mechdog/parting_helpers.py)，按顶点生成圆角、同源互补切除和共形槽帽。输出供 `creo_execute_plan` 使用的草绘实体与操作，不增加原生算子。实际干涉与装配间隙须另测。
