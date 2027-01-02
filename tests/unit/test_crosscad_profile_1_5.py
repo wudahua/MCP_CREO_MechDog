@@ -184,7 +184,7 @@ def _circle_sketch(sk_id: str = "sk1", diameter: float = 0.02, z: float = 0.0) -
 class Profile15Stage3Tests(unittest.TestCase):
     def test_profile_15_supported_and_tilted_datum_rejected(self) -> None:
         self.assertIn("1.5", crosscad_ir.PROFILES_SUPPORTED)
-        self.assertEqual(crosscad_ir.__version__, "1.5.0")
+        self.assertEqual(crosscad_ir.__version__, "1.5.1")
         self.assertEqual(crosscad_ir.profiles.load("1.5")["status"], "frozen")
         self.assertTrue(crosscad_ir_contract_version())
 

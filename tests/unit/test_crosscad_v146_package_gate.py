@@ -195,7 +195,7 @@ def _build_assembly_package(root: Path, *, include_mates: bool) -> Path:
 
 class TestCrossCadV146PackageGate(unittest.TestCase):
     def test_locked_version_is_146(self) -> None:
-        self.assertEqual(crosscad_ir.__version__, "1.5.0")
+        self.assertEqual(crosscad_ir.__version__, "1.5.1")
 
     def test_verify_package_and_dof_audit_pass(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

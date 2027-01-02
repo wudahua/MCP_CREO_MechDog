@@ -137,7 +137,7 @@ class CrossCadIrContractAndConformanceTests(unittest.TestCase):
         )
 
     def test_contract_version_is_pinned_v1_3_0(self) -> None:
-        self.assertEqual(crosscad_ir_contract_version(), "1.5.0")
+        self.assertEqual(crosscad_ir_contract_version(), "1.5.1")
 
     def test_validate_profile_delegates_topology_index_rejection_to_crosscad_ir(self) -> None:
         graph = _valid_extrude_graph()

@@ -146,7 +146,7 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 
 ## 5. 曲面、放样与种子库
 
-**MD07 第五阶段 · 局部跨缝平滑放样（送审）**　[只读 Python 规划器](../src/creo_mechdog/stl_seam.py) `plan_seam_blend(levels, seam_index=..., max_gap_mm=..., max_shift_mm=..., max_angle_deg=...)` 沿用下方连续截面的毫米制输入。选取同一区域连续 3–6 层，共用截面只保留一次，`seam_index` 为从 0 起算的内部层索引。断层、跳过或分区时拒绝跨接。
+**MD07 第五阶段 · 局部跨缝平滑放样（FEAT-308，0.162.0）**　[只读 Python 规划器](../src/creo_mechdog/stl_seam.py) `plan_seam_blend(levels, seam_index=..., max_gap_mm=..., max_shift_mm=..., max_angle_deg=...)` 沿用下方连续截面的毫米制输入。选取同一区域连续 3–6 层，共用截面只保留一次，`seam_index` 为从 0 起算的内部层索引。断层、跳过或分区时拒绝跨接。
 
 - `straight_estimates` 在每个内部截面各边的两端与中点估算前后直纹面的有向法向夹角（度，按相同绕向计算）。这是按对应点直线插值得到的采样基准，不能代替真实曲面测量。由调用方先确认允许光顺的区域和角度上限，任何内部层超限均列入 `blocked_indices` 并返回 `loft_args=None`。
 - 通过筛选后可将 `loft_args` 与新模型名交给 `creo_new_loft_part`。以 `base_z_mm` 还原局部轴向位置。该候选将窗口内截面放入同一个原生平滑 Blend，带人工端盖，不修改原分段或装配。需在保存重载后核对跨缝法向、留出截面误差及编辑再生。不能据此宣称全局 G1、G2 或消除截面多边形的纵向棱线。
@@ -156,7 +156,7 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 - 空层、多路径、开链、无效环及孤立层记录在 `skipped`。按逆时针统一绕向，循环移动起点以最小化最大对应点位移。层距超限、采样数变化、位移超限或中间层抽查异常时断开，在 `breaks` 记录断开后的首层。索引从 0 开始，首尾均包含。
 - `regions` 内按区间数均衡拆段，每段 2–6 层。相邻段共用完整端环。每段单独使用新模型名与 `loft_args` 显式调用 `creo_new_loft_part`，按 `base_z_mm` 放回公共坐标。结果为独立封端实体，未自动装配、布尔合并或保证切向连续。抽查不能证明连续曲面无自交，须另行复核导出几何及实际接缝。
 
-**MD07 第六阶段 · 自适应选层与分区误差核验（送审）**　[只读 Python 助手](../src/creo_mechdog/stl_adaptive.py)面向已确认允许平滑的单个连续区域。在同一毫米坐标系中提供 3–256 层与 FEAT-302 同格式的单环截面。断层、多路径或无法对应时拒绝跨接。
+**MD07 第六阶段 · 自适应选层与分区误差核验（FEAT-309，0.162.0）**　[只读 Python 助手](../src/creo_mechdog/stl_adaptive.py)面向已确认允许平滑的单个连续区域。在同一毫米坐标系中提供 3–256 层与 FEAT-302 同格式的单环截面。断层、多路径或无法对应时拒绝跨接。
 
 - `plan_adaptive_lofts(levels, max_gap_mm=..., max_shift_mm=..., tolerance_mm=..., max_sections=6, required_indices=())` 保留首尾、靠近中间高度的一层和指定索引，再按实际层高逐段插入对应点线性预测偏差最大的超限层。层距限制用于原序列，点位移限制同时用于保留层。每件预算可设 4–6 层，均衡分段后每件至少 3 层。相邻件复用同一轮廓及点序。各段的 `loft_args` 配新模型名交给 `creo_new_loft_part`，按 `base_z_mm` 还原轴向位置。各件有人工端盖，未创建装配或跨件相切约束。
 - `linear_peak_mm` 只反映输入层的线性估算。另排包含留出层的测量表，在重载后验证零件版本及切片位置，逐层测双向轮廓偏差。用 `check_section_errors(expected_z_mm, measurements, tolerance_mm=...)` 核验整张表。预定高度递增，分界高度写两次，实测项按顺序传入 `(从零起算的段号, 名义高度, 最大偏差)`。缺项、错序或重复同侧均拒绝。返回峰值及超限行号，行号对应测量表，须按高度映射回候选层，必要时补切后再通过 `required_indices` 指定。测量表通过只覆盖已查样点，不保证全曲面公差或 G1。
@@ -195,7 +195,7 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 
 ## 7. 装配与干涉
 
-**MD07 第四阶段 · 分段放样装配（送审）**　[只读 Python 规划器](../src/creo_mechdog/stl_assembly.py) `plan_segment_assembly(regions)` 接受按连续区间分组的零件记录列表，总计最多 32 件。每条记录提供 `model_id`、`revision`、`part_sha256`、`base_z_mm` 与对应的原始 `sections`。有后继零件时，用末截面偏置尺寸的归属特征号匹配同版 `datum_planes[].feature_id`，核对唯一平面的法向与高度，再将其几何号 `id` 传入 `end_plane_id`，防止误选等高基准面。调用方需先验证零件和截面对应关系，采用同一坐标系、局部 XY 直线轮廓及从零向 +Z 递增的偏置。
+**MD07 第四阶段 · 分段放样装配（FEAT-307，0.162.0）**　[只读 Python 规划器](../src/creo_mechdog/stl_assembly.py) `plan_segment_assembly(regions)` 接受按连续区间分组的零件记录列表，总计最多 32 件。每条记录提供 `model_id`、`revision`、`part_sha256`、`base_z_mm` 与对应的原始 `sections`。有后继零件时，用末截面偏置尺寸的归属特征号匹配同版 `datum_planes[].feature_id`，核对唯一平面的法向与高度，再将其几何号 `id` 传入 `end_plane_id`，防止误选等高基准面。调用方需先验证零件和截面对应关系，采用同一坐标系、局部 XY 直线轮廓及从零向 +Z 递增的偏置。
 
 - 每区首件固定。相邻件须共享相同高度及同起点、同向的完整端环，使用上游 X/Y 零位和末截面 Z 基准平面作三组对齐约束。独立区间要求轴向分离。用新模型名和 `assembly_args` 显式调用 `creo_execute_plan`，装配准入复查绑定的源件版本与摘要。
 - 源件编辑后，须显式执行 `creo_regenerate(reload_components=true)` 刷新装配快照。核对重载后的组件版本、变换及约束，再用 `joint_pairs` 调用 `creo_check_interference` 检查间距和精确干涉。仅匹配输入端环不能证明实际接缝连续，仍须复核真实端面。未保证切向、曲率连续或自动合并实体。
