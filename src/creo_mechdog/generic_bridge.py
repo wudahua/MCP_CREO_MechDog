@@ -385,9 +385,9 @@ def submit(
                     f"import_geometry imports into a part model, not into a {model_type}"
                 )
         if in_part_imports:
-            if model_id is None:
+            if model_id is None and any(op.get("mode") == "cut" for op in in_part_imports):
                 raise ValueError(
-                    "import_geometry with mode='add'|'cut'|'new_body' requires an existing part model_id"
+                    "import_geometry with mode='cut' requires an existing part model_id"
                 )
             if readonly:
                 raise ValueError("import_geometry mutates the target part and cannot run read-only")

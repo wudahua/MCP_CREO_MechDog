@@ -3507,11 +3507,13 @@ def _compile_node(
                 else:
                     # RFC-004 P0-1b: declarative dual one-sided thin extrude lowering
                     # for asymmetric two_direction wall thicknesses (t1 != t2).
+                    # Live-calibrated on Creo 10.0.0.0 (P0-1b): for a CCW closed profile,
+                    # side_two offsets outward (+t1) and side_one offsets inward (-t2).
                     first_lbl = make_unique_label(node_id, "_t1", used_labels)
                     op1 = copy.deepcopy(op_dict)
                     op1["label"] = first_lbl
                     op1["thin"] = t1_mm
-                    op1["thin_side"] = "side_one"
+                    op1["thin_side"] = "side_two"
                     if mode == "add" and (
                         node.get("merge_result") is False or node.get("new_body") is True
                     ):
@@ -3519,7 +3521,7 @@ def _compile_node(
                     op2 = copy.deepcopy(op_dict)
                     op2["label"] = node_id
                     op2["thin"] = t2_mm
-                    op2["thin_side"] = "side_two"
+                    op2["thin_side"] = "side_one"
                     warnings.append(
                         {
                             "code": "CROSSCAD_TWO_DIRECTION_THIN_LOWERED",

@@ -8,6 +8,7 @@ facade are resolved at call time.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -719,6 +720,77 @@ def _compact_ir_rejection_payload(
     return compact
 
 
+def _resolve_deferred_import_paths(
+    stages: list[list[dict[str, Any]]], ir_file: str | None
+) -> dict[str, Any] | None:
+    """Resolve package-relative deferred ``import_geometry`` paths against ``ir_file``.
+
+    Returns an error payload dict when a deferred path is unsafe or missing on disk,
+    or ``None`` when every deferred operation resolved to an existing regular file.
+    """
+    if not ir_file:
+        return None
+    ir_parent = Path(ir_file).resolve().parent
+    roots = (ir_parent, ir_parent.parent)
+    for stage in stages:
+        for op in stage:
+            if op.get("op") != "import_geometry" or not op.get("deferred_package_path"):
+                continue
+            raw_file = str(op.get("file") or "").strip()
+            parts = raw_file.split("/")
+            if (
+                not raw_file
+                or "\\" in raw_file
+                or ":" in raw_file
+                or raw_file.startswith("/")
+                or any(seg in ("", ".", "..") for seg in parts)
+            ):
+                return {
+                    "status": "rejected",
+                    "error_code": "IR_IMPORT_FILE_MISSING",
+                    "node_id": op.get("label"),
+                    "message": f"Unsafe deferred import_geometry path: {raw_file!r}",
+                    "errors": [
+                        {
+                            "code": "IR_IMPORT_FILE_MISSING",
+                            "message": f"Unsafe deferred import_geometry path: {raw_file!r}",
+                        }
+                    ],
+                    "native_called": False,
+                }
+            resolved_path: Path | None = None
+            for root in roots:
+                root_resolved = root.resolve()
+                candidate = (root_resolved / raw_file).resolve()
+                try:
+                    candidate.relative_to(root_resolved)
+                except ValueError:
+                    continue
+                if candidate.is_file():
+                    resolved_path = candidate
+                    break
+            if resolved_path is None:
+                return {
+                    "status": "rejected",
+                    "error_code": "IR_IMPORT_FILE_MISSING",
+                    "node_id": op.get("label"),
+                    "message": (
+                        f"Deferred import_geometry file not found relative to {ir_parent}: "
+                        f"{raw_file!r}"
+                    ),
+                    "errors": [
+                        {
+                            "code": "IR_IMPORT_FILE_MISSING",
+                            "message": f"Deferred import_geometry file not found: {raw_file!r}",
+                        }
+                    ],
+                    "native_called": False,
+                }
+            op["file"] = str(resolved_path)
+            op["deferred_package_path"] = False
+    return None
+
+
 async def creo_execute_ir(
     ir: dict[str, Any] | None = None,
     model_id: str | None = None,
@@ -978,6 +1050,14 @@ async def creo_execute_ir(
         if ir_file_record is not None:
             dry_payload["ir_file"] = ir_file_record
         return dry_payload
+
+    resolve_err = _resolve_deferred_import_paths(stages, ir_file)
+    if resolve_err is not None:
+        return CallToolResult(
+            is_error=True,
+            content=[TextContent(type="text", text=json.dumps(resolve_err, ensure_ascii=False))],
+            structured_content=resolve_err,
+        )
 
     if len(stages) == 2:
         from creo_mechdog.server_parts.tools_jobs import creo_get_job

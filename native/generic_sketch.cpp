@@ -1162,8 +1162,9 @@ static J sketch_attempt(const J &op, const J &approximations, const char *force_
                 CK(ProSectionEntityAdd(section, (Pro2dEntdef *)&ell, &id));
             } else
                 throw std::runtime_error("Unknown sketch entity type");
-            CK(ProSectionEntityConstructionSet(section, id,
-                                               construction ? PRO_B_TRUE : PRO_B_FALSE));
+            if (type != "point")
+                CK(ProSectionEntityConstructionSet(section, id,
+                                                   construction ? PRO_B_TRUE : PRO_B_FALSE));
             entities[name] = id;
         }
         const bool intent_sandbox = op.contains("intent_sandbox") &&

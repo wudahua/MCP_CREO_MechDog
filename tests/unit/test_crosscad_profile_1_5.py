@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import hashlib
+import json
 import math
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import crosscad_ir
 
@@ -344,9 +349,9 @@ class Profile15Stage3Tests(unittest.TestCase):
         res_asym = compile_sw_graph(asym)
         ext_ops_asym = [o for o in res_asym.raw_operations if o["op"] == "extrude"]
         self.assertEqual(len(ext_ops_asym), 2)
-        self.assertEqual(ext_ops_asym[0]["thin_side"], "side_one")
+        self.assertEqual(ext_ops_asym[0]["thin_side"], "side_two")
         self.assertAlmostEqual(ext_ops_asym[0]["thin"], 3.0)
-        self.assertEqual(ext_ops_asym[1]["thin_side"], "side_two")
+        self.assertEqual(ext_ops_asym[1]["thin_side"], "side_one")
         self.assertAlmostEqual(ext_ops_asym[1]["thin"], 2.0)
         self.assertEqual(ext_ops_asym[1]["label"], "e1")
         self.assertIn(
@@ -624,6 +629,91 @@ class Profile15Stage3Tests(unittest.TestCase):
         with self.assertRaises(CrossCADCompilationError) as ctx_cp:
             compile_sw_graph(cp_offset)
         self.assertIn("GAP_UNSUPPORTED_SUBMODE", {g["code"] for g in ctx_cp.exception.gaps})
+
+    def test_p1_3_live_import_geometry_resolution_and_bridge_guard(self) -> None:
+        import creo_mechdog.server  # noqa: F401
+        from creo_mechdog import generic_bridge
+        from creo_mechdog.server_parts import tools_model
+
+        step_bytes = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
+        step_sha = hashlib.sha256(step_bytes).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            pkg = Path(td)
+            step_path = pkg / "base" / "part.step"
+            step_path.parent.mkdir(parents=True, exist_ok=True)
+            step_path.write_bytes(step_bytes)
+            ir = _hybrid_base_brep_graph()
+            ir["nodes"][0]["step_sha256"] = step_sha
+            ir_path = pkg / "parts" / "part.ir.json"
+            ir_path.parent.mkdir(parents=True, exist_ok=True)
+            ir_path.write_text(json.dumps(ir), encoding="utf-8")
+
+            # Validate deferred path resolution helper directly via creo_execute_ir
+            mock_invoke = AsyncMock(return_value={"status": "succeeded", "job_id": "j1"})
+            with patch.object(tools_model._facade, "invoke", mock_invoke):
+                res = asyncio.run(tools_model.creo_execute_ir(ir_file=str(ir_path), dry_run=False))
+            self.assertEqual(res["status"], "succeeded")
+            submitted_ops = mock_invoke.call_args.args[1]
+            self.assertEqual(submitted_ops[0]["op"], "import_geometry")
+            self.assertEqual(Path(submitted_ops[0]["file"]).resolve(), step_path.resolve())
+            self.assertFalse(submitted_ops[0]["deferred_package_path"])
+
+            # dry_run keeps deferred_package_path=True
+            dry_res = asyncio.run(tools_model.creo_execute_ir(ir_file=str(ir_path), dry_run=True))
+            self.assertTrue(dry_res["operations"][0]["deferred_package_path"])
+
+            # Missing STEP file fails closed without invoking native submit
+            step_path.unlink()
+            mock_invoke_missing = AsyncMock()
+            with patch.object(tools_model._facade, "invoke", mock_invoke_missing):
+                miss_res = asyncio.run(
+                    tools_model.creo_execute_ir(ir_file=str(ir_path), dry_run=False)
+                )
+            self.assertTrue(miss_res.is_error)
+            self.assertEqual(miss_res.structured_content["error_code"], "IR_IMPORT_FILE_MISSING")
+            self.assertFalse(miss_res.structured_content["native_called"])
+            mock_invoke_missing.assert_not_called()
+
+            # generic_bridge rejects mode="cut" when model_id is None
+            step_path.write_bytes(step_bytes)
+            with (
+                patch.object(generic_bridge, "require_available", return_value=None),
+                self.assertRaisesRegex(ValueError, "mode='cut'"),
+            ):
+                generic_bridge.submit(
+                    [
+                        {
+                            "op": "import_geometry",
+                            "label": "base1",
+                            "file": str(step_path),
+                            "format": "step",
+                            "mode": "cut",
+                            "file_sha256": step_sha,
+                        }
+                    ],
+                    None,
+                    "test_cut_no_model",
+                )
+
+            # generic_bridge allows mode="add" when model_id is None (passes import guard)
+            ops_add = [
+                {
+                    "op": "import_geometry",
+                    "label": "base1",
+                    "file": str(step_path),
+                    "format": "step",
+                    "mode": "add",
+                    "file_sha256": step_sha,
+                }
+            ]
+            with (
+                patch.object(generic_bridge, "require_available", return_value=None),
+                patch.object(
+                    generic_bridge, "is_panel_route", side_effect=RuntimeError("PAST_IMPORT_GUARD")
+                ),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "PAST_IMPORT_GUARD"):
+                    generic_bridge.submit(ops_add, None, "test_add_new_part")
 
 
 if __name__ == "__main__":
