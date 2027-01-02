@@ -509,7 +509,7 @@ J generic_round(const J &op, bool chamfer) {
     const bool has_conic_rho =
         !chamfer && !full_round && op.contains("conic_rho") && op["conic_rho"].is_number();
     const double conic_rho = has_conic_rho ? op["conic_rho"].get<double>() : 0.0;
-    // FEAT-040 / FEAT-297: pre-create datum points along every resolved edge for
+    // FEAT-040 / FEAT-300: pre-create datum points along every resolved edge for
     // ratio-based variable_radii entries so multi-edge symmetric variable rounds
     // bind each set's PRO_E_STD_POINT_COLLECTION_APPL to points lying on its own edge.
     std::vector<int> vr_explicit_point_ids;

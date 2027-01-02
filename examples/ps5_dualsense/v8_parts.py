@@ -1,4 +1,4 @@
-"""FEAT-298: PS5 DualSense V8 — Route B thin-wall engineering enclosure + directional D-pad.
+"""FEAT-301: PS5 DualSense V8 — Route B thin-wall engineering enclosure + directional D-pad.
 
 Preserves V6 (``v6_parts.py``), V6.1 (``v61_parts.py``), V6.2 (``v62_parts.py``), and
 V7 (``v7_parts.py``) completely untouched.

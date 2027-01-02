@@ -83,7 +83,7 @@
   - 圆角后体积反而变大：选中了相切边（G1 边不是棱边），给 `edge_filter` 加 `exclude_tangent_edges: true` 或 `min_dihedral_deg: 5`；
   - 两个贴合薄壁倒圆报 `degenerate_full_round`：按相邻面拆两次 `round` 调用。
 
-## 4. 可拆上下壳、内构螺柱/PCB/电池与爆炸图（FEAT-298）
+## 4. 可拆上下壳、内构螺柱/PCB/电池与爆炸图（FEAT-301）
 
 面向消费电子分壳工程验收，可直接复用 `creo_mechdog.enclosure_helpers`（零硬编码拓扑 ID）：
 

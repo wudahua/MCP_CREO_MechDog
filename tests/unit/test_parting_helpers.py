@@ -1,4 +1,4 @@
-"""Unit tests for FEAT-297 parting & sculpting helpers."""
+"""Unit tests for FEAT-300 parting & sculpting helpers."""
 
 from __future__ import annotations
 
@@ -32,12 +32,22 @@ class PartingHelpersTests(unittest.TestCase):
         max_x_inner = max(e["start"][0] for e in inner)
         self.assertAlmostEqual(max_x_outer - max_x_inner, 0.55, delta=0.08)
         validate_operations(
-            [{"op": "sketch", "label": "parting_sk", "plane": "XY", "offset": 0.0, "entities": outer}]
+            [
+                {
+                    "op": "sketch",
+                    "label": "parting_sk",
+                    "plane": "XY",
+                    "offset": 0.0,
+                    "entities": outer,
+                }
+            ]
         )
 
     def test_curved_parting_rejects_bad_inputs(self):
         with self.assertRaises(ValueError):
-            symmetric_arc_parting_points([[-1.0, 0.0], [2.0, -5.0]], close_y_top=5.0, close_y_bot=-6.0)
+            symmetric_arc_parting_points(
+                [[-1.0, 0.0], [2.0, -5.0]], close_y_top=5.0, close_y_bot=-6.0
+            )
         with self.assertRaises(ValueError):
             curved_parting_loop_entities("bad", [[0, 0], [1, 0]])
         with self.assertRaises(ValueError):

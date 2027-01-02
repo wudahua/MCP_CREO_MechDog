@@ -1,4 +1,4 @@
-"""Unit tests for FEAT-297: PS5 DualSense V7 generator & multi-edge variable_radii contract."""
+"""Unit tests for FEAT-300: PS5 DualSense V7 generator & multi-edge variable_radii contract."""
 
 from __future__ import annotations
 
@@ -6,8 +6,6 @@ import unittest
 
 from creo_mechdog.schema import validate_operations
 from examples.ps5_dualsense.v6_parts import all_v6_part_plans
-from examples.ps5_dualsense.v61_parts import all_v61_part_plans
-from examples.ps5_dualsense.v62_parts import all_v62_part_plans
 from examples.ps5_dualsense.v7_parts import (
     V7_CIRCLE_SEGMENTS,
     all_v7_part_plans,
@@ -20,9 +18,11 @@ from examples.ps5_dualsense.v7_parts import (
     v7_recolor_op,
     v7_white_shell_post_a1_stages,
 )
+from examples.ps5_dualsense.v61_parts import all_v61_part_plans
+from examples.ps5_dualsense.v62_parts import all_v62_part_plans
 
 
-class Feat297Tests(unittest.TestCase):
+class Feat300Tests(unittest.TestCase):
     def test_v7_all_23_part_plans_validate(self):
         plans = all_v7_part_plans()
         self.assertEqual(len(plans), 23)

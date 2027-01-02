@@ -45,7 +45,7 @@ Four live-verified rules for eliminating "pointy small-ball grips, boxy shoulder
 4. **Oversized solid cutter for `0.5–1.0 mm` embedded lightbar recess (放大实体刀具切出 `0.5–1.0 mm` 嵌入式灯带沉槽)**:
    - Cut the outer shell touchpad bay using a uniformly enlarged touchpad contour (`+0.5–1.0 mm` perimeter channel around the touchpad) tilted to the exact touchpad plane (`12°`), then seat the sloped touchpad flush inside the bay and embed the dual `emissive` ice-blue lightbar strips directly inside the recessed channel — eliminating the "floating flat plate" look.
 
-## 4. True-Silhouette Dual-Tone Parting, Variable Blends & Conformal Sculpting (v0.154.0+ / FEAT-297)
+## 4. True-Silhouette Dual-Tone Parting, Variable Blends & Conformal Sculpting (v0.154.0+ / FEAT-300)
 
 Four additional rules for eliminating the remaining "CAD-assembled" cues on flagship handheld enclosures:
 

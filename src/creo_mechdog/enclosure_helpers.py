@@ -1,4 +1,4 @@
-"""FEAT-298: Pure offline helpers for thin-wall enclosures, directional D-pad keys & exploded views.
+"""FEAT-301: Pure offline helpers for thin-wall enclosures, directional D-pad keys & exploded views.
 
 Provides reusable, deterministic, zero-hardcoded-ID plan builders verified with PS5 DualSense V8:
 1. ``screw_boss_ops``: Internal mounting screw bosses with optional coaxial pilot holes and radial

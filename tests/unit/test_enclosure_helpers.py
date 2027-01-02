@@ -1,4 +1,4 @@
-"""Unit tests for FEAT-298 reusable enclosure & directional D-pad helpers."""
+"""Unit tests for FEAT-301 reusable enclosure & directional D-pad helpers."""
 
 from __future__ import annotations
 

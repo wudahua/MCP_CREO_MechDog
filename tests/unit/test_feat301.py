@@ -1,4 +1,4 @@
-"""Unit tests for FEAT-298 PS5 DualSense V8 thin-wall enclosure & directional D-pad."""
+"""Unit tests for FEAT-301 PS5 DualSense V8 thin-wall enclosure & directional D-pad."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def _walk_hardcoded_ids(obj: Any, path: str = "") -> list[str]:
     return hits
 
 
-class Feat298V8Test(unittest.TestCase):
+class Feat301V8Test(unittest.TestCase):
     def test_all_26_part_plans_validate_and_have_zero_hardcoded_ids(self) -> None:
         plans = all_v8_part_plans()
         self.assertEqual(len(plans), 26)

@@ -1,7 +1,7 @@
-# FEAT-298: PS5 DualSense V8 可拆 2.0 mm 薄壁结构、内构与尖头方向键重设计
+# FEAT-301: PS5 DualSense V8 可拆 2.0 mm 薄壁结构、内构与尖头方向键重设计
 
-- **状态**：已完成 Creo 10 实机闭环验收（本地分支 `codex/feat-298-ps5-v8-enclosure`，未合入 `main`、未发版）
-- **基线提交**：`5b67e8da`（`codex/feat-297-ps5-v7`）
+- **状态**：已完成 Creo 10 实机闭环验收（本地分支 `codex/feat-301-ps5-v8-enclosure`，未合入 `main`、未发版）
+- **基线提交**：`5b67e8da`（`codex/feat-300-ps5-v7`）
 - **受控范围**：纯 Python 可复用助手、配方文档、V8 生成器、单元测试与文档（未改动 C++ 原生源码、常驻回调 DLL、`v6_parts.py` / `v61_parts.py` / `v62_parts.py` / `v7_parts.py`、`version.py`）
 
 ## 1. 目标与核心交付
@@ -70,5 +70,5 @@
 
 ## 5. 离线单测与未测范围
 
-- 定向单测：`tests/unit/test_enclosure_helpers.py`、`test_feat298.py`、`test_feat297.py`、`test_parting_helpers.py`（结果见提交汇报）。
+- 定向单测：`tests/unit/test_enclosure_helpers.py`、`test_feat301.py`、`test_feat300.py`、`test_parting_helpers.py`（结果见提交汇报）。
 - 未测范围：未执行 Creo 9/12.4 跨版本复验、未做实际紧固螺丝/卡扣/弹簧柱、未做模流分析或消除握把倒扣的滑块分模设计；本地分支尚未合入 `main`、未推送远端、未发版。

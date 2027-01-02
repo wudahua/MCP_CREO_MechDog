@@ -1,4 +1,4 @@
-"""FEAT-297: PS5 DualSense V7 'True-Silhouette Dual-Tone' 23-part generator.
+"""FEAT-300: PS5 DualSense V7 'True-Silhouette Dual-Tone' 23-part generator.
 
 Preserves V6 (``v6_parts.py``), V6.1 (``v61_parts.py``), and V6.2 (``v62_parts.py``) untouched.
 
@@ -45,7 +45,7 @@ from creo_mechdog.section_rebuild import (
 )
 from examples.ps5_dualsense import v6_parts
 from examples.ps5_dualsense.v4_parts import KNOTS_4
-from examples.ps5_dualsense.v5_parts import _stadium_entities, v5_pill_key_ops
+from examples.ps5_dualsense.v5_parts import v5_pill_key_ops
 from examples.ps5_dualsense.v6_parts import (
     V6_FRONT_KEY_CENTERS,
     v6_black_core_finish_ops,
@@ -309,12 +309,16 @@ def v7_black_core_uv_relief_ops() -> list[dict[str, Any]]:
     mid = len(inner) // 2
     left_arc = inner[1:mid]  # top -> bottom on X < 0
     right_arc = list(reversed(inner[mid + 1 :]))  # top -> bottom on X > 0
-    crescent_l = [[-36.5, left_arc[0][1] + 0.5]] + [[p[0], p[1]] for p in left_arc] + [
-        [-36.5, left_arc[-1][1] - 0.5]
-    ]
-    crescent_r = [[36.5, right_arc[0][1] + 0.5]] + [[p[0], p[1]] for p in right_arc] + [
-        [36.5, right_arc[-1][1] - 0.5]
-    ]
+    crescent_l = (
+        [[-36.5, left_arc[0][1] + 0.5]]
+        + [[p[0], p[1]] for p in left_arc]
+        + [[-36.5, left_arc[-1][1] - 0.5]]
+    )
+    crescent_r = (
+        [[36.5, right_arc[0][1] + 0.5]]
+        + [[p[0], p[1]] for p in right_arc]
+        + [[36.5, right_arc[-1][1] - 0.5]]
+    )
     entities: list[dict[str, Any]] = []
     for tag, pts in (("cvl", crescent_l), ("cvr", list(reversed(crescent_r)))):
         for i in range(len(pts)):
@@ -330,7 +334,13 @@ def v7_black_core_uv_relief_ops() -> list[dict[str, Any]]:
                 }
             )
     return [
-        {"op": "sketch", "label": "c_uv_rel_sk", "plane": "XY", "offset": 24.0, "entities": entities},
+        {
+            "op": "sketch",
+            "label": "c_uv_rel_sk",
+            "plane": "XY",
+            "offset": 24.0,
+            "entities": entities,
+        },
         {
             "op": "extrude",
             "label": "c_uv_rel",
@@ -633,7 +643,13 @@ def v7_ps_button_ops() -> list[dict[str, Any]]:
     ]
     ops.extend(
         [
-            {"op": "sketch", "label": "ps_sym_sk", "plane": "XY", "offset": 16.4, "entities": emblem},
+            {
+                "op": "sketch",
+                "label": "ps_sym_sk",
+                "plane": "XY",
+                "offset": 16.4,
+                "entities": emblem,
+            },
             {
                 "op": "extrude",
                 "label": "ps_sym_cut",

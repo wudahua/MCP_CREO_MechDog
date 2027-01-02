@@ -1,4 +1,4 @@
-"""FEAT-297: Pure offline geometry & operation helpers for consumer-electronics parting & sculpting.
+"""FEAT-300: Pure offline geometry & operation helpers for consumer-electronics parting & sculpting.
 
 Provides reusable, zero-hardcoded-ID plan builders verified with PS5 DualSense V7:
 1. ``curved_parting_loop_entities``: Smooth symmetric closed parting contour (e.g., U/V-shaped
