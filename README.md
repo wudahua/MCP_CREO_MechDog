@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.153.0
+# MCP_CREO_MechDog 0.153.1
 
-![version](https://img.shields.io/badge/version-0.153.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.153.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.153.0**（2027-01-02 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。纯 Python 变更，无需重编 `creo_worker.exe` 或常驻回调 DLL。交付 `FEAT-295`、`FEAT-296`：合入 MD07 第一、二批功能（PR #48、#49），为 creo_inspect_stl 增加可选的大网格拓扑与边界只读诊断（默认关闭，最多 100 万面），并新增只读边界分类与平行截面局部原生放样规划助手。纯 Python 变更，从 0.152.0 升级无需重编 creo_worker.exe 或回调 DLL。 [版本说明](docs/release-notes/RELEASE_NOTES_0.153.0.md) · [发布记录](docs/validation/RELEASE-0.153.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.153.0) · [上一版 0.152.0](docs/release-notes/RELEASE_NOTES_0.152.0.md)
+当前正式版 **0.153.1**（2027-01-02 PATCH，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。升级后须重编 `creo_worker.exe`，无需重编常驻回调 DLL。交付 `BUG-422`：锁定 CrossCAD-IR v1.4.5，导入圆角时分别提示光滑接缝与相切链重复引用，避免误报降级。 [版本说明](docs/release-notes/RELEASE_NOTES_0.153.1.md) · [发布记录](docs/validation/RELEASE-0.153.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.153.1) · [上一版 0.153.0](docs/release-notes/RELEASE_NOTES_0.153.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
