@@ -26,7 +26,6 @@ Zero hardcoded topology IDs anywhere in this module.
 
 from __future__ import annotations
 
-import math
 from copy import deepcopy
 from typing import Any
 
@@ -41,7 +40,6 @@ from creo_mechdog.parting_helpers import (
     rounded_polygon_entities,
 )
 from examples.ps5_dualsense import v5_parts as v5
-from examples.ps5_dualsense import v6_parts as v6
 from examples.ps5_dualsense import v8_parts as v8
 from examples.ps5_dualsense import v91_parts as v91
 from examples.ps5_dualsense.v4_parts import KNOTS_4
@@ -231,7 +229,9 @@ def v92_action_button_ops(symbol: str) -> list[dict[str, Any]]:
         inner = _scale_about_centroid(base, 0.86)
         entities = vector_emblem_loops_entities("sqr", [outer, inner])
     elif symbol == "cir":
-        entities = high_density_circle_ring_entities(0.0, 0.0, 1.65 * 1.12, 1.65 * 0.86, segments=48)
+        entities = high_density_circle_ring_entities(
+            0.0, 0.0, 1.65 * 1.12, 1.65 * 0.86, segments=48
+        )
     else:  # "crs"
         a, b = 1.62, 1.36
         t = round(a - b, 6)
@@ -410,7 +410,9 @@ def v92_upper_shell_normal_pockets_ops(frames: list[dict[str, Any]]) -> list[dic
             ]
             depth = 8.2
         elif i < 8:
-            sk_op["entities"] = v92_dpad_pocket_entities(f"dp{i}", dpad_dirs[i - 4], clearance_mm=0.30)
+            sk_op["entities"] = v92_dpad_pocket_entities(
+                f"dp{i}", dpad_dirs[i - 4], clearance_mm=0.30
+            )
             sk_op["dimensioning"] = "coordinates"
             depth = 7.4
         else:
