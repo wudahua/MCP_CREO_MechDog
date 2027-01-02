@@ -6,10 +6,10 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
-| FEAT-307 | P1 | 已完成（0.162.0 交付） | 0.162.0 | MD07 支持按源件版本规划分段装配、筛选跨缝平滑放样、自适应选层并核验接缝两侧采样误差。crosscad-ir 与 CI 样例同步升锁至 @v1.5.1，交换 Profile 保持 1.5.0。见[发布记录](validation/RELEASE-0.162.0.md)。 |
-| FEAT-308 | P1 | 已完成（0.162.0 交付） | 0.162.0 | MD07 支持按源件版本规划分段装配、筛选跨缝平滑放样、自适应选层并核验接缝两侧采样误差。crosscad-ir 与 CI 样例同步升锁至 @v1.5.1，交换 Profile 保持 1.5.0。见[发布记录](validation/RELEASE-0.162.0.md)。 |
-| FEAT-309 | P1 | 已完成（0.162.0 交付） | 0.162.0 | MD07 支持按源件版本规划分段装配、筛选跨缝平滑放样、自适应选层并核验接缝两侧采样误差。crosscad-ir 与 CI 样例同步升锁至 @v1.5.1，交换 Profile 保持 1.5.0。见[发布记录](validation/RELEASE-0.162.0.md)。 |
-| DEV-156 | P1 | 已完成（0.162.0 交付） | 0.162.0 | MD07 支持按源件版本规划分段装配、筛选跨缝平滑放样、自适应选层并核验接缝两侧采样误差。crosscad-ir 与 CI 样例同步升锁至 @v1.5.1，交换 Profile 保持 1.5.0。见[发布记录](validation/RELEASE-0.162.0.md)。 |
+| FEAT-307 | P1 | 已完成（0.162.0 交付） | 0.162.0 | #53 分段装配计划绑定源件修订和文件摘要，按已核验的末端基准面连接下一件，源件编辑后须显式刷新装配。见[发布记录](validation/RELEASE-0.162.0.md)。 |
+| FEAT-308 | P1 | 已完成（0.162.0 交付） | 0.162.0 | #54 估算各内部截面两侧的转角，任一采样超限即停止生成跨缝平滑放样候选。见[发布记录](validation/RELEASE-0.162.0.md)。 |
+| FEAT-309 | P1 | 已完成（0.162.0 交付） | 0.162.0 | #55 按轮廓偏差自适应选层并分段，独立核验重载后的采样误差，分界处须提供两侧测量值。见[发布记录](validation/RELEASE-0.162.0.md)。 |
+| DEV-156 | P1 | 已完成（0.162.0 交付） | 0.162.0 | 依赖清单、锁文件及 CI 一致性样例同步升至 crosscad-ir @v1.5.1，交换 Profile 保持 1.5.0。见[发布记录](validation/RELEASE-0.162.0.md)。 |
 | FEAT-306 | P1 | 已完成（0.161.0 交付） | 0.161.0 | 新增 emblem_helpers.py（多轮廓矢量徽标、居中错排微孔阵、内部防漏光遮挡板）并更新消费电子配方第 7 节，完成 PS5 DualSense V9.2 27 件中近景精修 Creo 10 实机闭环（ProFit 0 干涉、38/38 间隙全 ok、27 BREP STEP 与 7 视角目视验收）。见[发布记录](validation/RELEASE-0.161.0.md)。 |
 | FEAT-305 | P1 | 已完成（0.160.0 交付） | 0.160.0 | 修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。见[发布记录](validation/RELEASE-0.160.0.md)。 |
 | BUG-423 | P1 | 已完成（0.160.0 交付） | 0.160.0 | 修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。见[发布记录](validation/RELEASE-0.160.0.md)。 |
