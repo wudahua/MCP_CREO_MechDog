@@ -1,0 +1,10 @@
+# MCP_CREO_MechDog 0.160.0
+
+上一版本：0.159.0（提交 `7c758e0ab8500237bf52640b3f45979114b55e6a`）。本版 **0.160.0**（2027-01-02 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。含 C++ 原生变更（native/generic_round.cpp、native/geometry_selectors.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。交付 `FEAT-305`、`BUG-423`、`BUG-424`、`BUG-425`、`BUG-426`。
+
+- 修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。（`FEAT-305`）。
+- 修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。（`BUG-423`）。
+- 修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。（`BUG-424`）。
+- 修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。（`BUG-425`）。
+- 修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。（`BUG-426`）。
+- 已知边界与验证口径见[发布记录](../validation/RELEASE-0.160.0.md)。

@@ -13,25 +13,23 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **9**（BUG **4**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
-| 草图与约束 | 1 |
+| 草图与约束 | 0 |
 | 基础实体与特征编辑 | 1 |
-| 圆角与倒角 | 1 |
-| 阵列、镜像与多实体 | 2 |
+| 圆角与倒角 | 0 |
+| 阵列、镜像与多实体 | 1 |
 | 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 3 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| BUG-425 | P2 | 已实现待发版 | 0.160.0 | 对齐 `ARC_MAJOR_SWEEP` 半圆死区至 `180° ± 0.1°` 消除显式 `dir` 精确半圆（如 `180.000002°`）误告警；在 `endpoint_welding.py` 为 `0.005 < len <= 0.02 mm` 非构造微短边追加非阻断 `MICRO_SEGMENT_WARNING`（不自动删边，保护 `BUG-420`）。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 基础实体与特征编辑
 
@@ -41,16 +39,13 @@
 
 ## 圆角与倒角
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| BUG-423 | P1 | 已实现待发版 | 0.160.0 | 修复原生 `round`/`chamfer` `on_reference_failure="skip_failed"` 兜底 `geometry_selector` 解析失败/歧义（`reason="reference_resolution_failed"`，全失败仍 Fail-Closed），并增强 `geometry_selectors.cpp` 混合平面/圆柱歧义及 `>10000 mm` 米/毫米误填诊断提示。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 阵列、镜像与多实体
 
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-032 | P2 | 受 SDK 边界阻塞（0.111.0 探针固化） | 未排期 | `0.111.0` 已补齐 leader 准入守卫与 `PRO_FEATURE` 曲线引用路径，但 Creo 10 实机探针（`f9fef7ba` 拉伸、`bf1d3f29` 孔 leader）在无交互原点绑曲线上下文下再生仍将 leader 置 `status=6`（`unregenerated`）；保持 Fail-Closed（曲线阵列请继续使用 `curve_array_extrude`）。 |
-| FEAT-305 | P1 | 已实现待发版 | 0.160.0 | 升级 C1 `curve_pattern` 编译器：支持单元素 `features:[id]`、开放/闭合 2D `line`+`arc`+`arc_3point` 连续轮廓链、继承种子草图平面偏移与常规闭合平面种子轮廓（编译至 `curve_array_extrude`），保留多特征/多体与 `offset_curve=true` Fail-Closed 并增强原生 `curve_array_extrude` 引导提示。 |
 
 ## 曲面、放样与种子库
 
@@ -75,11 +70,11 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
-| BUG-424 | P1 | 已实现待发版 | 0.160.0 | 为 `compile_sw_graph` 与 `creo_execute_ir` 新增 `datum_frame_policy`（`auto\|as_given\|sw_canonical`），在 `CROSSCAD_FLIPPED_FRAME_REVERSED_ALIGNED` 回执 `calibrated_reversed` 与策略指引；细化 `UNDECLARED_VENDOR_FIELD`（`propagate`/`thin_side`/`into_material`/`geometry_pattern`）、`flip_side_to_cut` 与扭转 `sweep`（`helical_sweep`）迁移提示。 |
-| BUG-426 | P2 | 已实现待发版 | 0.160.0 | 同步更新 `creo-modeling` 调用端 Skill（`SKILL.md` 与 `crosscad_interop`/`round`/`assembly`/`pattern_and_mirror`）：补齐 Layer 1 与 Creo 原生字段速查表、`datum_frame_policy`、C1 `curve_pattern` 升级、`BUG-422`/`BUG-423`、`deduplicate_same_circle` 组合规则、圆边 `axis` 约定、SW 配合映射与 `ProMirror.h` 边界说明。 |
 
 ## 近期动态
 
+
+- 2027-01-02（v0.160.0）交付并归档 `FEAT-305`、`BUG-423`、`BUG-424`、`BUG-425`、`BUG-426`：修复 0.153.0 履带滑板车反馈中的核心阻断与契约痛点：升级 C1 curve_pattern 支持单元素 features、开放/闭合 2D 直线+圆弧链、种子平面偏移继承与常规闭合平面种子轮廓（FEAT-305），修复原生 round/chamfer skip_failed 兜底 geometry_selector 解析歧义并增强混合面/单位误填诊断（BUG-423），新增 creo_execute_ir datum_frame_policy 与 Layer 1 迁移提示（BUG-424），修正 180° 精确半圆 ARC_MAJOR_SWEEP 误报与微短边预检告警（BUG-425），并同步更新 creo-modeling Skill 手册（BUG-426）。。含 C++ 原生变更（native/generic_round.cpp、native/geometry_selectors.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **4** 项。
 
 - 2027-01-02（v0.159.0）交付并归档 `FEAT-304`：交付并归档 FEAT-304：扩展 parting_helpers.py（多顶点圆角轮廓 rounded_polygon_entities、同源互补双色分壳切除 complementary_dual_tone_cut_ops、共形槽帽 conformal_bay_and_cap_entities），更新消费电子装配配方第 6 节，并完成 PS5 DualSense V9.1 26 件流线轮廓与贯通式黑白夹心分色总装（Creo 10.0.0.0 实机 26/26 保存重载、A1 10/10、ProFit 精确干涉 0 对、33/33 间隙全 ok、肩键 4 站突出量 3.18–3.63 mm、2.89 MB STEP 与 6 视角目视验收）。。纯 Python、配方、示例、单测与文档变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **4** 项。
 
