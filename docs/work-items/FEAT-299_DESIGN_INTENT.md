@@ -133,7 +133,7 @@ flowchart TB
 | **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | ✅ 已完成（`codex/feat-299-phase2a`，待合入） |
 | **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | ✅ 已完成（`codex/feat-299-phase2b`，待合入） |
 | **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | ✅ 已完成（`codex/feat-299-phase3`，待合入） |
-| **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | 进行中 |
+| **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | ✅ 已完成（`codex/feat-299-phase4`，待合入） |
 
 ---
 
@@ -166,6 +166,12 @@ flowchart TB
 - 沙箱隔离策略：优先经 `model_replay.extract_model_replay_plan` 在唯一临时模型名上重放并施加 `set_dimensions`，规避 Creo 同名会话来源冲突；不可重放模型回退克隆目录；`finally` 强制清理并核对源模型 `revision` 与磁盘 `.prt` SHA-256。
 - 正例（`model_id=6c810e770d4f48a09dfec25bb6b1223f`，通孔深度 `20 mm`）：扰动 `d20` ±5%（`9.5` / `10.5`，作业 `ebfa6ef7...` / `13dff6bf...`）→ `overall_status="PASS"`，3/3 不变量通过，`rollback_verified=true`，`sandbox_models_cleaned=2`。
 - 反例（`model_id=5896697e6a274d27a59cdc737e007fb7`，有限切深 `10 mm`）：扰动 `d20` → `14.0`（作业 `94d03042...`）→ `overall_status="INVARIANT_VIOLATED"`（精准捕获 `bore_clear`：`observed_z_mm=[0.0, 10.0]` vs `expected=[0.0, 14.0]`），`rollback_verified=true`，`sandbox_models_cleaned=1`。
+
+### Phase 4A/4B（Creo 10.0.0.0，分支 `codex/feat-299-phase4`）
+
+- 报告：[feat299_phase4_live.json](../../build/feat299_phase4_live.json)（由 `tools/live_tests/test_feat299_phase4_live.py --live --confirm-session-usable` 生成）。
+- Phase 4A（STEP 往返无特征导入件）：源法兰 `92d081ad0da444e1b3051e3cf59d21f4`（`246865f9...`）导出 STEP 后经 `import_geometry` 重新导入为哑 B-Rep `4b97ab215f594ff3b1a64133bf7fff00`（`f48835cc...`）；`is_featureless_import=true`、`inferred_hole_count=5`、`coaxial_family_count=5`、精确反推 `circular_pattern`（4×Ø8.0，PCD 60.0，90°，置信度 `0.9`）与三个对称面 `YZ(0)` / `XZ(0)` / `XY(6)`（`match_ratio=1.0`，置信度 `0.95`），全部标记 `source="inferred"`。
+- Phase 4B（装配自由度与间隙预警）：装配 `f010f5d1fcf94122b9f7ee2012572aa4`（`f76e50ec...`），`base_fixed_feature_ids=[40]`、有向定位边 `feature:40 -> C_F76E50EC99A8477C_1`（`mate` + `insert`），剩余自由度分类 `40: fixed (0 DoF)` / `43: revolute (1 DoF)`（均标 `source="inferred"`、`basis="recorded_constraint_types_no_6dof_probe"`），AABB 代理预警明确标注 `basis="aabb_proxy_not_exact_clearance"`。
 
 ---
 

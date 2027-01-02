@@ -609,8 +609,77 @@ def _aabb_gap_mm(box_a: dict[str, Any], box_b: dict[str, Any]) -> float | None:
     return math.sqrt(sum(g * g for g in gaps))
 
 
-def _build_assembly_intent(inspection: dict[str, Any], *, detail: str) -> dict[str, Any]:
-    """Build assembly component positioning summary and proximity adjacency graph."""
+def _classify_residual_dof(
+    active_constraint_types: list[str],
+    underconstrained: Any,
+    probe_entry: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Classify remaining degrees of freedom (native 6-DoF probe preferred)."""
+    if isinstance(probe_entry, dict) and probe_entry.get("dof_count") is not None:
+        return {
+            "source": "native_verified",
+            "classification": str(probe_entry.get("classification") or "probed"),
+            "dof_count": probe_entry.get("dof_count"),
+            "free_axes": probe_entry.get("free_axes"),
+        }
+    cts = [t.lower() for t in active_constraint_types]
+    if any(t in ("fix", "csys", "default") for t in cts) or (underconstrained is False and not cts):
+        return {
+            "source": "inferred",
+            "confidence": 0.85,
+            "classification": "fixed",
+            "dof_count": 0,
+            "basis": "recorded_constraint_types_no_6dof_probe",
+        }
+    if "insert" in cts and any(t in ("mate", "align", "mate_offset", "align_offset") for t in cts):
+        return {
+            "source": "inferred",
+            "confidence": 0.78,
+            "classification": "revolute",
+            "dof_count": 1,
+            "basis": "recorded_constraint_types_no_6dof_probe",
+        }
+    if "insert" in cts:
+        return {
+            "source": "inferred",
+            "confidence": 0.76,
+            "classification": "cylindrical",
+            "dof_count": 2,
+            "basis": "recorded_constraint_types_no_6dof_probe",
+        }
+    planar_cnt = sum(1 for t in cts if t in ("mate", "align", "mate_offset", "align_offset"))
+    if planar_cnt >= 2:
+        return {
+            "source": "inferred",
+            "confidence": 0.70,
+            "classification": "prismatic",
+            "dof_count": 1,
+            "basis": "recorded_constraint_types_no_6dof_probe",
+        }
+    if planar_cnt == 1:
+        return {
+            "source": "inferred",
+            "confidence": 0.72,
+            "classification": "planar",
+            "dof_count": 3,
+            "basis": "recorded_constraint_types_no_6dof_probe",
+        }
+    return {
+        "source": "inferred",
+        "confidence": 0.70,
+        "classification": "under_constrained",
+        "dof_count": 6,
+        "basis": "no_active_constraints_recorded",
+    }
+
+
+def _build_assembly_intent(
+    inspection: dict[str, Any],
+    *,
+    detail: str,
+    model: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build assembly positioning graph, residual DoF, and clearance alerts."""
     components = [c for c in (inspection.get("components") or ()) if isinstance(c, dict)]
     raw_bounds = inspection.get("component_bounds")
     bounds_items: list[dict[str, Any]] = []
@@ -626,16 +695,37 @@ def _build_assembly_intent(inspection: dict[str, Any], *, detail: str) -> dict[s
         if fid is not None and isinstance(bb, dict):
             bounds_by_fid[fid] = bb
 
+    rev = _safe_int(model.get("revision")) if isinstance(model, dict) else None
+    dof_by_comp: dict[str, dict[str, Any]] = {}
+    if isinstance(model, dict):
+        saved_dof = model.get("last_dof_probe")
+        if isinstance(saved_dof, dict) and _safe_int(saved_dof.get("revision")) == rev:
+            for row in saved_dof.get("components") or ():
+                if isinstance(row, dict) and row.get("label"):
+                    dof_by_comp[str(row["label"])] = row
+
     comp_summaries: list[dict[str, Any]] = []
+    base_fixed_ids: list[Any] = []
+    positioning_edges: list[dict[str, Any]] = []
+    residual_dof_entries: list[dict[str, Any]] = []
+
     for comp in components:
         constraints = [c for c in (comp.get("constraints") or ()) if isinstance(c, dict)]
         constraint_types = [
             str(c.get("type_name") or c.get("type")) for c in constraints if not c.get("inactive")
         ]
+        fid = comp.get("feature_id")
+        label = str(comp.get("label") or comp.get("model_name") or fid)
+        dof_info = _classify_residual_dof(
+            constraint_types, comp.get("underconstrained"), dof_by_comp.get(label)
+        )
+        is_fixed = dof_info["classification"] == "fixed"
+        if is_fixed:
+            base_fixed_ids.append(fid)
         comp_summaries.append(
             {
-                "feature_id": comp.get("feature_id"),
-                "label": comp.get("label") or comp.get("model_name"),
+                "feature_id": fid,
+                "label": label,
                 "model_name": comp.get("model_name"),
                 "model_type": comp.get("model_type"),
                 "packaged": bool(comp.get("packaged")),
@@ -646,6 +736,25 @@ def _build_assembly_intent(inspection: dict[str, Any], *, detail: str) -> dict[s
                 "source": "native_verified",
             }
         )
+        residual_dof_entries.append({"feature_id": fid, "label": label, **dof_info})
+        parent_ref = None
+        for c in constraints:
+            if not c.get("inactive") and c.get("assembly_component"):
+                parent_ref = str(c["assembly_component"])
+                break
+        if parent_ref is not None or (not is_fixed and base_fixed_ids):
+            positioning_edges.append(
+                {
+                    "parent": parent_ref
+                    if parent_ref is not None
+                    else f"feature:{base_fixed_ids[0]}",
+                    "child": label,
+                    "child_feature_id": fid,
+                    "constraint_types": constraint_types,
+                    "source": "native_verified" if parent_ref is not None else "inferred",
+                    "confidence": 1.0 if parent_ref is not None else 0.72,
+                }
+            )
 
     adjacency: list[dict[str, Any]] = []
     fids = sorted(bounds_by_fid.keys())
@@ -670,6 +779,46 @@ def _build_assembly_intent(inspection: dict[str, Any], *, detail: str) -> dict[s
                     }
                 )
 
+    clearance_alerts: list[dict[str, Any]] = []
+    native_pairs = None
+    if isinstance(model, dict):
+        saved_clr = model.get("last_clearance_report")
+        if isinstance(saved_clr, dict) and _safe_int(saved_clr.get("revision")) == rev:
+            native_pairs = saved_clr.get("pairs")
+    if isinstance(native_pairs, list):
+        for row in native_pairs:
+            if not isinstance(row, dict):
+                continue
+            d = _safe_float(row.get("distance_mm"))
+            if d is None:
+                continue
+            level = "interference" if d <= 0.0 else ("tight_clearance" if d < 0.2 else "nominal")
+            clearance_alerts.append(
+                {
+                    "comp_a": row.get("comp_a"),
+                    "comp_b": row.get("comp_b"),
+                    "distance_mm": round(d, 4),
+                    "severity": level,
+                    "source": "native_verified",
+                    "basis": "native_pairwise_clearance",
+                }
+            )
+    else:
+        for adj in adjacency:
+            d = adj["aabb_gap_mm"]
+            level = "interference" if d <= 0.0 else ("tight_clearance" if d < 0.2 else "nominal")
+            clearance_alerts.append(
+                {
+                    "comp_a": adj["component_a_label"],
+                    "comp_b": adj["component_b_label"],
+                    "distance_mm": d,
+                    "severity": level,
+                    "source": "inferred",
+                    "confidence": adj["confidence"],
+                    "basis": "aabb_proxy_not_exact_clearance",
+                }
+            )
+
     cyl_axes = inspection.get("component_cylindrical_axes")
     cyl_axis_count = (
         len(cyl_axes)
@@ -681,7 +830,13 @@ def _build_assembly_intent(inspection: dict[str, Any], *, detail: str) -> dict[s
         "component_count": len(comp_summaries),
         "cylindrical_axis_count": cyl_axis_count or 0,
         "components_summary": comp_summaries if detail == "full" else comp_summaries[:30],
+        "positioning_graph": {
+            "base_fixed_feature_ids": base_fixed_ids,
+            "edges": positioning_edges if detail == "full" else positioning_edges[:30],
+        },
+        "residual_dof": residual_dof_entries if detail == "full" else residual_dof_entries[:30],
         "proximity_adjacency": adjacency if detail == "full" else adjacency[:30],
+        "clearance_alerts": clearance_alerts if detail == "full" else clearance_alerts[:30],
     }
 
 
@@ -907,7 +1062,21 @@ def build_design_intent(
         }
 
     if provenance["model_type"] == "assembly":
-        payload["assembly_intent"] = _build_assembly_intent(inspection, detail=detail)
+        payload["assembly_intent"] = _build_assembly_intent(inspection, detail=detail, model=model)
+    else:
+        from creo_mechdog.brep_intent_infer import infer_brep_intent
+
+        brep = infer_brep_intent(inspection)
+        if detail != "full":
+            for k in (
+                "inferred_holes",
+                "coaxial_families",
+                "inferred_patterns",
+                "thin_wall_pairs",
+            ):
+                if isinstance(brep.get(k), list) and len(brep[k]) > 15:
+                    brep[k] = brep[k][:15]
+        payload["brep_inferred_intent"] = brep
 
     # FEAT-299 Phase 2A: expose companion Intent Card & invariant report.
     card = model.get("intent_card")
