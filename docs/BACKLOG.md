@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **7**（BUG **0**、FEAT **7**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **5**（BUG **0**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -21,7 +21,7 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 2 |
+| 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 0 |
@@ -49,10 +49,7 @@
 
 ## 曲面、放样与种子库
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-300 | P1 | 已实现，待 0.155.0 发版 | 0.155.0 | 修复 `native/generic_round.cpp` 多边 `variable_radii` 独立控制点求值，新增 `parting_helpers.py` 与 PS5 DualSense V7 23 件真机流线分色总装（Creo 10 ProFit 0 干涉、24/24 间隙全 ok）。详见[工作卡](work-items/FEAT-300_V7_TRUE_DUALSENSE_AND_VAR_ROUND.md)。 |
-| FEAT-301 | P1 | 已实现，待 0.155.0 发版 | 0.155.0 | 新增薄壁分壳/螺柱/尖头方向键/爆炸装配助手 `enclosure_helpers.py` 与薄壁外壳配方第 4 节，完成 PS5 DualSense V8 26 件可拆 2.0 mm 薄壁工程总装、全量拔模 DFM 与双爆炸图（Creo 10 ProFit 0 干涉、30/30 间隙全 ok）。详见[工作卡](work-items/FEAT-301_V8_THIN_WALL_ENCLOSURE_AND_DPAD.md)。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 钣金
 
@@ -77,6 +74,8 @@
 
 ## 近期动态
 
+
+- 2027-01-02（v0.155.0）交付并归档 `FEAT-300`、`FEAT-301`：交付并归档 FEAT-300 与 FEAT-301：修复 round(variable_radii=...) 多边独立控制点求值（支持对称自由曲面相切链变半径圆角），新增离线分壳与共形雕塑助手 parting_helpers.py 与薄壁分壳/螺柱/尖头方向键/爆炸装配助手 enclosure_helpers.py，更新消费电子与薄壁外壳配方，并完成 PS5 DualSense V7（23 件流线分色）与 V8（26 件可拆 2.0 mm 薄壁内构、全量拔模 DFM、纤细方向键与双爆炸视图，Creo 10 ProFit 干涉 0 对、30/30 间隙全 ok）实机闭环。。含 C++ 原生变更（native/generic_round.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **5** 项。
 
 - 2027-01-02（v0.154.1）交付并归档 `FEAT-297`：扩展 creo-modeling 调用端 Skill 参考文档库：在 surface_pitfalls.md 补齐边界混合控制点、可展开曲面与连续性验收规则，新增精度与鲁棒性、拉伸深度/阵列/镜像、参数化曲线三份专题卡片，增量完善 sweep/round/sketch/planes 并同步 SKILL.md 按需路由与 Fail-Closed 能力边界速查表，不含任何 Python/C++ 源码改动。。纯 Skill 参考文档变更，无 Python/C++ 源码改动，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **3** 项。
 

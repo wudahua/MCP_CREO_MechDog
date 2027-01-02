@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.154.1
+# MCP_CREO_MechDog 0.155.0
 
-![version](https://img.shields.io/badge/version-0.154.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.155.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.154.1**（2027-01-02 PATCH，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。纯 Skill 参考文档变更，无 Python/C++ 源码改动，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-297`：扩展 creo-modeling 调用端 Skill 参考文档库：在 surface_pitfalls.md 补齐边界混合控制点、可展开曲面与连续性验收规则，新增精度与鲁棒性、拉伸深度/阵列/镜像、参数化曲线三份专题卡片，增量完善 sweep/round/sketch/planes 并同步 SKILL.md 按需路由与 Fail-Closed 能力边界速查表，不含任何 Python/C++ 源码改动。 [版本说明](docs/release-notes/RELEASE_NOTES_0.154.1.md) · [发布记录](docs/validation/RELEASE-0.154.1.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.154.1) · [上一版 0.154.0](docs/release-notes/RELEASE_NOTES_0.154.0.md)
+当前正式版 **0.155.0**（2027-01-02 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。含 C++ 原生变更（native/generic_round.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。交付 `FEAT-300`、`FEAT-301`：交付并归档 FEAT-300 与 FEAT-301：修复 round(variable_radii=...) 多边独立控制点求值（支持对称自由曲面相切链变半径圆角），新增离线分壳与共形雕塑助手 parting_helpers.py 与薄壁分壳/螺柱/尖头方向键/爆炸装配助手 enclosure_helpers.py，更新消费电子与薄壁外壳配方，并完成 PS5 DualSense V7（23 件流线分色）与 V8（26 件可拆 2.0 mm 薄壁内构、全量拔模 DFM、纤细方向键与双爆炸视图，Creo 10 ProFit 干涉 0 对、30/30 间隙全 ok）实机闭环。 [版本说明](docs/release-notes/RELEASE_NOTES_0.155.0.md) · [发布记录](docs/validation/RELEASE-0.155.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.155.0) · [上一版 0.154.1](docs/release-notes/RELEASE_NOTES_0.154.1.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 
