@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **5**（BUG **0**、FEAT **5**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **7**（BUG **0**、FEAT **7**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -21,7 +21,7 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 0 |
+| 曲面、放样与种子库 | 2 |
 | 钣金 | 0 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 0 |
@@ -49,7 +49,10 @@
 
 ## 曲面、放样与种子库
 
-当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
+| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
+| --- | --- | --- | --- | --- |
+| FEAT-300 | P1 | 已实现，待 0.155.0 发版 | 0.155.0 | 修复 `native/generic_round.cpp` 多边 `variable_radii` 独立控制点求值，新增 `parting_helpers.py` 与 PS5 DualSense V7 23 件真机流线分色总装（Creo 10 ProFit 0 干涉、24/24 间隙全 ok）。详见[工作卡](work-items/FEAT-300_V7_TRUE_DUALSENSE_AND_VAR_ROUND.md)。 |
+| FEAT-301 | P1 | 已实现，待 0.155.0 发版 | 0.155.0 | 新增薄壁分壳/螺柱/尖头方向键/爆炸装配助手 `enclosure_helpers.py` 与薄壁外壳配方第 4 节，完成 PS5 DualSense V8 26 件可拆 2.0 mm 薄壁工程总装、全量拔模 DFM 与双爆炸图（Creo 10 ProFit 0 干涉、30/30 间隙全 ok）。详见[工作卡](work-items/FEAT-301_V8_THIN_WALL_ENCLOSURE_AND_DPAD.md)。 |
 
 ## 钣金
 
