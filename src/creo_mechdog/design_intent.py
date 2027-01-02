@@ -762,7 +762,23 @@ def _trim_to_budget(payload: dict[str, Any], budget: int) -> dict[str, Any]:
                 brep[key] = brep[key][:5]
                 dropped.append(f"brep_inferred_intent.{key}")
 
-    # 7. Final hard fallback: drop non-scalar sections if still over budget.
+    # 7. Trim large Intent Card / invariant report detail lists (Phase 2A).
+    if serialized_size(out) > budget and isinstance(out.get("intent_card"), dict):
+        card = dict(out["intent_card"])
+        if isinstance(card.get("invariants"), list) and len(card["invariants"]) > 5:
+            card["invariants"] = card["invariants"][:5]
+            card["invariants_truncated"] = True
+            dropped.append("intent_card.invariants")
+        out["intent_card"] = card
+    if serialized_size(out) > budget and isinstance(out.get("intent_invariant_report"), dict):
+        ir = dict(out["intent_invariant_report"])
+        if isinstance(ir.get("results"), list) and len(ir["results"]) > 5:
+            ir["results"] = ir["results"][:5]
+            ir["results_truncated"] = True
+            dropped.append("intent_invariant_report.results")
+        out["intent_invariant_report"] = ir
+
+    # 8. Final hard fallback: drop non-scalar sections if still over budget.
     if serialized_size(out) > budget and isinstance(dl, dict):
         dl.pop("by_feature", None)
         dl.pop("parameters", None)
@@ -827,6 +843,25 @@ def build_design_intent(
 
     if provenance["model_type"] == "assembly":
         payload["assembly_intent"] = _build_assembly_intent(inspection, detail=detail)
+
+    # FEAT-299 Phase 2A: expose companion Intent Card & invariant report.
+    card = model.get("intent_card")
+    if isinstance(card, dict):
+        roles = card.get("semantic_roles") if isinstance(card.get("semantic_roles"), dict) else {}
+        invs = card.get("invariants") if isinstance(card.get("invariants"), list) else []
+        payload["intent_card"] = (
+            card
+            if detail == "full"
+            else {
+                "schema_version": card.get("schema_version"),
+                "semantic_role_names": sorted(roles.keys()),
+                "invariant_count": len(invs),
+                "updated_at": card.get("updated_at"),
+            }
+        )
+    inv_report = model.get("intent_invariant_report")
+    if isinstance(inv_report, dict):
+        payload["intent_invariant_report"] = inv_report
 
     if detail == "compact":
         payload = _trim_to_budget(payload, budget)

@@ -130,8 +130,8 @@ flowchart TB
 | 阶段 | 核心产出 | 变更类型 | 状态 |
 | --- | --- | --- | --- |
 | **Phase 1** | `section="design_intent"`（父子 DAG + 影响半径 + 尺寸分层 + 聚类 + 装配邻接） | 纯 Python | ✅ 已完成（`codex/feat-299-phase1`，待合入） |
-| **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | 进行中 |
-| **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | 待实施 |
+| **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | ✅ 已完成（`codex/feat-299-phase2a`，待合入） |
+| **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | 进行中 |
 | **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | 待实施 |
 | **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | 待实施 |
 
@@ -145,6 +145,13 @@ flowchart TB
 - 多孔法兰（`model_id=87be47eb387b4680981aee86e1590c19`，`job_id=4c69bf8ae39441f19e6932c984e8c34d`）：`compact_bytes=25302 <= 32768`，`dag_nodes=25`，`dag_edges=44`，`max_depth=5`，`has_cycle=false`，`total_dimensions=91`，逻辑聚类命中 `coaxial_hole_group` / `pattern_family` / `sketch_feature_pair`（均为 `source="inferred"`），最高影响半径特征 `RIGHT(16)` / `FRONT(16)` / `TOP(13)`。
 - 2 件配合装配（`model_id=365f35ad449345348cce937eeb426749`，`job_id=027e9ce20eb940cd9829b66dd99353b1`；轴套 `bf548818702a42328b636b711e153d2b`）：`compact_bytes=7812 <= 32768`，组件 40（`fix`）/ 组件 43（`mate` + `insert`）均 `underconstrained=false`（`source="native_verified"`），AABB 邻接 `aabb_gap_mm=0.0`（`contact_or_overlap`，`source="inferred"`）。
 - `compact` 工具总数维持 **24**，golden 快照零改动。
+
+### Phase 2A（Creo 10.0.0.0，分支 `codex/feat-299-phase2a`）
+
+- 报告：[feat299_phase2a_live.json](../../build/feat299_phase2a_live.json)（由 `tools/live_tests/test_feat299_phase2a_live.py --live --confirm-session-usable` 生成）。
+- 法兰（`model_id=68fcec2d71f5461e81de2ed393620fca`）：附加 Intent Card 后 `.prt` SHA-256 逐字节未变（`a6be3fd201c72c52b4f9dddccec656ac625169b77b3385008b8775baec377d10`）。
+- 合法 `final_reload` 改模（对称阶梯环，`job_id=89d57224efb54865b12efed3398f201b`）：自动校验 `intent_invariant_report.overall_status="passed"`。
+- 破坏对称与同轴的 `final_reload` 改模（偏置凸耳，`job_id=03c0ab7a6ab74ebe9a0c867fcc9f9bf8`）：自动校验 `intent_invariant_report.overall_status="failed"`，精准命中 `coax_bore_rim`、`sym_yz`，并在作业回执与 `section="design_intent"` 中一致透出。
 
 ---
 

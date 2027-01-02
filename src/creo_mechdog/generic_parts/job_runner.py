@@ -1162,6 +1162,22 @@ def run_generic_job(job_id: str, manifest: dict):
                                 quilt_alias_plan=request.get("quilt_alias_plan"),
                                 inspection=result_inspection,
                             )
+                            # FEAT-299 Phase 2A: auto-evaluate companion Intent Card
+                            # invariants on every saved/reloaded write without altering
+                            # .prt bytes or compact tool count.
+                            if (
+                                not is_memory_only
+                                and result.get("saved_file_reloaded_and_verified") is True
+                                and isinstance(model.get("intent_card"), dict)
+                                and model["intent_card"].get("invariants")
+                            ):
+                                from creo_mechdog import intent_card
+
+                                inv_report = intent_card.evaluate_intent_invariants(
+                                    model, result_inspection
+                                )
+                                model["intent_invariant_report"] = inv_report
+                                result["intent_invariant_report"] = inv_report
                         manifest.update(
                             status="succeeded",
                             stage="verified",
