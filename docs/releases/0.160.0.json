@@ -4,7 +4,7 @@
   "previous_version": "0.159.0",
   "previous_release_tag": "v0.159.0",
   "previous_release_commit": "7c758e0ab8500237bf52640b3f45979114b55e6a",
-  "remote_verification": "pending",
+  "remote_verification": "verified",
   "delivery_ids": [
     "FEAT-305",
     "BUG-423",
