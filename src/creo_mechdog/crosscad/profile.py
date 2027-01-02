@@ -268,11 +268,6 @@ def _enrich_undeclared_vendor_field_gap(warning: dict[str, Any]) -> dict[str, An
             "(with extrude_direction_basis='sketch_frame' or datum_frame_policy='as_given'), "
             "or use native creo_execute_plan."
         )
-    elif "'geometry_pattern'" in msg_low and "_pattern'" in msg_low:
-        hint = (
-            "CrossCAD-IR Layer 1 has no 'geometry_pattern' field; omit it if not "
-            "geometry-altering or place vendor metadata under extensions.<ns>."
-        )
     else:
         hint = (
             "Remove Creo-native or vendor-only fields from Layer 1 nodes, map them to "

@@ -268,12 +268,26 @@ class DatumPolicyAndHintsTests(unittest.TestCase):
         ext = [op for op in out["operations"] if op["op"] == "extrude"][0]
         self.assertEqual(ext["direction"], "negative")
 
+    def test_curve_geometry_pattern_contract_v151(self) -> None:
+        def compile_pattern(**extra):
+            return compile_sw_graph(_belt_graph(pattern_extra={"feature": "n4", **extra}))
+
+        self.assertEqual(
+            compile_pattern(geometry_pattern=False).operations, compile_pattern().operations
+        )
+        with self.assertRaises(CrossCADCompilationError) as unsupported:
+            compile_pattern(geometry_pattern=True)
+        self.assertIn("GAP_UNSUPPORTED_SUBMODE", {g["code"] for g in unsupported.exception.gaps})
+        with self.assertRaises(CrossCADCompilationError) as invalid:
+            compile_pattern(geometry_pattern=1)
+        self.assertEqual(invalid.exception.payload["error_code"], "CROSSCAD_PROFILE_INVALID")
+
     def test_undeclared_vendor_field_hints_are_targeted(self) -> None:
         cases = [
             ("fillet", {"propagate": "single"}, "propagate_tangent"),
             ("extrude", {"thin_side": "side_one"}, "thin_type"),
             ("extrude", {"into_material": True}, "reversed"),
-            ("curve_pattern", {"geometry_pattern": False}, "extensions."),
+            ("curve_pattern", {"vendor_pattern": False}, "extensions."),
         ]
         for ntype, bad_field, expected_token in cases:
             with self.subTest(ntype=ntype, bad_field=bad_field):
