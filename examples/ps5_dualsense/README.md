@@ -160,4 +160,5 @@
 ## 8. 后续演进：V4–V6.2 产品级外观与工业曲面细节
 
 - V4（`FEAT-275`，`v0.141.0`）、V5–V5.2（`FEAT-281`/`FEAT-282`，`v0.143.0`–`v0.144.0`）、V6（`FEAT-283`，`v0.145.0`）已完成 23 件独立单实体总装、光学材质、A1 法向标架、A2 零干涉/24 对间隙及斜截面 20 点等参握把重建。
-- `FEAT-284`（`v61_parts.py` / `v62_parts.py`）在保留 V6/V6.1 的基础上，进一步补齐 C1 实体面投影、C2 语义面级双色光学着色、反序 `R=8.0` 肩侧与握把根部相切链大圆角及 48 边高密圆环 `○` 图标，消除轴测图根部折痕、右视图明暗分界与 `○` 图标多边形感，详见 [FEAT-284 工作卡](../../docs/work-items/FEAT-284_SURFACE_DETAIL_AND_PS5_V61.md)。
+- `FEAT-284`（`v0.154.0`，`v61_parts.py` / `v62_parts.py`）在保留 V6/V6.1 的基础上，已交付 C1 实体面投影、C2 语义面级双色光学着色、反序 `R=8.0` 肩侧与握把根部相切链大圆角及 48 边高密圆环 `○` 图标，详见 [FEAT-284 工作卡](../../docs/work-items/FEAT-284_SURFACE_DETAIL_AND_PS5_V61.md)。
+- `FEAT-297`（开发分支 `codex/feat-297-ps5-v7`，`v7_parts.py`）进一步打通多边独立 `variable_radii`（配合 `"propagate": "chain"`）与 [parting_helpers.py](../../src/creo_mechdog/parting_helpers.py)，完成真机流线分色 V7（弯曲 U/V 黑白分界线包裹双摇杆、`p2c` 圆润收口、齐平肩键与外翘弧唇扳机、向心球面内凹十字键、C2 金属银 PS 徽标），详见 [FEAT-297 工作卡](../../docs/work-items/FEAT-297_V7_TRUE_DUALSENSE_AND_VAR_ROUND.md)。

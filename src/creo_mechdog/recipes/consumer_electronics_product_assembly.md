@@ -45,7 +45,21 @@ Four live-verified rules for eliminating "pointy small-ball grips, boxy shoulder
 4. **Oversized solid cutter for `0.5–1.0 mm` embedded lightbar recess (放大实体刀具切出 `0.5–1.0 mm` 嵌入式灯带沉槽)**:
    - Cut the outer shell touchpad bay using a uniformly enlarged touchpad contour (`+0.5–1.0 mm` perimeter channel around the touchpad) tilted to the exact touchpad plane (`12°`), then seat the sloped touchpad flush inside the bay and embed the dual `emissive` ice-blue lightbar strips directly inside the recessed channel — eliminating the "floating flat plate" look.
 
-## 4. Product-Level Verification Checklist
+## 4. True-Silhouette Dual-Tone Parting, Variable Blends & Conformal Sculpting (v0.154.0+ / FEAT-297)
+
+Four additional rules for eliminating the remaining "CAD-assembled" cues on flagship handheld enclosures:
+
+1. **Curved U/V parting loop with signed shadow-gap offset (`parting_helpers.curved_parting_loop_entities`)**:
+   - Replace straight vertical dual-tone chin cuts with a symmetric curved parting contour wrapping smoothly around joystick bases (`symmetric_arc_parting_points`). Generate the inner-core complementary relief by offsetting the exact same contour by `-0.50` to `-0.60 mm` so the shadow gap stays uniform around every curve.
+2. **Multi-edge independent `variable_radii` blends (V7-M1)**:
+   - On symmetric pairs of grip/shoulder intersection edges, `round(variable_radii=[...])` now evaluates ratio-based datum control points **independently on each resolved edge**, enabling smooth palm-to-shoulder radius gradients (e.g., `R=9.5 -> R=7.0 mm`) in a single feature instead of constant-radius fillets.
+   - Apply large shoulder return rounds (`R=8.0`) **before** carving control pockets so tangent chains stay unbroken and shading splits disappear in side views.
+3. **Envelope-flush shoulder bumpers & hooked triggers**:
+   - Lower the `L1/R1` upper knife surface to match the white wing shoulder tangent rather than proud rectangular ears; sweep `L2/R2` back knife surfaces with a flared lower finger lip and `R=1.35 mm` perimeter rolls.
+4. **Conformal dished D-pad & 48-gon engraved circle rings**:
+   - Carve split D-pad keycaps with `conformal_dish_cut_ops` so all four arrows share a continuous thumb-cupping concave arc; emit small circular icon engravings via `high_density_circle_ring_entities(..., segments=48)` so viewport shading never facets them into low-side polygons, and pair with `C2` semantic-surface bi-color optical finishes (`recolor_part` with `surface_selector`).
+
+## 5. Product-Level Verification Checklist
 
 1. **Single-material solids**: Every part finishes with `saved_file_reloaded_and_verified=true` and `inspection_summary.single_material_solid=true`.
 2. **Surface normal seating (A1) & zero-floating clearance matrix (A2)**: Query real shell contact frames via `creo_inspect_surface_quality(queries=...)` to orient tilted button pockets and caps, then run `creo_check_interference(model_id=asm_id, pairs=...)` requiring `interference_count == 0` (`ProFit`) and `clearance_status == "ok"` for every paired control/housing interface.

@@ -8,6 +8,7 @@
 #include "round_preview.h"
 #include "round_per_edge.h"
 #include "round_g1.h"
+#include <map>
 
 static ProError count_tree_elements(ProElement tree, int target_id, int *count) {
     struct CountState {
@@ -508,26 +509,15 @@ J generic_round(const J &op, bool chamfer) {
     const bool has_conic_rho =
         !chamfer && !full_round && op.contains("conic_rho") && op["conic_rho"].is_number();
     const double conic_rho = has_conic_rho ? op["conic_rho"].get<double>() : 0.0;
-    // FEAT-040: pre-create datum points along the first resolved edge for any
-    // ratio-based variable_radii entries so PRO_E_STD_POINT_COLLECTION_APPL gets
-    // real PRO_POINT items on the edge.
-    std::vector<int> vr_point_ids;
+    // FEAT-040 / FEAT-297: pre-create datum points along every resolved edge for
+    // ratio-based variable_radii entries so multi-edge symmetric variable rounds
+    // bind each set's PRO_E_STD_POINT_COLLECTION_APPL to points lying on its own edge.
+    std::vector<int> vr_explicit_point_ids;
+    std::map<int, std::vector<int>> vr_point_ids_by_edge;
     if (variable_round && !op.value("dry_run", false)) {
         const auto &vr_list = op.at("variable_radii");
-        vr_point_ids.assign(vr_list.size(), -1);
-        J ratio_points = J::array();
-        std::vector<size_t> ratio_slots;
-        int first_edge_id = -1;
-        for (const auto &rset : resolved_refs) {
-            if (rset.contains("edge") && rset["edge"].is_object() && rset["edge"].contains("id") &&
-                rset["edge"]["id"].is_number_integer()) {
-                first_edge_id = rset["edge"]["id"].get<int>();
-                break;
-            }
-        }
-        ProEdge vr_edge = nullptr;
-        if (first_edge_id > 0)
-            CK(ProEdgeInit((ProSolid)board, first_edge_id, &vr_edge));
+        vr_explicit_point_ids.assign(vr_list.size(), -1);
+        bool has_ratio = false;
         for (size_t vi = 0; vi < vr_list.size(); ++vi) {
             const auto &entry = vr_list[vi];
             if (entry.contains("point") && entry["point"].is_object()) {
@@ -535,34 +525,66 @@ J generic_round(const J &op, bool chamfer) {
                 ProModelitem pmi = {};
                 CK(ProSelectionModelitemGet(ps, &pmi));
                 ProSelectionFree(&ps);
-                vr_point_ids[vi] = pmi.id;
+                vr_explicit_point_ids[vi] = pmi.id;
             } else if (entry.contains("ratio") && entry["ratio"].is_number()) {
-                if (!vr_edge)
-                    throw std::runtime_error(
-                        "variable_radii ratio requires a resolved edge reference");
-                double t = entry["ratio"].get<double>();
-                ProVector xyz_pt = {0.0, 0.0, 0.0};
-                CK(ProEdgeXyzdataEval(vr_edge, t, xyz_pt, nullptr, nullptr, nullptr));
-                std::string pname =
-                    op.at("label").get<std::string>().substr(0, 18) + "_vr" + std::to_string(vi);
-                ratio_points.push_back(
-                    {{"name", pname},
-                     {"position", J::array({xyz_pt[0] * mm_scale, xyz_pt[1] * mm_scale,
-                                            xyz_pt[2] * mm_scale})}});
-                ratio_slots.push_back(vi);
+                has_ratio = true;
             }
         }
-        if (!ratio_points.empty()) {
-            std::string pts_lbl = op.at("label").get<std::string>().substr(0, 22) + "_vrpts";
-            generic_points({{"op", "datum_points"}, {"label", pts_lbl}, {"points", ratio_points}});
-            int pfid = aliases.contains(pts_lbl) ? aliases[pts_lbl].value("feature_id", -1) : -1;
-            if (pfid > 0) {
-                ProFeature pfeat = {};
-                CK(ProFeatureInit((ProSolid)board, pfid, &pfeat));
-                J pids = J::array();
-                CK(ProFeatureGeomitemVisit(&pfeat, PRO_POINT, collect_geom_ids, nullptr, &pids));
-                for (size_t k = 0; k < ratio_slots.size() && k < pids.size(); ++k)
-                    vr_point_ids[ratio_slots[k]] = pids[k]["id"].get<int>();
+        if (has_ratio) {
+            std::vector<int> unique_edge_ids;
+            for (const auto &rset : resolved_refs) {
+                if (rset.contains("edge") && rset["edge"].is_object() &&
+                    rset["edge"].contains("id") && rset["edge"]["id"].is_number_integer()) {
+                    int eid = rset["edge"]["id"].get<int>();
+                    if (eid > 0 && std::find(unique_edge_ids.begin(), unique_edge_ids.end(), eid) ==
+                                       unique_edge_ids.end()) {
+                        unique_edge_ids.push_back(eid);
+                    }
+                }
+            }
+            if (unique_edge_ids.empty())
+                throw std::runtime_error("variable_radii ratio requires a resolved edge reference");
+            const std::string lbl_prefix = op.at("label").get<std::string>().substr(0, 14);
+            J ratio_points = J::array();
+            std::vector<std::pair<int, size_t>> ratio_slots;
+            for (size_t ei = 0; ei < unique_edge_ids.size(); ++ei) {
+                const int eid = unique_edge_ids[ei];
+                ProEdge vr_edge = nullptr;
+                CK(ProEdgeInit((ProSolid)board, eid, &vr_edge));
+                vr_point_ids_by_edge[eid] = vr_explicit_point_ids;
+                for (size_t vi = 0; vi < vr_list.size(); ++vi) {
+                    const auto &entry = vr_list[vi];
+                    if (entry.contains("ratio") && entry["ratio"].is_number()) {
+                        double t = entry["ratio"].get<double>();
+                        ProVector xyz_pt = {0.0, 0.0, 0.0};
+                        CK(ProEdgeXyzdataEval(vr_edge, t, xyz_pt, nullptr, nullptr, nullptr));
+                        std::string pname =
+                            lbl_prefix + "_e" + std::to_string(ei) + "_v" + std::to_string(vi);
+                        ratio_points.push_back(
+                            {{"name", pname},
+                             {"position", J::array({xyz_pt[0] * mm_scale, xyz_pt[1] * mm_scale,
+                                                    xyz_pt[2] * mm_scale})}});
+                        ratio_slots.emplace_back(eid, vi);
+                    }
+                }
+            }
+            if (!ratio_points.empty()) {
+                std::string pts_lbl = op.at("label").get<std::string>().substr(0, 22) + "_vrpts";
+                generic_points(
+                    {{"op", "datum_points"}, {"label", pts_lbl}, {"points", ratio_points}});
+                int pfid =
+                    aliases.contains(pts_lbl) ? aliases[pts_lbl].value("feature_id", -1) : -1;
+                if (pfid > 0) {
+                    ProFeature pfeat = {};
+                    CK(ProFeatureInit((ProSolid)board, pfid, &pfeat));
+                    J pids = J::array();
+                    CK(ProFeatureGeomitemVisit(&pfeat, PRO_POINT, collect_geom_ids, nullptr,
+                                               &pids));
+                    for (size_t k = 0; k < ratio_slots.size() && k < pids.size(); ++k) {
+                        const auto &slot = ratio_slots[k];
+                        vr_point_ids_by_edge[slot.first][slot.second] = pids[k]["id"].get<int>();
+                    }
+                }
             }
         }
     }
@@ -671,6 +693,15 @@ J generic_round(const J &op, bool chamfer) {
                 ProElement radii_arr = node(set, PRO_E_RNDCH_RADII);
                 if (variable_round) {
                     const auto &vr_list = op.at("variable_radii");
+                    int cur_eid = -1;
+                    if (refs.contains("edge") && refs["edge"].is_object() &&
+                        refs["edge"].contains("id") && refs["edge"]["id"].is_number_integer()) {
+                        cur_eid = refs["edge"]["id"].get<int>();
+                    }
+                    auto it_edge_pts = vr_point_ids_by_edge.find(cur_eid);
+                    const std::vector<int> &vr_point_ids =
+                        (it_edge_pts != vr_point_ids_by_edge.end()) ? it_edge_pts->second
+                                                                    : vr_explicit_point_ids;
                     for (size_t vi = 0; vi < vr_list.size(); ++vi) {
                         ProElement radius = node(radii_arr, PRO_E_RNDCH_RADIUS);
                         if (vi < vr_point_ids.size() && vr_point_ids[vi] > 0) {
