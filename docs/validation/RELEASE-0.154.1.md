@@ -7,7 +7,7 @@ GitHub Release：https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.154
 - `MCP_CREO_MechDog-0.154.1-source.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.154.1-source.zip.sha256`。
 - `MCP_CREO_MechDog-0.154.1-seed-library.zip` 的摘要见同名 sidecar `MCP_CREO_MechDog-0.154.1-seed-library.zip.sha256`。种子包 SHA256 为 `d5c853429d48cc5238e0764d8c1aabda0df57c3091fd77993ce69398df70c3f0`。
 
-远端核对将在发布后执行，当前未验证。
+2027-01-02 已验证 Release 507297023 的四个附件、两份校验文件及正文（`tools/check_release_assets.py --tag v0.154.1 --version 0.154.1` 为 exit 0）。官方全量单测 6923 项、跳过 39 项、0 失败 0 错误（全量单测通过），详见[发布后核对](../development/RELEASE-POSTCHECK-2026-11-07.md)。
 
 ## 逐 ID 状态核对
 
