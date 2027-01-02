@@ -146,6 +146,11 @@ args = plan["execute_args"]  # 传给 creo_execute_plan，默认仅 dry_run
 
 ## 5. 曲面、放样与种子库
 
+**MD07 第五阶段 · 局部跨缝平滑放样（送审）**　[只读 Python 规划器](../src/creo_mechdog/stl_seam.py) `plan_seam_blend(levels, seam_index=..., max_gap_mm=..., max_shift_mm=..., max_angle_deg=...)` 沿用下方连续截面的毫米制输入。选取同一区域连续 3–6 层，共用截面只保留一次，`seam_index` 为从 0 起算的内部层索引。断层、跳过或分区时拒绝跨接。
+
+- `straight_estimates` 在每个内部截面各边的两端与中点估算前后直纹面的有向法向夹角（度，按相同绕向计算）。这是按对应点直线插值得到的采样基准，不能代替真实曲面测量。由调用方先确认允许光顺的区域和角度上限，任何内部层超限均列入 `blocked_indices` 并返回 `loft_args=None`。
+- 通过筛选后可将 `loft_args` 与新模型名交给 `creo_new_loft_part`。以 `base_z_mm` 还原局部轴向位置。该候选将窗口内截面放入同一个原生平滑 Blend，带人工端盖，不修改原分段或装配。需在保存重载后核对跨缝法向、留出截面误差及编辑再生。不能据此宣称全局 G1、G2 或消除截面多边形的纵向棱线。
+
 **MD07 第三阶段 · 连续截面分区与分段放样（FEAT-302，0.157.0）**　[只读 Python 规划器](../src/creo_mechdog/stl_regions.py) `plan_section_runs(levels, max_gap_mm=..., max_shift_mm=..., max_sections=6)` 处理同一坐标系下 2–256 个严格递增的 `(z_mm, paths)` 层。逐层传入全部有序 XY 点列，包括空层。单环采用可比的等弧长采样，3–128 点，末尾精确重复首点。上游须确认单位、切片邻接和采样精度，分叉层按不可用层传入。
 
 - 空层、多路径、开链、无效环及孤立层记录在 `skipped`。按逆时针统一绕向，循环移动起点以最小化最大对应点位移。层距超限、采样数变化、位移超限或中间层抽查异常时断开，在 `breaks` 记录断开后的首层。索引从 0 开始，首尾均包含。
