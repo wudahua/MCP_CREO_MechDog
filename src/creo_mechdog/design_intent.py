@@ -841,6 +841,71 @@ def build_design_intent(
         "logical_groups": logical_groups if detail == "full" else logical_groups[:30],
     }
 
+    # FEAT-299 Phase 2B: expose native relations & sketch constraint summaries.
+    relations_block = inspection.get("relations")
+    if isinstance(relations_block, dict) and _safe_int(relations_block.get("query_code")) == 0:
+        model_lines = relations_block.get("model_lines") or []
+        feat_rels = relations_block.get("feature_relations") or []
+        driven_syms = relations_block.get("driven_symbols") or []
+        rel_summary: dict[str, Any] = {
+            "source": "native_verified",
+            "available": True,
+            "model_line_count": len(model_lines),
+            "feature_relation_count": len(feat_rels),
+            "driven_symbols": list(driven_syms) if detail == "full" else list(driven_syms)[:30],
+        }
+        if detail == "full":
+            rel_summary["model_lines"] = list(model_lines)
+            rel_summary["feature_relations"] = list(feat_rels)
+        else:
+            rel_summary["model_lines_sample"] = list(model_lines)[:10]
+        payload["relations_summary"] = rel_summary
+    else:
+        payload["relations_summary"] = {
+            "source": "native_verified",
+            "available": False,
+            "reason": "native_relations_not_present_in_snapshot",
+        }
+
+    sketch_summaries: list[dict[str, Any]] = []
+    under_constrained_risk_ids: list[int] = []
+    for feat in features:
+        scs = feat.get("sketch_constraints_summary")
+        if not isinstance(scs, dict) or _safe_int(scs.get("query_code")) != 0:
+            continue
+        fid = _safe_int(feat.get("id"))
+        ent_cnt = _safe_int(scs.get("entity_count")) or 0
+        tot_cnt = _safe_int(scs.get("total_constraints")) or 0
+        dim_cnt = _safe_int(scs.get("dimension_count")) or 0
+        den_cnt = _safe_int(scs.get("denied_count")) or 0
+        risk = (ent_cnt > 0 and tot_cnt == 0 and dim_cnt == 0) or (den_cnt > 0)
+        if risk and fid is not None:
+            under_constrained_risk_ids.append(fid)
+        sketch_summaries.append(
+            {
+                "feature_id": fid,
+                "feature_name": feat.get("name"),
+                "source": "native_verified",
+                "total_constraints": tot_cnt,
+                "enabled_count": _safe_int(scs.get("enabled_count")) or 0,
+                "denied_count": den_cnt,
+                "dimension_count": dim_cnt,
+                "entity_count": ent_cnt,
+                "by_type": dict(scs.get("by_type") or {}),
+                "under_constrained_risk": risk,
+                "under_constrained_risk_source": "inferred",
+                "under_constrained_risk_confidence": 0.85 if den_cnt > 0 else 0.72,
+            }
+        )
+    if sketch_summaries:
+        payload["sketch_constraints"] = {
+            "source": "native_verified",
+            "sketch_count": len(sketch_summaries),
+            "under_constrained_risk_feature_ids": under_constrained_risk_ids,
+            "under_constrained_risk_source": "inferred",
+            "sketches": sketch_summaries if detail == "full" else sketch_summaries[:15],
+        }
+
     if provenance["model_type"] == "assembly":
         payload["assembly_intent"] = _build_assembly_intent(inspection, detail=detail)
 

@@ -131,8 +131,8 @@ flowchart TB
 | --- | --- | --- | --- |
 | **Phase 1** | `section="design_intent"`（父子 DAG + 影响半径 + 尺寸分层 + 聚类 + 装配邻接） | 纯 Python | ✅ 已完成（`codex/feat-299-phase1`，待合入） |
 | **Phase 2A** | Intent Card 语义角色与可执行工程不变量自动校验 | 纯 Python | ✅ 已完成（`codex/feat-299-phase2a`，待合入） |
-| **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | 进行中 |
-| **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | 待实施 |
+| **Phase 2B** | 原生关系式 `relations` + 草图约束类型摘要采集 | 轻量 Native 只读 + Python | ✅ 已完成（`codex/feat-299-phase2b`，待合入） |
+| **Phase 3** | 参数扰动沙箱体检（`intent_robustness_report`） | Python 编排 | 进行中 |
 | **Phase 4A/4B** | B-Rep 哑模型意图反推 + 装配自由度功能链 | 纯 Python | 待实施 |
 
 ---
@@ -152,6 +152,13 @@ flowchart TB
 - 法兰（`model_id=68fcec2d71f5461e81de2ed393620fca`）：附加 Intent Card 后 `.prt` SHA-256 逐字节未变（`a6be3fd201c72c52b4f9dddccec656ac625169b77b3385008b8775baec377d10`）。
 - 合法 `final_reload` 改模（对称阶梯环，`job_id=89d57224efb54865b12efed3398f201b`）：自动校验 `intent_invariant_report.overall_status="passed"`。
 - 破坏对称与同轴的 `final_reload` 改模（偏置凸耳，`job_id=03c0ab7a6ab74ebe9a0c867fcc9f9bf8`）：自动校验 `intent_invariant_report.overall_status="failed"`，精准命中 `coax_bore_rim`、`sym_yz`，并在作业回执与 `section="design_intent"` 中一致透出。
+
+### Phase 2B（Creo 10.0.0.0，分支 `codex/feat-299-phase2b`）
+
+- 执行器重编：`build/creo_worker.exe` SHA-256 = `57fa04e9eb5f2c60c98d9dfb17c0ced0b4a0563a6691f5b762133a3fe408d6e9`（未改动常驻回调 DLL）。
+- 报告：[feat299_phase2b_live.json](../../build/feat299_phase2b_live.json)（由 `tools/live_tests/test_feat299_phase2b_live.py --live --confirm-session-usable` 生成）。
+- 参数化平板（`model_id=9f998722ffb04d6eab01537bf3cd045a`，建件 `694a6033c4564a3fa028402e179602e1`，关系式 `aa71f0e91f3743d7ab71e6b444c16ffe`）：原生回读 `model_lines=["d20 = BASE_THICK * 1.0"]`、`driven_symbols=["d20"]`；尺寸分层精确区分 `formula_driven=1` / `independent_driving=20`（`source="native_verified"`）。
+- 草图约束摘要：`SK_PLATE(40)` 与 `PLATE_BODY(49)` 均原生回读 `total_constraints=10`、`enabled_count=10`、`denied_count=0`、`dimension_count=8`、`entity_count=9`、`by_type={COLLINEAR_LINES:2, HORIZONTAL_ENT:2, SAME_POINT:4, VERTICAL_ENT:2}`（`under_constrained_risk=false`，规则标记 `source="inferred"`）。
 
 ---
 
