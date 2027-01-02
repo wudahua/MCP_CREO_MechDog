@@ -13,7 +13,7 @@
 - **轻量规则（DEV-140）**：本台账只追踪**真正待办或尚未合入发版**的事项，按 9 大功能域分组；日常小缺陷/小改进直接记一行（可不建独立 `docs/work-items/<ID>.md`），仅跨模块/大改动按需建卡。
 - **验收标准**：本地自动化门禁（`tools/dev_check.py` + `tools/blackbox/` 公开 MCP 黑盒 / Creo 10 实机）+ AI Agent 实际建新模型、视觉与几何合理即可关闭；已取消 WorkBuddy 人工黑盒与 Creo 9/12.4 跨版本对照门槛（收到新反馈再开新缺陷）。
 
-当前唯一 ID **6**（BUG **0**、FEAT **5**、DEV **1**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
+当前唯一 ID **4**（BUG **0**、FEAT **4**、DEV **0**）；按功能域统计如下（供 `tools/check_backlog_counts.py` 自检）：
 
 | 当前分类 | 唯一 ID 数 |
 | --- | --- |
@@ -21,11 +21,11 @@
 | 基础实体与特征编辑 | 1 |
 | 圆角与倒角 | 0 |
 | 阵列、镜像与多实体 | 1 |
-| 曲面、放样与种子库 | 1 |
+| 曲面、放样与种子库 | 0 |
 | 钣金 | 0 |
 | 装配与干涉 | 1 |
 | 工程图、检测与视觉预览 | 0 |
-| MCP 协议、IR 与工程治理 | 2 |
+| MCP 协议、IR 与工程治理 | 1 |
 
 ## 草图与约束
 
@@ -49,9 +49,7 @@
 
 ## 曲面、放样与种子库
 
-| ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
-| --- | --- | --- | --- | --- |
-| FEAT-302 | P2 | 待合入发版（PR #51） | 0.157.0 | MD07 第三阶段：新增只读 Python 规划器 `stl_regions.plan_section_runs` 并复用 `stl_sections._loft_args`，按截面连续性分区并生成共用端环的分段原生放样计划（含 9 项合成测试）。 |
+当前无开放待办（本版已归档，详见[完成档案](BACKLOG_COMPLETED.md)）。
 
 ## 钣金
 
@@ -72,10 +70,11 @@
 | ID | 优先级 | 状态 | 目标版本 | 简短目标 / 下一步 |
 | --- | --- | --- | --- | --- |
 | FEAT-257 | P1 | 已交付 0.121.0（阶段 4B 改参）、0.123.0（C00–C05 离线硬核验）与 0.127.0（Creo 侧重开截面/快照绑定/装配惯量导出/首凸台方向与 BR-03 N1–N4）；独立机器 B / SW 消费端跨端复核未排期 | 0.127.0（部分交付） | `0.119.0` 交付阶段 3B/4B/4C；`0.120.0` 交付 3 项 C++ 原生缺口与挖掘机 5/5 零件 + 79/79 实例总装验收；`0.121.0` 扩展阶段 4B Fail-Closed 参数联动；`0.123.0` 合并 C00–C05 离线硬核验与 `run_analysis_file`；`0.127.0` 合入首凸台偏移方向、重开选区绑定、已提交组件快照绑定、装配惯量导出（`native/ir_source_assembly.cpp`）及 Creo 10 BR-03 `N1~N4` 全通过。SW 单文件入口、选区和负例仍待复核，保持开放。 |
-| DEV-155 | P1 | 待合入发版 | 0.157.0 | 升锁 `crosscad-ir @ v1.4.6`（`8fde7fa7`），在 CI `crosscad-l1` 接入零 CAD `package verify --strict-export --strict-intent --strict-fields --check-dof` 与 `dof-audit --strict` 门禁，并新增自包含单测 `test_crosscad_v146_package_gate.py`。 |
 
 ## 近期动态
 
+
+- 2027-01-02（v0.157.0）交付并归档 `FEAT-302`、`DEV-155`：合入 PR #51（FEAT-302 / MD07 第三阶段）：新增只读 Python 分段放样规划器 stl_regions.plan_section_runs 并复用 stl_sections._loft_args，按截面连续性分区并生成共用端环的分段原生放样计划；交付 DEV-155：升锁 crosscad-ir @ v1.4.6（8fde7fa7），在 CI crosscad-l1 接入零 CAD package verify（严格导出/意图/字段/DOF）与 dof-audit --strict 门禁，并补充自包含回归单测 test_crosscad_v146_package_gate.py。。纯 Python、单测与 CI 门禁变更，无需重编 creo_worker.exe 或常驻回调 DLL。开放台账维持 **4** 项。
 
 - 2027-01-02（v0.156.0）交付并归档 `FEAT-299`：交付并归档 FEAT-299（模型设计意图理解 Phase 1–4B）：新增只读虚拟 section='design_intent'（父子特征 DAG、影响半径、尺寸分层、启发式聚类与装配邻接，保持 compact 24 工具与 32 KiB 预算），新增伴生 Intent Card 语义角色与 6 类可执行工程不变量（final_reload 自动输出 intent_invariant_report 且零改写 .prt），在 native/generic_inspection.cpp 补充只读模型/特征关系式（ProRelsetRelationsGet）与草图约束类型摘要（ProSectionConstraintsGet），新增零残留参数扰动健壮性沙箱（intent_perturbation.py，PASS/BROKEN_CHILD_FEATURE/INVARIANT_VIOLATED/SILENT_NOOP），并补齐 B-Rep 无历史导入件意图反推（brep_intent_infer.py）与装配定位图/剩余自由度/间隙预警，全 5 阶段通过 Creo 10.0.0.0 实机闭环。。含 C++ 原生只读采集变更（native/generic_inspection.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。开放台账维持 **4** 项。
 

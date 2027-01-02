@@ -1,6 +1,6 @@
-# MCP_CREO_MechDog 0.156.0
+# MCP_CREO_MechDog 0.157.0
 
-![version](https://img.shields.io/badge/version-0.156.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
+![version](https://img.shields.io/badge/version-0.157.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![Creo](https://img.shields.io/badge/Creo-9%20%2F%2010%20%2F%2012-orange) ![MCP](https://img.shields.io/badge/MCP-stdio-purple)
 
 ## 实机建模展示
 
@@ -15,7 +15,7 @@
 
 [CrossCAD-IR 跨 CAD 规范](https://github.com/wudahua/CrossCAD-IR) · [实机互通能力矩阵](https://github.com/wudahua/CrossCAD-IR#实机互通能力矩阵由-evidence-自动生成)
 
-当前正式版 **0.156.0**（2027-01-02 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。含 C++ 原生只读采集变更（native/generic_inspection.cpp），升级后须重编 creo_worker.exe，无需重编常驻回调 DLL。交付 `FEAT-299`：交付并归档 FEAT-299（模型设计意图理解 Phase 1–4B）：新增只读虚拟 section='design_intent'（父子特征 DAG、影响半径、尺寸分层、启发式聚类与装配邻接，保持 compact 24 工具与 32 KiB 预算），新增伴生 Intent Card 语义角色与 6 类可执行工程不变量（final_reload 自动输出 intent_invariant_report 且零改写 .prt），在 native/generic_inspection.cpp 补充只读模型/特征关系式（ProRelsetRelationsGet）与草图约束类型摘要（ProSectionConstraintsGet），新增零残留参数扰动健壮性沙箱（intent_perturbation.py，PASS/BROKEN_CHILD_FEATURE/INVARIANT_VIOLATED/SILENT_NOOP），并补齐 B-Rep 无历史导入件意图反推（brep_intent_infer.py）与装配定位图/剩余自由度/间隙预警，全 5 阶段通过 Creo 10.0.0.0 实机闭环。 [版本说明](docs/release-notes/RELEASE_NOTES_0.156.0.md) · [发布记录](docs/validation/RELEASE-0.156.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.156.0) · [上一版 0.155.0](docs/release-notes/RELEASE_NOTES_0.155.0.md)
+当前正式版 **0.157.0**（2027-01-02 MINOR，公开工具 131 / 默认 compact 24，内置种子 12 枚，内置工程配方 16 篇）。纯 Python、单测与 CI 门禁变更，无需重编 creo_worker.exe 或常驻回调 DLL。交付 `FEAT-302`、`DEV-155`：合入 PR #51（FEAT-302 / MD07 第三阶段）：新增只读 Python 分段放样规划器 stl_regions.plan_section_runs 并复用 stl_sections._loft_args，按截面连续性分区并生成共用端环的分段原生放样计划；交付 DEV-155：升锁 crosscad-ir @ v1.4.6（8fde7fa7），在 CI crosscad-l1 接入零 CAD package verify（严格导出/意图/字段/DOF）与 dof-audit --strict 门禁，并补充自包含回归单测 test_crosscad_v146_package_gate.py。 [版本说明](docs/release-notes/RELEASE_NOTES_0.157.0.md) · [发布记录](docs/validation/RELEASE-0.157.0.md) · [GitHub Release](https://github.com/wudahua/MCP_CREO_MechDog/releases/tag/v0.157.0) · [上一版 0.156.0](docs/release-notes/RELEASE_NOTES_0.156.0.md)
 
 > 让 AI 客户端通过 MCP，直接在 Creo Parametric 里创建**原生可编辑的参数化特征**——不是导出死网格，也不是脚本录屏模拟。
 

@@ -6,6 +6,8 @@
 
 | ID | 优先级 | 状态 | 目标版本 | 完成摘要与证据 |
 | --- | --- | --- | --- | --- |
+| FEAT-302 | P2 | 已完成（0.157.0 交付） | 0.157.0 | MD07 第三阶段（PR #51）：新增只读 Python 规划器 stl_regions.plan_section_runs 并复用 stl_sections._loft_args，按截面连续性分区并生成共用端环的分段原生放样计划（含 9 项合成测试）。见[发布记录](validation/RELEASE-0.157.0.md)。 |
+| DEV-155 | P1 | 已完成（0.157.0 交付） | 0.157.0 | 升锁 crosscad-ir @ v1.4.6（8fde7fa7），在 CI crosscad-l1 接入零 CAD package verify（--strict-export --strict-intent --strict-fields --check-dof）与 dof-audit --strict 门禁，并新增自包含单测 test_crosscad_v146_package_gate.py。见[发布记录](validation/RELEASE-0.157.0.md)。 |
 | FEAT-299 | P1 | 已完成（0.156.0 交付） | 0.156.0 | 完成模型设计意图理解全部 5 阶段（section='design_intent' DAG 与影响半径、Intent Card 6 类工程不变量自动校验、原生关系式与草图约束摘要采集、零残留参数扰动沙箱、B-Rep 哑模型意图反推与装配功能自由度图），保持 compact 24 工具与 32 KiB 预算，Creo 10.0.0.0 全阶段实机闭环通过。见[发布记录](validation/RELEASE-0.156.0.md)。 |
 | FEAT-300 | P1 | 已完成（0.155.0 交付） | 0.155.0 | 修复 native/generic_round.cpp 多边 variable_radii 独立控制点求值，新增 parting_helpers.py 与 PS5 DualSense V7 23 件真机流线分色总装（Creo 10 ProFit 0 干涉、24/24 间隙全 ok）。见[发布记录](validation/RELEASE-0.155.0.md)。 |
 | FEAT-301 | P1 | 已完成（0.155.0 交付） | 0.155.0 | 新增薄壁分壳/螺柱/尖头方向键/爆炸装配助手 enclosure_helpers.py 与薄壁外壳配方第 4 节，完成 PS5 DualSense V8 26 件可拆 2.0 mm 薄壁工程总装、全量拔模 DFM 与双爆炸图（Creo 10 ProFit 0 干涉、30/30 间隙全 ok）。见[发布记录](validation/RELEASE-0.155.0.md)。 |
